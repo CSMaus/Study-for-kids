@@ -1,0 +1,229 @@
+import { describe, expect, it } from "vitest";
+import { emptyProgress, occasionKey } from "@/lessons/engine";
+import type { Progress } from "@/lessons/engine";
+import { PRESETS } from "@/world/cameras";
+import { describe as sceneOf } from "@/world/vocabulary";
+import type { Item, Picture, Word } from "@/world/vocabulary";
+import { HOUSE_WHICH, LAWN_X, PLOTS, ROW_Z, SITE_SIZE, builtCount, builtOf, houseDone, housePartsOf, lawnId, lessonDone, onSite, plotOf, plotOfTap, siteAt, villagePicture } from "./plots";
+import type { HouseWhich, PartsOf } from "./plots";
+
+/**
+ * the plots of the village (41-village.md, sections 2 and 5): two plots with two sites each and the lawns for the next
+ * themes; a house built stands on its site from the same parts the house was built from, and stands there whenever the
+ * village is opened again; a site not built is marked and empty. the houses are tried on 1000 seeds.
+ */
+
+const SEEDS = 1000;
+
+/** a record in which these houses were finished, each under the occasion the page of the house keeps it under */
+function built(...houses: [topic: string, which: HouseWhich, seed: number][]): Progress {
+  const done: Record<string, { form: "house"; seed: number }> = {};
+  for (const [topic, which, seed] of houses) done[occasionKey(`${topic}/house/${which}`, seed)] = { form: "house", seed };
+  return { ...emptyProgress(), done };
+}
+
+type Block = Extract<Item, { kind: "block" }>;
+const blocksOf = (picture: Picture): Block[] => sceneOf(picture).items.filter((i): i is Block => i.kind === "block");
+const key = (b: Block, dx = 0, dz = 0) => `${b.material}:${b.at[0] + dx},${b.at[1]},${b.at[2] + dz}`;
+const rowOfPlot = (id: string) => PLOTS.findIndex((p) => p.id === id);
+
+/** the box of a site on the ground */
+function box(at: readonly [number, number], size: readonly [number, number]) {
+  return { x0: at[0] - size[0] / 2, x1: at[0] + size[0] / 2, z0: at[1] - size[1] / 2, z1: at[1] + size[1] / 2 };
+}
+const within = (b: Block, area: ReturnType<typeof box>) => b.at[0] >= area.x0 && b.at[0] <= area.x1 && b.at[2] >= area.z0 && b.at[2] <= area.z1;
+
+describe("The plots of the village", () => {
+  it("are the two themes of the pack, with the lessons and the houses the orchestrator named", () => {
+    expect(PLOTS.map((p) => p.id)).toEqual(["addition", "multiplication"]);
+    expect(PLOTS[0].lessons).toEqual(["addition", "subtraction"]);
+    expect(PLOTS[1].lessons).toEqual(["multiplication"]);
+  });
+
+  it("are found by their own name and by the name of any of their lessons, and by nothing else", () => {
+    expect(plotOf("addition")?.id).toBe("addition");
+    expect(plotOf("subtraction")?.id).toBe("addition");
+    expect(plotOf("multiplication")?.id).toBe("multiplication");
+    for (const unknown of ["", "nowhere", "constructor", "__proto__", "toString", "lawn-3"]) expect(plotOf(unknown), unknown).toBeNull();
+  });
+
+  it("are the only thing a tap on a plot opens: a lawn, the ground and a thing open nothing", () => {
+    expect(plotOfTap({ kind: "plot", id: "addition" })?.id).toBe("addition");
+    expect(plotOfTap({ kind: "plot", id: lawnId(0) })).toBeNull();
+    expect(plotOfTap({ kind: "plot", id: "nowhere" })).toBeNull();
+    expect(plotOfTap({ kind: "ground" })).toBeNull();
+    expect(plotOfTap({ kind: "item" })).toBeNull();
+  });
+});
+
+describe("The village with nothing built", () => {
+  const scene = sceneOf(villagePicture(emptyProgress()));
+  const words = villagePicture(emptyProgress());
+  const plots = words.filter((w): w is Extract<Word, { word: "plot" }> => w.word === "plot");
+
+  it("has every plot marked and empty on both its sites, and two lawns after them: four plots of the village in all", () => {
+    expect(plots.filter((p) => p.state === "empty").map((p) => p.id)).toEqual(["addition", "addition", "multiplication", "multiplication"]);
+    expect(plots.filter((p) => p.state === "lawn").map((p) => p.id)).toEqual(["lawn-3", "lawn-4"]);
+    expect(PLOTS.length + plots.filter((p) => p.state === "lawn").length).toBe(4);
+  });
+
+  it("holds no block, no night and no house: only the rim, the signs and the lawns", () => {
+    expect(scene.night).toBe(false);
+    expect(scene.items.some((i) => i.kind === "block")).toBe(false);
+    for (const kind of ["kerb", "sign", "turf"] as const) expect(scene.items.some((i) => i.kind === kind), kind).toBe(true);
+    expect(builtCount(emptyProgress())).toBe(0);
+  });
+
+  it("keeps every plot inside what the camera of the village keeps in the picture, and no two plots on one another", () => {
+    const keep = PRESETS.village.keep[0];
+    const boxes = plots.map((p) => box(p.at, p.size));
+    for (const b of boxes) {
+      expect(b.x0).toBeGreaterThanOrEqual(keep.x[0]);
+      expect(b.x1).toBeLessThanOrEqual(keep.x[1]);
+      expect(b.z0).toBeGreaterThanOrEqual(keep.z[0]);
+      expect(b.z1).toBeLessThanOrEqual(keep.z[1]);
+    }
+    boxes.forEach((a, i) =>
+      boxes.slice(i + 1).forEach((b) => {
+        const apart = a.x1 <= b.x0 || b.x1 <= a.x0 || a.z1 <= b.z0 || b.z1 <= a.z0;
+        expect(apart, `${i}`).toBe(true);
+      }),
+    );
+  });
+});
+
+describe("The record of what was built", () => {
+  it("reads each house of a plot once, from the occasion the page of the house keeps, with or without a seed in it", () => {
+    expect(builtOf(emptyProgress(), PLOTS[0])).toEqual([]);
+    expect(builtOf(built(["addition", "a", 5]), PLOTS[0])).toEqual([{ which: "a", seed: 5 }]);
+    expect(builtOf(built(["addition", "b", 7], ["addition", "a", 5]), PLOTS[0])).toEqual([
+      { which: "a", seed: 5 },
+      { which: "b", seed: 7 },
+    ]);
+    const unseeded: Progress = { ...emptyProgress(), done: { "addition/house/a": { form: "house", seed: 9 } } };
+    expect(builtOf(unseeded, PLOTS[0])).toEqual([{ which: "a", seed: 9 }]);
+  });
+
+  it("gives a house to the plot of its topic only, and counts the one house of subtraction on the plot of addition", () => {
+    const record = built(["multiplication", "b", 2]);
+    expect(builtOf(record, PLOTS[0])).toEqual([]);
+    expect(builtOf(record, PLOTS[1])).toEqual([{ which: "b", seed: 2 }]);
+    expect(builtOf(built(["subtraction", "a", 3]), PLOTS[0])).toEqual([{ which: "a", seed: 3 }]);
+    expect(builtCount(built(["addition", "a", 1], ["multiplication", "a", 1], ["multiplication", "b", 1]))).toBe(3);
+  });
+
+  it("does not take a lesson for a house, or a house for a lesson", () => {
+    const lessons: Progress = { ...emptyProgress(), done: { "addition/lesson": { form: "lesson", seed: 1 } } };
+    expect(builtOf(lessons, PLOTS[0])).toEqual([]);
+    expect(lessonDone(lessons, "addition")).toBe(true);
+    expect(lessonDone(lessons, "subtraction")).toBe(false);
+    expect(lessonDone(built(["addition", "a", 1]), "addition")).toBe(false);
+    expect(houseDone(built(["addition", "a", 1]), PLOTS[0], "a")).toBe(true);
+    expect(houseDone(built(["addition", "a", 1]), PLOTS[0], "b")).toBe(false);
+  });
+});
+
+describe("A house built stands on its plot", () => {
+  it("is the very house of the lesson: on 1000 seeds, every block of the house of the topic stands on its site with the same material, shifted by one step for the whole house", () => {
+    for (const [row, plot] of PLOTS.entries()) {
+      for (const which of HOUSE_WHICH) {
+        for (let seed = 0; seed < SEEDS; seed++) {
+          const house = blocksOf(housePartsOf(plot, which, seed) as Picture);
+          const village = blocksOf(villagePicture(built([plot.houses, which, seed])));
+          const [x, z] = siteAt(row, which);
+          expect(village.length, `${plot.id} ${which} ${seed}`).toBe(house.length);
+          expect(house.length).toBeGreaterThan(0);
+          const dx = village[0].at[0] - house[0].at[0];
+          const dz = village[0].at[2] - house[0].at[2];
+          expect(village.map((b) => key(b)).sort(), `${plot.id} ${which} ${seed}`).toEqual(house.map((b) => key(b, dx, dz)).sort());
+          // the middle of the house is the middle of the site
+          const xs = village.map((b) => b.at[0]);
+          const zs = village.map((b) => b.at[2]);
+          expect((Math.min(...xs) + Math.max(...xs)) / 2).toBe(x);
+          expect((Math.min(...zs) + Math.max(...zs)) / 2).toBe(z);
+          for (const b of village) expect(within(b, box([x, z], SITE_SIZE)), `${plot.id} ${which} ${seed}`).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("keeps the lamps by the door and every flower and post that fits the site, and leaves out of the village the garden and the fence that do not, so no house stands on the next plot", () => {
+    for (const [row, plot] of PLOTS.entries()) {
+      for (const which of HOUSE_WHICH) {
+        for (let seed = 0; seed < SEEDS; seed += 7) {
+          const wanted = sceneOf(housePartsOf(plot, which, seed) as Picture).items;
+          const scene = sceneOf(villagePicture(built([plot.houses, which, seed]))).items;
+          const [x, z] = siteAt(row, which);
+          const strays = scene.filter((i) => (i.kind === "flower" && i.plot === undefined) || i.kind === "post" || i.kind === "lamp");
+          for (const item of strays) {
+            const reach = item.kind === "lamp" ? LAMP_OUT : -KERB_WIDTH;
+            expect(Math.abs(item.at[0] - x), `${plot.id} ${which} ${seed}`).toBeLessThanOrEqual(SITE_SIZE[0] / 2 + reach);
+            expect(Math.abs(item.at[2] - z), `${plot.id} ${which} ${seed}`).toBeLessThanOrEqual(SITE_SIZE[1] / 2 + reach);
+          }
+          // the lamps of the house all stay, and no more flowers or posts stand than the house has
+          expect(scene.filter((i) => i.kind === "lamp").length).toBe(wanted.filter((i) => i.kind === "lamp").length);
+          expect(strays.filter((i) => i.kind === "post").length).toBeLessThanOrEqual(wanted.filter((i) => i.kind === "post").length);
+        }
+      }
+    }
+  });
+
+  it("leaves the other site of the plot, and the other plot, marked and empty", () => {
+    const scene = sceneOf(villagePicture(built(["addition", "a", 4])));
+    const blocks = scene.items.filter((i): i is Block => i.kind === "block");
+    expect(blocks.length).toBeGreaterThan(0);
+    expect(blocks.every((b) => within(b, box(siteAt(rowOfPlot("addition"), "a"), SITE_SIZE)))).toBe(true);
+    const kerbs = scene.items.filter((i) => i.kind === "kerb");
+    expect(kerbs.length).toBe(4 * 8);
+  });
+
+  it("stands the same on the next visit: the village is made of the record alone, and the same record makes the same village", () => {
+    const record = built(["addition", "a", 11], ["multiplication", "b", 12]);
+    expect(JSON.stringify(villagePicture(record))).toBe(JSON.stringify(villagePicture(JSON.parse(JSON.stringify(record)) as Progress)));
+    expect(villagePicture(record).filter((w) => w.word === "build").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("has no night of its own: the finale of a house is left out, so the village is a day until the child asks for the night", () => {
+    const finale: PartsOf = () => [{ word: "build", parts: [{ kind: "block", material: "stone", at: [0, 1, 0] }], placed: 1, building: 0 }, { word: "finale", cat: [0, 3] }];
+    const scene = sceneOf(villagePicture(built(["addition", "a", 1]), finale));
+    expect(scene.night).toBe(false);
+    expect(scene.items.some((i) => i.kind === "reward")).toBe(false);
+    expect(scene.items.filter((i) => i.kind === "block")).toHaveLength(1);
+  });
+
+  it("leaves a site empty when its house cannot be made, and the rest of the village stands", () => {
+    const broken = { ...PLOTS[0], parts: () => { throw new Error("no house"); } };
+    expect(housePartsOf(broken, "a", 1)).toBeNull();
+    expect(housePartsOf({ ...PLOTS[0], parts: null }, "a", 1)).toBeNull();
+    const none: PartsOf = () => null;
+    expect(blocksOf(villagePicture(built(["addition", "a", 1]), none))).toEqual([]);
+  });
+
+  it("puts a house by its blocks, whatever else the words have, and moves what has a place of its own", () => {
+    const house: Picture = [
+      { word: "build", parts: [{ kind: "block", material: "stone", at: [4, 1, 4] }, { kind: "block", material: "stone", at: [6, 1, 6] }], placed: 2, building: 0 },
+      { word: "decor", lamps: [[5, 7]] },
+      { word: "chest", at: [1, 1] },
+    ];
+    const [dx, dz] = [-5, -5];
+    const placed = onSite(house, [0, 0]);
+    expect((placed[0] as Extract<Word, { word: "build" }>).at).toEqual([dx, dz]);
+    expect((placed[1] as Extract<Word, { word: "decor" }>).at).toEqual([dx, dz]);
+    expect((placed[2] as Extract<Word, { word: "chest" }>).at).toEqual([1 + dx, 1 + dz]);
+    // a pile with no place of its own starts where the world starts it, and is moved from there: its one block comes to the middle
+    const pile = onSite([{ word: "pile", count: 1, material: "stone" }], [0, 0]);
+    expect((pile[0] as Extract<Word, { word: "pile" }>).at).toEqual([0, 0]);
+    expect(blocksOf(pile).map((b) => [b.at[0], b.at[2]])).toEqual([[0, 0]]);
+  });
+});
+
+describe("The lawns", () => {
+  it("wait after the plots, one to a row, flat and with flowers, where the next themes will stand", () => {
+    const lawns = villagePicture(emptyProgress()).filter((w): w is Extract<Word, { word: "plot" }> => w.word === "plot" && w.state === "lawn");
+    expect(lawns.map((l) => l.at)).toEqual(ROW_Z.map((z) => [LAWN_X, z]));
+    const scene = sceneOf(lawns);
+    expect(scene.items.filter((i) => i.kind === "turf")).toHaveLength(2);
+    expect(scene.items.filter((i) => i.kind === "flower").length).toBeGreaterThanOrEqual(8);
+    expect(scene.items.some((i) => i.kind === "kerb" || i.kind === "sign")).toBe(false);
+  });
+});

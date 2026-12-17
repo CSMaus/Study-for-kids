@@ -1,0 +1,283 @@
+{
+  "site": {
+    "name": "블록 수학"
+  },
+  "nav": {
+    "skip": "본문으로 건너뛰기",
+    "label": "주 메뉴",
+    "menu": "메뉴",
+    "language": "언어",
+    "grownup": "어른용",
+    "village": "마을로 돌아가기",
+    "topic": "주제로 돌아가기"
+  },
+  "pages": {
+    "village": {
+      "lede": "여기에는 주제별 구역과 직접 지은 집이 있어요.",
+      "sandbox": "모래놀이터로"
+    },
+    "topic": {
+      "title": "주제",
+      "lede": "여기에 수업, 수업 시간에 짓는 집, 숙제로 짓는 집이 있을 거예요."
+    },
+    "lesson": {
+      "title": "수업",
+      "lede": "여기서 수업을 해요."
+    },
+    "house": {
+      "a": "수업 시간의 집",
+      "b": "숙제 집",
+      "lede": "여기서 블록으로 집을 지어요."
+    },
+    "sandbox": {
+      "title": "모래놀이터",
+      "lede": "여기서 블록으로 벽을 쌓고 꽃을 심을 수 있어요."
+    },
+    "grownup": {
+      "title": "어른용",
+      "lede": "여기에는 링크로 보내는 숙제와 끝낸 것의 표시가 있을 거예요."
+    }
+  },
+  "task": {
+    "label": "문제",
+    "progress": {
+      "step": "{{steps}}단계 중 {{step}}단계",
+      "house": "{{tasks}}문제 중 {{task}}번 · 짓는 중: {{part}}"
+    },
+    "answer": "답",
+    "submit": "답하기",
+    "hint": "힌트",
+    "next": "다음",
+    "restart": "처음부터",
+    "example": "예: {{example}}",
+    "toHouse": "집으로",
+    "feedback": {
+      "number": "숫자로 써 주세요",
+      "almost": "거의 맞았어요. 다시 해 봐요",
+      "advice": "천천히 해요. ‘힌트’를 눌러 봐요",
+      "right": "맞아요!"
+    },
+    "done": {
+      "lesson": {
+        "title": "수업을 마쳤어요!",
+        "text": "‘처음부터’를 누르면 새로운 문제가 나와요."
+      },
+      "house": {
+        "title": "집이 완성되었어요!",
+        "text": "밤에는 창문에 불이 켜져요"
+      },
+      "passed": "푼 문제: {{n}}개",
+      "examples": "문제 모음",
+      "withHint": "{{record}} · 힌트 사용"
+    }
+  },
+  "house": {
+    "codeLabel": "집 코드",
+    "codeHint": "이 코드를 어른에게 말해 줘요.",
+    "badCode": "이 링크로는 집이 열리지 않아요. 어른에게 링크를 다시 보내 달라고 해요."
+  },
+  "settings": {
+    "title": "설정",
+    "motion": "움직임 줄이기",
+    "motionHint": "켜면 화면에서 저절로 움직이는 것이 없어요."
+  },
+  "grownup": {
+    "title": "어른용",
+    "lede": "여기서 링크로 숙제를 내 주고, 한 일을 볼 수 있어요.",
+    "gate": {
+      "title": "어른을 위한 질문",
+      "text": "이것은 보호 장치가 아니라 실수로 누르는 것을 막는 문턱이에요. 페이지를 열려면 계산 문제를 풀어야 해요.",
+      "question": "{{a}} × {{b}}은(는) 얼마일까요?",
+      "answer": "어른을 위한 질문의 답",
+      "open": "열기",
+      "wrong": "답이 맞지 않아요. 계산 문제를 다시 풀어야 해요."
+    },
+    "homework": {
+      "title": "집에서 할 숙제",
+      "topic": "주제",
+      "house": "활동",
+      "topics": {
+        "addition": "덧셈과 뺄셈",
+        "multiplication": "곱셈"
+      },
+      "new": "새 숙제",
+      "step1": "1. 주제와 집을 골라요",
+      "step2": "2. 문제를 살펴봐요",
+      "step3": "3. 링크를 복사해서 보내요",
+      "task": "{{n}}. {{record}}. 단계별 답: {{answers}}",
+      "taskPart": "{{n}}. {{part}}: {{record}}. 단계별 답: {{answers}}",
+      "link": "숙제 링크",
+      "copy": "링크 복사",
+      "copied": "링크를 복사했어요.",
+      "copyFailed": "복사하지 못했어요. 칸에서 링크를 선택해 직접 복사할 수 있어요.",
+      "privacy": "링크에는 주제, 집, 예제 목록의 짧은 코드만 들어 있어요. 아이에 대한 정보는 없어요.",
+      "none": "집은 아직 짓는 중이에요. 집이 준비되면 숙제가 여기에 나타나요."
+    },
+    "about": {
+      "homework": "여기서 링크로 숙제를 내 줘요.",
+      "done": "여기서 마친 수업과 이미 나온 예제를 볼 수 있어요.",
+      "guide": "여기에 수업을 진행하는 방법이 있어요."
+    },
+    "code": {
+      "title": "마무리 코드",
+      "step4": "4. 수업이 끝나면 아이가 알려 주는 코드를 적어요",
+      "text": "집에서 할 집짓기의 마지막 문제를 풀면 아이가 코드를 보게 돼요. 아이가 통화로 읽어 주거나 화면 사진을 보내면, 여기서 코드를 확인할 수 있어요.",
+      "note": "코드는 보호 장치가 아니라 약속이에요. 앱이 주제, 집, 링크의 예제 목록으로 계산해요. 앱의 코드를 읽는 사람은 코드를 알아낼 수 있어요.",
+      "label": "코드",
+      "check": "확인",
+      "ok": "숙제를 마쳤어요: {{house}}, {{topic}}. 문제: {{records}}",
+      "wrong": "내 준 숙제 중에 이 코드는 없어요."
+    },
+    "done": {
+      "title": "한 일",
+      "local": "이 정보는 이 기기에만 있어요.",
+      "empty": "아직 마친 것이 없어요.",
+      "names": {
+        "addition": "덧셈",
+        "subtraction": "뺄셈",
+        "multiplication": "곱셈"
+      },
+      "lesson": "수업: {{topic}}",
+      "houseA": "수업 중 집: {{topic}}",
+      "houseB": "집에서 할 집: {{topic}}",
+      "day": "날짜: {{day}}",
+      "examples": "예제: {{examples}}",
+      "open": "끝내지 않음: {{name}}, {{steps}}단계 중 {{step}}단계",
+      "openHint": "끝내지 않음: {{name}}, {{steps}}단계 중 {{step}}단계. 힌트를 쓴 단계: {{hinted}}"
+    },
+    "examples": {
+      "title": "나온 예제",
+      "none": "아직 예제 묶음이 없어요.",
+      "row": "{{title}}: {{total}}개 중 {{seen}}개가 나왔어요",
+      "kinds": {
+        "pairs": "10 만들기 짝",
+        "add": "10을 넘는 덧셈",
+        "sub": "10을 넘는 뺄셈",
+        "mult": "곱셈"
+      },
+      "splits": "수 가르기",
+      "met": "나온 예제",
+      "never": "한 번도 안 나온 예제",
+      "noneMet": "아직 나온 예제가 없어요.",
+      "allMet": "모두 나왔어요.",
+      "times": "{{label}} ×{{n}}"
+    },
+    "guide": {
+      "title": "수업 진행 방법",
+      "order": "순서는 보여 주기, 함께 하기, 집 숙제로 내기예요.",
+      "time": "수업은 10분에서 15분 걸려요.",
+      "pace": "아이를 재촉하지 않아요.",
+      "hint": "힌트는 벌이 아니라 도움이에요."
+    },
+    "settings": {
+      "language": "앱 언어"
+    },
+    "reset": {
+      "title": "진행 상황 지우기",
+      "text": "마친 수업과 집이 사라지고 마을이 비어요. 설정은 그대로예요.",
+      "button": "진행 상황 지우기",
+      "confirm": "진행 상황을 지울까요? 되돌릴 수 없어요.",
+      "yes": "네, 지울게요",
+      "cancel": "취소",
+      "done": "진행 상황을 지웠어요. 마을이 비었어요."
+    }
+  },
+  "village": {
+    "plots": "주제 구역",
+    "night": "밤",
+    "day": "낮"
+  },
+  "topic": {
+    "plot": {
+      "addition": "덧셈과 뺄셈",
+      "multiplication": "곱셈"
+    },
+    "lessonName": {
+      "addition": "10을 넘는 덧셈",
+      "subtraction": "10을 넘는 뺄셈",
+      "multiplication": "2, 3, 5 곱하기"
+    },
+    "about": {
+      "addition": "여기서 10을 넘는 덧셈과 뺄셈을 배워요.",
+      "multiplication": "여기서 2, 3, 5 곱하기를 배워요."
+    },
+    "tile": {
+      "lesson": "수업: {{name}}",
+      "houseA": "수업 시간 집짓기",
+      "houseB": "숙제 집짓기"
+    },
+    "note": {
+      "lesson": "여기서 세는 방법을 보여 줘요. 한 걸음씩 따라가요.",
+      "houseA": "문제를 풀고 어른과 함께 집을 지어요.",
+      "houseB": "이 집은 집에서 혼자 지어요."
+    },
+    "done": "완료"
+  },
+  "sandbox": {
+    "supply": "블록 수",
+    "supplyNote": "내가 가진 블록의 수",
+    "seedsNote": "심을 수 있는 꽃의 수",
+    "hint": "반듯한 벽: 줄마다 블록의 수가 같아요.",
+    "left": "남은 블록: {{n}}",
+    "seeds": "남은 씨앗: {{n}}",
+    "mode": "하고 싶은 것",
+    "modes": {
+      "build": "쌓기",
+      "break": "부수기",
+      "plant": "꽃 심기"
+    },
+    "clear": "모두 치우기",
+    "material": "블록",
+    "materials": {
+      "stone": "돌",
+      "planks": "나무판자",
+      "earth": "흙"
+    },
+    "walls": "만들어진 벽",
+    "wallButton": "{{rows}}줄 × {{perRow}}개",
+    "line": {
+      "empty": "블록 {{supply}}개. 반듯한 벽을 쌓아 보세요",
+      "placed": "{{supply}}개 중 {{placed}}개를 놓았어요",
+      "question": "반듯한 벽이 될까요?",
+      "wall": {
+        "one": "{{perRow}}개씩 {{rows}}줄 = {{total}}",
+        "few": "{{perRow}}개씩 {{rows}}줄 = {{total}}",
+        "many": "{{perRow}}개씩 {{rows}}줄 = {{total}}"
+      },
+      "thick": "{{height}} · {{across}} · {{deep}} = {{total}}",
+      "seeds": "씨앗 {{seeds}}개. 반듯한 꽃밭을 만들어 보세요",
+      "bed": {
+        "one": "꽃밭: {{perRow}}개씩 {{rows}}줄 = {{total}}",
+        "few": "꽃밭: {{perRow}}개씩 {{rows}}줄 = {{total}}",
+        "many": "꽃밭: {{perRow}}개씩 {{rows}}줄 = {{total}}"
+      },
+      "count": "꽃밭의 꽃: {{flowers}}송이"
+    }
+  },
+  "world": {
+    "label": "블록으로 만든 세계",
+    "loading": "세계를 불러오는 중…",
+    "empty": {
+      "title": "세계를 만드는 중이에요",
+      "text": "여기에 블록 세계가 나타나요."
+    },
+    "unavailable": {
+      "title": "3D 그림을 볼 수 없어요",
+      "text": "이 브라우저는 3D 그림을 보여 주지 않아요. 다른 브라우저나 다른 기기를 써 보세요."
+    }
+  },
+  "state": {
+    "loading": {
+      "title": "불러오는 중…"
+    },
+    "error": {
+      "title": "문제가 생겼어요",
+      "text": "페이지가 열리지 않았어요. 다시 해 보거나 마을로 돌아가세요.",
+      "retry": "다시 해 보기"
+    },
+    "notFound": {
+      "title": "그런 페이지는 없어요",
+      "text": "마을로 돌아가서 다른 페이지를 골라요."
+    }
+  }
+}

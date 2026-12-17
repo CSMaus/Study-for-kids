@@ -1,0 +1,32 @@
+{
+  "lines": {
+    "part.back": "back and side walls",
+    "part.front": "front wall",
+    "part.roof": "lower layer of the roof",
+    "part.top": "upper layer of the roof",
+    "part.path": "path",
+    "part.garden": "big garden",
+    "part.small": "small garden",
+    "record": "{{r}} · {{c}} = ?",
+    "condition.back": "Back and side walls. Rows: {{r}}. Blocks in each row: {{c}}.",
+    "condition.front": "Front wall. Rows: {{r}}. Blocks in each row: {{c}}.",
+    "condition.roof": "Lower layer of the roof. Rows: {{r}}. Blocks in each row: {{c}}.",
+    "condition.top": "Upper layer of the roof. Rows: {{r}}. Blocks in each row: {{c}}.",
+    "condition.path": "Path. Rows: {{r}}. Tiles in each row: {{c}}.",
+    "condition.garden": "Big garden. Rows: {{r}}. Flowers in each row: {{c}}.",
+    "condition.small": "Small garden. Rows: {{r}}. Flowers in each row: {{c}}.",
+    "question": "How many blocks are needed in all?",
+    "question.path": "How many tiles are needed in all?",
+    "question.garden": "How many flowers are needed in all?",
+    "hint.2": "Count by rows. Each row has {{c}}. Add {{c}} as many times as there are rows: {{c}} + {{c}}",
+    "hint.3": "Count by rows. Each row has {{c}}. Add {{c}} as many times as there are rows: {{c}} + {{c}} + {{c}}",
+    "hint.5": "Count by rows. Each row has {{c}}. Add {{c}} as many times as there are rows: {{c}} + {{c}} + {{c}} + {{c}} + {{c}}",
+    "hint.6": "Count by rows. Each row has {{c}}. Add {{c}} as many times as there are rows: {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}}",
+    "hint.9": "Count by rows. Each row has {{c}}. Add {{c}} as many times as there are rows: {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}}",
+    "summary.2": "{{r}} · {{c}} = {{c}} + {{c}} = {{total}}",
+    "summary.3": "{{r}} · {{c}} = {{c}} + {{c}} + {{c}} = {{total}}",
+    "summary.5": "{{r}} · {{c}} = {{c}} + {{c}} + {{c}} + {{c}} + {{c}} = {{total}}",
+    "summary.6": "{{r}} · {{c}} = {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} = {{total}}",
+    "summary.9": "{{r}} · {{c}} = {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} = {{total}}"
+  }
+}

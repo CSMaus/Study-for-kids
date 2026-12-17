@@ -1,0 +1,21 @@
+{
+  "lines": {
+    "sub.1.record": "{{b}} − {{e}} = ?",
+    "sub.2.record": "10 − {{k}} = ?",
+    "sub.numbers.record": "{{a}} − {{b}} = ?",
+    "sub.1.condition": "Stone blocks in all: {{a}}. In the first frame: 10. In the second frame: {{e}}.\nBlocks to take away: {{b}}. First we take away all the blocks from the second frame.",
+    "sub.1.question": "How many more blocks must be taken away from the first frame after that?",
+    "sub.1.hint": "In all we must take away {{b}}. From the second frame we take away {{e}}. The number {{b}} is made of {{e}} and one more part. Find it.",
+    "sub.1.summary": "{{b}} = {{e}} + {{k}}",
+    "sub.2.visible.condition": "Blocks in the first frame: 10. Blocks we take away from it: {{k}}. These blocks are replaced by earth blocks.",
+    "sub.2.covered.condition": "Stone blocks in the first frame: 10. Blocks we take away from it: {{k}}.",
+    "sub.2.question": "How many stone blocks will be left in the first frame?",
+    "sub.2.visible.hint": "Count only the stone blocks. The earth blocks will be taken away.",
+    "sub.2.covered.hint": "The blocks we take away are replaced by earth blocks. Count the stone blocks.",
+    "sub.2.summary": "{{a}} − {{b}} = {{a}} − {{e}} − {{k}} = {{diff}}",
+    "sub.numbers.condition": "Stone blocks there were: {{a}}. Blocks taken away: {{b}}. The blocks are in a chest.",
+    "sub.numbers.question": "How many stone blocks are left?",
+    "sub.numbers.hint": "The blocks are laid out. First take all the blocks away from the second frame. Then take away the rest from the first.",
+    "sub.numbers.summary": "{{a}} − {{b}} = {{a}} − {{e}} − {{k}} = {{diff}}"
+  }
+}

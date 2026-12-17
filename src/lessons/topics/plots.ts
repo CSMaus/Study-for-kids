@@ -1,0 +1,252 @@
+import { builtHouses, occasionKey } from "@/lessons/engine";
+import type { Progress } from "@/lessons/engine";
+import { topicOf } from "@/lessons/topics";
+import { KERB_WIDTH, PLOT_LEAST, PLOT_MOST, PILE_START, extentOf } from "@/world/vocabulary";
+import type { Picture, Vec2, Word } from "@/world/vocabulary";
+import { houseFinale as addsubFinale, houseParts as addsubParts } from "./house-addsub";
+import { houseFinale as multFinale, houseParts as multParts } from "./house-mult";
+
+/**
+ * the plots of the village (docs/story-pack-k1/41-village.md): the ground of the themes the child can go to. a plot
+ * is a name in the address (/topics/<plot>), the lessons that stand on it, and the topic whose two houses are built
+ * on it. a plot has two sites, one for each house: a built house stands on its site as the house of its lesson was
+ * built, with all its yard, and a site not built yet is marked and empty. the plots after the last theme are lawns that
+ * wait for one. the village and the page of a theme read this list and the progress of the engine, and nothing else.
+ */
+
+export type HouseWhich = "a" | "b";
+export const HOUSE_WHICH: readonly HouseWhich[] = ["a", "b"];
+
+/**
+ * the finished house of a topic, as the topic of the houses gives it (`houseParts` of its folder): every part standing.
+ * `examples` are the names of the examples the lesson was made of, when it was made of a list (a link of homework, or
+ * the record of a lesson the account of the device weighed); a topic whose house depends on its examples takes them,
+ * and one whose house depends on the seed alone does not look at them
+ */
+export type HouseParts = (which: HouseWhich, seed: number, examples?: readonly string[]) => Picture;
+
+export type Plot = {
+  /** the name in the address and the id of the plot in the world */
+  readonly id: string;
+  /** the topics of the registry whose lessons are on the plot, in the order of the lessons; an address of any of them shows this plot */
+  readonly lessons: readonly string[];
+  /** the topic whose houses are built on the plot */
+  readonly houses: string;
+  /** the finished house of the topic by day, with no cat and no night; null for a topic whose houses are not described yet */
+  readonly parts: HouseParts | null;
+  /** the finished house with the cat of the reward, which is what the village shows at night; the house is the same as `parts` */
+  readonly finale: HouseParts | null;
+  /** the ground a house of the topic takes with all its yard, when the topic of the houses says it (`houseSize`); null when it does not, and the size is then read off the house (`yardSize`) */
+  readonly size: ((which: HouseWhich) => Vec2) | null;
+};
+
+export const PLOTS: readonly Plot[] = [
+  { id: "addition", lessons: ["addition", "subtraction"], houses: "addition", parts: addsubParts, finale: addsubFinale, size: null },
+  { id: "multiplication", lessons: ["multiplication"], houses: "multiplication", parts: multParts, finale: multFinale, size: null },
+];
+
+/** the plot an address names: by its own name or by the name of one of its lessons; null when the village has no such plot */
+export function plotOf(name: string): Plot | null {
+  return PLOTS.find((plot) => plot.id === name || plot.lessons.includes(name)) ?? null;
+}
+
+// ---------------------------------------------------------------------------------------------------- the ground
+
+/** the room round the yard of a house inside the rim of its site, and between sites: along a row, and from one row to the next (where the signs stand) */
+export const YARD_PAD = KERB_WIDTH + 0.2;
+export const SITE_GAP = 1;
+export const ROW_GAP = 2;
+/** the width of a lawn that waits for a theme, and the middle of the village across the picture */
+export const LAWN_WIDTH = 6;
+export const VILLAGE_Z = 2;
+/** the size of a site when no house says what it needs */
+export const SITE_LEAST: Vec2 = [5, 5];
+/** how many seeds of each house are tried to find the most room a house of a topic may take */
+export const SAMPLE_SEEDS = 40;
+
+/** the id of the lawn after the plots, counted from the plots there are: the third plot of the village, the fourth */
+export const lawnId = (row: number): string => `lawn-${PLOTS.length + 1 + row}`;
+
+const round = (n: number): number => Math.round(n * 1e6) / 1e6;
+
+/** the ground that a picture of a house takes with all that is named in it (walls, roof, garden, path, fence, lamps, the cat), whole blocks, with the room inside the rim; null when it names nothing */
+export function yardSize(house: Picture): Vec2 | null {
+  const box = extentOf(house);
+  if (!box) return null;
+  return [Math.ceil(round(box.x[1] - box.x[0] + 2 * YARD_PAD)), Math.ceil(round(box.z[1] - box.z[0] + 2 * YARD_PAD))];
+}
+
+/** where the sites and the lawns of the village stand for a size of site: a row for each plot, the sites a and b, and after them the lawn */
+export type Layout = {
+  readonly size: Vec2;
+  readonly lawnSize: Vec2;
+  readonly site: (row: number, which: HouseWhich) => Vec2;
+  readonly lawn: (row: number) => Vec2;
+};
+
+export function layoutOf(size: Vec2): Layout {
+  const [w, d] = size;
+  const across = 2 * w + LAWN_WIDTH + 2 * SITE_GAP;
+  const deep = PLOTS.length * d + (PLOTS.length - 1) * ROW_GAP;
+  const left = -across / 2;
+  const siteX: Record<HouseWhich, number> = { a: left + w / 2, b: left + w + SITE_GAP + w / 2 };
+  const z = (row: number): number => VILLAGE_Z - deep / 2 + d / 2 + row * (d + ROW_GAP);
+  return {
+    size,
+    lawnSize: [LAWN_WIDTH, d],
+    site: (row, which) => [siteX[which], z(row)],
+    lawn: (row) => [left + 2 * w + 2 * SITE_GAP + LAWN_WIDTH / 2, z(row)],
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------- what was built
+
+/** a house that was built: which of the two, the seed of its tasks, and the examples it was made of when the record has them: they make its parts */
+export type Built = { readonly which: HouseWhich; readonly seed: number; readonly examples?: readonly string[] };
+
+// the key of a house: its topic, the house, and the seed or the code of its examples after a question mark when the address had one
+const HOUSE_KEY = /^([^/?]+)\/house\/(a|b)(?:\?[A-Za-z0-9_-]+)?$/;
+
+/** the houses of a plot that were built, each house once: the last of the record when it was built twice, from any of the topics of the plot */
+export function builtOf(progress: Progress, plot: Plot): Built[] {
+  const names = new Set([plot.houses, ...plot.lessons]);
+  const found = new Map<HouseWhich, Built>();
+  for (const key of builtHouses(progress)) {
+    const match = HOUSE_KEY.exec(key);
+    if (!match || !names.has(match[1])) continue;
+    const done = progress.done[key];
+    const examples = done.examples?.map((example) => example.key);
+    found.set(match[2] as HouseWhich, { which: match[2] as HouseWhich, seed: done.seed, ...(examples && examples.length > 0 ? { examples } : {}) });
+  }
+  return HOUSE_WHICH.flatMap((which) => found.get(which) ?? []);
+}
+
+/** whether the lesson of a topic was finished */
+export function lessonDone(progress: Progress, topic: string): boolean {
+  return occasionKey(topicOf(topic)?.lesson.id ?? `${topic}/lesson`) in progress.done;
+}
+
+/** whether a house of a plot was built */
+export function houseDone(progress: Progress, plot: Plot, which: HouseWhich): boolean {
+  return builtOf(progress, plot).some((built) => built.which === which);
+}
+
+/** how many houses are built in the village, which is whether it has a night to show */
+export function builtCount(progress: Progress): number {
+  return PLOTS.reduce((sum, plot) => sum + builtOf(progress, plot).length, 0);
+}
+
+// ---------------------------------------------------------------------------------------------------- the picture
+
+/** the finished house of a plot with the cat of the reward, or null when its topic has none (yet) */
+export type PartsOf = (plot: Plot, which: HouseWhich, seed: number, examples?: readonly string[]) => Picture | null;
+
+/** the house of a plot as the topic gives it, with the cat; null when it gives none, or fails: a broken house leaves its site empty and the village stands */
+export const housePartsOf: PartsOf = (plot, which, seed, examples) => {
+  try {
+    const make = plot.finale ?? plot.parts;
+    return make ? make(which, seed, examples) : null;
+  } catch {
+    return null;
+  }
+};
+
+/** a word moved by x and z, when it has a place to move */
+function moved(word: Word, dx: number, dz: number): Word {
+  const at = (from: Vec2 | undefined): Vec2 => [(from?.[0] ?? 0) + dx, (from?.[1] ?? 0) + dz];
+  switch (word.word) {
+    case "build":
+      return { ...word, at: at(word.at) };
+    case "decor":
+      // a house of the village stands whole at once, as it stood when it was built
+      return { ...word, at: at(word.at), standing: true };
+    case "finale":
+      return { ...word, at: at(word.at) };
+    case "pile":
+      return { ...word, at: at(word.at ?? PILE_START) };
+    case "chest":
+      return { ...word, at: [word.at[0] + dx, word.at[1] + dz] };
+    case "bush":
+      return { ...word, at: [word.at[0] + dx, word.at[1] + dz] };
+    default:
+      return word;
+  }
+}
+
+/**
+ * the house put so that the middle of all that is named in it (walls, roof, garden, path, fence, lamps and the cat) is
+ * the middle of the site, and nothing is left out: a site is as big as the yard of its house. the night and the cat of
+ * the reward are kept in the words, so that a house stands in the same place by day and by night; the village leaves them
+ * out by day (`villagePicture`)
+ */
+export function onSite(house: Picture, centre: Vec2): Picture {
+  const box = extentOf(house);
+  if (!box) return house;
+  const dx = centre[0] - (box.x[0] + box.x[1]) / 2;
+  const dz = centre[1] - (box.z[0] + box.z[1]) / 2;
+  return house.map((word) => moved(word, dx, dz));
+}
+
+/** the most of the ground that a list of sizes takes, each way */
+const biggest = (sizes: readonly (Vec2 | null)[]): Vec2 | null => {
+  const real = sizes.filter((size): size is Vec2 => size !== null);
+  return real.length === 0 ? null : [Math.max(...real.map((s) => s[0])), Math.max(...real.map((s) => s[1]))];
+};
+
+const yardOfHouse = (house: Picture | null): Vec2 | null => (house ? yardSize(house) : null);
+
+/** what the houses a topic can make take: what the topic says, or else the most of the seeds tried */
+export function sampleSize(plot: Plot, partsOf: PartsOf): Vec2 | null {
+  const sizes = HOUSE_WHICH.flatMap((which) => (plot.size ? [plot.size(which)] : Array.from({ length: SAMPLE_SEEDS }, (_, seed) => yardOfHouse(partsOf(plot, which, seed)))));
+  return biggest(sizes);
+}
+
+/** what the houses that were built take, each from the seed and the examples it was built from */
+const builtSize = (plot: Plot, partsOf: PartsOf, built: readonly Built[]): Vec2 | null => biggest(built.map((b) => yardOfHouse(partsOf(plot, b.which, b.seed, b.examples))));
+
+const clampSite = (n: number): number => Math.min(PLOT_MOST, Math.max(PLOT_LEAST, n));
+const sampled = new WeakMap<PartsOf, Map<string, Vec2 | null>>();
+
+/**
+ * the size of the site of every plot of the village: the ground the biggest house of any plot takes with its yard, so
+ * that the sites are alike and every house stands whole on its own. the houses a topic can make are sampled once; a
+ * house built from a seed that was not sampled is measured as well, so no house is ever left without room
+ */
+export function siteSizeOf(progress: Progress, partsOf: PartsOf = housePartsOf): Vec2 {
+  const cache = sampled.get(partsOf) ?? new Map<string, Vec2 | null>();
+  sampled.set(partsOf, cache);
+  const sizes: (Vec2 | null)[] = [SITE_LEAST];
+  for (const plot of PLOTS) {
+    if (!cache.has(plot.id)) cache.set(plot.id, sampleSize(plot, partsOf));
+    sizes.push(cache.get(plot.id) ?? null, builtSize(plot, partsOf, builtOf(progress, plot)));
+  }
+  const [wide, deep] = biggest(sizes) ?? SITE_LEAST;
+  return [clampSite(wide), clampSite(deep)];
+}
+
+/**
+ * the village for the progress of a child: every plot with its two sites, marked; a built house on its site, with its
+ * yard and all; and the lawns that wait for the next themes. what is built is read from the record of the engine, so
+ * it stands on the next visit. by night the cat of the reward sits by each house that was built.
+ */
+export function villagePicture(progress: Progress, partsOf: PartsOf = housePartsOf, night = false): Picture {
+  const layout = layoutOf(siteSizeOf(progress, partsOf));
+  const words: Word[] = [];
+  PLOTS.forEach((plot, row) => {
+    const built = builtOf(progress, plot);
+    for (const which of HOUSE_WHICH) {
+      const at = layout.site(row, which);
+      words.push({ word: "plot", at, size: layout.size, id: plot.id, state: "empty" });
+      const mine = built.find((b) => b.which === which);
+      const house = mine ? partsOf(plot, which, mine.seed, mine.examples) : null;
+      if (house) words.push(...onSite(house, at).filter((word) => night || word.word !== "finale"));
+    }
+  });
+  PLOTS.forEach((_, row) => words.push({ word: "plot", at: layout.lawn(row), size: layout.lawnSize, id: lawnId(row), state: "lawn" }));
+  return words;
+}
+
+/** the plot a tap of the world means: a plot of the village, not a lawn; null for any other tap */
+export function plotOfTap(tap: { kind: string; id?: string }): Plot | null {
+  return tap.kind === "plot" && tap.id !== undefined ? (PLOTS.find((plot) => plot.id === tap.id) ?? null) : null;
+}

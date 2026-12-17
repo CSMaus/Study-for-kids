@@ -1,0 +1,186 @@
+import { buildLesson, isSeed } from "./build";
+import type { Source } from "./build";
+import { start, summaryOf } from "./run";
+import type { Account } from "./account";
+import type { Form, Lesson, LessonSpec, Run } from "./types";
+
+// what is kept of a child's way through the lessons, as plain data under a version number. the shell keeps the
+// record in the browser (lib/store.ts holds it under one name); here it is made, read back and told how to go on.
+// a record that is not as expected is read as the part of it that is, never as a failure.
+
+export const PROGRESS_VERSION = 1;
+
+/** an example of a finished lesson: the key it is told by, and whether the hint was asked for on it. the child is not shown the mark; the page of the grown-up is */
+export type DoneExample = { readonly key: string; readonly hinted: boolean };
+
+/** a lesson or a house that was finished: which, with what seed, on what day (year-month-day, no time) and which examples */
+export type Done = {
+  readonly form: Form;
+  readonly seed: number;
+  readonly day?: string;
+  readonly examples?: readonly DoneExample[];
+};
+
+export type Progress = {
+  readonly version: typeof PROGRESS_VERSION;
+  /** the lessons and houses begun and not finished, by occasion: each goes on from the same step */
+  readonly open: Readonly<Record<string, Run>>;
+  /** the lessons and houses finished, by occasion */
+  readonly done: Readonly<Record<string, Done>>;
+};
+
+export function emptyProgress(): Progress {
+  return { version: PROGRESS_VERSION, open: {}, done: {} };
+}
+
+/** the name under which an occasion is kept: the lesson of a topic, a house; a house from an address has its seed (or the code of its examples) in it */
+export function occasionKey(base: string, seed?: number | string): string {
+  return seed === undefined ? base : `${base}?${seed}`;
+}
+
+const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+const isWhole = (x: unknown): x is number => typeof x === "number" && Number.isSafeInteger(x) && x >= 0;
+const isDay = (x: unknown): x is string => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x);
+
+/** whether every kind of the lesson has a generator with a list of its examples, so that a lesson can be made from keys */
+const listed = (spec: LessonSpec): boolean => spec.plan.every((entry) => spec.kinds[entry.kind]?.generator.list !== undefined);
+
+/** a stored run, or null when it cannot be a run of this lesson: it is checked against the lesson its seed, or its examples, build */
+function readRun(raw: unknown, spec: LessonSpec): { run: Run; lesson: Lesson } | null {
+  if (!isRecord(raw) || !isSeed(raw.seed) || !isWhole(raw.step) || !isWhole(raw.wrong)) return null;
+  if (raw.phase !== "asking" && raw.phase !== "solved" && raw.phase !== "finished") return null;
+  if (typeof raw.hintShown !== "boolean" || !Array.isArray(raw.hinted) || !raw.hinted.every(isWhole)) return null;
+  // a run kept before the examples were kept has neither the steps of second tries nor the examples
+  if (raw.slipped !== undefined && (!Array.isArray(raw.slipped) || !raw.slipped.every(isWhole))) return null;
+  if (raw.tasks !== undefined && (!Array.isArray(raw.tasks) || !raw.tasks.every((key) => typeof key === "string"))) return null;
+  const feedback = raw.feedback;
+  if (feedback !== null && feedback !== "number" && feedback !== "almost" && feedback !== "advice" && feedback !== "right") return null;
+  let lesson: Lesson;
+  try {
+    // the examples the run was begun with are the lesson; a lesson none of whose generators has a list comes from its seed alone
+    lesson = buildLesson(spec, raw.seed, listed(spec) ? (raw.tasks as string[] | undefined) : undefined);
+  } catch {
+    return null;
+  }
+  const inside = raw.phase === "finished" ? raw.step === lesson.steps.length : raw.step < lesson.steps.length;
+  const steps = lesson.steps.length;
+  if (!inside || raw.hinted.some((i) => i >= steps) || (raw.slipped as number[] | undefined)?.some((i) => i >= steps)) return null;
+  const sorted = (list: readonly number[]) => [...list].sort((a, b) => a - b);
+  return {
+    lesson,
+    run: {
+      seed: raw.seed,
+      step: raw.step,
+      phase: raw.phase,
+      wrong: raw.wrong,
+      hintShown: raw.hintShown,
+      hinted: sorted(raw.hinted),
+      slipped: sorted((raw.slipped as number[] | undefined) ?? []),
+      tasks: lesson.ids,
+      feedback,
+    },
+  };
+}
+
+function readExamples(raw: unknown): DoneExample[] | null {
+  if (!Array.isArray(raw)) return null;
+  const out: DoneExample[] = [];
+  for (const item of raw) {
+    if (!isRecord(item) || typeof item.key !== "string" || typeof item.hinted !== "boolean") return null;
+    out.push({ key: item.key, hinted: item.hinted });
+  }
+  return out;
+}
+
+/** the record a stored value holds; whatever is not as expected is dropped, a different version gives an empty record. never throws */
+export function parseProgress(raw: unknown): Progress {
+  if (!isRecord(raw) || raw.version !== PROGRESS_VERSION) return emptyProgress();
+  const open: Record<string, Run> = {};
+  if (isRecord(raw.open)) {
+    for (const [key, value] of Object.entries(raw.open)) {
+      // a run is held as it was; whether it still fits its lesson is decided when the lesson is known (resume)
+      if (isRecord(value) && isSeed(value.seed) && isWhole(value.step) && typeof value.phase === "string") open[key] = value as unknown as Run;
+    }
+  }
+  const done: Record<string, Done> = {};
+  if (isRecord(raw.done)) {
+    for (const [key, value] of Object.entries(raw.done)) {
+      if (isRecord(value) && (value.form === "lesson" || value.form === "house") && isSeed(value.seed)) {
+        const examples = readExamples(value.examples);
+        done[key] = { form: value.form, seed: value.seed, ...(isDay(value.day) ? { day: value.day } : {}), ...(examples ? { examples } : {}) };
+      }
+    }
+  }
+  return { version: PROGRESS_VERSION, open, done };
+}
+
+const sameList = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((key, i) => key === b[i]);
+
+/**
+ * where a child goes on at an occasion. a run kept for it is taken up at the very step it stopped at, with the very
+ * examples it was begun with, when the address asks for no seed or for that very one (or, for a list of examples,
+ * for that very list); otherwise the lesson is a new one: from the list of the address, or from the seed of the
+ * address, or, when the address has none, from `freshSeed`, which the shell makes anew at every entry and at "start
+ * over", with the `account` of the device weighing the choice of examples.
+ */
+export function resume(
+  progress: Progress,
+  key: string,
+  spec: LessonSpec,
+  options: { seed?: number; tasks?: readonly string[]; freshSeed: number; account?: Account },
+): { lesson: Lesson; run: Run } {
+  const kept = readRun(progress.open[key], spec);
+  if (kept) {
+    if (options.tasks) {
+      if (sameList(kept.run.tasks, options.tasks)) return kept;
+    } else if (options.seed === undefined || options.seed === kept.run.seed) return kept;
+  }
+  const lesson = freshLesson(spec, options);
+  return { lesson, run: start(lesson) };
+}
+
+/**
+ * the lesson a shell makes anew, at an entry or at "start over": from the list of examples of the address, or from
+ * the seed of the address (which gives the same examples on any device, so no account weighs them), or from a fresh
+ * seed with the account of the device weighing the choice. a list has no seed of its own: the lesson is named 0 then
+ */
+export function freshLesson(spec: LessonSpec, options: { seed?: number; tasks?: readonly string[]; freshSeed: number; account?: Account }): Lesson {
+  const source: Source | undefined = options.tasks ?? (options.seed === undefined ? options.account : undefined);
+  return buildLesson(spec, options.seed ?? (options.tasks ? 0 : options.freshSeed), source);
+}
+
+/**
+ * the record with the child's place at an occasion put in it: a finished lesson moves from open to done, with its
+ * examples and the hint marks, and with `day` (year-month-day) when the shell gives one: the engine reads no clock
+ */
+export function keep(progress: Progress, key: string, lesson: Lesson, run: Run, day?: string): Progress {
+  const open = { ...progress.open };
+  const done = { ...progress.done };
+  if (run.phase === "finished") {
+    delete open[key];
+    const examples = summaryOf(lesson, run).examples.map((example) => ({ key: example.key, hinted: example.hinted }));
+    done[key] = { form: lesson.form, seed: lesson.seed, ...(day && isDay(day) ? { day } : {}), examples };
+  } else {
+    open[key] = run;
+  }
+  return { version: PROGRESS_VERSION, open, done };
+}
+
+/** the record without what was kept open at an occasion, for "start over" */
+export function forget(progress: Progress, key: string): Progress {
+  const open = { ...progress.open };
+  delete open[key];
+  return { version: PROGRESS_VERSION, open, done: progress.done };
+}
+
+/** whether an occasion was ever finished */
+export function isDone(progress: Progress, key: string): boolean {
+  return key in progress.done;
+}
+
+/** the occasions of finished houses: the houses the village shows as built */
+export function builtHouses(progress: Progress): string[] {
+  return Object.entries(progress.done)
+    .filter(([, done]) => done.form === "house")
+    .map(([key]) => key);
+}

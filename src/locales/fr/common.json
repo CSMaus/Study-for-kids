@@ -1,0 +1,283 @@
+{
+  "site": {
+    "name": "Maths en blocs"
+  },
+  "nav": {
+    "skip": "Aller au contenu",
+    "label": "Menu principal",
+    "menu": "Menu",
+    "language": "Langue",
+    "grownup": "Pour les adultes",
+    "village": "Retour au village",
+    "topic": "Retour au thème"
+  },
+  "pages": {
+    "village": {
+      "lede": "Ici se trouvent les parcelles des thèmes et les maisons que tu as construites.",
+      "sandbox": "Au bac à sable"
+    },
+    "topic": {
+      "title": "Thème",
+      "lede": "Ici, tu trouveras une leçon, une maison à faire pendant la leçon et une maison à faire chez toi."
+    },
+    "lesson": {
+      "title": "Leçon",
+      "lede": "Ici, tu feras ta leçon."
+    },
+    "house": {
+      "a": "Maison de la leçon",
+      "b": "Maison à faire chez toi",
+      "lede": "Ici, tu construiras une maison avec des blocs."
+    },
+    "sandbox": {
+      "title": "Bac à sable",
+      "lede": "Ici, tu peux construire des murs avec des blocs et planter des fleurs."
+    },
+    "grownup": {
+      "title": "Pour les adultes",
+      "lede": "Ici, il y aura les devoirs envoyés par lien et la marque de ce qui est fait."
+    }
+  },
+  "task": {
+    "label": "Exercice",
+    "progress": {
+      "step": "Étape {{step}} sur {{steps}}",
+      "house": "Exercice {{task}} sur {{tasks}} · on construit : {{part}}"
+    },
+    "answer": "Réponse",
+    "submit": "Répondre",
+    "hint": "Indice",
+    "next": "Suivant",
+    "restart": "Recommencer",
+    "example": "Exemple : {{example}}",
+    "toHouse": "Vers la maison",
+    "feedback": {
+      "number": "Écris un nombre avec des chiffres",
+      "almost": "Presque. Essaie encore",
+      "advice": "Prends ton temps. Appuie sur « Indice », il va t'aider",
+      "right": "Bravo !"
+    },
+    "done": {
+      "lesson": {
+        "title": "Leçon terminée !",
+        "text": "Appuie sur « Recommencer » et les exemples seront nouveaux."
+      },
+      "house": {
+        "title": "La maison est prête !",
+        "text": "La nuit, les fenêtres s'allument"
+      },
+      "passed": "Exercices faits : {{n}}",
+      "examples": "Exemples",
+      "withHint": "{{record}} · avec un indice"
+    }
+  },
+  "house": {
+    "codeLabel": "Code de la maison",
+    "codeHint": "Dis ce code à l'adulte.",
+    "badCode": "Ce lien n'ouvre pas de maison. Demande à l'adulte de te l'envoyer encore une fois."
+  },
+  "settings": {
+    "title": "Réglages",
+    "motion": "Moins de mouvement",
+    "motionHint": "Quand c'est activé, rien ne bouge tout seul à l'écran."
+  },
+  "grownup": {
+    "title": "Pour les adultes",
+    "lede": "Ici, les devoirs se donnent par un lien et on voit ce qui a été fait.",
+    "gate": {
+      "title": "Une question pour un adulte",
+      "text": "Ce n'est pas une protection, seulement une barrière contre un appui par hasard. Pour ouvrir la page, il faut résoudre le calcul.",
+      "question": "Combien font {{a}} × {{b}} ?",
+      "answer": "Réponse à la question pour un adulte",
+      "open": "Ouvrir",
+      "wrong": "La réponse ne convient pas. Il faut résoudre le calcul de nouveau."
+    },
+    "homework": {
+      "title": "Devoirs à la maison",
+      "topic": "Thème",
+      "house": "Activité",
+      "topics": {
+        "addition": "Addition et soustraction",
+        "multiplication": "Multiplication"
+      },
+      "new": "Nouveau devoir",
+      "step1": "1. Choisis le thème et la maison",
+      "step2": "2. Regarde les exercices",
+      "step3": "3. Copie le lien et envoie-le",
+      "task": "{{n}}. {{record}}. Réponses par étape : {{answers}}",
+      "taskPart": "{{n}}. {{part}} : {{record}}. Réponses par étape : {{answers}}",
+      "link": "Lien du devoir",
+      "copy": "Copier le lien",
+      "copied": "Le lien est copié.",
+      "copyFailed": "La copie n'a pas marché. Le lien peut être sélectionné dans le champ et copié à la main.",
+      "privacy": "Le lien ne contient que le thème, la maison et un court code de la liste d'exemples. Rien sur l'enfant n'y figure.",
+      "none": "Les maisons sont encore en construction. Le devoir apparaîtra ici quand une maison sera prête."
+    },
+    "about": {
+      "homework": "Ici, on donne les devoirs par un lien.",
+      "done": "Ici, on voit quelles leçons sont terminées et quels exemples sont déjà sortis.",
+      "guide": "Ici se trouve la note sur la façon de mener une leçon."
+    },
+    "code": {
+      "title": "Code de fin",
+      "step4": "4. Après la leçon, saisis le code que l'enfant te dit",
+      "text": "Après le dernier exercice de la maison à faire à la maison, l'enfant voit un code. Il le dit au téléphone ou envoie une capture d'écran, et ici le code peut être vérifié.",
+      "note": "Le code n'est pas une protection, seulement une convention : l'application le calcule à partir du thème, de la maison et de la liste d'exemples du lien. Qui lit le code de l'application peut l'obtenir.",
+      "label": "Code",
+      "check": "Vérifier",
+      "ok": "Devoir terminé : {{house}}, {{topic}}. Exercices : {{records}}",
+      "wrong": "Aucun des devoirs donnés n'a ce code."
+    },
+    "done": {
+      "title": "Ce qui a été fait",
+      "local": "Ces informations ne sont que sur cet appareil.",
+      "empty": "Rien n'a encore été terminé.",
+      "names": {
+        "addition": "addition",
+        "subtraction": "soustraction",
+        "multiplication": "multiplication"
+      },
+      "lesson": "Leçon : {{topic}}",
+      "houseA": "Maison de la leçon : {{topic}}",
+      "houseB": "Maison à faire à la maison : {{topic}}",
+      "day": "Date : {{day}}",
+      "examples": "Exemples : {{examples}}",
+      "open": "Pas terminé : {{name}}, étape {{step}} sur {{steps}}",
+      "openHint": "Pas terminé : {{name}}, étape {{step}} sur {{steps}}. L'indice a servi aux étapes : {{hinted}}"
+    },
+    "examples": {
+      "title": "Quels exemples sont déjà sortis",
+      "none": "Il n'y a pas encore de groupes d'exemples.",
+      "row": "{{title}} : {{seen}} sur {{total}} sont sortis",
+      "kinds": {
+        "pairs": "Paires jusqu'à dix",
+        "add": "Addition en passant la dizaine",
+        "sub": "Soustraction en passant la dizaine",
+        "mult": "Multiplication"
+      },
+      "splits": "Décompositions des nombres",
+      "met": "Sortis",
+      "never": "Jamais sortis",
+      "noneMet": "Aucun n'est encore sorti.",
+      "allMet": "Il n'en reste aucun : tous sont sortis.",
+      "times": "{{label}} ×{{n}}"
+    },
+    "guide": {
+      "title": "Comment mener une leçon",
+      "order": "L'ordre est le suivant : montrer, faire ensemble, donner à faire à la maison.",
+      "time": "Une leçon dure de 10 à 15 minutes.",
+      "pace": "Ne pas presser l'enfant.",
+      "hint": "L'indice n'est pas une punition, c'est une aide."
+    },
+    "settings": {
+      "language": "Langue de l'application"
+    },
+    "reset": {
+      "title": "Remise à zéro de la progression",
+      "text": "Les leçons et les maisons terminées disparaîtront et le village sera vide. Les réglages restent.",
+      "button": "Remettre la progression à zéro",
+      "confirm": "Remettre la progression à zéro ? Cela ne peut pas être annulé.",
+      "yes": "Oui, remettre à zéro",
+      "cancel": "Annuler",
+      "done": "La progression est remise à zéro. Le village est vide."
+    }
+  },
+  "village": {
+    "plots": "Parcelles des thèmes",
+    "night": "Nuit",
+    "day": "Jour"
+  },
+  "topic": {
+    "plot": {
+      "addition": "Addition et soustraction",
+      "multiplication": "Multiplication"
+    },
+    "lessonName": {
+      "addition": "Addition en passant la dizaine",
+      "subtraction": "Soustraction en passant la dizaine",
+      "multiplication": "Multiplier par 2, 3 et 5"
+    },
+    "about": {
+      "addition": "Ici tu apprends à additionner et à soustraire en passant la dizaine.",
+      "multiplication": "Ici tu apprends à multiplier par 2, 3 et 5."
+    },
+    "tile": {
+      "lesson": "Leçon : {{name}}",
+      "houseA": "Maisonnette de la leçon",
+      "houseB": "Maisonnette à faire à la maison"
+    },
+    "note": {
+      "lesson": "Ici on te montre comment compter. Pas à pas.",
+      "houseA": "Résous les problèmes et construis la maison avec un adulte.",
+      "houseB": "Cette maison, tu la construis tout seul, à la maison."
+    },
+    "done": "Terminé"
+  },
+  "sandbox": {
+    "supply": "Réserve",
+    "supplyNote": "Combien de blocs tu as",
+    "seedsNote": "Combien de fleurs tu peux planter",
+    "hint": "Un mur droit : chaque rangée a le même nombre de blocs.",
+    "left": "Restants : {{n}}",
+    "seeds": "Graines : {{n}}",
+    "mode": "Ce que je fais",
+    "modes": {
+      "build": "Construire",
+      "break": "Casser",
+      "plant": "Planter des fleurs"
+    },
+    "clear": "Tout enlever",
+    "material": "Bloc",
+    "materials": {
+      "stone": "Pierre",
+      "planks": "Planches",
+      "earth": "Terre"
+    },
+    "walls": "Mur prêt",
+    "wallButton": "{{rows}} sur {{perRow}}",
+    "line": {
+      "empty": "Réserve : {{supply}}. Construis un mur droit",
+      "placed": "Posés : {{placed}} sur {{supply}}",
+      "question": "Le mur sera-t-il droit ?",
+      "wall": {
+        "one": "{{rows}} rangée de {{perRow}} = {{total}}",
+        "few": "{{rows}} rangées de {{perRow}} = {{total}}",
+        "many": "{{rows}} rangées de {{perRow}} = {{total}}"
+      },
+      "thick": "{{height}} · {{across}} · {{deep}} = {{total}}",
+      "seeds": "Graines : {{seeds}}. Plante un massif droit",
+      "bed": {
+        "one": "Massif : {{rows}} rangée de {{perRow}} = {{total}}",
+        "few": "Massif : {{rows}} rangées de {{perRow}} = {{total}}",
+        "many": "Massif : {{rows}} rangées de {{perRow}} = {{total}}"
+      },
+      "count": "Fleurs dans le massif : {{flowers}}"
+    }
+  },
+  "world": {
+    "label": "Monde en blocs",
+    "loading": "Chargement du monde…",
+    "empty": {
+      "title": "Le monde est en construction",
+      "text": "Le monde de blocs apparaîtra ici."
+    },
+    "unavailable": {
+      "title": "L'image en 3D n'est pas disponible",
+      "text": "Ce navigateur n'affiche pas d'image en 3D. Essaie un autre navigateur ou un autre appareil."
+    }
+  },
+  "state": {
+    "loading": {
+      "title": "Chargement…"
+    },
+    "error": {
+      "title": "Quelque chose s'est mal passé",
+      "text": "La page ne s'est pas ouverte. Réessaie ou retourne au village.",
+      "retry": "Réessayer"
+    },
+    "notFound": {
+      "title": "Cette page n'existe pas",
+      "text": "Retourne au village et choisis une autre page."
+    }
+  }
+}

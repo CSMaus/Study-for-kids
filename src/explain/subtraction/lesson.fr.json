@@ -1,0 +1,21 @@
+{
+  "lines": {
+    "sub.1.record": "{{b}} − {{e}} = ?",
+    "sub.2.record": "10 − {{k}} = ?",
+    "sub.numbers.record": "{{a}} − {{b}} = ?",
+    "sub.1.condition": "Blocs de pierre en tout : {{a}}. Dans le premier cadre : 10. Dans le deuxième cadre : {{e}}.\nBlocs à enlever : {{b}}. D'abord on enlève tous les blocs du deuxième cadre.",
+    "sub.1.question": "Combien de blocs faut-il encore enlever du premier cadre après cela ?",
+    "sub.1.hint": "En tout il faut enlever {{b}}. Du deuxième cadre on enlève {{e}}. Le nombre {{b}} est fait de {{e}} et d'une autre partie. Trouve-la.",
+    "sub.1.summary": "{{b}} = {{e}} + {{k}}",
+    "sub.2.visible.condition": "Blocs dans le premier cadre : 10. Blocs qu'on en enlève : {{k}}. Ces blocs sont remplacés par des blocs de terre.",
+    "sub.2.covered.condition": "Blocs de pierre dans le premier cadre : 10. Blocs qu'on en enlève : {{k}}.",
+    "sub.2.question": "Combien de blocs de pierre restent dans le premier cadre ?",
+    "sub.2.visible.hint": "Compte seulement les blocs de pierre. Les blocs de terre seront enlevés.",
+    "sub.2.covered.hint": "Les blocs qu'on enlève sont remplacés par des blocs de terre. Compte les blocs de pierre.",
+    "sub.2.summary": "{{a}} − {{b}} = {{a}} − {{e}} − {{k}} = {{diff}}",
+    "sub.numbers.condition": "Blocs de pierre au départ : {{a}}. Blocs enlevés : {{b}}. Les blocs sont dans un coffre.",
+    "sub.numbers.question": "Combien de blocs de pierre restent ?",
+    "sub.numbers.hint": "Les blocs sont posés. D'abord enlève tous les blocs du deuxième cadre. Puis enlève le reste du premier.",
+    "sub.numbers.summary": "{{a}} − {{b}} = {{a}} − {{e}} − {{k}} = {{diff}}"
+  }
+}

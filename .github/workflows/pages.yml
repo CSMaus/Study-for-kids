@@ -1,0 +1,49 @@
+name: pages
+
+# publishes the app to GitHub Pages under /Study-for-kids/. it runs only when started by hand
+# (Actions, "pages", Run workflow), so nothing is published by a push.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            ui-kit/package-lock.json
+      - run: npm ci
+        working-directory: ui-kit
+      - run: npm ci
+      # npm run build:pages writes the kit's theme sheets first, serves the site under /Study-for-kids/,
+      # and copies index.html to 404.html, so an address typed or reloaded on any page opens that page
+      - run: npm run build:pages
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

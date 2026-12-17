@@ -1,0 +1,33 @@
+{
+  "lines": {
+    "mult.record": "{{r}} · {{c}} = ?",
+    "mult.visible.condition": "Rangées : {{r}}. Blocs dans chaque rangée : {{c}}.",
+    "mult.covered.condition": "Rangées : {{r}}. Blocs dans chaque rangée : {{c}}. Une rangée est visible, les autres rangées sont sous un couvercle.",
+    "mult.numbers.condition": "Rangées : {{r}}. Blocs dans chaque rangée : {{c}}. Tous les blocs sont dans un coffre.",
+    "mult.question": "Combien de blocs y a-t-il dans toutes les rangées ensemble ?",
+    "mult.visible.hint.2": "Compte par rangées. Chaque rangée en a {{c}}. Additionne {{c}} autant de fois qu'il y a de rangées : {{c}} + {{c}}",
+    "mult.visible.hint.3": "Compte par rangées. Chaque rangée en a {{c}}. Additionne {{c}} autant de fois qu'il y a de rangées : {{c}} + {{c}} + {{c}}",
+    "mult.visible.hint.4": "Compte par rangées. Chaque rangée en a {{c}}. Additionne {{c}} autant de fois qu'il y a de rangées : {{c}} + {{c}} + {{c}} + {{c}}",
+    "mult.visible.hint.5": "Compte par rangées. Chaque rangée en a {{c}}. Additionne {{c}} autant de fois qu'il y a de rangées : {{c}} + {{c}} + {{c}} + {{c}} + {{c}}",
+    "mult.visible.hint.6": "Compte par rangées. Chaque rangée en a {{c}}. Additionne {{c}} autant de fois qu'il y a de rangées : {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}}",
+    "mult.visible.hint.7": "Compte par rangées. Chaque rangée en a {{c}}. Additionne {{c}} autant de fois qu'il y a de rangées : {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}}",
+    "mult.visible.hint.8": "Compte par rangées. Chaque rangée en a {{c}}. Additionne {{c}} autant de fois qu'il y a de rangées : {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}}",
+    "mult.visible.hint.9": "Compte par rangées. Chaque rangée en a {{c}}. Additionne {{c}} autant de fois qu'il y a de rangées : {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}}",
+    "mult.covered.hint.2": "Les rangées sont découvertes. Compte par rangées. Chaque rangée en a {{c}}. Additionne {{c}} autant de fois qu'il y a de rangées : {{c}} + {{c}}",
+    "mult.covered.hint.3": "Les rangées sont découvertes. Compte par rangées. Chaque rangée en a {{c}}. Additionne {{c}} autant de fois qu'il y a de rangées : {{c}} + {{c}} + {{c}}",
+    "mult.covered.hint.4": "Les rangées sont découvertes. Compte par rangées. Chaque rangée en a {{c}}. Additionne {{c}} autant de fois qu'il y a de rangées : {{c}} + {{c}} + {{c}} + {{c}}",
+    "mult.covered.hint.5": "Les rangées sont découvertes. Compte par rangées. Chaque rangée en a {{c}}. Additionne {{c}} autant de fois qu'il y a de rangées : {{c}} + {{c}} + {{c}} + {{c}} + {{c}}",
+    "mult.covered.hint.6": "Les rangées sont découvertes. Compte par rangées. Chaque rangée en a {{c}}. Additionne {{c}} autant de fois qu'il y a de rangées : {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}}",
+    "mult.covered.hint.7": "Les rangées sont découvertes. Compte par rangées. Chaque rangée en a {{c}}. Additionne {{c}} autant de fois qu'il y a de rangées : {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}}",
+    "mult.covered.hint.8": "Les rangées sont découvertes. Compte par rangées. Chaque rangée en a {{c}}. Additionne {{c}} autant de fois qu'il y a de rangées : {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}}",
+    "mult.covered.hint.9": "Les rangées sont découvertes. Compte par rangées. Chaque rangée en a {{c}}. Additionne {{c}} autant de fois qu'il y a de rangées : {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}}",
+    "mult.summary.2": "{{r}} · {{c}} = {{c}} + {{c}} = {{p}}",
+    "mult.summary.3": "{{r}} · {{c}} = {{c}} + {{c}} + {{c}} = {{p}}",
+    "mult.summary.4": "{{r}} · {{c}} = {{c}} + {{c}} + {{c}} + {{c}} = {{p}}",
+    "mult.summary.5": "{{r}} · {{c}} = {{c}} + {{c}} + {{c}} + {{c}} + {{c}} = {{p}}",
+    "mult.summary.6": "{{r}} · {{c}} = {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} = {{p}}",
+    "mult.summary.7": "{{r}} · {{c}} = {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} = {{p}}",
+    "mult.summary.8": "{{r}} · {{c}} = {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} = {{p}}",
+    "mult.summary.9": "{{r}} · {{c}} = {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} + {{c}} = {{p}}"
+  }
+}

@@ -1,0 +1,283 @@
+{
+  "site": {
+    "name": "Block Math"
+  },
+  "nav": {
+    "skip": "Skip to content",
+    "label": "Main menu",
+    "menu": "Menu",
+    "language": "Language",
+    "grownup": "For grown-ups",
+    "village": "Back to the village",
+    "topic": "Back to the topic"
+  },
+  "pages": {
+    "village": {
+      "lede": "Here are the plots of the topics and the houses you have built.",
+      "sandbox": "To the sandbox"
+    },
+    "topic": {
+      "title": "Topic",
+      "lede": "Here you will find a lesson, a house for the lesson and a house for home."
+    },
+    "lesson": {
+      "title": "Lesson",
+      "lede": "Your lesson will be here."
+    },
+    "house": {
+      "a": "House for the lesson",
+      "b": "House for home",
+      "lede": "Here you will build a house out of blocks."
+    },
+    "sandbox": {
+      "title": "Sandbox",
+      "lede": "Here you can build walls out of blocks and plant flowers."
+    },
+    "grownup": {
+      "title": "For grown-ups",
+      "lede": "Homework by link and a mark of what is done will be here."
+    }
+  },
+  "task": {
+    "label": "Task",
+    "progress": {
+      "step": "Step {{step}} of {{steps}}",
+      "house": "Task {{task}} of {{tasks}} · building: {{part}}"
+    },
+    "answer": "Answer",
+    "submit": "Check",
+    "hint": "Hint",
+    "next": "Next",
+    "restart": "Start over",
+    "example": "Example: {{example}}",
+    "toHouse": "To the house",
+    "feedback": {
+      "number": "Type a number with digits",
+      "almost": "Almost. Try again",
+      "advice": "Take your time. Press “Hint”, it will help",
+      "right": "Right!"
+    },
+    "done": {
+      "lesson": {
+        "title": "Lesson done!",
+        "text": "Press “Start over” and the examples will be new."
+      },
+      "house": {
+        "title": "The house is ready!",
+        "text": "At night the windows glow"
+      },
+      "passed": "Tasks done: {{n}}",
+      "examples": "Examples",
+      "withHint": "{{record}} · with a hint"
+    }
+  },
+  "house": {
+    "codeLabel": "House code",
+    "codeHint": "Tell this code to the grown-up.",
+    "badCode": "This link does not open a house. Ask the grown-up to send it again."
+  },
+  "settings": {
+    "title": "Settings",
+    "motion": "Less motion",
+    "motionHint": "When this is on, nothing on the screen moves by itself."
+  },
+  "grownup": {
+    "title": "For grown-ups",
+    "lede": "Here the homework is handed out by a link, and what has been done can be seen.",
+    "gate": {
+      "title": "A question for a grown-up",
+      "text": "This is not protection, only a barrier against a press by chance. To open the page, the sum has to be solved.",
+      "question": "What is {{a}} × {{b}}?",
+      "answer": "Answer to the question for a grown-up",
+      "open": "Open",
+      "wrong": "That answer did not fit. The sum has to be solved again."
+    },
+    "homework": {
+      "title": "Homework",
+      "topic": "Topic",
+      "house": "Activity",
+      "topics": {
+        "addition": "Addition and subtraction",
+        "multiplication": "Multiplication"
+      },
+      "new": "New task",
+      "step1": "1. Choose the topic and the house",
+      "step2": "2. Look at the tasks",
+      "step3": "3. Copy the link and send it",
+      "task": "{{n}}. {{record}}. Answers by step: {{answers}}",
+      "taskPart": "{{n}}. {{part}}: {{record}}. Answers by step: {{answers}}",
+      "link": "Link to the task",
+      "copy": "Copy the link",
+      "copied": "The link is copied.",
+      "copyFailed": "Copying did not work. The link can be selected in the field and copied by hand.",
+      "privacy": "The link holds only the topic, the house and a short code of the list of examples. Nothing about the child is in it.",
+      "none": "The houses are still being built. The homework will be here when a house is ready."
+    },
+    "about": {
+      "homework": "Here you hand out homework by a link.",
+      "done": "Here you see which lessons are done and which examples have already come up.",
+      "guide": "Here is the note on how to lead a lesson."
+    },
+    "code": {
+      "title": "Code of the end",
+      "step4": "4. After the lesson, type the code the child tells you",
+      "text": "After the last task of the house for home, the child sees a code. The child says it on a call or sends a screenshot, and here the code can be checked.",
+      "note": "The code is not protection, only a convention: the app works it out from the topic, the house and the list of examples in the link. Whoever reads the code of the app can get it.",
+      "label": "Code",
+      "check": "Check",
+      "ok": "Task done: {{house}}, {{topic}}. Tasks: {{records}}",
+      "wrong": "None of the tasks handed out has this code."
+    },
+    "done": {
+      "title": "What has been done",
+      "local": "This information is kept only on this device.",
+      "empty": "Nothing has been done yet.",
+      "names": {
+        "addition": "addition",
+        "subtraction": "subtraction",
+        "multiplication": "multiplication"
+      },
+      "lesson": "Lesson: {{topic}}",
+      "houseA": "House at the lesson: {{topic}}",
+      "houseB": "House for home: {{topic}}",
+      "day": "Date: {{day}}",
+      "examples": "Examples: {{examples}}",
+      "open": "Not finished: {{name}}, step {{step}} of {{steps}}",
+      "openHint": "Not finished: {{name}}, step {{step}} of {{steps}}. The hint was used at steps: {{hinted}}"
+    },
+    "examples": {
+      "title": "Which examples have come up",
+      "none": "There are no groups of examples yet.",
+      "row": "{{title}}: {{seen}} of {{total}} have come up",
+      "kinds": {
+        "pairs": "Pairs to ten",
+        "add": "Addition across ten",
+        "sub": "Subtraction across ten",
+        "mult": "Multiplication"
+      },
+      "splits": "Splits of numbers",
+      "met": "Came up",
+      "never": "Not once",
+      "noneMet": "None has come up yet.",
+      "allMet": "None left: all have come up.",
+      "times": "{{label}} ×{{n}}"
+    },
+    "guide": {
+      "title": "How to lead a lesson",
+      "order": "The order is: show, do together, set for home.",
+      "time": "A lesson takes 10 to 15 minutes.",
+      "pace": "Do not hurry the child.",
+      "hint": "The hint is not a penalty, it is help."
+    },
+    "settings": {
+      "language": "Language of the app"
+    },
+    "reset": {
+      "title": "Reset of progress",
+      "text": "The lessons and houses that are done will be gone, and the village will be empty. The settings stay.",
+      "button": "Reset progress",
+      "confirm": "Reset the progress? This cannot be undone.",
+      "yes": "Yes, reset",
+      "cancel": "Cancel",
+      "done": "The progress is reset. The village is empty."
+    }
+  },
+  "village": {
+    "plots": "Plots of the themes",
+    "night": "Night",
+    "day": "Day"
+  },
+  "topic": {
+    "plot": {
+      "addition": "Addition and subtraction",
+      "multiplication": "Multiplication"
+    },
+    "lessonName": {
+      "addition": "Addition across ten",
+      "subtraction": "Subtraction across ten",
+      "multiplication": "Multiplying by 2, 3 and 5"
+    },
+    "about": {
+      "addition": "Here you learn to add and subtract numbers across ten.",
+      "multiplication": "Here you learn to multiply by 2, 3 and 5."
+    },
+    "tile": {
+      "lesson": "Lesson: {{name}}",
+      "houseA": "Little house in the lesson",
+      "houseB": "Little house for home"
+    },
+    "note": {
+      "lesson": "Here you see how to count. Step by step.",
+      "houseA": "Solve the tasks and build the house with a grown-up.",
+      "houseB": "You build this house on your own, at home."
+    },
+    "done": "Done"
+  },
+  "sandbox": {
+    "supply": "Supply",
+    "supplyNote": "How many blocks you have",
+    "seedsNote": "How many flowers you can plant",
+    "hint": "A flat wall: every row has the same number of blocks.",
+    "left": "Left: {{n}}",
+    "seeds": "Seeds: {{n}}",
+    "mode": "What I do",
+    "modes": {
+      "build": "Build",
+      "break": "Break",
+      "plant": "Plant flowers"
+    },
+    "clear": "Clear all",
+    "material": "Block",
+    "materials": {
+      "stone": "Stone",
+      "planks": "Planks",
+      "earth": "Earth"
+    },
+    "walls": "Ready wall",
+    "wallButton": "{{rows}} by {{perRow}}",
+    "line": {
+      "empty": "Supply: {{supply}}. Build a flat wall",
+      "placed": "Placed {{placed}} of {{supply}}",
+      "question": "Will the wall come out flat?",
+      "wall": {
+        "one": "{{rows}} row of {{perRow}} = {{total}}",
+        "few": "{{rows}} rows of {{perRow}} = {{total}}",
+        "many": "{{rows}} rows of {{perRow}} = {{total}}"
+      },
+      "thick": "{{height}} · {{across}} · {{deep}} = {{total}}",
+      "seeds": "Seeds: {{seeds}}. Plant a flat bed",
+      "bed": {
+        "one": "Bed: {{rows}} row of {{perRow}} = {{total}}",
+        "few": "Bed: {{rows}} rows of {{perRow}} = {{total}}",
+        "many": "Bed: {{rows}} rows of {{perRow}} = {{total}}"
+      },
+      "count": "Flowers in the bed: {{flowers}}"
+    }
+  },
+  "world": {
+    "label": "World made of blocks",
+    "loading": "Loading the world…",
+    "empty": {
+      "title": "The world is still being built",
+      "text": "The world of blocks will appear here."
+    },
+    "unavailable": {
+      "title": "The 3D picture is not available",
+      "text": "This browser does not show a 3D picture. Try another browser or another device."
+    }
+  },
+  "state": {
+    "loading": {
+      "title": "Loading…"
+    },
+    "error": {
+      "title": "Something went wrong",
+      "text": "The page did not open. Try again or go back to the village.",
+      "retry": "Try again"
+    },
+    "notFound": {
+      "title": "There is no such page",
+      "text": "Go back to the village and pick another page."
+    }
+  }
+}

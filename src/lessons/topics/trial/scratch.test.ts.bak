@@ -1,0 +1,31 @@
+import { it } from "vitest";
+import { buildLesson, emptyAccount, learn, start, fromCandidates } from "@/lessons/engine";
+import type { Group, KindSpec, LessonSpec, Numbers, StepSpec } from "@/lessons/engine";
+it("scratch", () => {
+  const diffs: Group = {
+    name: "diffs",
+    list: () => { const out: Numbers[] = []; for (let a = 11; a <= 18; a++) for (let b = a - 9; b <= 9; b++) out.push({ a, b, r: a - b }); return out; },
+    key: (n) => `${n.a}-${n.b}`,
+    mirrors: (n) => [`${n.a}-${n.a - n.b}`],
+    triple: (n) => [n.a, n.b, n.r].sort((x, y) => x - y).join(","),
+    operands: (n) => [n.a, n.b],
+  };
+  const kind: KindSpec = {
+    generator: fromCandidates({ kind: "dif", bounds: [{ name: "a", min: 1, max: 18, reason: "x" }], group: diffs }),
+    steps: { visible: [(): StepSpec => ({ asks: "r", record: { id: "r" }, condition: { id: "c" }, question: { id: "q" }, hint: { id: "h" }, before: [], hintPicture: null, after: [], summary: { id: "s" } })] },
+  };
+  const spec: LessonSpec = { id: "t", form: "house", kinds: { dif: kind }, plan: [0, 1, 2, 3].map((i) => ({ kind: "dif", level: "visible" as const, part: "p" + i })) };
+  const out: string[] = [];
+  for (let run = 0; run < 5; run++) {
+    let account = emptyAccount();
+    const met = new Map<string, number>();
+    for (let n = 0; n < 30; n++) {
+      const lesson = buildLesson(spec, run * 100003 + n, account);
+      for (const t of lesson.tasks) met.set(t.fact!.id, (met.get(t.fact!.id) ?? 0) + 1);
+      account = learn(account, lesson, { ...start(lesson), step: lesson.steps.length, phase: "finished" });
+    }
+    const counts = diffs.list().map((n) => met.get("diffs:" + diffs.key(n)) ?? 0);
+    out.push(`min ${Math.min(...counts)} max ${Math.max(...counts)} ${counts.join(",")}`);
+  }
+  throw new Error(out.join("\n"));
+});

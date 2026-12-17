@@ -1,0 +1,11 @@
+@import "../ui-kit/src/index.css";
+@source "../ui-kit/src";
+
+html {
+  height: 100%;
+}
+
+body,
+#root {
+  min-height: 100%;
+}
