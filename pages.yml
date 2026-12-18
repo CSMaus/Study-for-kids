@@ -1,0 +1,83 @@
+# Публикация детской платформы на GitHub Pages.
+# Положить в репозиторий Study-for-kids как .github/workflows/pages.yml
+#
+# Один раз в настройках репозитория: Settings -> Pages -> Source: GitHub Actions.
+#
+# Предположения (проверьте по своему репозиторию):
+#   - package.json лежит в корне репозитория, зависимости ставятся через npm;
+#   - команда сборки для Pages называется build:pages;
+#   - собранный сайт лежит в папке dist;
+#   - адрес сайта https://<имя>.github.io/Study-for-kids/, и этот путь уже
+#     задан в сборке (base в vite.config.ts).
+
+name: Deploy to GitHub Pages
+
+on:
+  # Публикация при каждом пуше в main. Если нужна публикация только рукой,
+  # удалите блок push и оставьте workflow_dispatch.
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Новая публикация ждёт конца предыдущей, а не обрывает её.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      # Если у кита в папке ui-kit свои зависимости и свой package-lock.json,
+      # раскомментируйте следующий шаг.
+      # - name: Install ui-kit
+      #   run: npm ci
+      #   working-directory: ui-kit
+
+      - name: Checks
+        run: |
+          npm run typecheck
+          npm run test
+
+      - name: Build
+        run: npm run build:pages
+
+      # Страницы с маршрутами открываются по прямой ссылке и после перезагрузки.
+      - name: SPA fallback
+        run: cp dist/index.html dist/404.html
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
