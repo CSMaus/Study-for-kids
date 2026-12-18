@@ -3,8 +3,8 @@ import type { ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Actions, Button, Caption, FormLabel, Heading, Panel, Stack, Text, Textarea, Verdict } from "@kit/index";
 import { qrMatrix, qrPath, qrSpan, readQr, scanImage } from "@/lib/qr";
-import { buildSave, countsOfSave, countsOfStore, mergeSave, readSave, replaceSave, saveFileName, saveLink, saveText, toCodes } from "@/lib/save";
-import type { Read, Save } from "@/lib/save";
+import { buildSave, countsOfSave, countsOfStore, mergeSave, readSave, replaceSave, saveFileName, saveLink, saveText, exportCode } from "@/lib/save";
+import type { ExportCode, Read, Save } from "@/lib/save";
 import { STORE_VERSION, useStore } from "@/lib/store";
 import type { Stored } from "@/lib/store";
 
@@ -77,7 +77,8 @@ function Incoming({ text, onAnswered }: { text: string; onAnswered?: () => void 
 
   const answer = (yes: boolean) => {
     if (read.kind === "ok" && yes) {
-      const done = replaceSave(current(), read.save);
+      // a code of the houses alone only joins: it has no right to wipe what the device has
+      const done = (read.partial ? mergeSave : replaceSave)(current(), read.save);
       setStep(useStore.getState().restore(done.progress, done.settings) ? "done" : "notKept");
     } else {
       setStep("no");
@@ -100,7 +101,7 @@ function Incoming({ text, onAnswered }: { text: string; onAnswered?: () => void 
           </Text>
           <Heading level={3}>{t("grownup.save.incomingQuestion")}</Heading>
           <Text kind="body" as="p">
-            {t("grownup.save.replaceConfirm")}
+            {t(read.partial ? "grownup.save.partialNote" : "grownup.save.replaceConfirm")}
           </Text>
           <Actions>
             <Button onClick={() => answer(true)}>{t("grownup.save.yes")}</Button>
@@ -117,8 +118,8 @@ function Incoming({ text, onAnswered }: { text: string; onAnswered?: () => void 
 function Export() {
   const { t } = useTranslation();
   const [say, setSay] = useState<"given" | "fileFailed" | "shareFailed" | null>(null);
-  const [codes, setCodes] = useState<string[] | null>(null);
-  const [at, setAt] = useState(0);
+  // what "Show code" gave: the whole save in one code, the houses alone in one code, or no code; null before it is pressed
+  const [shown, setShown] = useState<ExportCode | null>(null);
   const shareable = useMemo(() => canShareFile(), []);
 
   const makeFile = (save: Save) => new File([saveText(save)], saveFileName(save), { type: "application/json" });
@@ -152,8 +153,7 @@ function Export() {
   };
 
   const show = () => {
-    setCodes(toCodes(buildSave(current())));
-    setAt(0);
+    setShown(exportCode(buildSave(current())));
     setSay(null);
   };
 
@@ -171,24 +171,34 @@ function Export() {
       <div aria-live="polite" data-part="export-say">
         {say ? <Verdict good={say === "given" ? true : undefined}>{t(`grownup.save.${say}`)}</Verdict> : null}
       </div>
-      {codes ? <Codes codes={codes} at={at} onAt={setAt} onHide={() => setCodes(null)} /> : null}
+      {/* the line above the code, in the text of the page and not in a window: read out when it comes, so the region is there before it */}
+      <div aria-live="polite" data-part="code-note">
+        {shown?.kind === "houses" ? (
+          <Text kind="body" as="p">
+            {t("grownup.save.codeTooBig")}
+          </Text>
+        ) : null}
+        {shown?.kind === "none" ? (
+          <Text kind="body" as="p">
+            {t("grownup.save.codeNone")}
+          </Text>
+        ) : null}
+      </div>
+      {shown && shown.kind !== "none" ? <Codes code={shown.code} onHide={() => setShown(null)} /> : null}
     </Stack>
   );
 }
 
-/** the picture of a code: for a save of one code the link to the page of the save with the code after its `#`, otherwise the code itself; the text under the picture is always the code, to be pasted by hand */
-function Codes({ codes, at, onAt, onHide }: { codes: string[]; at: number; onAt: (n: number) => void; onHide: () => void }) {
+/** the picture of the one code: the link to the page of the save with the code after its `#`; the text under the picture is the code itself, to be pasted by hand */
+function Codes({ code, onHide }: { code: string; onHide: () => void }) {
   const { t } = useTranslation();
-  const values = { n: at + 1, m: codes.length };
-  const drawn = codes.length === 1 ? saveLink(codes[0], window.location.origin, import.meta.env.BASE_URL) : codes[at];
+  const drawn = saveLink(code, window.location.origin, import.meta.env.BASE_URL);
   const matrix = useMemo(() => qrMatrix(drawn), [drawn]);
   const span = qrSpan(matrix);
   return (
     <Stack data-part="codes">
-      <Caption aria-live="polite" data-part="code-caption">
-        {t("grownup.save.codeCaption", values)}
-      </Caption>
-      <svg viewBox={`0 0 ${span} ${span}`} width={CODE_SIDE} height={CODE_SIDE} role="img" aria-label={t("grownup.save.codeImage", values)} shapeRendering="crispEdges" className="h-auto max-w-full" data-part="code-image">
+      <Caption data-part="code-caption">{t("grownup.save.codeCaption")}</Caption>
+      <svg viewBox={`0 0 ${span} ${span}`} width={CODE_SIDE} height={CODE_SIDE} role="img" aria-label={t("grownup.save.codeImage")} shapeRendering="crispEdges" className="h-auto max-w-full" data-part="code-image">
         <rect width={span} height={span} fill={CODE_LIGHT} />
         <path d={qrPath(matrix)} fill={CODE_DARK} />
       </svg>
@@ -199,21 +209,15 @@ function Codes({ codes, at, onAt, onHide }: { codes: string[]; at: number; onAt:
         role="textbox"
         aria-readonly="true"
         aria-multiline="true"
-        aria-label={t("grownup.save.codeText", values)}
+        aria-label={t("grownup.save.codeText")}
         tabIndex={0}
         className="break-all select-all"
         data-part="code-text"
         onFocus={(event) => window.getSelection()?.selectAllChildren(event.currentTarget)}
       >
-        {codes[at]}
+        {code}
       </Text>
       <Actions>
-        <Button variant="outline" disabled={at === 0} onClick={() => onAt(at - 1)} data-part="code-prev">
-          {t("grownup.save.prev")}
-        </Button>
-        <Button variant="outline" disabled={at === codes.length - 1} onClick={() => onAt(at + 1)} data-part="code-next">
-          {t("grownup.save.next")}
-        </Button>
         <Button variant="outline" onClick={onHide}>
           {t("grownup.save.hide")}
         </Button>
@@ -401,7 +405,8 @@ function Import() {
 
   const apply = (replace: boolean) => {
     if (read?.kind !== "ok") return;
-    const done = (replace ? replaceSave : mergeSave)(current(), read.save);
+    // a code of the houses alone only joins, whatever was asked
+    const done = (replace && !read.partial ? replaceSave : mergeSave)(current(), read.save);
     const kept = useStore.getState().restore(done.progress, done.settings);
     keepSources([]);
     setRead(null);
@@ -463,7 +468,16 @@ function Import() {
           <Text kind="body" as="p">
             {t("grownup.save.summary", { a: counts.lessons, b: counts.houses, date: save.exported ?? t("grownup.save.noDate"), c: deviceCounts.lessons, d: deviceCounts.houses })}
           </Text>
-          {asking ? (
+          {read?.kind === "ok" && read.partial ? (
+            <>
+              <Text kind="body" as="p">
+                {t("grownup.save.partialNote")}
+              </Text>
+              <Actions>
+                <Button onClick={() => apply(false)}>{t("grownup.save.merge")}</Button>
+              </Actions>
+            </>
+          ) : asking ? (
             <>
               <Text kind="body" as="p" role="alert">
                 {t("grownup.save.replaceConfirm")}

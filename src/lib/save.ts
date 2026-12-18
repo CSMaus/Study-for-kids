@@ -29,10 +29,12 @@ const MOST_UNPACKED = 5_000_000;
 /** how many characters of the packed save one code carries: small enough for a code that a phone camera reads from a screen */
 export const CHUNK = 300;
 
-/** the mark that opens every code, so that a code is told from any other text: `KS1` is packed with no dictionary, `KS2` with the dictionary below. `KS2` is what is made now; both are read */
+/** the mark that opens every code, so that a code is told from any other text: `KS1` is packed with no dictionary, `KS2` with the dictionary below. `KS3` is what is made now (below), `KS2` when `KS3` cannot be made to read back; all are read */
 export const CODE_MARK_PLAIN = "KS1";
 export const CODE_MARK = "KS2";
-const MARKS: readonly string[] = [CODE_MARK_PLAIN, CODE_MARK];
+/** `KS3`: the save written in binary by position (not as JSON text), packed again when that is shorter; always of one piece */
+export const CODE_MARK_BINARY = "KS3";
+const MARKS: readonly string[] = [CODE_MARK_PLAIN, CODE_MARK, CODE_MARK_BINARY];
 const CODE_JOIN = "~";
 
 /**
@@ -217,11 +219,373 @@ export function packedLength(save: Save, dictionary: boolean): number {
 /** the address of the page of the save with a whole save in it after the `#`, which the browser never sends to a server; `origin` and `base` are the site's own (`location.origin` and the base of the build) */
 export const saveLink = (code: string, origin: string, base: string): string => `${origin}${base.endsWith("/") ? base : `${base}/`}save#${code}`;
 
+// ---------------------------------------------------------------------------------------------------- the binary code (KS3)
+
+/**
+ * the names that `KS3` writes as a number: the lessons and the houses by their occasion, and the beginnings of the
+ * names of examples and of facts of the account (up to and with the first colon). a name that starts with one of them is
+ * written as its number and the rest of the name; a name that starts with none is written whole. THE TABLE MUST NEVER BE
+ * CHANGED OR REORDERED: a code that was shown is read with these very places, and a number that means another name reads
+ * another save (it is caught by the checksum, but the code is lost). a name the app adds later is written whole until a
+ * new mark (`KS4`) brings a longer table; `KS3` keeps this one. a test holds that the table covers what the app has now.
+ */
+export const NAMES_KS3: readonly string[] = [
+  "addition/lesson",
+  "subtraction/lesson",
+  "multiplication/lesson",
+  "addition/house/a",
+  "addition/house/b",
+  "subtraction/house/a",
+  "subtraction/house/b",
+  "multiplication/house/a",
+  "multiplication/house/b",
+  "pair:",
+  "pairs-to-ten:",
+  "add:",
+  "addition-across-ten:",
+  "sub:",
+  "subtraction-ten:",
+  "on2:",
+  "on3:",
+  "on5:",
+  "multiplication:",
+  "part1:",
+  "part2:",
+  "part3:",
+  "part4:",
+  "part5:",
+  "part6:",
+  "part7:",
+  "part8:",
+  "back:",
+  "front:",
+  "roof:",
+  "top:",
+  "path:",
+  "garden:",
+  "small:",
+  "house-mult-a:",
+  "house-mult-b:",
+];
+
+const DAY_MS = 86_400_000;
+/** the day as the number of days since 1970-01-01 */
+const dayNumber = (day: string): number => Date.parse(`${day}T00:00:00Z`) / DAY_MS;
+const dayText = (n: number): string => new Date(n * DAY_MS).toISOString().slice(0, 10);
+/** the most of any list a code may say it holds: a guard against a count that is far more than the bytes can hold */
+const MOST_COUNT = 100_000;
+const MOST_NUMBER_BYTES = 9;
+
+class Writer {
+  readonly bytes: number[] = [];
+  byte(n: number): void {
+    this.bytes.push(n);
+  }
+  /** a whole number as groups of seven bits, the low ones first, each byte with the high bit set when more follow */
+  varint(n: number): void {
+    let rest = n;
+    while (rest >= 128) {
+      this.bytes.push((rest % 128) | 128);
+      rest = Math.floor(rest / 128);
+    }
+    this.bytes.push(rest);
+  }
+  str(s: string): void {
+    const utf8 = strToU8(s);
+    this.varint(utf8.length);
+    for (const b of utf8) this.bytes.push(b);
+  }
+  /** a name: the place of the longest name of the table that it starts with and the rest, or 0 and the whole */
+  name(s: string): void {
+    let best = -1;
+    NAMES_KS3.forEach((known, i) => {
+      if (s.startsWith(known) && (best < 0 || known.length > NAMES_KS3[best].length)) best = i;
+    });
+    this.varint(best + 1);
+    this.str(best < 0 ? s : s.slice(NAMES_KS3[best].length));
+  }
+  /** a hex string of `bytes` bytes as those bytes (after a 1), anything else as a string (after a 0) */
+  hex(s: string, bytes: number): void {
+    if (new RegExp(`^[0-9a-f]{${bytes * 2}}$`).test(s)) {
+      this.varint(1);
+      for (let i = 0; i < bytes; i++) this.bytes.push(parseInt(s.slice(i * 2, i * 2 + 2), 16));
+    } else {
+      this.varint(0);
+      this.str(s);
+    }
+  }
+}
+
+class Reader {
+  at = 0;
+  constructor(private readonly bytes: Uint8Array) {}
+  get done(): boolean {
+    return this.at === this.bytes.length;
+  }
+  byte(): number {
+    if (this.at >= this.bytes.length) throw new Error("short");
+    return this.bytes[this.at++];
+  }
+  varint(): number {
+    let n = 0;
+    let scale = 1;
+    for (let i = 0; i < MOST_NUMBER_BYTES; i++) {
+      const b = this.byte();
+      n += (b % 128) * scale;
+      if (b < 128) return n;
+      scale *= 128;
+    }
+    throw new Error("long number");
+  }
+  /** a count of things, each of which takes at least a byte, so it cannot be more than the bytes left */
+  count(): number {
+    const n = this.varint();
+    if (n > MOST_COUNT || n > this.bytes.length - this.at) throw new Error("count");
+    return n;
+  }
+  str(): string {
+    const n = this.varint();
+    if (n > this.bytes.length - this.at) throw new Error("short");
+    const s = strFromU8(this.bytes.subarray(this.at, this.at + n));
+    this.at += n;
+    return s;
+  }
+  name(): string {
+    const place = this.varint();
+    if (place > NAMES_KS3.length) throw new Error("name");
+    return place === 0 ? this.str() : NAMES_KS3[place - 1] + this.str();
+  }
+  hex(bytes: number): string {
+    if (this.varint() !== 1) return this.str();
+    let out = "";
+    for (let i = 0; i < bytes; i++) out += this.byte().toString(16).padStart(2, "0");
+    return out;
+  }
+}
+
+function putDones(w: Writer, done: Readonly<Record<string, Done>>): void {
+  const entries = Object.entries(done);
+  w.varint(entries.length);
+  for (const [key, value] of entries) {
+    w.name(key);
+    w.byte((value.form === "house" ? 1 : 0) | (value.day ? 2 : 0) | (value.examples ? 4 : 0));
+    w.varint(value.seed);
+    if (value.day) w.varint(dayNumber(value.day));
+    if (value.examples) {
+      w.varint(value.examples.length);
+      for (const example of value.examples) w.name(example.key);
+      // the marks of the hint, eight to a byte
+      for (let i = 0; i < value.examples.length; i += 8) w.byte(value.examples.slice(i, i + 8).reduce((bits, example, j) => bits | (example.hinted ? 1 << j : 0), 0));
+    }
+  }
+}
+
+function getDones(r: Reader): Record<string, Done> {
+  const out: Record<string, Done> = {};
+  const n = r.count();
+  for (let i = 0; i < n; i++) {
+    const key = r.name();
+    const flags = r.byte();
+    const seed = r.varint();
+    const day = flags & 2 ? dayText(r.varint()) : undefined;
+    let examples: { key: string; hinted: boolean }[] | undefined;
+    if (flags & 4) {
+      const keys = Array.from({ length: r.count() }, () => r.name());
+      const marks = Array.from({ length: Math.ceil(keys.length / 8) }, () => r.byte());
+      examples = keys.map((k, j) => ({ key: k, hinted: Boolean(marks[j >> 3] & (1 << (j & 7))) }));
+    }
+    out[key] = { form: flags & 1 ? "house" : "lesson", seed, ...(day ? { day } : {}), ...(examples ? { examples } : {}) };
+  }
+  return out;
+}
+
+const SPLIT = /^(\d+)=(\d+)\+(\d+)$/;
+const plainNumber = (s: string): boolean => String(Number(s)) === s;
+
+function putTallies(w: Writer, tallies: Readonly<Record<string, Account["facts"][string]>>, split: boolean): void {
+  const entries = Object.entries(tallies);
+  w.varint(entries.length);
+  for (const [id, t] of entries) {
+    const parts = split ? SPLIT.exec(id) : null;
+    if (parts && parts.slice(1).every(plainNumber)) {
+      w.byte(1);
+      for (const part of parts.slice(1)) w.varint(Number(part));
+    } else {
+      if (split) w.byte(0);
+      if (split) w.str(id);
+      else w.name(id);
+    }
+    w.varint(t.seen);
+    w.varint(t.helped);
+    w.varint(t.last);
+    w.byte(t.recent.length | (t.recent.reduce((bits, on, j) => bits | (on ? 1 << j : 0), 0) << 2));
+  }
+}
+
+function getTallies(r: Reader, split: boolean): Record<string, Account["facts"][string]> {
+  const out: Record<string, Account["facts"][string]> = {};
+  const n = r.count();
+  for (let i = 0; i < n; i++) {
+    let id: string;
+    if (split) id = r.byte() === 1 ? `${r.varint()}=${r.varint()}+${r.varint()}` : r.str();
+    else id = r.name();
+    const seen = r.varint();
+    const helped = r.varint();
+    const last = r.varint();
+    const packed = r.byte();
+    const length = packed & 3;
+    out[id] = { seen, helped, last, recent: Array.from({ length }, (_, j) => Boolean((packed >> (2 + j)) & 1)) };
+  }
+  return out;
+}
+
+function putSettings(w: Writer, s: Settings): void {
+  w.varint(s.lang === null ? 0 : 1);
+  if (s.lang !== null) w.str(s.lang);
+  w.byte(s.reducedMotion === null ? 0 : s.reducedMotion ? 2 : 1);
+  const tool = s.cameraTool;
+  w.byte(tool ? 1 | (tool.build ? 2 : 0) | (tool.build === "rotate" ? 4 : 0) | (tool.lesson ? 8 : 0) | (tool.lesson === "rotate" ? 16 : 0) : 0);
+}
+
+function getSettings(r: Reader): Settings {
+  const lang = r.varint() === 1 ? r.str() : null;
+  const motion = r.byte();
+  const flags = r.byte();
+  const cameraTool: NonNullable<Settings["cameraTool"]> = {};
+  if (flags & 2) cameraTool.build = flags & 4 ? "rotate" : "pan";
+  if (flags & 8) cameraTool.lesson = flags & 16 ? "rotate" : "pan";
+  return { lang, reducedMotion: motion === 0 ? null : motion === 2, ...(flags & 1 ? { cameraTool } : {}) };
+}
+
+/** the bytes of a save, by position: the houses, and for a whole save the lessons, the account, the settings, the sandbox and the checksum */
+function encodeBinary(save: Save, partial: boolean): Uint8Array {
+  const w = new Writer();
+  w.str(save.app);
+  w.varint(save.exported === null ? 0 : dayNumber(save.exported) + 1);
+  w.hex(save.device, 8);
+  putDones(w, save.world.houses);
+  if (!partial) {
+    putDones(w, save.study.done);
+    w.varint(save.study.tally.lessons);
+    putTallies(w, save.study.tally.facts, false);
+    putTallies(w, save.study.tally.splits, true);
+    putSettings(w, save.world.settings);
+    const sandbox = save.world.sandbox;
+    w.varint(sandbox ? 1 : 0);
+    if (sandbox) w.str(JSON.stringify(sandbox));
+    w.hex(save.sum, 4);
+  }
+  return Uint8Array.from(w.bytes);
+}
+
+/** the save of the houses alone that a code of the houses stands for: nothing of the lessons, the account or the settings, and the checksum of its own */
+export const housesOf = (save: Save): Save => housesFrom(save.app, save.exported, save.device, save.world.houses);
+
+function housesFrom(app: string, exported: string | null, device: string, houses: Readonly<Record<string, Done>>): Save {
+  const base: Omit<Save, "sum"> = {
+    format: SAVE_FORMAT,
+    version: SAVE_VERSION,
+    app,
+    exported,
+    device,
+    study: { done: {}, tally: parseAccount(null) },
+    world: { houses, settings: { lang: null, reducedMotion: null } },
+  };
+  return { ...base, sum: checksum(body(base)) };
+}
+
+/** the code of one piece of `KS3` for a save (`partial`: only its houses); the packed text is the part after the 4th `~` */
+export function binaryCode(save: Save, partial: boolean): string {
+  const raw = encodeBinary(save, partial);
+  const squeezed = deflateSync(raw, { level: 9 });
+  const use = squeezed.length < raw.length ? squeezed : raw;
+  const bytes = new Uint8Array(use.length + 1);
+  bytes[0] = (partial ? 1 : 0) | (use === squeezed ? 2 : 0);
+  bytes.set(use, 1);
+  const packed = toBase64(bytes);
+  return [CODE_MARK_BINARY, checksum(packed), 1, 1, packed].join(CODE_JOIN);
+}
+
+/** the length of the packed text of a `KS3` code of the save (or of its houses), for a measure */
+export const binaryLength = (save: Save, partial = false): number => binaryCode(save, partial).split(CODE_JOIN)[4].length;
+
+/** the save in the bytes of a `KS3` code; a text that does not decode, or whose checksum does not stand, is refused, never taken for data */
+function fromBinary(packed: string): Read {
+  try {
+    const raw = fromBase64(packed);
+    if (raw.length < 2 || raw[0] > 3) return REFUSED;
+    const partial = Boolean(raw[0] & 1);
+    const r = new Reader(raw[0] & 2 ? inflateLimited(raw.subarray(1)) : raw.subarray(1));
+    const app = r.str();
+    const days = r.varint();
+    const exported = days === 0 ? null : dayText(days - 1);
+    const device = r.hex(8);
+    const houses = getDones(r);
+    if (partial) {
+      if (!r.done || app.length > 32 || (exported !== null && !isDay(exported)) || device.length > 64) return REFUSED;
+      const saved = fromObject(housesFrom(app, exported, device, houses));
+      return saved ? { kind: "ok", save: saved, partial: true } : REFUSED;
+    }
+    const done = getDones(r);
+    const lessons = r.varint();
+    const facts = getTallies(r, false);
+    const splits = getTallies(r, true);
+    const settings = getSettings(r);
+    const sandbox = r.varint() === 1 ? (JSON.parse(r.str()) as unknown) : undefined;
+    const sum = r.hex(4);
+    if (!r.done) return REFUSED;
+    const save = fromObject({
+      format: SAVE_FORMAT,
+      version: SAVE_VERSION,
+      app,
+      exported,
+      device,
+      study: { done, tally: { version: 1, lessons, facts, splits } },
+      world: { houses, settings, ...(sandbox !== undefined ? { sandbox } : {}) },
+      sum,
+    });
+    return save ? { kind: "ok", save } : REFUSED;
+  } catch {
+    return REFUSED;
+  }
+}
+
+/** what "Show code" has to show for a save: the whole save in one code, the houses alone in one code, or no code at all */
+export type ExportCode = { readonly kind: "full"; readonly code: string } | { readonly kind: "houses"; readonly code: string } | { readonly kind: "none" };
+
+/**
+ * the one code that a save can be shown as. the whole save when it fits in one code (`KS3`, or `KS2` when `KS3` does not
+ * read back to the very save), else the houses alone (`KS3` only, marked as partial in the code, and none at all when
+ * there is no house or it does not read back), else none. every code is read back by `read` before it is given
+ */
+export function exportCode(save: Save, read: (text: string) => Read = readSave): ExportCode {
+  const fits = (code: string) => code.split(CODE_JOIN)[4].length <= SINGLE;
+  const same = (code: string, want: Save, partial: boolean): boolean => {
+    try {
+      const back = read(code);
+      return back.kind === "ok" && Boolean(back.partial) === partial && JSON.stringify(back.save) === JSON.stringify(want);
+    } catch {
+      return false;
+    }
+  };
+  const whole = binaryCode(save, false);
+  if (fits(whole) && same(whole, save, false)) return { kind: "full", code: whole };
+  const dense = toCodes(save, read);
+  if (dense.length === 1 && fits(dense[0])) return { kind: "full", code: dense[0] };
+  const houses = housesOf(save);
+  if (Object.keys(houses.world.houses).length > 0) {
+    const part = binaryCode(houses, true);
+    if (fits(part) && same(part, houses, true)) return { kind: "houses", code: part };
+  }
+  return { kind: "none" };
+}
+
 // ---------------------------------------------------------------------------------------------------- reading
 
 /** why a text is not taken: it is no save, or it is a save that is broken or of another app, or one that is from a version this app does not know */
 export type Read =
-  | { readonly kind: "ok"; readonly save: Save }
+  /** `partial`: a code of the houses only, which a load may only join to what the device has */
+  | { readonly kind: "ok"; readonly save: Save; readonly partial?: boolean }
   | { readonly kind: "missing"; readonly have: number; readonly total: number }
   | { readonly kind: "refused" };
 
@@ -282,6 +646,11 @@ function fromJson(text: string): Read {
 
 /** the text a packed save unpacks to; throws when it is not packed or unpacks to more than is allowed */
 function unpack(packed: string, dictionary?: Uint8Array): string {
+  return strFromU8(inflateLimited(fromBase64(packed), dictionary));
+}
+
+/** the bytes a packed stream unpacks to, at most `MOST_UNPACKED` of them; throws when it is not a stream or is longer */
+function inflateLimited(packed: Uint8Array, dictionary?: Uint8Array): Uint8Array {
   const parts: Uint8Array[] = [];
   let total = 0;
   const inflate = new Inflate(dictionary ? { dictionary } : {}, (chunk) => {
@@ -289,14 +658,14 @@ function unpack(packed: string, dictionary?: Uint8Array): string {
     if (total > MOST_UNPACKED) throw new Error("too long");
     parts.push(chunk);
   });
-  inflate.push(fromBase64(packed), true);
+  inflate.push(packed, true);
   const whole = new Uint8Array(total);
   let at = 0;
   for (const part of parts) {
     whole.set(part, at);
     at += part.length;
   }
-  return strFromU8(whole);
+  return whole;
 }
 
 type Piece = { readonly mark: string; readonly id: string; readonly n: number; readonly m: number; readonly payload: string };
@@ -327,6 +696,7 @@ function fromCodes(tokens: readonly string[]): Read {
   if (byNumber.size < first.m) return { kind: "missing", have: byNumber.size, total: first.m };
   const packed = Array.from({ length: first.m }, (_, i) => byNumber.get(i + 1) ?? "").join("");
   if (checksum(packed) !== first.id) return REFUSED;
+  if (first.mark === CODE_MARK_BINARY) return first.m === 1 ? fromBinary(packed) : REFUSED;
   try {
     return fromJson(unpack(packed, first.mark === CODE_MARK ? DICTIONARY_KS2 : undefined));
   } catch {
@@ -344,7 +714,7 @@ export function readSave(text: string): Read {
   if (trimmed.length === 0 || trimmed.length > MOST_TEXT) return REFUSED;
   if (trimmed.startsWith("{")) return fromJson(trimmed);
   // a code that is a link (what a code of one piece shows on the screen) gives the code after its `#`
-  const tokens = trimmed.replace(/\S*#(KS[12]~\S+)/g, "$1").split(/\s+/);
+  const tokens = trimmed.replace(/\S*#(KS[123]~\S+)/g, "$1").split(/\s+/);
   return tokens.every((t) => MARKS.some((mark) => t.startsWith(mark + CODE_JOIN))) ? fromCodes(tokens) : REFUSED;
 }
 

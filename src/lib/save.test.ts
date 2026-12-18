@@ -5,7 +5,7 @@ import type { Account, Progress as Lessons, Run } from "@/lessons/engine";
 import { HOUSES, TOPICS, TOPIC_IDS } from "@/lessons/topics";
 import { ACCOUNT_NAME, PROGRESS_NAME } from "@/lib/lessons";
 import { QUIET, qrMatrix, readQr } from "@/lib/qr";
-import { CHUNK, SANDBOX_NAME, SINGLE, packedLength, saveLink, SAVE_FORMAT, SAVE_VERSION, buildSave, checksum, countsOfSave, countsOfStore, mergeSave, readSave, replaceSave, saveFileName, saveText, toCodes } from "@/lib/save";
+import { CHUNK, NAMES_KS3, SANDBOX_NAME, SINGLE, binaryCode, binaryLength, exportCode, housesOf, packedLength, saveLink, SAVE_FORMAT, SAVE_VERSION, buildSave, checksum, countsOfSave, countsOfStore, mergeSave, readSave, replaceSave, saveFileName, saveText, toCodes } from "@/lib/save";
 import type { Read, Save } from "@/lib/save";
 import { STORE_VERSION, emptyStored } from "@/lib/store";
 import type { Stored } from "@/lib/store";
@@ -267,6 +267,190 @@ describe("KS2: the codes packed with the dictionary", () => {
   });
 });
 
+/** a store with the given done entries, tally and settings, for a save of a shape that the app itself does not make */
+function storeOf(over: { done?: Record<string, unknown>; facts?: Record<string, unknown>; splits?: Record<string, unknown>; settings?: Stored["settings"]; sandbox?: unknown }): Stored {
+  return {
+    version: STORE_VERSION,
+    settings: over.settings ?? { lang: null, reducedMotion: null },
+    progress: {
+      [PROGRESS_NAME]: { version: 1, open: {}, done: over.done ?? {} },
+      [ACCOUNT_NAME]: { version: 1, lessons: 4, facts: over.facts ?? {}, splits: over.splits ?? {} },
+      ...(over.sandbox ? { [SANDBOX_NAME]: over.sandbox } : {}),
+    },
+  };
+}
+
+/** a house with a seed of its own, which does not pack small */
+const houseAt = (i: number) => [`addition/house/${i % 2 ? "a" : "b"}?${100000 + i * 7919}`, { form: "house", seed: 100000 + i * 7919, day: `2026-12-0${1 + (i % 9)}`, examples: [{ key: `add:${(i % 9) + 2}+${(i % 7) + 3}`, hinted: i % 3 === 0 }] }] as const;
+
+describe("KS3: the save written in binary", () => {
+  it("reads a code of KS3 that was made once and written down here: the table of names and the order of the bytes have not been changed", () => {
+    const saved = okOf(readSave("KS3~052e0c29~1~1~AmM10DPUMzi6iJGRUdk1vXP12fcMMMDIm2JvAwA="));
+    expect([saved.format, saved.version, saved.app, saved.exported, saved.device]).toEqual(["kids-save", 1, "0.1.0", "2026-12-17", "0123456789abcdef"]);
+    expect(countsOfSave(saved)).toEqual({ lessons: 0, houses: 0 });
+    expect(saved.study.tally).toEqual(emptyAccount());
+  });
+
+  const empty = buildSave(emptyStored(), "0123456789abcdef", "2026-12-17");
+  const once = buildSave(playedStore([1]), "0123456789abcdef", "2026-12-17");
+  const big = buildSave(playedStore(Array.from({ length: 40 }, (_, i) => i + 1), "2026-12-05", true), "0123456789abcdef", "2026-12-17");
+
+  it("goes round on an empty, an ordinary and a big save: the very save, with the text of it the same to the letter, checksum and all", () => {
+    for (const save of [empty, once, big]) {
+      const code = binaryCode(save, false);
+      expect(code.startsWith("KS3~")).toBe(true);
+      const read = readSave(code);
+      expect(read.kind).toBe("ok");
+      expect(read.kind === "ok" && read.partial).toBeFalsy();
+      expect(JSON.stringify(okOf(read))).toBe(JSON.stringify(save));
+      expect(okOf(read).sum).toBe(save.sum);
+    }
+  });
+
+  it("has a table that covers what the app has now: the lessons, the houses, and the beginnings of the examples and of the facts", () => {
+    const names = new Set(NAMES_KS3);
+    expect(names.size).toBe(NAMES_KS3.length);
+    for (const topic of TOPIC_IDS) expect(names.has(`${topic}/lesson`), topic).toBe(true);
+    for (const topic of Object.keys(HOUSES)) for (const which of ["a", "b"]) expect(names.has(`${topic}/house/${which}`), `${topic} ${which}`).toBe(true);
+    const specs = [...TOPIC_IDS.map((t) => TOPICS[t].lesson), ...Object.values(HOUSES).flatMap((h) => [h.a, h.b])];
+    let seen = 0;
+    for (const spec of specs) {
+      for (const kind of Object.values(spec.kinds)) {
+        for (const task of kind.generator.list?.() ?? []) {
+          seen++;
+          expect(names.has(`${task.key.split(":")[0]}:`), task.key).toBe(true);
+          if (task.fact) expect(names.has(`${task.fact.id.split(":")[0]}:`), task.fact.id).toBe(true);
+        }
+      }
+    }
+    expect(seen).toBeGreaterThan(100);
+  });
+
+  it("writes a name that is not in the table whole, and goes round: a new topic, an example and a fact of a new kind, a split that is not of the usual shape", () => {
+    const store = storeOf({
+      done: {
+        "newtopic/lesson?7": { form: "lesson", seed: 7, day: "2026-12-01", examples: [{ key: "zzz:9+9", hinted: true }, { key: "pair:3", hinted: false }, { key: "naïve:ü", hinted: false }] },
+        "addition/lesson": { form: "lesson", seed: 2 ** 40 },
+        "addition/house/a?5": { form: "house", seed: 5, day: "1999-01-31" },
+      },
+      facts: { "zzz:1": { seen: 1, helped: 0, last: 1, recent: [true] }, "pairs-to-ten:7": { seen: 300, helped: 2, last: 70000, recent: [true, false, true] } },
+      splits: { "5=2+3": { seen: 1, helped: 0, last: 1, recent: [] }, "weird": { seen: 2, helped: 1, last: 2, recent: [false, true] }, "05=2+3": { seen: 1, helped: 0, last: 1, recent: [false] } },
+    });
+    const save = buildSave(store, "0123456789abcdef", "2026-12-17");
+    const read = okOf(readSave(binaryCode(save, false)));
+    expect(JSON.stringify(read)).toBe(JSON.stringify(save));
+    expect(Object.keys(read.study.done)).toContain("newtopic/lesson?7");
+    expect(Object.keys(read.study.tally.splits)).toEqual(["5=2+3", "weird", "05=2+3"]);
+  });
+
+  it("carries every setting and the sandbox: language, less motion, each tool of the camera, a sandbox of any shape", () => {
+    for (const settings of [
+      { lang: null, reducedMotion: null },
+      { lang: "ko", reducedMotion: true },
+      { lang: "fr", reducedMotion: false, cameraTool: { build: "pan" as const } },
+      { lang: null, reducedMotion: null, cameraTool: { lesson: "rotate" as const } },
+      { lang: "en", reducedMotion: null, cameraTool: { build: "rotate" as const, lesson: "pan" as const } },
+    ]) {
+      const save = buildSave(storeOf({ settings, sandbox: { supply: 7, blocks: [{ cell: [1, 2, 3], material: "stone" }], flowers: [[0, 0]] } }), "0123456789abcdef", "2026-12-17");
+      expect(JSON.stringify(okOf(readSave(binaryCode(save, false))))).toBe(JSON.stringify(save));
+    }
+  });
+
+  it("goes round for a device number and a day of any kind that a save can hold", () => {
+    const save = buildSave(storeOf({}), "ffffffffffffffff", "2026-01-31");
+    expect(JSON.stringify(okOf(readSave(binaryCode(save, false))))).toBe(JSON.stringify(save));
+    const odd = { ...buildSave(storeOf({}), "ffffffffffffffff", "2026-01-31"), device: "not hex" };
+    // a device number of another kind is written as a string; the checksum was made for the other number, so it is refused, never taken
+    expect(readSave(binaryCode(odd as Save, false)).kind).toBe("refused");
+  });
+
+  it("refuses a KS3 that is damaged: a letter changed, cut, flags that are wrong, bytes added, a code of several pieces, and a checksum of the pieces made to fit damage", () => {
+    const [mark, id, n, m, payload] = binaryCode(once, false).split("~");
+    const flip = (s: string, at: number) => s.slice(0, at) + (s[at] === "A" ? "B" : "A") + s.slice(at + 1);
+    for (const bad of [flip(payload, 10), flip(payload, 40), payload.slice(0, -8), payload + "AAAA", "AAAA" + payload, "////", "AAAA", ""]) {
+      expect(readSave([mark, id, n, m, bad].join("~")).kind, bad.slice(0, 12)).toBe("refused");
+      // the checksum of the code made to fit the damage: still refused, by the packing or by the checksum of the save
+      if (bad) expect(readSave([mark, checksum(bad), n, m, bad].join("~")).kind, bad.slice(0, 12)).toBe("refused");
+    }
+    expect(readSave([mark, id, "1", "2", payload].join("~")).kind).toBe("missing");
+    expect(readSave([mark, id, "1", "2", payload].join("~") + " " + [mark, id, "2", "2", payload].join("~")).kind).toBe("refused");
+  });
+
+  it("makes the codes with KS2 when the KS3 it made does not read back to the very save, and with the first way when that fails too", () => {
+    const small = buildSave(emptyStored(), "0123456789abcdef", "2026-12-17");
+    const noKs3 = (text: string): Read => (text.startsWith("KS3~") ? { kind: "refused" } : readSave(text));
+    const asked = exportCode(small, noKs3);
+    expect(asked.kind).toBe("full");
+    expect(asked.kind === "full" && asked.code.startsWith("KS2~")).toBe(true);
+    expect(asked.kind === "full" && okOf(readSave(asked.code))).toEqual(small);
+    const asked2 = exportCode(small, () => ({ kind: "ok", save: { ...small, app: "9.9.9" } }));
+    expect(asked2.kind === "full" && asked2.code.startsWith("KS1~")).toBe(true);
+    expect(exportCode(small).kind === "full" && (exportCode(small) as { code: string }).code.startsWith("KS3~")).toBe(true);
+  });
+
+  it("gives, in three steps: the whole save in one code, the houses alone marked as partial, no code", () => {
+    // 1: it fits
+    const first = exportCode(buildSave(storeOf({ done: { "addition/lesson?3": { form: "lesson", seed: 3, day: "2026-12-01", examples: [{ key: "pair:7", hinted: false }] }, "addition/house/a?5": { form: "house", seed: 5 } }, facts: { "pairs-to-ten:7": { seen: 1, helped: 0, last: 1, recent: [false] } } }), "0123456789abcdef", "2026-12-17"));
+    expect(first.kind).toBe("full");
+    expect(first.kind === "full" && first.code.startsWith("KS3~")).toBe(true);
+    // 2: the account is too big, the houses are few
+    const houses = Object.fromEntries(Array.from({ length: 6 }, (_, i) => houseAt(i)));
+    const lessons = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`addition/lesson?${i}`, { form: "lesson", seed: 100000 + i * 31, day: "2026-12-01", examples: [{ key: `add:${i}+${i + 1}`, hinted: false }] }]));
+    const facts = Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`addition-across-ten:${i}+${i * 3}`, { seen: 1 + (i % 5), helped: i % 2, last: i * 13, recent: [i % 2 === 0] }]));
+    const crowded = buildSave(storeOf({ done: { ...lessons, ...houses }, facts }), "0123456789abcdef", "2026-12-17");
+    const second = exportCode(crowded);
+    expect(second.kind).toBe("houses");
+    const read = readSave((second as { code: string }).code);
+    expect(read.kind === "ok" && read.partial).toBe(true);
+    const partial = okOf(read);
+    expect(Object.keys(partial.world.houses)).toEqual(Object.keys(crowded.world.houses));
+    expect(partial.world.houses).toEqual(crowded.world.houses);
+    expect(partial.study.done).toEqual({});
+    expect(partial.study.tally).toEqual(emptyAccount());
+    expect(partial.world.settings).toEqual({ lang: null, reducedMotion: null });
+    expect(partial.device).toBe(crowded.device);
+    // 3: the houses alone do not fit, and none at all is no code either
+    const many = Object.fromEntries(Array.from({ length: 400 }, (_, i) => houseAt(i)));
+    expect(exportCode(buildSave(storeOf({ done: many }), "0123456789abcdef", "2026-12-17")).kind).toBe("none");
+    expect(exportCode(buildSave(storeOf({ done: lessons, facts }), "0123456789abcdef", "2026-12-17")).kind).toBe("none");
+  });
+
+  it("does not make the code of the houses when it does not read back to the very houses: it gives none, never a code that could be read as the whole", () => {
+    const houses = Object.fromEntries(Array.from({ length: 3 }, (_, i) => houseAt(i)));
+    const lessons = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`addition/lesson?${i}`, { form: "lesson", seed: 100000 + i * 31, examples: [{ key: `add:${i}+${i + 1}`, hinted: false }] }]));
+    const facts = Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`addition-across-ten:${i}+${i * 3}`, { seen: 1, helped: 0, last: i * 13, recent: [false] }]));
+    const crowded = buildSave(storeOf({ done: { ...lessons, ...houses }, facts }), "0123456789abcdef", "2026-12-17");
+    expect(exportCode(crowded).kind).toBe("houses");
+    expect(exportCode(crowded, (text) => readSave(text.startsWith("KS3~") ? text.slice(0, -2) + "zz" : text)).kind).toBe("none");
+  });
+
+  it("is the shortest of the ways, and holds a code of the houses of this many houses (a measure for the record)", () => {
+    const rows = [
+      ["empty", empty],
+      ["all once", once],
+      ["big (S4)", big],
+    ] as const;
+    const measured = rows.map(([name, save]) => ({ name, ks2: packedLength(save, true), ks3: binaryLength(save) }));
+    for (const row of measured) expect(row.ks3, row.name).toBeLessThan(row.ks2);
+    let houses = 0;
+    while (houses < 400) {
+      const done = Object.fromEntries(Array.from({ length: houses + 1 }, (_, i) => houseAt(i)));
+      if (binaryLength(housesOf(buildSave(storeOf({ done }), "0123456789abcdef", "2026-12-17")), true) > SINGLE) break;
+      houses++;
+    }
+    expect(houses).toBeGreaterThan(5);
+    // measured on the day of writing (docs/KIDS-SAVE.md, section 3): the packed length of KS2 and KS3, and how many of these houses (one example each, a seed of their own) fit
+    expect({ rows: measured.map((row) => [row.ks2, row.ks3]), houses }).toEqual({
+      rows: [
+        [44, 40],
+        [908, 680],
+        [9264, 6456],
+      ],
+      houses: 31,
+    });
+  });
+});
+
 describe("S2: a merge loses nothing from either save", () => {
   const a = playedStore([1, 2, 3], "2026-12-01");
   const b = playedStore([3, 4, 5], "2026-12-10");
@@ -422,10 +606,22 @@ describe("S3: a text that is no save is refused and nothing throws", () => {
   });
 });
 
-describe("S4: a big save is divided into codes and put back together in any order", () => {
+describe("S4: a big save is not divided into codes any more: it gives one code of the houses with a line, or a line with no code; the codes of several pieces made before still come together in any order", () => {
   const big = playedStore(Array.from({ length: 40 }, (_, i) => i + 1), "2026-12-05", true);
   const save = buildSave(big, "0123456789abcdef", "2026-12-17");
   const codes = toCodes(save);
+
+  it("gives one code of the houses (marked partial, no lessons, no account, no settings) or no code at all, never several", () => {
+    const made = exportCode(save);
+    expect(["houses", "none"]).toContain(made.kind);
+    if (made.kind === "houses") {
+      expect(made.code.split("~")).toHaveLength(5);
+      expect(made.code.split("~").slice(2, 4)).toEqual(["1", "1"]);
+      const read = readSave(made.code);
+      expect(read.kind === "ok" && read.partial).toBe(true);
+      expect(read.kind === "ok" && read.save.study.done).toEqual({});
+    }
+  });
 
   it("has many codes, each of a size a phone reads, each saying which of how many it is", () => {
     expect(codes.length).toBeGreaterThan(5);

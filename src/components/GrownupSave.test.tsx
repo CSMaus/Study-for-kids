@@ -10,7 +10,7 @@ import type { Run } from "@/lessons/engine";
 import { TOPICS } from "@/lessons/topics";
 import { ACCOUNT_NAME, PROGRESS_NAME, today } from "@/lib/lessons";
 import { qrMatrix, qrPath, readQr } from "@/lib/qr";
-import { buildSave, readSave, saveLink, saveText, toCodes } from "@/lib/save";
+import { buildSave, exportCode, readSave, saveLink, saveText, toCodes } from "@/lib/save";
 import { emptyStored, useStore } from "@/lib/store";
 import ru from "@/locales/ru/common.json";
 import saveSource from "@/components/GrownupSave.tsx?raw";
@@ -112,7 +112,8 @@ async function openPage(path: string) {
 /** the save of a small device as the one code it fits in, and the link to the page of the save that a camera opens from it */
 function smallSave() {
   const save = buildSave({ version: 1, settings: { lang: null, reducedMotion: null }, progress: {} }, "0123456789abcdef", "2026-12-17");
-  const [code] = toCodes(save);
+  const made = exportCode(save);
+  const code = made.kind === "full" ? made.code : "";
   return { save, code, link: saveLink(code, window.location.origin, import.meta.env.BASE_URL) };
 }
 
@@ -176,6 +177,124 @@ describe("A save in the address of the page of the save", () => {
   });
 });
 
+/** a code of the houses alone: made from a save that is too big for one code, with 4 houses of its own */
+function partialCode() {
+  const base = played(Array.from({ length: 30 }, (_, i) => i + 1));
+  const done: Record<string, unknown> = { ...base.lessons.done };
+  for (let i = 0; i < 4; i++) done[`addition/house/a?${900000 + i * 7919}`] = { form: "house", seed: 900000 + i * 7919, day: "2026-12-03", examples: [{ key: `add:${i + 2}+${i + 5}`, hinted: false }] };
+  const save = buildSave({ version: 1, settings: { lang: "fr", reducedMotion: null }, progress: { [PROGRESS_NAME]: { version: 1, open: {}, done }, [ACCOUNT_NAME]: base.account } }, "0123456789abcdef", "2026-12-17");
+  const made = exportCode(save);
+  if (made.kind !== "houses") throw new Error(`not a code of the houses: ${made.kind}`);
+  return { code: made.code, link: saveLink(made.code, window.location.origin, import.meta.env.BASE_URL) };
+}
+
+const HOUSE_KEYS = [0, 1, 2, 3].map((i) => `addition/house/a?${900000 + i * 7919}`);
+
+describe("A code of the houses alone is only joined, never replaces, whichever way it comes in", () => {
+  const device = () => played([9, 10], "2026-12-02");
+  const unchanged = () => {
+    const progress = parseProgress(useStore.getState().progress[PROGRESS_NAME]);
+    expect(Object.keys(progress.done).filter((key) => !key.includes("/house/")).sort()).toEqual([9, 10].map((s) => occasionKey("addition/lesson", s)).sort());
+    expect(parseAccount(useStore.getState().progress[ACCOUNT_NAME])).toEqual(device().account);
+    expect(useStore.getState().settings.lang).toBeNull();
+  };
+  const noReplace = () => {
+    expect(screen.queryByRole("button", { name: text.replace })).toBeNull();
+    expect(screen.queryByRole("button", { name: text.replaceYes })).toBeNull();
+    expect(document.body.textContent).not.toContain(text.replaceConfirm);
+    expect(document.querySelector('[data-part="summary"]')?.textContent).toContain(text.partialNote);
+  };
+  const joined = () => expect(Object.keys(parseProgress(useStore.getState().progress[PROGRESS_NAME]).done)).toEqual(expect.arrayContaining(HOUSE_KEYS));
+
+  it("by the pasted text: the summary says so, the one button joins, and nothing of the device is wiped", async () => {
+    setDevice(device());
+    const { code } = partialCode();
+    render(<GrownupSave />);
+    fireEvent.click(press(text.pasteText));
+    fireEvent.change(screen.getByRole("textbox", { name: text.pasteLabel }), { target: { value: code } });
+    await act(async () => {
+      fireEvent.click(press(text.pasteRead));
+    });
+    noReplace();
+    expect(say("summary")).toContain(fill(text.summary, { a: 0, b: 4, date: "2026-12-17", c: 2, d: 0 }));
+    await act(async () => {
+      fireEvent.click(press(text.merge));
+    });
+    unchanged();
+    joined();
+  });
+
+  it("by a link pasted, and by the picture of a code that holds a link", async () => {
+    setDevice(device());
+    const { link } = partialCode();
+    render(<GrownupSave />);
+    const input = document.querySelector('input[data-part="pick-image"]') as HTMLInputElement;
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [new File(["x"], "code-" + link, { type: "image/png" })] } });
+    });
+    await waitFor(() => expect(document.querySelector('[data-part="summary"]')).not.toBeNull());
+    noReplace();
+    await act(async () => {
+      fireEvent.click(press(text.merge));
+    });
+    unchanged();
+    joined();
+  });
+
+  it("by the camera", async () => {
+    setDevice(device());
+    const camera = fakeCamera();
+    camera.queue.push(partialCode().code);
+    render(<GrownupSave />);
+    await openCamera();
+    await waitFor(() => expect(document.querySelector('[data-part="summary"]')).not.toBeNull(), SOON);
+    noReplace();
+    await act(async () => {
+      fireEvent.click(press(text.merge));
+    });
+    unchanged();
+    joined();
+  });
+
+  it("by the address of the page: the question has the line of the houses in place of the line of the replacement, and yes joins", async () => {
+    setDevice(device());
+    const { code } = partialCode();
+    const router = await openPage(`/save#${code}`);
+    expect(say("incoming")).toContain(text.incomingQuestion);
+    expect(say("incoming")).toContain(text.partialNote);
+    expect(say("incoming")).not.toContain(text.replaceConfirm);
+    await act(async () => {
+      fireEvent.click(press(text.yes));
+    });
+    expect(say("incoming-say")).toBe(text.done);
+    unchanged();
+    joined();
+    expect(router.state.location.hash).toBe("");
+  });
+
+  it("by the address of the page: no leaves the device as it was", async () => {
+    setDevice(device());
+    const { code } = partialCode();
+    await openPage(`/save#${code}`);
+    await act(async () => {
+      fireEvent.click(press(text.no));
+    });
+    unchanged();
+    expect(Object.keys(parseProgress(useStore.getState().progress[PROGRESS_NAME]).done).some((key) => key.includes("/house/"))).toBe(false);
+  });
+
+  it("is a code of a whole save that still replaces, by the address: yes wipes what the device had", async () => {
+    setDevice(device());
+    const { code } = smallSave();
+    await openPage(`/save#${code}`);
+    expect(say("incoming")).toContain(text.replaceConfirm);
+    await act(async () => {
+      fireEvent.click(press(text.yes));
+    });
+    expect(Object.keys(parseProgress(useStore.getState().progress[PROGRESS_NAME]).done)).toEqual([]);
+  });
+});
+
 describe("The code of one piece is a link to the page of the save", () => {
   it("draws the link when the save fits in one code, with the code under it as the text to paste", () => {
     const { code, link } = smallSave();
@@ -185,21 +304,13 @@ describe("The code of one piece is a link to the page of the save", () => {
     render(<GrownupSave />);
     fireEvent.click(press(text.show));
     // the device number is made at random, so the code shown is read from the page and its link made the same way
-    const shown = screen.getByRole("textbox", { name: fill(text.codeText, { n: 1, m: 1 }) }).textContent!;
-    expect(shown.startsWith("KS2~")).toBe(true);
+    const shown = screen.getByRole("textbox", { name: text.codeText }).textContent!;
+    expect(shown.startsWith("KS3~")).toBe(true);
     expect(readSave(shown).kind).toBe("ok");
-    expect(code.length).toBeGreaterThan(0);
     expect(document.querySelector('[data-part="code-image"] path')?.getAttribute("d")).toBe(qrPath(qrMatrix(saveLink(shown, window.location.origin, import.meta.env.BASE_URL))));
-    expect(say("code-caption")).toBe(fill(text.codeCaption, { n: 1, m: 1 }));
-  });
-
-  it("draws the code itself, with no link, when the save is of several codes", () => {
-    setDevice(played([1, 2, 3, 4, 5, 6]));
-    render(<GrownupSave />);
-    fireEvent.click(press(text.show));
-    const first = screen.getByRole("textbox", { name: new RegExp(`^${text.codeText.replace("{{n}}", "1").replace("{{m}}", "\\d+")}$`) }).textContent!;
-    expect(first.startsWith("KS2~")).toBe(true);
-    expect(document.querySelector('[data-part="code-image"] path')?.getAttribute("d")).toBe(qrPath(qrMatrix(first)));
+    expect(say("code-caption")).toBe(text.codeCaption);
+    // no line of warning when the whole save is in the code
+    expect(say("code-note")).toBe("");
   });
 
   it("is read from a pasted link and from the picture of a code that holds a link: the save is taken out of the address", async () => {
@@ -331,15 +442,14 @@ describe("Taking the save out", () => {
     expect(say("export-say")).toBe(text.shareFailed);
   });
 
-  it("shows the code on the screen as a picture and as a text that can be selected, one after another with their place, and the same codes as the file would give", () => {
-    setDevice(played([1, 2, 3, 4, 5, 6]));
+  it("shows the one code on the screen as a picture and as a text that can be selected, with no count and no way to go to another, and hides it", () => {
+    setDevice(played([1, 2]));
     render(<GrownupSave />);
     fireEvent.click(press(text.show));
-    const expected = toCodes(buildSave({ version: 1, settings: useStore.getState().settings, progress: useStore.getState().progress }, "0123456789abcdef", today()));
-    const total = expected.length;
-    expect(total).toBeGreaterThan(1);
-    expect(say("code-caption")).toBe(fill(text.codeCaption, { n: 1, m: total }));
-    const first = screen.getByRole("textbox", { name: fill(text.codeText, { n: 1, m: total }) });
+    expect(say("code-caption")).toBe(text.codeCaption);
+    expect(screen.queryByRole("button", { name: "Дальше" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Назад" })).toBeNull();
+    const first = screen.getByRole("textbox", { name: text.codeText });
     expect(first.getAttribute("aria-readonly")).toBe("true");
     // the text is a block, not a field with a scroll of its own, so the whole code shows at any width
     expect(first.tagName).toBe("P");
@@ -347,22 +457,73 @@ describe("Taking the save out", () => {
     expect(first.tabIndex).toBe(0);
     // no empty message takes room before there is one
     expect(document.querySelector('[data-part="export-say"]')?.children.length).toBe(0);
-    expect(first.textContent!.startsWith("KS2~")).toBe(true);
-    expect(screen.getByRole("img", { name: fill(text.codeImage, { n: 1, m: total }) })).toBeTruthy();
-    expect((press(text.prev) as HTMLButtonElement).disabled).toBe(true);
-    const seen = [first.textContent!];
-    for (let n = 2; n <= total; n++) {
-      fireEvent.click(press(text.next));
-      expect(say("code-caption")).toBe(fill(text.codeCaption, { n, m: total }));
-      seen.push(screen.getByRole("textbox", { name: fill(text.codeText, { n, m: total }) }).textContent!);
-    }
-    expect((press(text.next) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(press(text.prev));
-    expect(say("code-caption")).toBe(fill(text.codeCaption, { n: total - 1, m: total }));
-    // the codes read together are the save of the device
-    expect(readSave(seen.join("\n")).kind).toBe("ok");
+    expect(first.textContent!.startsWith("KS3~")).toBe(true);
+    expect(screen.getByRole("img", { name: text.codeImage })).toBeTruthy();
+    // the code read is the save of the device
+    expect(readSave(first.textContent!).kind).toBe("ok");
     fireEvent.click(press(text.hide));
     expect(document.querySelector('[data-part="codes"]')).toBeNull();
+  });
+
+  /** a device whose houses are many (each with its examples and a seed of its own), so that they do not fit in a code */
+  const houses = (count: number) => {
+    const done: Record<string, unknown> = {};
+    for (let i = 0; i < count; i++) done[`addition/house/${i % 2 ? "a" : "b"}?${100000 + i * 7919}`] = { form: "house", seed: 100000 + i * 7919, day: "2026-12-0" + (1 + (i % 9)), examples: [{ key: `add:${(i % 9) + 2}+${(i % 7) + 3}`, hinted: i % 3 === 0 }] };
+    return done;
+  };
+  const deviceWith = (lessonsSeeds: readonly number[], houseCount: number) => {
+    const base = played(lessonsSeeds);
+    useStore.setState({ ...emptyStored(), progress: { [PROGRESS_NAME]: { version: 1, open: {}, done: { ...base.lessons.done, ...houses(houseCount) } }, [ACCOUNT_NAME]: base.account } });
+  };
+
+  it("when the whole save does not fit: a line above the code says that only the houses are in it, in the text of the page and read out, and the code is of the houses and marked as partial", () => {
+    deviceWith(Array.from({ length: 30 }, (_, i) => i + 1), 6);
+    render(<GrownupSave />);
+    fireEvent.click(press(text.show));
+    const note = document.querySelector('[data-part="code-note"]') as HTMLElement;
+    expect(note.textContent).toBe(text.codeTooBig);
+    expect(note.getAttribute("aria-live")).toBe("polite");
+    // not a window and not a dialog
+    expect(document.querySelector('[role="dialog"], [role="alertdialog"], dialog')).toBeNull();
+    const shown = screen.getByRole("textbox", { name: text.codeText }).textContent!;
+    const read = readSave(shown);
+    expect(read.kind).toBe("ok");
+    expect(read.kind === "ok" && read.partial).toBe(true);
+    expect(read.kind === "ok" && Object.keys(read.save.world.houses)).toHaveLength(6);
+    expect(read.kind === "ok" && Object.keys(read.save.study.done)).toHaveLength(0);
+    expect(read.kind === "ok" && read.save.study.tally.lessons).toBe(0);
+    // the note comes before the code
+    expect(note.compareDocumentPosition(document.querySelector('[data-part="codes"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("has no failure of access with the line about the houses, and with the line that there is no code", async () => {
+    for (const [seeds, count] of [[Array.from({ length: 30 }, (_, i) => i + 1), 6] as const, [[1], 400] as const]) {
+      deviceWith(seeds, count);
+      render(<GrownupSave />);
+      fireEvent.click(press(text.show));
+      const result = await axe.run(document.body, { rules: { region: { enabled: false }, "color-contrast": { enabled: false } } });
+      expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(" | ")}`)).toEqual([]);
+      cleanup();
+    }
+  });
+
+  it("when the houses do not fit either: a line in the same place says to save the file, and there is no code", () => {
+    deviceWith([1], 400);
+    render(<GrownupSave />);
+    fireEvent.click(press(text.show));
+    const note = document.querySelector('[data-part="code-note"]') as HTMLElement;
+    expect(note.textContent).toBe(text.codeNone);
+    expect(note.getAttribute("aria-live")).toBe("polite");
+    expect(document.querySelector('[data-part="codes"]')).toBeNull();
+    expect(screen.queryByRole("textbox", { name: text.codeText })).toBeNull();
+  });
+
+  it("when the whole save fits: no line at all", () => {
+    deviceWith([1], 0);
+    render(<GrownupSave />);
+    fireEvent.click(press(text.show));
+    expect(document.querySelector('[data-part="code-note"]')?.textContent).toBe("");
+    expect(document.querySelector('[data-part="codes"]')).not.toBeNull();
   });
 });
 
