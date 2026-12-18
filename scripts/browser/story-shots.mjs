@@ -1,40 +1,40 @@
-// photographs every step of a lesson or a house, one jpg a step, the same way as fullshot.mjs:
+// photographs a lesson or a house of a topic, step by step, the same way as fullshot.mjs:
 // over the devtools websocket of a chrome that is already listening (docs/commands.md).
 // usage: node story-shots.mjs <topic>/<lesson|house-a|house-b> [width]. MODE names light or dark, STORY_LANG the language (ru, en, ko, fr).
-// the task panel carries data-slot="task", its count data-slot="task-count" and its next button data-task="next".
-// a step opens its next only after a right answer: the walk by the next button waits for the engine's generator, whose seed gives the answers (K3).
+// the page is /topics/<topic>/lesson or /topics/<topic>/house/<a|b>. each step is photographed three times: before the answer (s01-before),
+// with the hint open (s01-hint) and after the right answer (s01-after), then the page of the end (end). the step is answered right by
+// the answer of the page's own engine (walk.mjs), or by trying 0 to 60 when the page does not carry its examples. the picture is the
+// whole screen at the width given: the world and the panel as the child has them.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { PORT, ROUTE, SITE, STORY, READ_STEP, answersOf, pageOf, press, solve, startScript } from "./walk.mjs";
 
-const PORT = 9391;
-const SITE = "http://localhost:1273";
 const WIDTH = 1200;
-const HEIGHT = 1400;
-// the longest step orders its motion over about 5.5 s from its entry; the shot is taken once every step has finished
+// a wide screen and a phone: the height of the screen at each, in px
+const HEIGHTS = { wide: 800, narrow: 844 };
+const NARROW = 600;
+// the camera of a new step moves over about 5.5 s from its entry; the first picture of a step is taken once it has settled. the hint and
+// the answer change the picture and the panel and not the camera, so they wait less
 const SETTLE = 6500;
+const SETTLE_AFTER = 2500;
 const PATIENCE = 5000;
 const POLL = 250;
 const ANSWER = 20000;
 const OPEN = 10000;
 const QUALITY = 80;
 const OUT = fileURLToPath(new URL("../../shots/story/", import.meta.url));
-const STORY = '[data-slot="task"]';
-// the app keeps the language in its one record, with the settings and the progress (src/lib/store.ts)
-const STORE_KEY = "kids_state";
-const STORE_VERSION = 1;
 
 const [route, wide] = process.argv.slice(2);
 const width = wide === undefined ? WIDTH : Number(wide);
 const mode = process.env.MODE || "light";
 const language = /^[a-z]{2}$/.test(process.env.STORY_LANG ?? "") ? process.env.STORY_LANG : "";
-if (!route || !/^[\w-]+\/(lesson|house-a|house-b)$/.test(route) || !(width > 0)) {
+if (!route || !ROUTE.test(route) || !(width > 0)) {
   console.error("usage: node story-shots.mjs <topic>/<lesson|house-a|house-b> [width]");
   process.exit(2);
 }
-const [topic, name] = route.split("/");
-// the address of the page: a topic has one lesson and two houses
-const address = name === "lesson" ? `/topics/${topic}/lesson` : `/topics/${topic}/house/${name.slice(-1)}`;
+const { topic, name, address } = pageOf(route);
+const height = Number(process.env.HEIGHT) || (width <= NARROW ? HEIGHTS.narrow : HEIGHTS.wide);
 const base = `http://127.0.0.1:${PORT}`;
 const pause = ms => new Promise(r => setTimeout(r, ms));
 
@@ -100,18 +100,9 @@ doing = "setup";
 await send("Page.enable");
 await send("Runtime.enable");
 await send("Log.enable");
-await send("Emulation.setDeviceMetricsOverride", { width, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
-// STORY_LANG names the language the page opens in; left out, the page opens in the language the browser remembers
-if (language) {
-  const source = `(() => {
-    let record = {};
-    try { record = JSON.parse(localStorage.getItem(${JSON.stringify(STORE_KEY)}) || "{}") || {}; } catch (e) { record = {}; }
-    if (record.version !== ${STORE_VERSION}) record = { version: ${STORE_VERSION}, settings: { lang: null, reducedMotion: null }, progress: {} };
-    record.settings = { ...record.settings, lang: ${JSON.stringify(language)} };
-    localStorage.setItem(${JSON.stringify(STORE_KEY)}, JSON.stringify(record));
-  })();`;
-  await send("Page.addScriptToEvaluateOnNewDocument", { source });
-}
+await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+// the page begins at its first step: runs left open are dropped, and STORY_LANG names the language the page opens in (left out, the one the browser remembers)
+await send("Page.addScriptToEvaluateOnNewDocument", { source: startScript(language) });
 doing = "opening the page";
 await send("Page.navigate", { url: `${SITE}${address}` });
 
@@ -128,65 +119,66 @@ if (!found) {
 console.error(`w${width}: task panel found`);
 await evaluate(`document.documentElement.dataset.mode = ${JSON.stringify(mode)}; "ok"`);
 
-// the count is read as numbers only, so it holds in every language: the smaller is the step
-const READ = `(() => {
-  const story = document.querySelector(${JSON.stringify(STORY)});
-  story.scrollIntoView({ block: "center" });
-  const box = story.getBoundingClientRect();
-  const count = (story.querySelector('[data-slot="task-count"]').textContent.match(/\\d+/g) || []).map(Number);
-  return JSON.stringify({
-    id: story.dataset.step || "step",
-    at: Math.min(...count),
-    of: Math.max(...count),
-    x: box.left + window.scrollX,
-    y: box.top + window.scrollY,
-    width: box.width,
-    height: box.height,
-  });
-})()`;
-// the next control by its own attribute, never by its place among the buttons
-const NEXT = `(() => { const b = document.querySelector(${JSON.stringify(STORY + ' [data-task="next"]')}); if (!b) return "none"; b.click(); return "ok"; })()`;
+const state = async () => JSON.parse(await evaluate(READ_STEP));
+const answers = await answersOf(evaluate, route);
+console.error(`w${width}: ${answers ? `${answers.length} answers from the engine of the page` : "the page does not carry its examples: the answers are tried, 0 to 60"}`);
 
 const dir = path.join(OUT, `${topic}-${name}`, mode === "dark" ? `w${width}-dark` : `w${width}`);
 fs.mkdirSync(dir, { recursive: true });
 let shots = 0;
-let steps = 0;
-for (;;) {
-  doing = `step ${shots + 1} (reading)`;
-  await evaluate(READ);
-  await pause(SETTLE);
-  const now = JSON.parse(await evaluate(READ));
-  doing = `step ${now.at} ${now.id} (shot)`;
-  steps = now.of;
-  if (now.at !== shots + 1) {
-    console.error(`RED gave up on step ${shots + 1}: the task panel shows step ${now.at} of ${now.of}, so step ${shots + 1} did not open`);
-    break;
-  }
-  const r = await send("Page.captureScreenshot", {
-    format: "jpeg",
-    quality: QUALITY,
-    captureBeyondViewport: false,
-    clip: { x: now.x, y: now.y, width: now.width, height: now.height, scale: 1 },
-  });
+/** the whole screen as it is, written as `<file>.jpg` and told on stdout, so that a sheet is made of these and not of a picture left by an earlier run */
+async function shoot(file) {
+  const r = await send("Page.captureScreenshot", { format: "jpeg", quality: QUALITY, captureBeyondViewport: false });
   shots += 1;
-  const file = `${String(shots).padStart(2, "0")}-${now.id}.jpg`;
-  fs.writeFileSync(path.join(dir, file), Buffer.from(r.result.data, "base64"));
-  // the names written now are printed, so a sheet is made of these and not of a picture left by a step since renamed
-  console.log(`shot ${file}`);
-  console.error(`w${width}: step ${shots} of ${steps} ${now.id}`);
-  if (now.at >= now.of) break;
-  doing = `step ${now.at} ${now.id} (next button)`;
-  if ((await evaluate(NEXT)) !== "ok") {
-    console.error(`RED gave up on step ${now.at + 1}: no next control on step ${now.at} ${now.id}`);
+  fs.writeFileSync(path.join(dir, `${file}.jpg`), Buffer.from(r.result.data, "base64"));
+  console.log(`shot ${file}.jpg`);
+}
+
+const two = n => String(n).padStart(2, "0");
+let steps = 0;
+let failed = false;
+for (let expect = 1; !failed; expect++) {
+  doing = `step ${expect} (reading)`;
+  await pause(SETTLE);
+  const now = await state();
+  if (!now) { console.error(`RED gave up on step ${expect}: the task panel is gone`); failed = true; break; }
+  if (now.done) {
+    // the page of the end of the lesson or of the house
+    doing = "the end";
+    await shoot("end");
     break;
   }
+  steps = now.of;
+  if (now.at !== expect) {
+    console.error(`RED gave up on step ${expect}: the task panel shows step ${now.at} of ${now.of}, so step ${expect} did not open`);
+    failed = true;
+    break;
+  }
+  const label = `s${two(now.at)}`;
+  doing = `step ${now.at} (before the answer)`;
+  await shoot(`${label}-before`);
+  console.error(`w${width}: step ${now.at} of ${now.of}`);
+
+  doing = `step ${now.at} (the hint)`;
+  if ((await evaluate(press("hint"))) !== "ok") { console.error(`RED gave up on step ${now.at}: no hint control`); failed = true; break; }
+  await pause(SETTLE_AFTER);
+  await shoot(`${label}-hint`);
+
+  doing = `step ${now.at} (the answer)`;
+  if (!(await solve({ evaluate, pause }, answers, now.at))) { console.error(`RED gave up on step ${now.at}: no right answer was found`); failed = true; break; }
+  await pause(SETTLE_AFTER);
+  await shoot(`${label}-after`);
+
+  doing = `step ${now.at} (next button)`;
+  if ((await evaluate(press("next"))) !== "ok") { console.error(`RED gave up on step ${now.at + 1}: no next control on step ${now.at}`); failed = true; break; }
 }
 
 // every error of the console is a line `console <step>: <text>` that the checker turns into a red line
 for (const e of errors) console.log(`console ${e.step}: ${e.text}`);
 console.log(`${shots} shots -> ${dir}`);
-if (shots !== steps) {
-  console.error(`${shots} shots for ${steps} steps`);
+// three pictures to a step and the page of the end
+if (failed || shots !== steps * 3 + 1) {
+  console.error(`${shots} shots for ${steps} steps (${steps * 3 + 1} expected)`);
   await leave(1);
 }
 await leave(0);

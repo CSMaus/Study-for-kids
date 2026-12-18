@@ -1,5 +1,6 @@
 import * as P from "./palette";
 import { channels } from "./palette";
+import type { Item, Vec3 } from "./vocabulary";
 
 /**
  * day and night as one number, 0 for day to 1 for night, and everything that changes with it: the sky, the haze,
@@ -14,6 +15,8 @@ export type Light = {
   sky: number;
   haze: number;
   ambient: number;
+  /** the colour of the ambient light: white by day, blue by night */
+  ambientColour: number;
   sun: number;
   /** the point light by the door and the glow of windows and lamps */
   lamp: number;
@@ -26,12 +29,16 @@ export type Light = {
   tint: readonly [number, number, number];
 };
 
+/** by night the ground and the house are much darker than by day, and what light is left is blue; the windows, the lamps and the door glow warm */
 const AMBIENT_DAY = 0.72;
-const AMBIENT_DROP = 0.26;
+const AMBIENT_DROP = 0.5;
+const AMBIENT_NIGHT_COLOUR = 0x7f8cd8;
 const SUN_DAY = 0.62;
-const SUN_DROP = 0.5;
-const LAMP_FULL = 1.4;
-const LAMP_GLOW_FULL = 1.2;
+const SUN_DROP = 0.57;
+const LAMP_FULL = 3.2;
+const LAMP_GLOW_FULL = 1.6;
+const DOOR_LAMP_FRONT = 1.8;
+const DOOR_LAMP_HEIGHT = 2.2;
 const CLOUD_DROP = [0.72, 0.7, 0.58] as const;
 const TINT_DROP = [0.9, 0.88, 0.72] as const;
 /** the sun is up until the night is this far on, and the moon after it */
@@ -50,6 +57,7 @@ export function lightAt(night: number): Light {
     sky: mix(P.SKY_DAY, P.SKY_NIGHT, night),
     haze: mix(P.HAZE_DAY, P.SKY_NIGHT, night),
     ambient: AMBIENT_DAY - AMBIENT_DROP * night,
+    ambientColour: mix(P.WHITE, AMBIENT_NIGHT_COLOUR, night),
     sun: SUN_DAY - SUN_DROP * night,
     lamp: LAMP_FULL * night,
     glow: night,
@@ -58,6 +66,12 @@ export function lightAt(night: number): Light {
     cloud: [1 - CLOUD_DROP[0] * night, 1 - CLOUD_DROP[1] * night, 1 - CLOUD_DROP[2] * night],
     tint: [1 - TINT_DROP[0] * night, 1 - TINT_DROP[1] * night, 1 - TINT_DROP[2] * night],
   };
+}
+
+/** where the light of the door stands: in front of the door of the picture, a little above the porch; where the picture has no door, a place before the middle */
+export function doorLampAt(items: readonly Item[], fallback: Vec3): Vec3 {
+  const door = items.find((i) => i.kind === "box" && i.material === "doorLeaf");
+  return door ? [door.at[0], DOOR_LAMP_HEIGHT, door.at[2] + DOOR_LAMP_FRONT] : fallback;
 }
 
 /** the number a frame later: it moves toward its goal by dt over the turn, and stops on it; with less motion it is the goal */

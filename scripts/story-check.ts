@@ -7,13 +7,18 @@
  *   npm run story:check -- addition/lesson --list     every line of every check, none cut off
  *   npm run story:check -- addition/lesson -s visible,covered   only these steps
  *
- * without the browser: the tests of the page (src/lesson.check.test.ts, and src/lesson.<topic>.<page>.numbers.test.ts
- * when there is one), all computed without a canvas. a test file that is not there gives no result, which is a red line.
+ * without the browser: the tests of the topic and of its page, all computed without a canvas: for a lesson the tests
+ * of src/lessons/topics/<topic>/ and the pages of lessons (src/lessonPage.test.tsx, src/<topic>Page.test.tsx), for a house
+ * the tests of the topic's houses and src/housePage.test.tsx. the test files that are not there are left out, and none at all
+ * is a red line.
  * the checks named in `SOFT` (story-lines.ts) print WARN lines after the red ones and neither count in the RED line
  * nor change the exit code
  *
- * with --browser, a chrome listening on 9391 and the dev server on 1273: sheets of six steps each, widths 1200
- * and 390, light, jpg, in shots/story/<topic>-<page>/, and the accessibility scan in both modes
+ * with --browser, a chrome listening on 9391 and the dev server on 1273: every step is photographed before the answer, with
+ * the hint and after the right answer, and the page of the end, at the widths 1200 and 390, light, jpg, in
+ * shots/story/<topic>-<page>/w<width>/; the pictures are put in sheets of six by the program `montage`
+ * (shots/story/<topic>-<page>/sheet-w<width>-<n>.jpg); and the accessibility scan runs at every one of those states, in
+ * both modes (scripts/browser/story-shots.mjs, a11y.mjs, walk.mjs)
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -29,8 +34,9 @@ const SHEET_QUALITY = "75";
 const PER_SHEET = 6;
 const SITE = "http://localhost:1273";
 const DEVTOOLS = "http://127.0.0.1:9391/json/list";
-const SHOTS_LIMIT = 240000;
-const SCAN_LIMIT = 90000;
+// three pictures to a step, the camera settling for a few seconds at each step; a scan at every state of the walk
+const SHOTS_LIMIT = 420000;
+const SCAN_LIMIT = 300000;
 const MONTAGE_LIMIT = 60000;
 
 const [route, ...flags] = process.argv.slice(2);
@@ -51,19 +57,26 @@ if (cut >= 0 && (!only || only.startsWith("-"))) {
   process.exit(2);
 }
 const root = path.resolve(import.meta.dirname, "..");
-const numbers = `src/lesson.${topic}.${name}.numbers.test.ts`;
-const files = ["src/lesson.check.test.ts", ...(existsSync(path.join(root, numbers)) ? [numbers] : [])];
+// the houses of a topic are those of its plot (src/lessons/topics/index.ts: HOUSES): addition and subtraction share one pair, multiplication has its own
+const plot = topic === "multiplication" ? "house-mult" : "house-addsub";
+const candidates =
+  name === "lesson"
+    ? [`src/lessons/topics/${topic}/${topic}.test.ts`, `src/${topic}Page.test.tsx`, "src/lessonPage.test.tsx"]
+    : [`src/lessons/topics/${plot}/${plot}.test.ts`, "src/housePage.test.tsx"];
+const files = candidates.filter((file) => existsSync(path.join(root, file)));
 
 type Report = { testResults?: { assertionResults?: Result[] }[] };
 
 // the report has the name of the page and of this process, so two runs at once never write the same file
 const reportPath = `.vitest/json/story-check-${topic}-${name}-${process.pid}.json`;
-const run = spawnSync(path.join(root, "node_modules/.bin/vitest"), ["run", ...files, "--reporter=json", `--outputFile.json=${reportPath}`], {
-  cwd: root,
-  env: { ...process.env, STORY_PAGE: route, STORY_STEPS: only },
-  encoding: "utf8",
-  maxBuffer: 1 << 26,
-});
+const run = files.length
+  ? spawnSync(path.join(root, "node_modules/.bin/vitest"), ["run", ...files, "--reporter=json", `--outputFile.json=${reportPath}`], {
+      cwd: root,
+      env: { ...process.env, STORY_PAGE: route, STORY_STEPS: only },
+      encoding: "utf8",
+      maxBuffer: 1 << 26,
+    })
+  : { stderr: `no test file of ${route} (looked for ${candidates.join(", ")})` };
 const report = ((): Report => {
   try {
     return JSON.parse(readFileSync(path.join(root, reportPath), "utf8"));
@@ -109,7 +122,7 @@ function browser(): string[] {
     for (const line of (shots.stdout ?? "").split("\n").filter((l) => l.startsWith("console "))) out.push(`RED console w${width}: ${line.slice("console ".length).trim()}`);
     // the pictures of this run only: the folder may hold one of a step that has since been renamed
     const pics = (shots.stdout ?? "").split("\n").filter((l) => l.startsWith("shot ")).map((l) => l.slice(5).trim()).filter((f) => existsSync(path.join(dir, f)));
-    // six steps to a sheet; the sheets have fixed names, so each run overwrites the last and nothing is removed
+    // six pictures to a sheet (two steps: before the answer, with the hint, after it); the sheets have fixed names, so each run overwrites the last and nothing is removed
     for (let first = 0; first < pics.length; first += PER_SHEET) {
       const sheet = path.join(here, `sheet-w${width}-${first / PER_SHEET + 1}.jpg`);
       const made = spawnSync("montage", [...pics.slice(first, first + PER_SHEET).map((f) => path.join(dir, f)), "-tile", `${COLUMNS[width]}x`, "-geometry", "+6+6", "-background", "white", "-quality", SHEET_QUALITY, sheet], { encoding: "utf8", timeout: MONTAGE_LIMIT });
@@ -119,7 +132,7 @@ function browser(): string[] {
   }
   for (const mode of ["light", "dark"]) {
     console.error(`story:check: accessibility scan, ${mode}`);
-    const scan = spawnSync("node", [path.join(root, "scripts/browser/a11y.mjs"), `${SITE}${address}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], timeout: SCAN_LIMIT, env: { ...process.env, MODE: mode } });
+    const scan = spawnSync("node", [path.join(root, "scripts/browser/a11y.mjs"), `${SITE}${address}`], { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], timeout: SCAN_LIMIT, env: { ...process.env, MODE: mode, STEPS: "1" } });
     const count = /violations: (\d+)/.exec(scan.stdout ?? "")?.[1];
     if (scan.error) out.push(`RED a11y ${mode}: gave up after ${SCAN_LIMIT / 1000} s`);
     else out.push(count === "0" ? `a11y ${mode}: none` : `RED a11y ${mode}: ${count ?? "no result"} violations`);

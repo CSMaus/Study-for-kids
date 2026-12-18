@@ -75,6 +75,11 @@ export const MOUNTAIN_SNOW = 0xf4f8ff;
 
 export const CLOUD = 0xffffff;
 export const STAR = 0xffffff;
+/** the glow round a block just set, and the frame of a cell the page points at: good (free), warn (taken or not allowed), soft (neutral) */
+export const GLOW = 0xfff3b0;
+export const HIGHLIGHT_GOOD = 0xb8f2a0;
+export const HIGHLIGHT_WARN = 0xff9cc2;
+export const HIGHLIGHT_SOFT = 0xffffff;
 export const NUMBER_FACE = 0xfff8f1;
 export const NUMBER_INK = 0x2b2233;
 

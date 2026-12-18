@@ -234,7 +234,7 @@ export function LanguageSwitch({
 }) {
   return (
     <span data-slot="language">
-      <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
+      <select name="language" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
         {options.map((o) => (
           <option key={o.code} value={o.code}>
             {o.label}
@@ -384,7 +384,7 @@ export function CaseSwitch(props: NameSelectProps) {
 function NameSelect({ value, names, onChange, label }: NameSelectProps) {
   return (
     <span data-slot="language">
-      <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
+      <select name="choice" value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
         {Object.entries(names).map(([k, n]) => (
           <option key={k} value={k}>
             {n}

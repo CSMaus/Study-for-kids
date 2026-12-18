@@ -96,6 +96,8 @@ const joinSteps = (level: Level): StepBuilder[] => {
       record: { id: "join.1.record", values: { a, b } },
       entry: { left: a, op: "+", right: b, result: "?" },
       example: { a, op: "+", b },
+      // a line under the entry that says how it is read, with the given numbers only
+      note: { id: "join.1.note", values: { a, b } },
       condition: { id: "join.1.condition", values: { a, b } },
       question: { id: "join.1.question" },
       hint: { id: "join.1.hint" },

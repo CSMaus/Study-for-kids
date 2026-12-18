@@ -1,12 +1,17 @@
-import { parseAccount, parseProgress } from "@/lessons/engine";
+import { mergeAccount, mergeProgress, parseAccount, parseProgress } from "@/lessons/engine";
 import type { Account, Progress } from "@/lessons/engine";
-import { useStore } from "@/lib/store";
+import { registerJoin, useStore } from "@/lib/store";
 
 /** the name under which the engine's record of lessons and houses is kept in the browser's store */
 export const PROGRESS_NAME = "lessons";
 
 /** the name under which the account of examples (what this device has seen of each) is kept, beside the progress */
 export const ACCOUNT_NAME = "tally";
+
+// two tabs on one device each hold the records and write them: the store joins what the browser holds to what the tab
+// writes by these, so that neither tab writes over the other (the finished lessons and the seen examples only grow)
+registerJoin(PROGRESS_NAME, (stored, mine) => mergeProgress(parseProgress(stored), parseProgress(mine)));
+registerJoin(ACCOUNT_NAME, (stored, mine) => mergeAccount(parseAccount(stored), parseAccount(mine)));
 
 /** the account of examples as the store holds it now; an account that is not one reads as empty */
 export function storedAccount(): Account {

@@ -32,6 +32,13 @@ export const secondFrame = (stone: number, shown: readonly string[]): Item => th
 /** the second frame with nothing in it: its blocks have been taken away */
 export const emptySecondFrame: Item = secondFrame(0, []);
 
+/**
+ * the second frame with nothing in it, after `gone` stone blocks have been taken out of it: those blocks (the places 0 up to
+ * gone - 1) leave first, and whatever else leaves the picture at the same time leaves after a pause (KIDS-WORLD.md, `leave`)
+ */
+export const emptiedSecondFrame = (gone: number): Item =>
+  thing("frame10", { frame: 1, filled: 0, material: STONE, leave: { first: Array.from({ length: gone }, (_, place) => place) } }, []);
+
 /** the first frame full, and earth on the last `away` places: the blocks that are to be taken away */
 export const markedFrame = (away: number, shown: readonly string[]): Item =>
   thing("frame10", { frame: 0, filled: LAST_PLACE + 1, material: STONE, marked: { places: placesFrom(LAST_PLACE + 1 - away), material: EARTH } }, shown);

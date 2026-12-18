@@ -33,6 +33,75 @@ export function StageSay({ className, ...props }: React.ComponentProps<"div">) {
   return <div data-slot="stage-say" className={className} {...props} />;
 }
 
+/**
+ * a label, or a button when it is given `onClick`, that stands at a point of the world's place. `x` and `y` are
+ * pixels from the top left corner of the place (the points the world reports through `onAnchors`); the element writes
+ * them into its own style variables and the sheet puts the element there, so the page that uses it writes no style.
+ */
+export function StageLabel({ x, y, className, onClick, ...props }: React.ComponentProps<"button"> & { x: number; y: number }) {
+  const Tag = (onClick ? "button" : "div") as "button";
+  const at = { "--label-x": `${Math.round(x)}px`, "--label-y": `${Math.round(y)}px` } as React.CSSProperties;
+  return <Tag data-slot="stage-label" type={onClick ? "button" : undefined} style={at} className={className} onClick={onClick} {...props} />;
+}
+
+/**
+ * the panel of the camera's tools, over the world at its edge: in a row along the bottom on a wide screen and in a column
+ * down the right edge on a narrow one. it holds `ToolButton`s, and, hidden from the eye, a text for a reader of the screen
+ * that says which keys move the camera (`keys`, named `keysId` so the world can point to it).
+ */
+export function ToolBar({ keys, keysId, className, children, ...props }: React.ComponentProps<"div"> & { keys: React.ReactNode; keysId: string }) {
+  return (
+    <div data-slot="camera-tools" role="toolbar" className={className} {...props}>
+      {children}
+      <span data-slot="camera-keys" id={keysId}>
+        {keys}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * one button of the panel of tools: a picture (`icon`) with a short caption under it that is always there, and a tip that
+ * says what the button changes. the tip appears when the button is pointed at, when it has the keyboard's focus, and when
+ * the page says it is `open` (a phone has no pointing, so the page shows it by itself for a few seconds). the button's own
+ * name for a reader of the screen is the page's `aria-label`; the tip is tied to the button by `tipId`. `pressed` is the
+ * state "chosen" of a tool; a button that only does something leaves it out.
+ */
+export function ToolButton({
+  icon,
+  caption,
+  tip,
+  tipId,
+  open,
+  pressed,
+  className,
+  ...props
+}: Omit<React.ComponentProps<"button">, "children"> & { icon: React.ReactNode; caption: React.ReactNode; tip: React.ReactNode; tipId: string; open?: boolean; pressed?: boolean }) {
+  return (
+    <span data-slot="tool-item" data-open={open ? "true" : undefined}>
+      <button type="button" data-slot="tool" aria-pressed={pressed} aria-describedby={tipId} className={className} {...props}>
+        <span data-part="icon" aria-hidden="true">
+          {icon}
+        </span>
+        <span data-part="caption" aria-hidden="true">
+          {caption}
+        </span>
+      </button>
+      <span role="tooltip" id={tipId} data-slot="tool-tip">
+        {tip}
+      </span>
+    </span>
+  );
+}
+
+/**
+ * cells that are read and not pressed, close together and wrapping onto the next row: a table of examples on the page
+ * of a grown-up. each child is one cell; the sheet gives the cells their frame.
+ */
+export function Cells({ className, ...props }: React.ComponentProps<"div">) {
+  return <div data-slot="cells" className={className} {...props} />;
+}
+
 /** a frame of dots in a hint, set as lines of text. it is a picture for the eyes, so it is hidden from a screen reader. */
 export function Dots({ className, ...props }: React.ComponentProps<"pre">) {
   return <pre data-slot="dots" aria-hidden="true" className={className} {...props} />;

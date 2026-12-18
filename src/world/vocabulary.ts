@@ -67,11 +67,16 @@ export type FrameWord = {
   marked?: { places: readonly number[]; material: MaterialId };
   /** from this place on, the blocks grow in one after another instead of standing already */
   grow?: number;
+  /**
+   * leaving in two goes: the things of the picture before that are gone from this one and are of the places named here
+   * (numbers 0 to 9 of this frame, or keys) go first, and the others that go with them go after a pause. left out, all go together
+   */
+  leave?: { first: readonly (number | string)[] };
 };
 
 export type LidWord = {
   word: "lid";
-  over: { frame: 0 | 1 } | { rows: number; perRow: number; upTo: number };
+  over: { frame: 0 | 1 } | { rows: number; perRow: number; upTo: number; gap?: number };
 };
 
 export type ChestWord = { word: "chest"; at: Vec2 };
@@ -86,6 +91,8 @@ export type RowsWord = {
   materials: readonly [MaterialId, MaterialId];
   /** from this row on, the blocks grow in */
   grow?: number;
+  /** the empty space between two rows, as a share of a block (0 to 2), so the rows read as rows; left out, the rows touch */
+  gap?: number;
 };
 
 /** the three kinds of flower, by the colour of petals and middle: 0 pink on yellow (the first, and the default), 1 white on pink, 2 deep pink on yellow */
@@ -135,6 +142,8 @@ export type BuildWord = {
   building: number;
   /** parts to a row: the parts grow in row after row, with a pause between rows, the numbers going on by rows; left out, one after another */
   rowSize?: number;
+  /** with `rowSize`: only the last part of each row is numbered, with how many parts stand when that row is done (5, 10, 15 for rows of 5); the numbers stay till the last row is up and two seconds more. left out, every part has its number */
+  rowTotals?: boolean;
   /** moves the whole building by x and z */
   at?: Vec2;
   /** what stands with a part of that index (the door with the second row of walls): grows with it, has no number, is not counted */
@@ -178,14 +187,15 @@ export type Picture = readonly Word[];
 
 /** `extra` marks a thing that stands with a part and is no part: no number, not in the count of the part */
 export type Item =
-  | { kind: "block"; key: string; material: MaterialId; at: Vec3; order?: number; num?: number; extra?: true }
+  /** `hold`: the number of this thing is a row's total (`rowTotals`), and stays till the whole building is up and two seconds after */
+  | { kind: "block"; key: string; material: MaterialId; at: Vec3; order?: number; num?: number; extra?: true; hold?: true }
   /** a plate: of the frame (no material, the plate of the frame) or a flat part of a building (a material, `PLATE_SIZE`) */
-  | { kind: "slab"; key: string; at: Vec3; material?: MaterialId; order?: number; num?: number; extra?: true }
-  | { kind: "box"; key: string; material: MaterialId; at: Vec3; size: Vec3; order?: number; num?: number; extra?: true }
+  | { kind: "slab"; key: string; at: Vec3; material?: MaterialId; order?: number; num?: number; extra?: true; hold?: true }
+  | { kind: "box"; key: string; material: MaterialId; at: Vec3; size: Vec3; order?: number; num?: number; extra?: true; hold?: true }
   | { kind: "lid"; key: string; at: Vec3; size: Vec3 }
   | { kind: "chest"; key: string; at: Vec3 }
-  | { kind: "flower"; key: string; at: Vec3; order?: number; num?: number; plot?: string; variety?: FlowerVariety; extra?: true }
-  | { kind: "post"; key: string; at: Vec3; order?: number; num?: number; extra?: true }
+  | { kind: "flower"; key: string; at: Vec3; order?: number; num?: number; plot?: string; variety?: FlowerVariety; extra?: true; hold?: true }
+  | { kind: "post"; key: string; at: Vec3; order?: number; num?: number; extra?: true; hold?: true }
   | { kind: "rail"; key: string; at: Vec3; size: Vec3; order?: number }
   | { kind: "lamp"; key: string; at: Vec3; order?: number }
   | { kind: "bush"; key: string; at: Vec3; tall: boolean; pink: boolean }
@@ -210,7 +220,40 @@ export type Scene = {
   items: Item[];
   /** the picture asks for the night: dark sky, stars, light in windows and lamps */
   night: boolean;
+  /** the keys of things that, when they are gone from the picture, go first; the others that go with them go after a pause */
+  leaveFirst: ReadonlySet<string>;
 };
+
+/** the things of an earlier picture that are gone from a new one, told into those that go first and those that go after */
+export function leaveWaves<T extends { key: string }>(going: readonly T[], first: ReadonlySet<string>): { first: T[]; later: T[] } {
+  return { first: going.filter((i) => first.has(i.key)), later: going.filter((i) => !first.has(i.key)) };
+}
+
+/** the keys a frame word marks to leave first: the blocks of its places (as the word would set them), and keys given whole */
+function leaveKeys(word: FrameWord): string[] {
+  const marks = word.leave?.first ?? [];
+  const keys: string[] = [];
+  for (const mark of marks) {
+    if (typeof mark === "string") {
+      keys.push(mark);
+      continue;
+    }
+    whole("leave place", mark, 0, FRAME_PLACES - 1);
+    const [x, z] = framePlace(word.frame, mark);
+    const material = word.marked?.places.includes(mark) ? word.marked.material : word.material;
+    keys.push(blockKey("block", material, [x, FIRST_LAYER, z]));
+  }
+  return keys;
+}
+
+/** whether two taps (or none) are the same place, so a pointer that moves within one place says it once */
+export function sameTap(a: Tap | null, b: Tap | null): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** the frame of a cell the page asks for: the cell of the ground [x, z], or of a block [x, z, height of its middle] */
+export type HighlightTone = "good" | "warn" | "soft";
+export type Highlight = { cell: readonly [number, number] | readonly [number, number, number]; tone: HighlightTone };
 
 /** a flat piece of ground the things under a lid stand on, as the x and z it spans */
 export type Footprint = { x0: number; x1: number; z0: number; z1: number };
@@ -225,25 +268,28 @@ export function framePlace(frame: 0 | 1, index: number): Vec2 {
 }
 
 /** the place of a block of a block of rows, as x and z: rows go toward the viewer, blocks along x, centred */
-export function rowPlace(rows: number, perRow: number, row: number, block: number): Vec2 {
-  return [-Math.floor(perRow / 2) + block, 1 - Math.floor(rows / 2) + row];
+export function rowPlace(rows: number, perRow: number, row: number, block: number, gap = 0): Vec2 {
+  return [-Math.floor(perRow / 2) + block, 1 - Math.floor(rows / 2) + row * (1 + gap)];
 }
+
+/** the most a row may be set apart from the next, as a share of a block */
+export const ROW_GAP_MOST = 2;
 
 function framesFootprint(frame: 0 | 1): Footprint {
   const [x] = framePlace(frame, FRAME_FIRST);
   return { x0: x - HALF, x1: x + FRAME_ROW - HALF, z0: FRAME_Z[0] - HALF, z1: FRAME_Z[1] + HALF };
 }
 
-function rowsFootprint(rows: number, perRow: number, upTo: number): Footprint {
-  const first = rowPlace(rows, perRow, 0, 0);
-  const far = rowPlace(rows, perRow, upTo - 1, perRow - 1);
+function rowsFootprint(rows: number, perRow: number, upTo: number, gap = 0): Footprint {
+  const first = rowPlace(rows, perRow, 0, 0, gap);
+  const far = rowPlace(rows, perRow, upTo - 1, perRow - 1, gap);
   return { x0: first[0] - HALF, x1: far[0] + HALF, z0: first[1] - HALF, z1: far[1] + HALF };
 }
 
 /** the ground a lid word covers */
 export function lidFootprint(word: LidWord): Footprint {
   const over = word.over;
-  return "frame" in over ? framesFootprint(over.frame) : rowsFootprint(over.rows, over.perRow, over.upTo);
+  return "frame" in over ? framesFootprint(over.frame) : rowsFootprint(over.rows, over.perRow, over.upTo, over.gap);
 }
 
 function under(at: Vec3, area: Footprint): boolean {
@@ -285,11 +331,13 @@ function pileItems(word: PileWord): Item[] {
 function rowsItems(word: RowsWord): Item[] {
   whole("rows", word.rows, 1, FRAME_PLACES);
   whole("perRow", word.perRow, 1, FRAME_PLACES);
+  const gap = word.gap ?? 0;
+  if (!(gap >= 0 && gap <= ROW_GAP_MOST)) throw new RangeError(`gap must be from 0 to ${ROW_GAP_MOST}, not ${gap}`);
   const items: Item[] = [];
   for (let r = 0; r < word.rows; r++) {
     const material = word.materials[r % 2];
     for (let b = 0; b < word.perRow; b++) {
-      const [x, z] = rowPlace(word.rows, word.perRow, r, b);
+      const [x, z] = rowPlace(word.rows, word.perRow, r, b, gap);
       const at: Vec3 = [x, FIRST_LAYER, z];
       items.push({ kind: "block", key: blockKey("block", material, at), material, at, order: word.grow !== undefined && r >= word.grow ? (r - word.grow) * word.perRow + b : undefined });
     }
@@ -308,8 +356,12 @@ function buildItems(word: BuildWord): Item[] {
   const orderOf = (i: number): number | undefined => (i >= word.placed ? i - word.placed + (rowOf(i) - rowOf(word.placed)) * ROW_PAUSE_SLOTS : undefined);
   const shown = word.placed + word.building;
   const items: Item[] = [];
+  // with `rowTotals` only the last part of each row is numbered, and its number is how many parts stand at the end of that row
+  const totals = word.rowTotals === true && rowSize !== undefined;
+  const numbered = (i: number): boolean => !totals || (i + 1) % (rowSize ?? 1) === 0 || i === shown - 1;
   word.parts.slice(0, shown).forEach((part, i) => {
-    items.push(partItem(part, [dx, dz], orderOf(i), i >= word.placed ? i + 1 : undefined, false));
+    const made = partItem(part, [dx, dz], orderOf(i), i >= word.placed && numbered(i) ? i + 1 : undefined, false);
+    items.push(totals && made.kind !== "lid" && made.kind !== "chest" ? ({ ...made, hold: true } as Item) : made);
   });
   for (const extra of word.extras ?? []) {
     whole("extra along", extra.along, 0, word.parts.length - 1);
@@ -347,7 +399,8 @@ const DECOR_BATCH = 2;
 /** a flower spot with three numbers names its kind in the third */
 const VARIETY_SPOT = 3;
 const RAIL_HEIGHTS = [0.85, 1.2] as const;
-const RAIL_THICK = 0.1;
+/** a rail is as thick as the thinnest thing may be to stay at least a pixel and a half on the village camera at the width of a phone (see cameras.test.ts) */
+export const RAIL_THICK = 0.14;
 const GATE_GAP = 1;
 
 function fenceItems(fence: FenceSpec, [dx, dz]: Vec2): { posts: Vec3[]; rails: { at: Vec3; size: Vec3 }[] } {
@@ -402,8 +455,9 @@ function bushItem(word: BushWord): Item {
   return { kind: "bush", key: blockKey("bush", word.pink ? "pink" : "green", at), at, tall: word.tall === true, pink: word.pink === true };
 }
 
-/** the box of the world that the things a picture names stand in (the building with its extras, the garden, the fence, the lamps, the cat, the plots, the free blocks, the bushes); null when it names none */
-export function extentOf(picture: Picture): Box3 | null {
+/** the box of the world that the things a picture names stand in (the building with its extras, the garden, the fence, the lamps, the cat, the plots, the free blocks, the bushes); null when it names none. `standing` leaves out the parts of a building that are not yet going up: that is what the camera holds */
+export function extentOf(picture: Picture, only: "named" | "standing" = "named"): Box3 | null {
+  const now = only === "standing";
   const lo = [Infinity, Infinity, Infinity];
   const hi = [-Infinity, -Infinity, -Infinity];
   const take = (x: number, _y: number, z: number, reachX: number, reachY: readonly [number, number], reachZ: number): void => {
@@ -424,8 +478,10 @@ export function extentOf(picture: Picture): Box3 | null {
   for (const word of picture) {
     const [dx, dz] = word.word === "build" || word.word === "finale" ? (word.at ?? ORIGIN) : ORIGIN;
     if (word.word === "build") {
-      for (const part of word.parts) fromPart(part, [dx, dz]);
-      for (const extra of word.extras ?? []) fromPart(extra.part, [dx, dz]);
+      // `standing`: only what stands and what is going up now, not the parts of the building that are still to come
+      const shown = now ? word.placed + word.building : word.parts.length;
+      word.parts.slice(0, shown).forEach((part) => fromPart(part, [dx, dz]));
+      for (const extra of word.extras ?? []) if (extra.along < shown) fromPart(extra.part, [dx, dz]);
     } else if (word.word === "decor") {
       for (const item of decorItems({ ...word, standing: true })) take(item.at[0], 0, item.at[2], item.kind === "rail" ? item.size[0] / 2 : LAMP_REACH, [GROUND_TOP, item.kind === "lamp" ? LAMP_TOP : POST_TOP], item.kind === "rail" ? item.size[2] / 2 : LAMP_REACH);
     } else if (word.word === "finale") {
@@ -480,10 +536,11 @@ function plotItems(word: PlotWord): Item[] {
   const edge = (name: string, at: Vec3, size: Vec3): void => {
     items.push({ kind: "kerb", key: blockKey("kerb", `${plot}:${name}`, at), at, size, plot });
   };
-  edge("north", [cx, rimY, cz - d / 2 + KERB_WIDTH / 2], [w - PEG, KERB_HEIGHT, KERB_WIDTH]);
-  edge("south", [cx, rimY, cz + d / 2 - KERB_WIDTH / 2], [w - PEG, KERB_HEIGHT, KERB_WIDTH]);
-  edge("west", [cx - w / 2 + KERB_WIDTH / 2, rimY, cz], [KERB_WIDTH, KERB_HEIGHT, d - PEG]);
-  edge("east", [cx + w / 2 - KERB_WIDTH / 2, rimY, cz], [KERB_WIDTH, KERB_HEIGHT, d - PEG]);
+  // the sides stop where the corner pegs begin: a side that ran in under a peg shared its outer face with it and the two flickered
+  edge("north", [cx, rimY, cz - d / 2 + KERB_WIDTH / 2], [w - PEG * 2, KERB_HEIGHT, KERB_WIDTH]);
+  edge("south", [cx, rimY, cz + d / 2 - KERB_WIDTH / 2], [w - PEG * 2, KERB_HEIGHT, KERB_WIDTH]);
+  edge("west", [cx - w / 2 + KERB_WIDTH / 2, rimY, cz], [KERB_WIDTH, KERB_HEIGHT, d - PEG * 2]);
+  edge("east", [cx + w / 2 - KERB_WIDTH / 2, rimY, cz], [KERB_WIDTH, KERB_HEIGHT, d - PEG * 2]);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) edge(`peg${sx}${sz}`, [cx + sx * (w / 2 - PEG / 2), pegY, cz + sz * (d / 2 - PEG / 2)], [PEG, PEG_HEIGHT, PEG]);
   const sign: Vec3 = [cx, GROUND_TOP, cz + d / 2 + SIGN_OUT];
   items.push({ kind: "sign", key: blockKey("sign", plot, sign), at: sign, plot });
@@ -506,10 +563,12 @@ export function describe(picture: Picture): Scene {
   const items: Item[] = [];
   const covered: Footprint[] = [];
   let night = false;
+  const leaveFirst = new Set<string>();
   for (const word of picture) {
     switch (word.word) {
       case "frame10":
         items.push(...frameItems(word));
+        for (const key of leaveKeys(word)) leaveFirst.add(key);
         break;
       case "pile":
         items.push(...pileItems(word));
@@ -548,7 +607,7 @@ export function describe(picture: Picture): Scene {
     }
   }
   const open = items.filter((item) => item.kind === "lid" || item.kind === "chest" || item.kind === "reward" || item.kind === "kerb" || item.kind === "sign" || item.kind === "turf" || !covered.some((area) => under(item.at, area)));
-  return { items: open, night };
+  return { items: open, night, leaveFirst };
 }
 
 const isExtra = (item: Item): boolean => "extra" in item && item.extra === true;

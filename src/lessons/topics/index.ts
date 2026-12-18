@@ -1,10 +1,11 @@
-import type { LessonSpec, Picture } from "@/lessons/engine";
+import type { EndPicture, LessonSpec } from "@/lessons/engine";
 import type { Picture as WorldPicture } from "@/world/vocabulary";
 import { additionEnd } from "./addition/pictures";
 import { additionLesson } from "./addition/lesson";
 import { houseALesson, houseBLesson, houseFinale } from "./house-addsub";
 import { houseFinale as houseMultFinale, multiplicationHouses } from "./house-mult";
-import { multiplicationLesson } from "./multiplication/lesson";
+import { multiplicationEnd, multiplicationLesson } from "./multiplication/lesson";
+import { lessonEnd } from "./subtraction/pictures";
 import { subtractionLesson } from "./subtraction/lesson";
 
 /**
@@ -15,14 +16,17 @@ import { subtractionLesson } from "./subtraction/lesson";
 export type Topic = {
   /** the lesson of the topic, as the engine takes it; its texts are src/explain/<topic>/lesson.<lang>.json */
   readonly lesson: LessonSpec;
-  /** the picture of the world when the lesson is over, in the words of the lesson's pictures; a topic with none shows the last picture of its lesson */
-  readonly end?: Picture;
+  /**
+   * the picture of the world when the lesson is over, in the words of the lesson's pictures: a ready picture, or a
+   * function from the lesson that was played (its last example); a topic with none shows the last picture of its lesson
+   */
+  readonly end?: EndPicture;
 };
 
 export const TOPICS: Readonly<Record<string, Topic>> = {
   addition: { lesson: additionLesson, end: additionEnd },
-  subtraction: { lesson: subtractionLesson },
-  multiplication: { lesson: multiplicationLesson },
+  subtraction: { lesson: subtractionLesson, end: (lesson) => lessonEnd(lesson.tasks[lesson.tasks.length - 1].numbers.diff) },
+  multiplication: { lesson: multiplicationLesson, end: multiplicationEnd },
 };
 
 /** the topics there are, by the name in the address */

@@ -4,7 +4,8 @@ import type { MaterialId } from "@/world/materials";
 /**
  * the pictures of the lesson of addition, named in the words of the world (docs/KIDS-WORLD.md, section 3): a frame of ten
  * places, a lid, a chest and a pile. stone is the first addend, wood the second. the first frame is frame 0, the second
- * frame 1. `shown` names the numbers a child could count or guess from the thing as it is drawn; a thing under a lid or
+ * frame 1; the second frame is in a picture only when the condition of the step speaks of it (the picture and the
+ * condition say the same: one frame is one frame). `shown` names the numbers a child could count or guess from the thing as it is drawn; a thing under a lid or
  * a chest, which hides its blocks, shows none.
  */
 
@@ -30,9 +31,6 @@ const placesFrom = (from: number): number[] => Array.from({ length: LAST_PLACE +
 
 /** the first frame with `stone` stone blocks in it and the other places free */
 export const stoneFrame = (stone: number, shown: readonly string[]): Item => thing("frame10", { frame: 0, filled: stone, material: STONE }, shown);
-
-/** the second frame with nothing in it */
-export const emptyFrame: Item = thing("frame10", { frame: 1, filled: 0, material: WOOD }, []);
 
 /**
  * the first frame full: `stone` stone blocks and wood on every other place. with `growing` the wood has just been

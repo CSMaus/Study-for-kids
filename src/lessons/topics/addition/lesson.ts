@@ -1,7 +1,7 @@
 import { fromCandidates } from "@/lessons/engine";
 import type { KindSpec, LessonSpec, Picture, StepBuilder, Task } from "@/lessons/engine";
 import { additionAcrossTenGroup, pairsToTenGroup } from "./groups";
-import { chestBeside, emptyFrame, fullFrame, lidOnFrame, stoneFrame, twoChests, woodFrame, woodPile } from "./pictures";
+import { chestBeside, fullFrame, lidOnFrame, stoneFrame, twoChests, woodFrame, woodPile } from "./pictures";
 
 /**
  * the lesson of addition across ten (docs/story-pack-k1/21-addition.md, with the addendum 1 above it): two one-digit
@@ -79,8 +79,9 @@ const fill =
   (task) => {
     const { a, b, k, r } = task.numbers;
     const covered = level === "covered";
-    // the frame as it is once the lid is off, or as it stands when it is open from the start
-    const opened: Picture = [stoneFrame(a, ["a", "k"]), emptyFrame, woodPile(b, ["b"])];
+    // the frame as it is once the lid is off, or as it stands when it is open from the start. one frame: the condition names one,
+    // and the second comes into the picture only when the wood that is left is put into it
+    const opened: Picture = [stoneFrame(a, ["a", "k"]), woodPile(b, ["b"])];
     return {
       asks: "k",
       record: { id: "add.1.record", values: { a } },
@@ -89,9 +90,9 @@ const fill =
       condition: { id: `add.1.${level}.condition`, values: { a, b } },
       question: { id: "add.1.question" },
       hint: { id: `add.1.${level}.hint` },
-      before: covered ? [stoneFrame(a, []), emptyFrame, lidOnFrame, chestBeside] : opened,
+      before: covered ? [stoneFrame(a, []), lidOnFrame, chestBeside] : opened,
       hintPicture: covered ? opened : null,
-      after: covered ? [fullFrame(a, true, ["a", "k"]), emptyFrame, chestBeside] : [fullFrame(a, true, ["a", "k"]), emptyFrame, woodPile(r, ["r"])],
+      after: covered ? [fullFrame(a, true, ["a", "k"]), chestBeside] : [fullFrame(a, true, ["a", "k"]), woodPile(r, ["r"])],
       summary: { id: "add.1.summary", values: { k } },
     };
   };
@@ -103,7 +104,7 @@ const left =
     const { a, b, k, r } = task.numbers;
     const covered = level === "covered";
     const full = fullFrame(a, false, ["a", "k"]);
-    const apart: Picture = [full, emptyFrame, woodPile(r, ["r"])];
+    const apart: Picture = [full, woodPile(r, ["r"])];
     return {
       asks: "r",
       record: { id: "add.2.record", values: { b, k } },
@@ -112,7 +113,7 @@ const left =
       condition: { id: `add.2.${level}.condition`, values: { b, k } },
       question: { id: `add.2.${level}.question` },
       hint: { id: `add.2.${level}.hint` },
-      before: covered ? [full, emptyFrame, chestBeside] : apart,
+      before: covered ? [full, chestBeside] : apart,
       hintPicture: covered ? apart : null,
       after: [full, woodFrame(r, true, ["r"])],
       summary: { id: "add.2.summary", values: { b, k, r } },
@@ -154,13 +155,14 @@ const chests: StepBuilder = (task) => {
     asks: "sum",
     record: { id: round ? "add.numbers.record.round" : "add.numbers.record", values: { a, b } },
     entry: round ? { left: b, op: "+", right: a, result: "?" } : { left: a, op: "+", right: b, result: "?" },
-    condition: { id: "add.numbers.condition", values: { a, b } },
+    // the condition names the numbers in the order of the entry, and the way of working after the answer starts from the larger addend
+    condition: { id: round ? "add.numbers.condition.round" : "add.numbers.condition", values: { a, b } },
     question: { id: "add.numbers.question" },
-    hint: { id: "add.numbers.hint" },
+    hint: { id: "add.numbers.hint", values: { a, k, r } },
     before: twoChests,
-    hintPicture: [stoneFrame(a, ["a", "k"]), emptyFrame, woodPile(b, ["b"])],
+    hintPicture: [stoneFrame(a, ["a", "k"]), woodPile(b, ["b"])],
     after: [fullFrame(a, true, ["a", "k"]), woodFrame(r, true, ["r"])],
-    summary: { id: "add.numbers.summary", values: { a, b, k, r, sum } },
+    summary: { id: round ? "add.numbers.summary.round" : "add.numbers.summary", values: { a, b, k, r, sum } },
   };
 };
 

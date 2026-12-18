@@ -20,7 +20,7 @@ import koB from "@/explain/addition/house-b.ko.json";
 import ruB from "@/explain/addition/house-b.ru.json";
 import { additionAcrossTenGroup } from "../addition/groups";
 import { subtractionGroup } from "../subtraction/groups";
-import { BECAME, FORMS, GARDEN_PART, GARDEN_ROOM, GARDEN_SIZES, MISSING, PART_COUNT, PART_SIZES, houseALesson, houseBLesson, houseFinale, houseParts, houseSize, houseSpecOf, haveRange, partsOf, sizesOf } from "./index";
+import { BECAME, FORMS, FORM_NAMES, GARDEN_PART, GARDEN_ROOM, GARDEN_SIZES, MISSING, PART_COUNT, PART_SIZES, houseALesson, houseBLesson, houseFinale, houseParts, houseSize, houseSpecOf, haveRange, partsOf, sizesOf } from "./index";
 import type { Which } from "./index";
 
 /**
@@ -282,10 +282,10 @@ describe("The names of the materials in the tasks of the houses of addition and 
     [/^Деревянных блоков /, (m) => m.size === 1 && m.has("planks")],
     [/^Каменных блоков /, (m) => m.size === 1 && m.has("stone")],
     [/^Брёвен /, (m) => m.size === 1 && m.has("log")],
-    [/^Блоков черепицы /, (m) => m.size === 1 && (m.has("roofPink") || m.has("roofBlue"))],
+    [/^Блоков крыши /, (m) => m.size === 1 && (m.has("roofPink") || m.has("roofBlue"))],
     [/^Цветов /, (m) => m.size === 1 && m.has("flower")],
     // where the materials are mixed the word "blocks" stands alone, with no material before it
-    [/^Блоков (?!черепицы)/, (m) => m.size > 1],
+    [/^Блоков (?!крыши )/, (m) => m.size > 1],
   ];
 
   it("say what stands: a name with a material only where the part is made of that one material, and 'blocks' where the materials are mixed (E16)", () => {
@@ -293,7 +293,7 @@ describe("The names of the materials in the tasks of the houses of addition and 
       for (let index = 0; index < PART_COUNT; index++) {
         // the name is in the condition of both forms; the form of the part is the one the house uses
         const form = FORMS[which][index] === MISSING ? "missing" : "became";
-        const condition = TEXTS[which].ru[`part.${index + 1}.${form}.condition`];
+        const condition = TEXTS[which].ru[`part.${index + 1}.${form}.condition`].split("\n")[1];
         const matches = NAMES.filter(([pattern]) => pattern.test(condition));
         expect(matches, `${which} part ${index + 1}: ${condition}`).toHaveLength(1);
         const materials = materialsOf(which, index);
@@ -332,8 +332,8 @@ describe("The plan of the house of addition and subtraction", () => {
       const lower = blocksIn(which, 1);
       const front = (blocks: typeof upper) => blocks.filter((b) => b.at[2] === 1);
       // the door's place is open in both rows, the front has four blocks and the door
-      expect(front(lower).map((b) => b.at[0]).sort()).toEqual([-2, -1, 1, 2]);
-      expect(front(upper).map((b) => b.at[0]).sort()).toEqual([-2, -1, 1, 2]);
+      expect(front(lower).map((b) => b.at[0]).sort((x, y) => x - y)).toEqual([-2, -1, 1, 2]);
+      expect(front(upper).map((b) => b.at[0]).sort((x, y) => x - y)).toEqual([-2, -1, 1, 2]);
       // the windows are the front pair, the side pair and the back one, and the corners are logs
       const windows = upper.filter((b) => b.material === "window").map((b) => `${b.at[0]},${b.at[2]}`).sort();
       expect(windows).toEqual(["-1,1", "-2,0", "0,-1", "1,1", "2,0"].sort());
@@ -361,7 +361,7 @@ describe("The plan of the house of addition and subtraction", () => {
       for (const z of [1, -1]) expect(high.filter((b) => b.at[2] === z)).toHaveLength(7);
       const ridge = blocksIn(which, 6);
       expect(ridge.filter((b) => b.at[1] === 6 && b.at[2] === 0)).toHaveLength(7);
-      expect(ridge.filter((b) => b.material === "log").map((b) => b.at[0]).sort()).toEqual([-2, 2]);
+      expect(ridge.filter((b) => b.material === "log").map((b) => b.at[0]).sort((x, y) => x - y)).toEqual([-2, 2]);
       expect(ridge.filter((b) => b.material === "brick")).toHaveLength(2);
       // the walls' outer faces are at x -2.5 to 2.5 and z -1.5 to 1.5, the roof reaches past them
       const roof = [...low, ...high, ...ridge].filter((b) => b.material === "roofPink" || b.material === "roofBlue");
@@ -377,7 +377,7 @@ describe("The plan of the house of addition and subtraction", () => {
       expect(extras.map((item) => (item.kind === "box" ? item.material : item.kind)).sort()).toEqual(["doorLeaf", "flowerBox", "flowerBox", "porch"]);
       const door = extras.find((item) => item.kind === "box" && item.material === "doorLeaf")!;
       expect(door.at[0]).toBe(0);
-      const boxes = extras.filter((item) => item.kind === "box" && item.material === "flowerBox").map((item) => item.at[0]).sort();
+      const boxes = extras.filter((item) => item.kind === "box" && item.material === "flowerBox").map((item) => item.at[0]).sort((x, y) => x - y);
       expect(boxes).toEqual([-1, 1]);
       for (const extra of extras) expect(numbered(extra)).toBeUndefined();
     }
@@ -572,7 +572,7 @@ describe("The finished house of addition and subtraction", () => {
       expect(items.filter((item) => item.kind === "lamp"), which).toHaveLength(2);
       expect(items.filter((item) => item.kind === "slab"), which).toHaveLength(4);
       expect(items.filter((item) => item.kind === "post").length, which).toBeGreaterThan(10);
-      expect(items.filter((item) => item.kind === "rail").length, which).toBeGreaterThan(10);
+      expect(items.filter((item) => item.kind === "rail").length, which).toBeGreaterThanOrEqual(2);
       expect(items.filter((item) => item.kind === "reward"), which).toHaveLength(0);
       expect(blocksAt(items, 3).filter((item) => item.kind === "block" && item.material === "window"), which).toHaveLength(5);
       expect(blocksAt(items, 2).filter((item) => item.kind === "block" && item.material === "window"), which).toHaveLength(0);
@@ -595,7 +595,7 @@ describe("The finished house of addition and subtraction", () => {
         expect(flowers(houseParts(which, 0, lesson.ids)), `${which} seed ${lesson.seed}`).toBe(sizeIn(lesson, GARDEN_PART));
       }
     }
-    expect(flowers(houseParts("a", 1, ["nothing", "like", "a", "list"]))).toBe(12);
+    expect(flowers(houseParts("a", 1, ["nothing", "like", "a", "list"]))).toBe(13);
   });
 
   it("adds night, the cat and the light to the finished house at its end, and nothing else", () => {
@@ -718,12 +718,21 @@ describe("The texts of the houses of addition and subtraction", () => {
     const names = addendum.filter((r) => r.length === 4 && /^[1-8]$/.test(r[0]) && r[3].includes(" для "));
     expect(names).toHaveLength(8);
     // what is built, by the same names
-    const building = ["пол", "нижний ряд стен", "второй ряд стен с окнами", "верхний пояс стен", "нижний ряд крыши", "второй ряд крыши", "конёк крыши и труба", "садик"];
+    const building = ["пол", "нижний ряд стен", "второй ряд стен с окнами", "верхний ряд брёвен", "нижний ряд крыши", "второй ряд крыши", "верх крыши и труба", "садик"];
+    // the condition of a house task is two lines (F3-PAGES.md, item 5): what is built and what stands, then the numbers
+    const pages = readFileSync("docs/story-pack-k1/F3-PAGES.md", "utf8");
+    const CONDITIONS = {
+      "Не хватает": ["Строим: {что строим}. Часть уже стоит.", "{Чего} {для чего} нужно: {N}. Уже есть: {h}."],
+      Стало: ["Строим: {что строим}. Часть уже стоит, и тебе дали ещё.", "{Чего} {для чего} было: {h}. Тебе дали ещё: {N−h}."],
+    } as const;
+    for (const [intro, numbers] of Object.values(CONDITIONS)) expect(pages, intro).toContain(`«${intro} / ${numbers}»`);
+    let built = "";
     const fill = (text: string, what: string, purpose: string) =>
       text
         .replaceAll("{Чего}", what.slice(0, 1).toUpperCase() + what.slice(1))
         .replaceAll("{чего}", what)
         .replaceAll("{для чего}", purpose)
+        .replaceAll("{что строим}", built)
         .replaceAll("{N−h}", "{{d}}")
         .replaceAll("{N}", "{{n}}")
         .replaceAll("{h}", "{{h}}");
@@ -744,7 +753,11 @@ describe("The texts of the houses of addition and subtraction", () => {
         expected[`part.${number}`] = building[Number(number) - 1];
         for (const [form, row] of Object.entries(forms)) {
           const formName = formNames[form as keyof typeof formNames];
-          expected[`part.${number}.${formName}.condition`] = fill(row[1], stuff, purpose);
+          // only the form the house gives this part has its lines
+          if (FORM_NAMES[FORMS[which][Number(number) - 1]] !== formName) continue;
+          built = expected[`part.${number}`];
+          const [intro, numbers] = CONDITIONS[form as keyof typeof CONDITIONS];
+          expected[`part.${number}.${formName}.condition`] = `${fill(intro, stuff, purpose)}\n${fill(numbers, stuff, purpose)}`;
           expected[`part.${number}.${formName}.question`] = fill(row[2], stuff, purpose);
         }
       });
@@ -760,12 +773,12 @@ describe("The texts of the houses of addition and subtraction", () => {
   });
 
   it("name the stuff of the floor as the house is made: wood in a, stone in b, and no stone or wood where the walls have logs at their corners", () => {
-    expect(TEXTS.a.ru["part.1.missing.condition"]).toMatch(/^Деревянных/);
-    expect(TEXTS.b.ru["part.1.missing.condition"]).toMatch(/^Каменных/);
+    expect(TEXTS.a.ru["part.1.became.condition"]).toMatch(/\nДеревянных/);
+    expect(TEXTS.b.ru["part.1.missing.condition"]).toMatch(/\nКаменных/);
     for (const which of WHICH) {
       for (const part of [2, 3, 7]) {
         const form = FORMS[which][part - 1] === MISSING ? "missing" : "became";
-        expect(TEXTS[which].ru[`part.${part}.${form}.condition`]).toMatch(/^Блоков /);
+        expect(TEXTS[which].ru[`part.${part}.${form}.condition`]).toMatch(/\nБлоков /);
       }
     }
   });

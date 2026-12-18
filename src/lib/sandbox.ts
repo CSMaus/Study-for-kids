@@ -1,5 +1,5 @@
 import type { MaterialId } from "@/world/materials";
-import type { Picture, Tap } from "@/world/vocabulary";
+import type { Highlight, Picture, Tap } from "@/world/vocabulary";
 
 /**
  * the sandbox (docs/story-pack-k1/41-village.md, section 4): a supply of blocks to build a wall from, and twelve seeds
@@ -103,6 +103,22 @@ export function touch(state: Sandbox, mode: Mode, material: SandboxMaterial, tap
   if (mode === "break") return thing.kind === "flower" ? pullFlower(state, [thing.at[0], thing.at[2]]) : breakBlock(state, thing.at);
   if (mode === "build" && thing.kind === "block") return place(state, [thing.at[0] + tap.normal[0], thing.at[1] + tap.normal[1], thing.at[2] + tap.normal[2]], material);
   return state;
+}
+
+/**
+ * the frame the world draws under a mouse that rests on a place, which says what a press there would do: where a block
+ * would stand (green), which block or flower would be taken away (pink), where a flower would grow (white). where a press
+ * would change nothing (no blocks left, the place taken, a thing the mode does not use) there is no frame, and a touch
+ * of a finger has none either: the world reports a hover to a mouse only
+ */
+export function highlightOf(state: Sandbox, mode: Mode, material: SandboxMaterial, tap: Tap | null): Highlight | null {
+  if (!tap || tap.kind === "plot" || touch(state, mode, material, tap) === state) return null;
+  if (tap.kind === "ground") return mode === "build" ? { cell: [tap.cell[0], tap.cell[1], LOWEST], tone: "good" } : { cell: [tap.cell[0], tap.cell[1]], tone: "soft" };
+  // a press changed the state, so the thing under the mouse is a block or a flower of this sandbox
+  const thing = readKey(tap.key);
+  if (!thing) return null;
+  if (mode === "break") return { cell: thing.kind === "flower" ? [thing.at[0], thing.at[2]] : [thing.at[0], thing.at[2], thing.at[1]], tone: "warn" };
+  return { cell: [thing.at[0] + tap.normal[0], thing.at[2] + tap.normal[2], thing.at[1] + tap.normal[1]], tone: "good" };
 }
 
 // ---------------------------------------------------------------------------------------------------- ready walls

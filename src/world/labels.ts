@@ -17,13 +17,30 @@ export const STAGGER = 0.13;
 /** the seconds a block takes to grow */
 export const GROW = 0.18;
 /** the width of a badge in world units, and the empty ring kept between two badges in pixels */
-export const BADGE = 0.72;
+/** a block's number is as large as the nine of a row of nine can be on a phone's picture without touching (labels.test.ts, W7): a larger one makes neighbours put each other out */
+export const BADGE = 0.82;
 export const BADGE_GAP = 2;
+/** how long a block set just now keeps its glow after it has grown, and how long the glow takes to go out (seconds) */
+export const GLOW_HOLD = 2;
+export const GLOW_FADE = 0.4;
+/** the clearest the glow of a new block is: it is a light shell, so the block under it stays the block it is */
+export const GLOW_CLEAR = 0.42;
+/** the seconds between the first things going and the others, when a picture sends things away in two goes */
+export const LEAVE_PAUSE = 0.7;
+
+/** how clear the glow of a block is at a time: it comes with the block, holds while the block grows and for two seconds more, and goes out; with less motion it stays */
+export function glowAt(born: number, time: number, still = false): number {
+  if (still) return GLOW_CLEAR;
+  const end = born + GROW + GLOW_HOLD;
+  if (time < born || time >= end) return 0;
+  return GLOW_CLEAR * Math.min(1, (time - born) / FADE_IN, (end - time) / GLOW_FADE);
+}
 
 /** how high over a block's or a plant's middle its badge hangs */
-const LIFT: Partial<Record<Item["kind"], number>> = { block: 0.95, flower: 1.25, post: 0.8, slab: 0.6, box: 0.8 };
+const LIFT: Partial<Record<Item["kind"], number>> = { block: 1.1, flower: 1.4, post: 0.95, slab: 0.75, box: 0.95 };
 
-export type Tag = { key: string; num: number; at: Vec3; born: number };
+/** `until`: a row's total (`rowTotals`) stays till this time, which is two seconds after the last of the row totals appears, and not two seconds from its own */
+export type Tag = { key: string; num: number; at: Vec3; born: number; until?: number };
 export type Planned = Tag & { dies: number };
 
 /** the tags of the items of a scene that carry a number: when each appears, counted from the moment the picture was set */
@@ -32,10 +49,12 @@ export function tagsOf(items: readonly Item[], start = 0): Tag[] {
   for (const item of items) {
     const lift = LIFT[item.kind];
     if (lift !== undefined && "num" in item && item.num !== undefined && "order" in item && item.order !== undefined) {
-      tags.push({ key: item.key, num: item.num, at: [item.at[0], item.at[1] + lift, item.at[2]], born: start + item.order * STAGGER });
+      tags.push({ key: item.key, num: item.num, at: [item.at[0], item.at[1] + lift, item.at[2]], born: start + item.order * STAGGER, ...("hold" in item && item.hold ? { until: 0 } : {}) });
     }
   }
-  return tags;
+  const held = tags.filter((t) => t.until !== undefined);
+  const final = Math.max(...held.map((t) => t.born));
+  return tags.map((t) => (t.until === undefined ? t : { ...t, until: final + LIFE }));
 }
 
 function overlap(a: Disc, b: Disc): boolean {
@@ -46,7 +65,7 @@ function overlap(a: Disc, b: Disc): boolean {
 export function planLabels(tags: readonly Tag[], project: Projector): Planned[] {
   const discs = tags.map((tag) => project(tag.at, BADGE));
   return tags.map((tag, i) => {
-    let dies = tag.born + LIFE;
+    let dies = tag.until ?? tag.born + LIFE;
     tags.forEach((other, j) => {
       const mine = discs[i];
       const theirs = discs[j];

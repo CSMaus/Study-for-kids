@@ -2,19 +2,22 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { bushShape } from "./bush";
-import { FAR, FOV, NEAR, anchorSpots, cameraFor, makeProjector, type CameraName, type CameraPose } from "./cameras";
+import { FAR, FOV, NARROW_PAGE, NEAR, anchorSpots, cameraFor, makeProjector, pixelsPerBlock, thinBoost, toolsReserve, type CameraName, type CameraPose } from "./cameras";
+import { TAP_PIXELS, applyCommand, commandOf, gestureAt, groundAt, keysReach, type CameraTool, type Gesture, type Point, type Pose } from "./cameraMove";
 import { catAt, catPlan, previewCats, type CatPlan, type CatPose } from "./cat";
 import { createCreatures, type CatRig, type RewardRig } from "./creatures";
-import { MOON_FROM, lightAt, moveNight } from "./daylight";
-import { BADGE, GROW, STAGGER, opacityAt, planLabels, shownAt, stillTime, tagsOf, type Planned } from "./labels";
-import { PLATFORM, plants, wildflowers, type Bush } from "./layout";
+import { MOON_FROM, doorLampAt, lightAt, moveNight } from "./daylight";
+import { BADGE, GROW, LEAVE_PAUSE, STAGGER, glowAt, opacityAt, planLabels, shownAt, stillTime, tagsOf, type Planned } from "./labels";
+import { PLATFORM, plants, treeBlocks, visiblePlants, wildflowers, type Bush } from "./layout";
 import { MATERIALS, faceTextures, paint, TILE, type MaterialId } from "./materials";
 import * as P from "./palette";
 import { cssOf } from "./palette";
-import { makeRng } from "./rng";
+import { BUNNY, flowerParts, wildParts, type Part } from "./shapes";
 import { SKY_BODY_SIZE, clouds, drift, mountains, skyBodyAt, stars } from "./sky";
-import { FLOWER_VARIETIES, GROUND_TOP, LID_KNOB_HEIGHT, PLATE_SIZE, SIGN_HEIGHT, describe, extentOf, yardOf, type Anchor, type AnchorSpot, type FlowerVariety, type Item, type Picture, type PlotWord, type Scene, type Tap, type Vec3 } from "./vocabulary";
-import { GROUND_LIFT, YARD_MARGIN, blockedBy, evict, lift, spawnAnimals, stepAnimal, yardBlocked, type Animal, type Blocked } from "./wander";
+import { CHEST_BASE, CHEST_LOCK, CHEST_LOCK_FRONT, CHEST_LOCK_RISE, CHEST_TOP, CHEST_TOP_RISE, GLOW_GROWTH, KNOB_SIZE, LAMP_BULB_RISE, LAMP_BULB_SIZE, LAMP_POST_RISE, LAMP_POST_SIZE, POST_SIZE, SIGN_BOARD_SIZE, SIGN_POST, SLAB_SIZE, boxesOf, highlightBoxes, middleOf } from "./solids";
+import { FLOWER_VARIETIES, GROUND_TOP, LID_KNOB_HEIGHT, PLATE_SIZE, SIGN_HEIGHT, describe, extentOf, leaveWaves, sameTap, yardOf, type Anchor, type AnchorSpot, type Footprint, type Highlight, type Item, type Picture, type PlotWord, type Scene, type Tap, type Vec3 } from "./vocabulary";
+import { bunnyAt, bunnyPlan, type BunnyPlan } from "./roam";
+import { GROUND_LIFT, YARD_MARGIN, blockedBy, evict, lift, spawnAnimals, yardBlocked, type Animal, type Blocked } from "./wander";
 
 /**
  * the picture of the world: a three.js scene made from the pure parts of this folder. blocks of one material are one
@@ -33,17 +36,22 @@ const PIXEL_RATIO_MAX = 2;
 const POLAR_MAX = 1.52;
 const DAMPING = 0.08;
 const FAR_PLANE = 2400;
-const FAR_PLANE_DROP = 0.005;
+/** the flat plain under the platform lies this far below the tiles of the ground, more than the depth buffer can mistake on the farthest camera (cameras.test.ts), and is pushed back by the card besides */
+export const FAR_PLANE_DROP = 0.06;
+const OFFSET_FACTOR = 1;
+const OFFSET_UNITS = 1;
+/** the longest frame a loop counts, in seconds, so a stalled frame does not jump the picture */
+const FRAME_CAP = 0.05;
+/** how fast the camera goes to its new home, as the share of the way it goes in a second (it takes about a second to arrive) */
+const CAMERA_EASE = 4;
+const CAMERA_ARRIVED = 0.02;
 const STAR_SIZE = 3;
-/** the most a finger or a mouse may move, in pixels, and still make a tap and not a turn of the camera */
-const TAP_PIXELS = 7;
-const BADGE_CANVAS = 64;
-const BADGE_RADIUS = 27;
-const BADGE_LINE = 5;
-const BADGE_FONT = 30;
-const BADGE_FONT_DROP = 2;
+const BADGE_CANVAS = 128;
+const BADGE_RADIUS = 58;
+const BADGE_LINE = 7;
+const BADGE_FONT = 80;
+const BADGE_FONT_DROP = 5;
 const BADGE_ORDER = 9;
-const SLAB_SIZE = [0.96, 0.1, 0.96] as const;
 const WORLD_SEED = 7;
 const REWARD_DELAY = 0.7;
 const REWARD_SCALE = 1.35;
@@ -54,8 +62,6 @@ const MOON_SPOTS: readonly (readonly [number, number, number])[] = [
   [0.2, -0.16, 0.16],
   [0.05, 0.25, 0.12],
 ];
-const SIGN_POST = 0.16;
-const SIGN_BOARD_SIZE = [1.5, 0.7, 0.1] as const;
 const LINEUP_Z = 5;
 const LINEUP_STEP = 2;
 const LINEUP_CATS = 7;
@@ -67,23 +73,31 @@ const vec3 = (v: THREE.Vector3): Vec3 => [v.x, v.y, v.z];
 /** `walk` they live their day; `lineup` they stand side by side; `poses` the cats show a walk, a sleep and a seat in a tree (the gallery) */
 export type AnimalMode = "walk" | "lineup" | "poses";
 /** what the page hears from the world: a tap, and where its anchors are on the screen when the camera moves */
-export type ViewHandlers = { onTap?: (tap: Tap) => void; onAnchors?: (spots: AnchorSpot[]) => void };
+export type ViewHandlers = { onTap?: (tap: Tap) => void; onHover?: (tap: Tap | null) => void; onAnchors?: (spots: AnchorSpot[]) => void; onTool?: (tool: CameraTool) => void };
 
+/**
+ * the view draws in its own frame loop: one drawing for each frame of the screen, and none when nothing changed and
+ * nothing moves. the page tells it what to show and whether the story stands (less motion, a pause, a hidden tab), and the
+ * time is counted here from the frames of the screen while the story is in motion.
+ */
 export type WorldView = {
   setHandlers(handlers: ViewHandlers): void;
   setAnchors(list: readonly Anchor[]): void;
-  setPicture(picture: Picture, still: boolean): void;
+  setPicture(picture: Picture): void;
   setCamera(name: CameraName, reset?: boolean): void;
   setNight(goal: boolean | null): void;
   setAnimals(mode: AnimalMode): void;
+  setHighlight(highlight: Highlight | null): void;
+  /** what one finger or the left button of the mouse does: `pan` moves the world along the ground, `rotate` takes the camera round what it looks at. two fingers and the wheel always come nearer and go farther */
+  setTool(tool: CameraTool): void;
+  /** true when nothing is to move: blocks stand whole, animals and clouds stand still, day and night change at once */
+  setStill(still: boolean): void;
   resize(width: number, height: number): void;
-  frame(time: number, dt: number, still: boolean): void;
   dispose(): void;
 };
 
-/* ---------- textures and materials ---------- */
-
-function textureOf(id: string): THREE.DataTexture {
+/** the texture of a material: its pixels sharp when it is near and smoothed between levels of detail when it is far, so it does not glitter when the camera or a thing moves */
+export function textureOf(id: string, anisotropy = 1): THREE.DataTexture {
   const pixels = paint(id);
   // data textures read their first row as the bottom, and the pictures are drawn from the top
   const flipped = new Uint8Array(pixels.length);
@@ -93,9 +107,12 @@ function textureOf(id: string): THREE.DataTexture {
   texture.magFilter = THREE.NearestFilter;
   texture.minFilter = THREE.LinearMipmapLinearFilter;
   texture.generateMipmaps = true;
+  texture.anisotropy = anisotropy;
   texture.needsUpdate = true;
   return texture;
 }
+
+/* ---------- textures and materials ---------- */
 
 /** the average colour of a texture, for the flat ground that runs on past the platform */
 function meanColour(id: string): number {
@@ -115,7 +132,7 @@ type Kit = {
   dispose(): void;
 };
 
-function makeKit(): Kit {
+function makeKit(anisotropy: number): Kit {
   const textures = new Map<string, THREE.DataTexture>();
   const materials = new Map<string, THREE.MeshLambertMaterial>();
   const get = (id: string): THREE.MeshLambertMaterial => {
@@ -123,7 +140,7 @@ function makeKit(): Kit {
     if (!m) {
       let t = textures.get(id);
       if (!t) {
-        t = textureOf(id);
+        t = textureOf(id, anisotropy);
         textures.set(id, t);
       }
       m = new THREE.MeshLambertMaterial({ map: t });
@@ -153,8 +170,6 @@ function makeKit(): Kit {
 
 /* ---------- boxes, animals, flowers ---------- */
 
-type Part = readonly [w: number, h: number, d: number, x: number, y: number, z: number, colour: number, tilt?: number];
-
 /** a model made of coloured boxes, as one geometry with a colour on every vertex */
 function modelOf(parts: readonly Part[]): THREE.BufferGeometry {
   const pieces = parts.map(([w, h, d, x, y, z, colour, tilt = 0]) => {
@@ -171,42 +186,6 @@ function modelOf(parts: readonly Part[]): THREE.BufferGeometry {
   pieces.forEach((g) => g.dispose());
   return merged;
 }
-
-const BUNNY: readonly Part[] = [
-  [0.5, 0.45, 0.7, 0, 0.3, 0, P.WHITE],
-  [0.42, 0.4, 0.4, 0, 0.62, 0.38, P.WHITE],
-  [0.11, 0.42, 0.08, -0.12, 1.0, 0.36, P.WHITE],
-  [0.11, 0.42, 0.08, 0.12, 1.0, 0.36, P.WHITE],
-  [0.05, 0.3, 0.02, -0.12, 1.0, 0.41, P.PINK],
-  [0.05, 0.3, 0.02, 0.12, 1.0, 0.41, P.PINK],
-  [0.08, 0.06, 0.04, 0, 0.6, 0.6, P.PINK_DEEP],
-  [0.06, 0.07, 0.03, -0.11, 0.7, 0.585, P.INK],
-  [0.06, 0.07, 0.03, 0.11, 0.7, 0.585, P.INK],
-  [0.18, 0.18, 0.14, 0, 0.4, -0.4, P.PINK],
-];
-
-/** the petals and the middle of each kind of flower: pink on yellow, white on pink, deep pink on yellow */
-const PETALS: Record<FlowerVariety, number> = { 0: P.PINK, 1: P.WHITE, 2: P.PINK_DEEP };
-const MIDDLE: Record<FlowerVariety, number> = { 0: P.YELLOW, 1: P.PINK, 2: P.YELLOW };
-
-const flowerParts = (variety: FlowerVariety): readonly Part[] => [
-  [0.08, 0.5, 0.08, 0, 0.25, 0, P.STEM],
-  [0.2, 0.06, 0.1, 0.12, 0.18, 0, P.STEM],
-  [0.2, 0.06, 0.1, -0.12, 0.28, 0, P.STEM],
-  [0.16, 0.16, 0.16, 0, 0.58, 0, MIDDLE[variety]],
-  [0.18, 0.18, 0.18, 0.17, 0.58, 0, PETALS[variety]],
-  [0.18, 0.18, 0.18, -0.17, 0.58, 0, PETALS[variety]],
-  [0.18, 0.18, 0.18, 0, 0.58, 0.17, PETALS[variety]],
-  [0.18, 0.18, 0.18, 0, 0.58, -0.17, PETALS[variety]],
-  [0.14, 0.12, 0.14, 0, 0.72, 0, P.PINK_DEEP],
-];
-
-/** a small wild flower of the lawn: a thin stem and a head of the kind's petals */
-const wildParts = (variety: FlowerVariety): readonly Part[] => [
-  [0.06, 0.3, 0.06, 0, 0.15, 0, P.STEM],
-  [0.16, 0.14, 0.16, 0, 0.36, 0, PETALS[variety]],
-  [0.07, 0.07, 0.07, 0, 0.45, 0, MIDDLE[variety]],
-];
 
 /* ---------- number badges ---------- */
 
@@ -257,7 +236,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   controls.enablePan = false;
   controls.maxPolarAngle = POLAR_MAX;
   controls.dampingFactor = DAMPING;
-  const kit = makeKit();
+  const kit = makeKit(renderer.capabilities.getMaxAnisotropy());
   const dummy = new THREE.Object3D();
 
   const ambient = new THREE.AmbientLight(P.WHITE, 1);
@@ -283,7 +262,11 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       ground.setMatrixAt(x * PLATFORM + z, dummy.matrix);
     }
   }
-  const plain = new THREE.Mesh(new THREE.PlaneGeometry(FAR_PLANE, FAR_PLANE), new THREE.MeshLambertMaterial({ color: meanColour("grass.top") }));
+  // the plain lies well below the tiles and its depth is pushed back, so the two are never one plane to the depth buffer
+  const plain = new THREE.Mesh(
+    new THREE.PlaneGeometry(FAR_PLANE, FAR_PLANE),
+    new THREE.MeshLambertMaterial({ color: meanColour("grass.top"), polygonOffset: true, polygonOffsetFactor: OFFSET_FACTOR, polygonOffsetUnits: OFFSET_UNITS }),
+  );
   plain.rotation.x = -Math.PI / 2;
   plain.position.y = GROUND_TOP - FAR_PLANE_DROP;
   scene.add(ground, plain);
@@ -347,6 +330,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     range.setColorAt(i, new THREE.Color(hex));
   });
   dummy.scale.set(1, 1, 1);
+  // the far hills stand; their bounds are those of the whole range, so they are never culled for a bound that was made for one block
+  range.frustumCulled = false;
   scene.add(range);
   disposables.push(range, range.material as THREE.Material);
 
@@ -354,6 +339,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   const cloudCount = cloudList.reduce((n, c) => n + c.boxes.length, 0);
   const cloudMaterial = new THREE.MeshBasicMaterial({ color: P.CLOUD, fog: false });
   const cloudMesh = new THREE.InstancedMesh(BOX, cloudMaterial, cloudCount);
+  // the clouds drift: the bounds three.js makes once from where they were at first would cull them as they come round
+  cloudMesh.frustumCulled = false;
   scene.add(cloudMesh);
   disposables.push(cloudMesh, cloudMaterial);
   const placeClouds = (time: number) => {
@@ -400,24 +387,43 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   let nightFromPicture = false;
   let nightOverride: boolean | null = null;
   let lightKey = "";
-  let reward: { mesh: THREE.Object3D; rig: RewardRig; born: number | null } | null = null;
+  /** the reward cats of the picture: every one of them is seen and moves */
+  let rewards: { mesh: THREE.Object3D; rig: RewardRig; born: number | null }[] = [];
   let occupied = new Set<string>();
+  /** the glow round the blocks set just now, one shell to a box, and when each block was set */
+  type Glow = { mesh: THREE.Mesh; born: number };
+  let glows: Glow[] = [];
+  const glowGroup = new THREE.Group();
+  scene.add(glowGroup);
+  /** the frame of a cell the page points at, and what is under the pointer */
+  let highlighted: Highlight | null = null;
+  const frameGroup = new THREE.Group();
+  scene.add(frameGroup);
+  const frameMaterial = new THREE.MeshBasicMaterial({ color: P.HIGHLIGHT_SOFT, transparent: true, opacity: 0.85, depthWrite: false, fog: false });
+  const frameTones = { good: P.HIGHLIGHT_GOOD, warn: P.HIGHLIGHT_WARN, soft: P.HIGHLIGHT_SOFT } as const;
+  const frameBars = Array.from({ length: 4 }, () => {
+    const bar = new THREE.Mesh(BOX, frameMaterial);
+    bar.visible = false;
+    frameGroup.add(bar);
+    return bar;
+  });
+  disposables.push(frameMaterial);
+  /** the frame loop: dirty says the picture must be drawn again, `moving` says things are in motion and it must be drawn every frame */
+  let dirty = true;
+  let disposed = false;
+  let frameId = 0;
+  let lastNow: number | null = null;
+  let hovered: Tap | null = null;
+  let lampAt: Vec3 = LAMP_AT;
+  /** how much thicker the thin things (flowers, rails) are drawn now, because the camera is far */
+  let thinNow = 1;
 
   /* the plants are blocks too, set once */
   const dressing = plants(WORLD_SEED);
-  const dressed: Item[] = [];
-  for (const t of dressing.trees) {
-    for (let y = 1; y <= t.height; y++) dressed.push({ kind: "block", key: `t${t.at.join(",")}:${y}`, material: "log", at: [t.at[0], y, t.at[1]] });
-    // every third tree blossoms pink
-    const leaf: MaterialId = t.pink ? "blossom" : "leaves";
-    for (let y = t.height + 1; y <= t.height + 2; y++) {
-      for (let a = -1; a <= 1; a++) {
-        for (let b = -1; b <= 1; b++) if (y === t.height + 1 || Math.abs(a) + Math.abs(b) < 2) dressed.push({ kind: "block", key: `l${t.at.join(",")}:${y}:${a}:${b}`, material: leaf, at: [t.at[0] + a, y, t.at[1] + b] });
-      }
-    }
-    dressed.push({ kind: "block", key: `l${t.at.join(",")}:top`, material: leaf, at: [t.at[0], t.height + 3, t.at[1]] });
-  }
+  /** the trees and bushes that are drawn now: those the picture's ground leaves free; they are made again when the picture names other ground */
   const dressingGroup = new THREE.Group();
+  const plantGroup = new THREE.Group();
+  dressingGroup.add(plantGroup);
   scene.add(dressingGroup);
 
   /* a bush is several lumps of leaves of different sizes, shifted against one another, with small flowers on it: no cube. all of them are drawn in a few batches */
@@ -454,7 +460,6 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     into.add(mesh);
     keep.push(mesh);
   };
-  makeBushes(dressing.bushes, dressingGroup, disposables);
 
   /* the wild flowers of the lawn: rare, small, of three kinds, kept out of the yard of whatever the picture names */
   const wild = wildflowers(WORLD_SEED, dressing);
@@ -471,7 +476,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       spots.forEach((w, i) => {
         const inside = yard !== null && w.at[0] > yard.x0 && w.at[0] < yard.x1 && w.at[1] > yard.z0 && w.at[1] < yard.z1;
         dummy.position.set(w.at[0], GROUND_TOP, w.at[1]);
-        dummy.scale.setScalar(inside ? 0.0001 : 1);
+        dummy.scale.setScalar(inside ? 0.0001 : thinNow);
         dummy.updateMatrix();
         mesh.setMatrixAt(i, dummy.matrix);
       });
@@ -480,25 +485,33 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     }
     dummy.scale.set(1, 1, 1);
   };
-  for (const m of MATERIALS) {
-    const at = dressed.filter((i): i is Extract<Item, { kind: "block" }> => i.kind === "block" && i.material === m).map((i) => i.at);
-    if (at.length === 0) continue;
-    const mesh = new THREE.InstancedMesh(BOX, kit.faces[m], at.length);
-    at.forEach((p, i) => {
-      dummy.position.set(...p);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-    });
-    dressingGroup.add(mesh);
-    disposables.push(mesh);
-  }
+  /** the plants made for the ground a picture names: none with a block or a lump inside it, so no leaf lies in a roof */
+  const dress = (named: Footprint | null) => {
+    plantGroup.children.forEach((c) => (c as THREE.InstancedMesh).dispose());
+    plantGroup.clear();
+    const set = visiblePlants(dressing, named);
+    const blocks = set.trees.flatMap(treeBlocks);
+    for (const m of ["log", "leaves", "blossom"] as const) {
+      const at = blocks.filter((b) => b.material === m).map((b) => b.at);
+      if (at.length === 0) continue;
+      const mesh = new THREE.InstancedMesh(BOX, kit.faces[m], at.length);
+      at.forEach((p, i) => {
+        dummy.position.set(...p);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+      });
+      plantGroup.add(mesh);
+    }
+    makeBushes(set.bushes, plantGroup, []);
+  };
+  let dressedFor = "null";
+  dress(null);
 
   /* the animals */
   const bunnyGeometry = modelOf(BUNNY);
   const flowerGeometry = FLOWER_VARIETIES.map((variety) => modelOf(flowerParts(variety)));
   const creatures = createCreatures();
   disposables.push(bunnyGeometry, ...flowerGeometry, creatures);
-  const rng = makeRng(WORLD_SEED);
   /** the cells things of the picture stand on, and the yard the picture names with a margin: animals keep off both */
   let yard: ReturnType<typeof yardOf> = null;
   const free: Blocked = (x, z) => occupied.has(`${Math.round(x)},${Math.round(z)}`) || yardBlocked(yard)(x, z);
@@ -520,8 +533,10 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   });
   let plans: CatPlan[] = [];
   let animalMode: AnimalMode = "walk";
+  let bunnyPlans: BunnyPlan[] = [];
   const makePlans = () => {
     plans = cats.slice(0, WALKERS).map((_, i) => catPlan(WORLD_SEED, i, dressing.trees, walls));
+    bunnyPlans = animals.map((_, i) => bunnyPlan(WORLD_SEED, i, walls));
   };
   const stillCat = (x: number, z: number): CatPose => ({ x, y: 0, z, heading: 0, mode: "stand", phase: 0 });
   const placeCats = (time: number, still: boolean) => {
@@ -543,10 +558,17 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     });
   };
 
-  const placeAnimals = () => {
+  /** the rabbits live by their plans in the world (each does a different thing at a different time); standing in a row, by their places */
+  const placeAnimals = (time = clockTime) => {
     animals.forEach((a, i) => {
+      const pose = animalMode === "walk" && bunnyPlans[i] ? bunnyAt(bunnyPlans[i], time, stillNow) : null;
+      if (pose) {
+        animalMeshes[i].position.set(pose.x, GROUND_LIFT + pose.y, pose.z);
+        animalMeshes[i].rotation.set(pose.pitch, pose.heading, 0, "YXZ");
+        return;
+      }
       animalMeshes[i].position.set(a.x, GROUND_LIFT + lift(a), a.z);
-      animalMeshes[i].rotation.y = a.heading;
+      animalMeshes[i].rotation.set(0, a.heading, 0);
     });
   };
   const lineUp = () => {
@@ -563,6 +585,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     sunBody.visible = value < MOON_FROM;
     moonBody.visible = value >= MOON_FROM;
     ambient.intensity = l.ambient * LIGHT_SCALE;
+    ambient.color.set(l.ambientColour);
     sun.intensity = l.sun * LIGHT_SCALE;
     lamp.intensity = l.lamp * LIGHT_SCALE;
     kit.window.emissiveIntensity = l.glow;
@@ -577,7 +600,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   /* ---------- the picture ---------- */
   /** how much of its size a thing has: it grows in from its birth, and a thing that is going shrinks from the moment it began to go */
   const growScale = (entry: Entry): number => {
-    if (entry.gone !== undefined) return Math.max(0, 1 - (clockTime - entry.gone) / GROW);
+    // a thing that goes after a pause stands whole until its time comes
+    if (entry.gone !== undefined) return Math.min(1, Math.max(0, 1 - (clockTime - entry.gone) / GROW));
     if (entry.born === null || entry.done) return 1;
     const a = (clockTime - entry.born) / GROW;
     return a <= 0 ? 0 : Math.min(1, a);
@@ -587,7 +611,13 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       const s = growScale(entry);
       if (s >= 1) entry.done = true;
       dummy.position.set(...entry.at);
-      dummy.scale.setScalar(Math.max(s, 0.0001));
+      const k = Math.max(s, 0.0001);
+      const item = entry.item;
+      if (item.kind === "rail") {
+        // a rail is thickened, never lengthened, as the camera goes far
+        const [w, , d] = item.size;
+        dummy.scale.set(w >= d ? k : k * thinNow, k * thinNow, w >= d ? k * thinNow : k);
+      } else dummy.scale.setScalar(item.kind === "flower" ? k * thinNow : k);
       dummy.updateMatrix();
       batch.mesh.setMatrixAt(i, dummy.matrix);
     });
@@ -597,7 +627,33 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     batch.mesh.boundingSphere = null;
     batch.mesh.boundingBox = null;
   };
-  const newLayer = (): Layer => ({ group: new THREE.Group(), batches: [], solids: [], disposables: [], since: clockTime });
+  /** a light shell round each box of a block set just now, a little larger than it, so the new blocks are seen among the ones that stood */
+  const addGlow = (item: Item, born: number) => {
+    for (const solid of boxesOf(item)) {
+      const { at, size } = middleOf(solid);
+      const material = new THREE.MeshBasicMaterial({ color: P.GLOW, transparent: true, opacity: 0, depthWrite: false, fog: false });
+      const mesh = new THREE.Mesh(BOX, material);
+      mesh.position.set(...at);
+      mesh.scale.set(size[0] + GLOW_GROWTH * 2, size[1] + GLOW_GROWTH * 2, size[2] + GLOW_GROWTH * 2);
+      mesh.visible = false;
+      mesh.raycast = () => {};
+      glowGroup.add(mesh);
+      glows.push({ mesh, born });
+    }
+  };
+  const clearGlows = () => {
+    glows.forEach((g) => (g.mesh.material as THREE.Material).dispose());
+    glowGroup.clear();
+    glows = [];
+  };
+  const updateGlows = () => {
+    for (const g of glows) {
+      const opacity = glowAt(g.born, clockTime, stillNow);
+      g.mesh.visible = opacity > 0;
+      (g.mesh.material as THREE.MeshBasicMaterial).opacity = opacity;
+    }
+  };
+  const newLayer = (delay = 0): Layer => ({ group: new THREE.Group(), batches: [], solids: [], disposables: [], since: clockTime + delay });
   const addBatch = (layer: Layer, geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], items: readonly Item[], leaving: boolean, offset: Vec3 = [0, 0, 0]) => {
     if (items.length === 0) return;
     const mesh = new THREE.InstancedMesh(geometry, material, items.length);
@@ -605,7 +661,10 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       const order = "order" in item ? item.order : undefined;
       const born = order !== undefined && !leaving && !stillNow && !known.has(item.key) ? clockTime + order * STAGGER : null;
       const at: Vec3 = [item.at[0] + offset[0], item.at[1] + offset[1], item.at[2] + offset[2]];
-      return { at, born, done: false, gone: leaving ? clockTime : undefined, item };
+      return { at, born, done: false, gone: leaving ? layer.since : undefined, item };
+    });
+    entries.forEach((e) => {
+      if (!leaving && e.item.kind !== "flower" && "order" in e.item && e.item.order !== undefined && !known.has(e.item.key)) addGlow(e.item, clockTime + e.item.order * STAGGER);
     });
     const batch = { mesh, entries };
     writeBatch(batch);
@@ -659,8 +718,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   };
 
   /** the things of a list, drawn into a layer; a layer of things that are going has them whole at first, and they shrink away */
-  const fill = (items: readonly Item[], leaving: boolean): Layer => {
-    const layer = newLayer();
+  const fill = (items: readonly Item[], leaving: boolean, delay = 0): Layer => {
+    const layer = newLayer(delay);
     const of = <K extends Item["kind"]>(kind: K) => items.filter((i): i is Extract<Item, { kind: K }> => i.kind === kind);
     const owned = <G extends { dispose(): void }>(thing: G): G => {
       layer.disposables.push(thing);
@@ -683,29 +742,29 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       addBatch(layer, owned(new THREE.BoxGeometry(...same[0].size)), kit.faces.log, same, leaving);
     }
     FLOWER_VARIETIES.forEach((variety) => addBatch(layer, flowerGeometry[variety], modelMaterial, of("flower").filter((f) => (f.variety ?? FLOWER_VARIETIES[0]) === variety), leaving));
-    addBatch(layer, owned(new THREE.BoxGeometry(0.28, 0.9, 0.28)), kit.faces.log, of("post"), leaving);
+    addBatch(layer, owned(new THREE.BoxGeometry(...POST_SIZE)), kit.faces.log, of("post"), leaving);
     const planted = of("bush");
     if (!leaving && planted.length > 0) makeBushes(planted.map((b) => ({ at: [b.at[0], b.at[2]], tall: b.tall, pink: b.pink })), layer.group, layer.disposables);
-    const lampPost = owned(new THREE.BoxGeometry(0.2, 1.1, 0.2));
-    const lampBulb = owned(new THREE.BoxGeometry(0.45, 0.45, 0.45));
-    addBatch(layer, lampPost, kit.faces.log, of("lamp"), leaving, [0, 0.55, 0]);
-    addBatch(layer, lampBulb, lampMaterial, of("lamp"), leaving, [0, 1.3, 0]);
+    const lampPost = owned(new THREE.BoxGeometry(...LAMP_POST_SIZE));
+    const lampBulb = owned(new THREE.BoxGeometry(...LAMP_BULB_SIZE));
+    addBatch(layer, lampPost, kit.faces.log, of("lamp"), leaving, [0, LAMP_POST_RISE, 0]);
+    addBatch(layer, lampBulb, lampMaterial, of("lamp"), leaving, [0, LAMP_BULB_RISE, 0]);
     for (const l of of("lid")) {
       const body = new THREE.Mesh(owned(new THREE.BoxGeometry(...l.size)), kit.faces.lid);
       body.position.set(...l.at);
-      const knob = new THREE.Mesh(owned(new THREE.BoxGeometry(0.5, 0.25, 0.5)), owned(new THREE.MeshLambertMaterial({ color: P.LID_KNOB })));
+      const knob = new THREE.Mesh(owned(new THREE.BoxGeometry(...KNOB_SIZE)), owned(new THREE.MeshLambertMaterial({ color: P.LID_KNOB })));
       knob.position.set(l.at[0], LID_KNOB_HEIGHT, l.at[2]);
       addSolid(layer, body, l);
       addSolid(layer, knob, l);
     }
     for (const c of of("chest")) {
       const gold = owned(new THREE.MeshLambertMaterial({ color: P.GOLD }));
-      const base = new THREE.Mesh(owned(new THREE.BoxGeometry(1.3, 0.9, 1)), kit.faces.chest);
-      base.position.set(c.at[0], c.at[1] + 0.45, c.at[2]);
-      const top = new THREE.Mesh(owned(new THREE.BoxGeometry(1.38, 0.32, 1.08)), kit.faces.chest);
-      top.position.set(c.at[0], c.at[1] + 1.06, c.at[2]);
-      const lock = new THREE.Mesh(owned(new THREE.BoxGeometry(0.22, 0.28, 0.1)), gold);
-      lock.position.set(c.at[0], c.at[1] + 0.8, c.at[2] + 0.53);
+      const base = new THREE.Mesh(owned(new THREE.BoxGeometry(...CHEST_BASE)), kit.faces.chest);
+      base.position.set(c.at[0], c.at[1] + CHEST_BASE[1] / 2, c.at[2]);
+      const top = new THREE.Mesh(owned(new THREE.BoxGeometry(...CHEST_TOP)), kit.faces.chest);
+      top.position.set(c.at[0], c.at[1] + CHEST_TOP_RISE, c.at[2]);
+      const lock = new THREE.Mesh(owned(new THREE.BoxGeometry(...CHEST_LOCK)), gold);
+      lock.position.set(c.at[0], c.at[1] + CHEST_LOCK_RISE, c.at[2] + CHEST_LOCK_FRONT);
       for (const part of [base, top, lock]) addSolid(layer, part, c);
     }
     /* the marked plots: a low rim, the lawn, and a post with a blank board, the name being the page's */
@@ -737,8 +796,10 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       mesh.position.set(r.at[0], GROUND_LIFT, r.at[2]);
       addSolid(layer, mesh, r, REWARD_SCALE);
       if (!leaving) {
-        mesh.visible = stillNow;
-        reward = { mesh, rig, born: stillNow ? null : clockTime + REWARD_DELAY };
+        // a cat that was there in the picture before stays as it is: it is not brought in again
+        const stays = stillNow || known.has(r.key);
+        mesh.visible = stays;
+        rewards.push({ mesh, rig, born: stays ? null : clockTime + REWARD_DELAY });
       }
     }
     scene.add(layer.group);
@@ -750,8 +811,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     badges.clear();
   };
 
-  const setPicture = (picture: Picture, still: boolean) => {
-    stillNow = still;
+  const setPicture = (picture: Picture) => {
+    const still = stillNow;
     const built: Scene = describe(picture);
     const next = new Set(built.items.map((i) => i.key));
     // a thing that is not in the new picture goes before the eyes by shrinking, unless there is less motion
@@ -762,10 +823,18 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     }
     if (current) letGo(current);
     current = null;
-    reward = null;
+    rewards = [];
     clearBadges();
-    if (going.length > 0) fading.push(fill(going, true));
+    clearGlows();
+    // some picture words send things away in two goes: the marked ones first, the others after a pause
+    const waves = leaveWaves(going, built.leaveFirst);
+    if (waves.first.length > 0 && waves.later.length > 0) {
+      fading.push(fill(waves.first, true));
+      fading.push(fill(waves.later, true, LEAVE_PAUSE));
+    } else if (going.length > 0) fading.push(fill(going, true));
     current = fill(built.items, false);
+    lampAt = doorLampAt(built.items, LAMP_AT);
+    lamp.position.set(...lampAt);
     plots = picture.filter((w): w is PlotWord => w.word === "plot");
     shown = built.items;
     occupied = new Set(built.items.filter((i) => i.kind !== "kerb" && i.kind !== "turf").map((i) => `${Math.round(i.at[0])},${Math.round(i.at[2])}`));
@@ -775,23 +844,32 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     placeAnimals();
     makePlans();
     placeWild(yard);
-    named = extentOf(picture);
+    // the trees and bushes that would stand in the ground the picture names are not drawn
+    const yardKey = JSON.stringify(yard);
+    if (yardKey !== dressedFor) {
+      dressedFor = yardKey;
+      dress(yard);
+    }
+    // the camera holds what stands and is going up now, and moves out as the building grows
+    named = extentOf(picture, "standing");
     const namedKey = JSON.stringify(named);
     if (namedKey !== namedSent) {
       namedSent = namedKey;
-      if (home) goHome();
+      if (home) goHome(!still);
     }
     nightFromPicture = built.night;
     showBadges(built.items);
     known = new Set(built.items.map((i) => i.key));
     refreshGoal();
+    updateGlows();
     updateBadges();
+    dirty = true;
   };
 
   /** the layers of what is going shrink, and are let go of when nothing of them is left */
   const stepFading = () => {
     fading = fading.filter((layer) => {
-      const s = 1 - (clockTime - layer.since) / GROW;
+      const s = Math.min(1, 1 - (clockTime - layer.since) / GROW);
       if (s <= 0) {
         letGo(layer);
         return false;
@@ -814,23 +892,56 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   let name: CameraName = "lesson";
   let home = true;
   const sizeNow = () => ({ w: canvas.clientWidth || 1, h: canvas.clientHeight || 1 });
-  const goHome = () => {
+  /** where the camera is going when it moves to its home by easing: its place and what it looks at */
+  let goal: { position: THREE.Vector3; target: THREE.Vector3 } | null = null;
+  const goHome = (ease = false) => {
     const { w, h } = sizeNow();
-    const pose = cameraFor(name, w / h, named);
-    camera.position.set(...pose.position);
-    controls.target.set(...pose.target);
+    // the lesson and the house keep what is done clear of the panel of tools, which lies along the bottom of a wide page and down the right edge of a narrow one
+    const narrow = typeof window.matchMedia === "function" && window.matchMedia(`(max-width: ${NARROW_PAGE}px)`).matches;
+    const pose = cameraFor(name, w / h, named, toolsReserve(name, w, h, narrow));
     controls.minDistance = pose.minDistance;
     controls.maxDistance = pose.maxDistance;
-    controls.update();
     home = true;
+    dirty = true;
+    if (ease) {
+      goal = { position: new THREE.Vector3(...pose.position), target: new THREE.Vector3(...pose.target) };
+      return;
+    }
+    goal = null;
+    camera.position.set(...pose.position);
+    controls.target.set(...pose.target);
+    controls.update();
+  };
+  /** one step of the camera toward its home: it covers a share of what is left, and arrives when little is left */
+  const easeCamera = (dt: number) => {
+    if (!goal) return;
+    const share = 1 - Math.exp(-CAMERA_EASE * dt);
+    camera.position.lerp(goal.position, share);
+    controls.target.lerp(goal.target, share);
+    if (camera.position.distanceTo(goal.position) + controls.target.distanceTo(goal.target) < CAMERA_ARRIVED) {
+      camera.position.copy(goal.position);
+      controls.target.copy(goal.target);
+      goal = null;
+    }
+    controls.update();
+    dirty = true;
   };
   controls.addEventListener("start", () => {
     home = false;
+    goal = null;
   });
   goHome();
 
   /* ---------- anchors: where points of the scene lie on the screen ---------- */
   const poseNow = (): CameraPose => ({ position: vec3(camera.position), target: vec3(controls.target), fov: FOV, distance: camera.position.distanceTo(controls.target), minDistance: 0, maxDistance: 0 });
+  const poseOf = (): Pose => ({ position: vec3(camera.position), target: vec3(controls.target) });
+  /** puts the camera at a pose, and the picture is drawn again by the loop */
+  const setPose = (pose: Pose) => {
+    camera.position.set(...pose.position);
+    controls.target.set(...pose.target);
+    controls.update();
+    dirty = true;
+  };
   const sendAnchors = () => {
     if (!handlers.onAnchors || anchorList.length === 0) return;
     const { w, h } = sizeNow();
@@ -841,16 +952,16 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     handlers.onAnchors(spots);
   };
 
+  /** the one drawing of a frame; what changed it has been seen to by now, so the picture is clean again after it */
   const draw = () => {
     renderer.render(scene, camera);
     sendAnchors();
+    dirty = false;
   };
-  const render = () => {
-    controls.enableDamping = !stillNow;
-    controls.update();
-    draw();
-  };
-  controls.addEventListener("change", draw);
+  // the controls tell, when the camera moves, that the picture is to be drawn: the frame loop draws it, once, and not on every change
+  controls.addEventListener("change", () => {
+    dirty = true;
+  });
 
   /* ---------- taps: what is under a short touch ---------- */
   // the canvas does not scroll the page when it is touched: the orbit controls set touch-action to none on it
@@ -879,17 +990,63 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   /** the pointers that are down, and where the first of them went down; a second finger, or a move of more than a few pixels, makes it no tap */
   const pointers = new Map<number, { x: number; y: number }>();
   let tapStart: { id: number; x: number; y: number } | null = null;
+  /** the one-finger gesture of the `pan` tool that is going on: the point of the ground it took, and where the finger is now, till the loop has moved the world to it */
+  let panning: { id: number; gesture: Gesture; at: Point | null } | null = null;
+  let tool: CameraTool = "rotate";
+  const localPoint = (e: PointerEvent): Point => {
+    const box = canvas.getBoundingClientRect();
+    return { x: e.clientX - box.left, y: e.clientY - box.top };
+  };
+  const boxSize = () => {
+    const box = canvas.getBoundingClientRect();
+    return { w: box.width, h: box.height };
+  };
   const onDown = (e: PointerEvent) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     tapStart = pointers.size === 1 ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+    // one finger moves the world in the tool that moves it; a second finger is a pinch, which only comes nearer and goes farther
+    const size = boxSize();
+    if (tool === "pan" && pointers.size === 1 && size.w > 0 && size.h > 0) {
+      const start = localPoint(e);
+      panning = { id: e.pointerId, gesture: { tool, start, grab: groundAt(poseOf(), size, start), active: false }, at: null };
+    } else panning = null;
+  };
+  /** where the mouse is over the picture, till the loop has looked at what is under it; a finger is no hover */
+  let hoverPoint: { x: number; y: number } | null = null;
+  const sayHover = (tap: Tap | null) => {
+    if (sameTap(hovered, tap)) return;
+    hovered = tap;
+    handlers.onHover?.(tap);
   };
   const onMove = (e: PointerEvent) => {
     if (tapStart && tapStart.id === e.pointerId && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) >= TAP_PIXELS) tapStart = null;
+    if (panning && panning.id === e.pointerId) panning.at = localPoint(e);
+    if (e.pointerType !== "mouse") return;
+    // while a button is down the mouse turns the camera: nothing is pointed at
+    if (e.buttons !== 0) {
+      hoverPoint = null;
+      sayHover(null);
+      return;
+    }
+    hoverPoint = { x: e.clientX, y: e.clientY };
+  };
+  const onLeave = (e: PointerEvent) => {
+    if (e.pointerType !== "mouse") return;
+    hoverPoint = null;
+    sayHover(null);
+  };
+  /** at most once a frame: the cell under the mouse, said when it is another than the one said last */
+  const lookUnderMouse = () => {
+    if (!hoverPoint) return;
+    const at = hoverPoint;
+    hoverPoint = null;
+    sayHover(tapOf(at.x, at.y));
   };
   const onUp = (e: PointerEvent) => {
     const start = tapStart;
     pointers.delete(e.pointerId);
+    if (panning && panning.id === e.pointerId) panning = null;
     if (!start || start.id !== e.pointerId) return;
     tapStart = null;
     if (Math.hypot(e.clientX - start.x, e.clientY - start.y) >= TAP_PIXELS) return;
@@ -899,11 +1056,129 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   const onCancel = (e: PointerEvent) => {
     pointers.delete(e.pointerId);
     tapStart = null;
+    panning = null;
   };
+  /** the world moves under the finger once a frame: the point of the ground that was taken is put back under it */
+  const applyPan = () => {
+    if (!panning || !panning.at) return;
+    const at = panning.at;
+    panning.at = null;
+    const result = gestureAt(panning.gesture, poseOf(), boxSize(), at);
+    panning.gesture = { ...panning.gesture, active: result.active };
+    if (result.tap) return;
+    home = false;
+    goal = null;
+    setPose(result.pose);
+  };
+  /** a key of the camera, when the focus is on the world or on its panel of tools; the field of an answer keeps its own keys */
+  const onKey = (e: KeyboardEvent) => {
+    if (!keysReach(e.target, canvas)) return;
+    const command = commandOf(e);
+    if (!command) return;
+    e.preventDefault();
+    if (command.kind === "tool") {
+      handlers.onTool?.(command.tool);
+      return;
+    }
+    home = false;
+    goal = null;
+    setPose(applyCommand(poseOf(), command, controls.minDistance, controls.maxDistance));
+  };
+  // the keys are heard where the world and its panel of tools stand together: the place of the world
+  const keyTarget: EventTarget = canvas.parentElement ?? canvas;
+  keyTarget.addEventListener("keydown", onKey as EventListener);
   canvas.addEventListener("pointerdown", onDown);
   canvas.addEventListener("pointermove", onMove);
   canvas.addEventListener("pointerup", onUp);
   canvas.addEventListener("pointercancel", onCancel);
+  canvas.addEventListener("pointerleave", onLeave);
+
+  /* ---------- the frame loop: one loop, one drawing to a frame of the screen ---------- */
+  /** the sizes the canvas was last made, in whole pixels */
+  let sizeW = 0;
+  let sizeH = 0;
+
+  const setFrame = () => {
+    const h = highlighted;
+    frameBars.forEach((bar) => (bar.visible = h !== null));
+    if (!h) return;
+    frameMaterial.color.set(frameTones[h.tone]);
+    highlightBoxes(h).forEach((solid, i) => {
+      const { at, size } = middleOf(solid);
+      frameBars[i].position.set(...at);
+      frameBars[i].scale.set(...size);
+    });
+  };
+
+  /** what moves with time: the day and the night, the clouds, the rabbits and the cats, the blocks that grow and shrink, the badges and the glows */
+  const advance = (dt: number) => {
+    const still = stillNow;
+    if (!still) clockTime += dt;
+    night = moveNight(night, nightGoal, dt, still);
+    const key = night.toFixed(3);
+    // the light and the haze change the materials, so they are touched when the night has moved and not on the frames when it has not
+    if (key !== lightKey) {
+      lightKey = key;
+      applyLight(night);
+    }
+    if (!still) {
+      placeClouds(clockTime);
+      easeCamera(dt);
+    }
+    if (animalMode === "walk") placeAnimals(clockTime);
+    placeCats(clockTime, still);
+    rewards.forEach((r) => {
+      creatures.moveReward(r.rig, clockTime, still);
+      if (still) {
+        r.born = null;
+        r.mesh.visible = true;
+      } else if (r.born !== null) {
+        const a = (clockTime - r.born) / (GROW * 2);
+        r.mesh.visible = a > 0;
+        r.mesh.scale.setScalar(REWARD_SCALE * Math.min(1, Math.max(a, 0.0001)));
+      }
+    });
+    if (still) {
+      // with less motion the world is never left half grown: whatever was growing is whole now, and what was going is gone
+      fading.forEach(letGo);
+      fading = [];
+      current?.batches.forEach((b) => b.entries.forEach((e) => (e.born = null)));
+      if (goal) {
+        camera.position.copy(goal.position);
+        controls.target.copy(goal.target);
+        goal = null;
+        controls.update();
+      }
+    } else stepFading();
+    current?.batches.forEach((b) => {
+      if (b.entries.some((e) => !e.done)) writeBatch(b);
+    });
+    updateGlows();
+    updateBadges();
+  };
+
+  const loop = (now: number) => {
+    if (disposed) return;
+    frameId = requestAnimationFrame(loop);
+    const dt = lastNow === null ? 0 : Math.min(FRAME_CAP, Math.max(0, (now - lastNow) / 1000));
+    lastNow = now;
+    lookUnderMouse();
+    applyPan();
+    // a picture that stands and has not changed is not drawn again
+    if (stillNow && !dirty) return;
+    controls.enableDamping = !stillNow;
+    if (!stillNow) controls.update();
+    const boost = thinBoost(pixelsPerBlock(camera.position.distanceTo(controls.target), sizeH || 1));
+    if (boost !== thinNow) {
+      thinNow = boost;
+      current?.batches.forEach((b) => {
+        if (b.entries.some((e) => e.item.kind === "flower" || e.item.kind === "rail")) writeBatch(b);
+      });
+      placeWild(yard);
+    }
+    advance(dt);
+    draw();
+  };
 
   const view: WorldView = {
     setHandlers(next) {
@@ -913,16 +1188,18 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       anchorList = list;
       anchorsSent = "";
       sendAnchors();
+      dirty = true;
     },
     setPicture,
     setCamera(next, reset = true) {
       name = next;
       if (reset || home) goHome();
-      render();
+      dirty = true;
     },
-    setNight(goal) {
-      nightOverride = goal;
+    setNight(goalNight) {
+      nightOverride = goalNight;
       refreshGoal();
+      dirty = true;
     },
     setAnimals(mode) {
       animalMode = mode;
@@ -930,64 +1207,56 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       else animals = spawnAnimals(WORLD_SEED, walls).filter((a) => a.kind === "bunny");
       placeAnimals();
       placeCats(clockTime, stillNow);
+      dirty = true;
+    },
+    setHighlight(next) {
+      highlighted = next;
+      setFrame();
+      dirty = true;
+    },
+    setTool(next) {
+      tool = next;
+      controls.enableRotate = next === "rotate";
+      if (next !== "pan") panning = null;
+    },
+    setStill(still) {
+      if (still === stillNow) return;
+      stillNow = still;
+      refreshGoal();
+      dirty = true;
     },
     resize(width, height) {
-      if (width <= 0 || height <= 0) return;
-      renderer.setSize(width, height, false);
-      camera.aspect = width / height;
+      // the observer hands out fractions of a pixel: the canvas is made in whole pixels and only when they change, since making it clears it
+      const w = Math.round(width);
+      const h = Math.round(height);
+      if (w <= 0 || h <= 0 || (w === sizeW && h === sizeH)) return;
+      sizeW = w;
+      sizeH = h;
+      renderer.setSize(w, h, false);
+      camera.aspect = w / h;
       camera.updateProjectionMatrix();
       if (home) goHome();
-      render();
-    },
-    frame(time, dt, still) {
-      clockTime = time;
-      stillNow = still;
-      night = moveNight(night, nightGoal, dt, still);
-      const key = night.toFixed(3);
-      if (key !== lightKey) {
-        lightKey = key;
-        applyLight(night);
-      }
-      if (!still) {
-        placeClouds(time);
-        if (animalMode === "walk") {
-          animals = animals.map((a) => stepAnimal(a, dt, rng, walls));
-          placeAnimals();
-        }
-      }
-      placeCats(time, still);
-      if (reward) creatures.moveReward(reward.rig, time, still);
-      if (still) {
-        // with less motion the world is never left half grown: whatever was growing is whole now, and what was going is gone
-        fading.forEach(letGo);
-        fading = [];
-        current?.batches.forEach((b) => b.entries.forEach((e) => (e.born = null)));
-      } else stepFading();
-      current?.batches.forEach((b) => {
-        if (b.entries.some((e) => !e.done)) writeBatch(b);
-      });
-      updateBadges();
-      if (still && reward) {
-        reward.born = null;
-        reward.mesh.visible = true;
-      }
-      if (reward && reward.born !== null) {
-        const a = (clockTime - reward.born) / (GROW * 2);
-        reward.mesh.visible = a > 0;
-        reward.mesh.scale.setScalar(REWARD_SCALE * Math.min(1, Math.max(a, 0.0001)));
-      }
-      render();
+      // drawn in the same tick, so the cleared canvas is never seen
+      draw();
     },
     dispose() {
+      if (disposed) return;
+      disposed = true;
+      cancelAnimationFrame(frameId);
+      keyTarget.removeEventListener("keydown", onKey as EventListener);
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointermove", onMove);
       canvas.removeEventListener("pointerup", onUp);
       canvas.removeEventListener("pointercancel", onCancel);
+      canvas.removeEventListener("pointerleave", onLeave);
       fading.forEach(letGo);
       fading = [];
       if (current) letGo(current);
       current = null;
       clearBadges();
+      clearGlows();
+      plantGroup.children.forEach((c) => (c as THREE.InstancedMesh).dispose());
+      plantGroup.clear();
       controls.dispose();
       disposables.forEach((d) => d.dispose());
       renderer.dispose();
@@ -999,5 +1268,6 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   makePlans();
   placeWild(null);
   placeCats(0, false);
+  frameId = requestAnimationFrame(loop);
   return view;
 }

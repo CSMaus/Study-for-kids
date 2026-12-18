@@ -24,6 +24,7 @@ const refsOf = (step: Step): [string, TextRef][] => [
   ["question", step.question],
   ["hint", step.hint],
   ["summary", step.summary],
+  ...(step.note ? ([["note", step.note]] as [string, TextRef][]) : []),
   ...(step.part ? ([["part", step.part]] as [string, TextRef][]) : []),
 ];
 
@@ -89,7 +90,7 @@ function lessonProblems(spec: LessonSpec, lesson: Lesson, texts: TextSets, requi
       for (const [name, value] of Object.entries(ref.values ?? {})) {
         if (task.numbers[name] !== value) out.add(`${where(step)}: ${what} gives ${name} = ${value}, and the task has ${String(task.numbers[name])}`);
       }
-      if (["condition", "question", "hint"].includes(what) && ref.values && step.asks in ref.values) {
+      if (["condition", "question", "hint", "note"].includes(what) && ref.values && step.asks in ref.values) {
         out.add(`${where(step)}: the ${what} of a step is given the number it asks for (${step.asks})`);
       }
     }
@@ -122,7 +123,9 @@ function lessonProblems(spec: LessonSpec, lesson: Lesson, texts: TextSets, requi
         // the number asked for is never given to a hint by name (checked above); here the numbers written in the hint itself are held
         // against the answer. a given number of the task that happens to equal the answer is not a leak: the texts of the pack name
         // the given numbers in hints (a hint that counts on from 8 when the task is 16 take away 8)
-        if (what === "hint" && leaksAnswer(line.replace(/\{\{\w+\}\}/g, " "), step.answer)) out.add(`${lang}: ${ref.id} holds the answer ${step.answer} ("${filled}", ${where(step)})`);
+        // the note stands under the entry before the answer, so it is held to the same rule as the hint: no answer in it.
+        // a number in it needs no name before it (it explains how the entry is read), so it is not among the lines held to that
+        if ((what === "hint" || what === "note") && leaksAnswer(line.replace(/\{\{\w+\}\}/g, " "), step.answer)) out.add(`${lang}: ${ref.id} holds the answer ${step.answer} ("${filled}", ${where(step)})`);
       }
     }
   }

@@ -144,10 +144,10 @@ describe("The homework", () => {
     stubBrowserSeeds(40);
     await open();
     await unlock();
-    expect(text.homework.step1).toBe("1. Выбери тему и домик");
-    expect(text.homework.step2).toBe("2. Посмотри задачи");
-    expect(text.homework.step3).toBe("3. Скопируй ссылку и отправь её");
-    expect(text.code.step4).toBe("4. После занятия впиши код, который назовёт ребёнок");
+    expect(text.homework.step1).toBe("1. Выберите тему и домик");
+    expect(text.homework.step2).toBe("2. Посмотрите задачи");
+    expect(text.homework.step3).toBe("3. Скопируйте ссылку и отправьте её");
+    expect(text.code.step4).toBe("4. После занятия впишите код, который назовёт ребёнок");
     const homework = document.querySelector('[data-part="homework"]') as HTMLElement;
     const headings = within(homework).getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
     expect(headings).toEqual([text.homework.step1, text.homework.step2, text.homework.step3]);
@@ -447,6 +447,9 @@ describe("The table of examples by group", () => {
     const never = [...row.querySelectorAll('[data-part="never"] [role="listitem"]')].map((item) => item.textContent);
     expect(met).toEqual([text.examples.times.replace("{{label}}", "3 + 1").replace("{{n}}", "2"), text.examples.times.replace("{{label}}", "5 + 1").replace("{{n}}", "1")]);
     expect(never).toEqual(["4 + 1", "6 + 1", "7 + 1", "8 + 1"]);
+    // the examples stand in the kit's cells that are only read, close together, each a cell of its own
+    expect(row.querySelector('[data-part="never"]')?.getAttribute("data-slot")).toBe("cells");
+    expect(row.querySelector('[data-part="met"]')?.getAttribute("data-slot")).toBe("cells");
     // one group open at a time, and a second press shuts it
     await act(async () => {
       fireEvent.click(within(rowOf("trial-join")).getByRole("button"));
@@ -510,6 +513,32 @@ describe("The table of examples by group", () => {
     if (!groups.length) expect(within(panel).getByText(text.examples.none)).toBeTruthy();
     else expect(panel.querySelectorAll('[data-part="examples-group"]').length).toBeGreaterThanOrEqual(groups.length);
   });
+});
+
+describe("The words of the page to the grown-up (F3, item 8)", () => {
+  const SECOND_PERSON = /(?:^|[^а-яё])(?:ты|тебе|тебя|твой|твоя|твоё|твои|вы|вам|вас|ваш|мы|нам|нас|наш)(?:[^а-яё]|$)/i;
+  // the imperative of "ты", as whole words: the polite form ("выберите") is another word
+  const YOU_FORMS = /(?:^|[^а-яё])(?:выбери|посмотри|скопируй|отправь|впиши|реши|нажми|открой|введи|напиши)(?:[^а-яё]|$)|нужно решить/i;
+
+  /** every line of the section `grownup`, with the path of its key */
+  const lines = (node: unknown, path = "grownup"): [string, string][] =>
+    typeof node === "string" ? [[path, node]] : Object.entries(node as Record<string, unknown>).flatMap(([key, value]) => lines(value, `${path}.${key}`));
+
+  it("speak to the grown-up with the polite imperative and no 'you': no line of the section has a child's 'ты' form, a word 'вы' or 'мы', or the word for the lesson where the house is meant", () => {
+    const all = lines(ru.grownup);
+    expect(all.length).toBeGreaterThan(40);
+    for (const [path, line] of all) {
+      expect(SECOND_PERSON.test(line), `${path}: ${line}`).toBe(false);
+      expect(YOU_FORMS.test(line), `${path}: ${line}`).toBe(false);
+    }
+    expect(text.homework.house).toBe("Домик");
+    expect(text.gate.text).toContain("решите пример");
+  });
+
+  it("name in the text of the reset everything it erases: the finished lessons and houses, the record of the examples and the homework handed out", () => {
+    expect(text.reset.text).toBe("Сброс сотрёт пройденные уроки и домики, учёт примеров и выданные задания. Деревня опустеет. Настройки останутся.");
+  });
+
 });
 
 describe("The reset of the progress", () => {

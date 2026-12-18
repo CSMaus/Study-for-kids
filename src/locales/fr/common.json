@@ -18,7 +18,7 @@
     },
     "topic": {
       "title": "Thème",
-      "lede": "Ici, tu trouveras une leçon, une maison à faire pendant la leçon et une maison à faire chez toi."
+      "lede": "Ici, tu trouveras une leçon, une maison de la leçon et une maison des devoirs."
     },
     "lesson": {
       "title": "Leçon",
@@ -26,7 +26,7 @@
     },
     "house": {
       "a": "Maison de la leçon",
-      "b": "Maison à faire chez toi",
+      "b": "Maison des devoirs",
       "lede": "Ici, tu construiras une maison avec des blocs."
     },
     "sandbox": {
@@ -35,7 +35,7 @@
     },
     "grownup": {
       "title": "Pour les adultes",
-      "lede": "Ici, il y aura les devoirs envoyés par lien et la marque de ce qui est fait."
+      "lede": "Ici, il y aura les devoirs envoyés par lien et le suivi de ce qui est fait."
     }
   },
   "task": {
@@ -49,13 +49,13 @@
     "hint": "Indice",
     "next": "Suivant",
     "restart": "Recommencer",
-    "example": "Exemple : {{example}}",
+    "example": "On résout l'exemple : {{example}}",
     "toHouse": "Vers la maison",
     "feedback": {
       "number": "Écris un nombre avec des chiffres",
       "almost": "Presque. Essaie encore",
       "advice": "Prends ton temps. Appuie sur « Indice », il va t'aider",
-      "right": "Bravo !"
+      "right": "C'est juste !"
     },
     "done": {
       "lesson": {
@@ -74,7 +74,15 @@
   "house": {
     "codeLabel": "Code de la maison",
     "codeHint": "Dis ce code à l'adulte.",
-    "badCode": "Ce lien n'ouvre pas de maison. Demande à l'adulte de te l'envoyer encore une fois."
+    "badCode": "Ce lien n'ouvre pas de maison. Demande à l'adulte de te l'envoyer encore une fois.",
+    "built": {
+      "skip": "Vers la maison construite",
+      "title": "La maison est construite",
+      "text": "Tu as déjà construit cette maison. Tu peux la construire encore une fois.",
+      "back": "Faire les exercices",
+      "night": "Nuit",
+      "day": "Jour"
+    }
   },
   "settings": {
     "title": "Réglages",
@@ -86,26 +94,26 @@
     "lede": "Ici, les devoirs se donnent par un lien et on voit ce qui a été fait.",
     "gate": {
       "title": "Une question pour un adulte",
-      "text": "Ce n'est pas une protection, seulement une barrière contre un appui par hasard. Pour ouvrir la page, il faut résoudre le calcul.",
+      "text": "Ce n'est pas une protection, seulement une barrière contre un appui accidentel. Pour ouvrir la page, résolvez le calcul.",
       "question": "Combien font {{a}} × {{b}} ?",
       "answer": "Réponse à la question pour un adulte",
       "open": "Ouvrir",
-      "wrong": "La réponse ne convient pas. Il faut résoudre le calcul de nouveau."
+      "wrong": "Ce n'est pas la bonne réponse. Refaites le calcul."
     },
     "homework": {
-      "title": "Devoirs à la maison",
+      "title": "Devoirs",
       "topic": "Thème",
-      "house": "Activité",
+      "house": "Maison",
       "topics": {
         "addition": "Addition et soustraction",
         "multiplication": "Multiplication"
       },
       "new": "Nouveau devoir",
-      "step1": "1. Choisis le thème et la maison",
-      "step2": "2. Regarde les exercices",
-      "step3": "3. Copie le lien et envoie-le",
-      "task": "{{n}}. {{record}}. Réponses par étape : {{answers}}",
-      "taskPart": "{{n}}. {{part}} : {{record}}. Réponses par étape : {{answers}}",
+      "step1": "1. Choisissez le thème et la maison",
+      "step2": "2. Regardez les exercices",
+      "step3": "3. Copiez le lien et envoyez-le",
+      "task": "{{n}}. {{record}}. Réponses de chaque étape : {{answers}}",
+      "taskPart": "{{n}}. {{part}} : {{record}}. Réponses de chaque étape : {{answers}}",
       "link": "Lien du devoir",
       "copy": "Copier le lien",
       "copied": "Le lien est copié.",
@@ -115,13 +123,13 @@
     },
     "about": {
       "homework": "Ici, on donne les devoirs par un lien.",
-      "done": "Ici, on voit quelles leçons sont terminées et quels exemples sont déjà sortis.",
+      "done": "Ici, on voit quelles leçons sont terminées et quels exemples ont déjà été rencontrés.",
       "guide": "Ici se trouve la note sur la façon de mener une leçon."
     },
     "code": {
       "title": "Code de fin",
-      "step4": "4. Après la leçon, saisis le code que l'enfant te dit",
-      "text": "Après le dernier exercice de la maison à faire à la maison, l'enfant voit un code. Il le dit au téléphone ou envoie une capture d'écran, et ici le code peut être vérifié.",
+      "step4": "4. Après la leçon, saisissez le code que l'enfant vous dit",
+      "text": "Après le dernier exercice de la maison des devoirs, l'enfant voit un code. Il le dit au téléphone ou envoie une capture d'écran, et ici le code peut être vérifié.",
       "note": "Le code n'est pas une protection, seulement une convention : l'application le calcule à partir du thème, de la maison et de la liste d'exemples du lien. Qui lit le code de l'application peut l'obtenir.",
       "label": "Code",
       "check": "Vérifier",
@@ -139,34 +147,34 @@
       },
       "lesson": "Leçon : {{topic}}",
       "houseA": "Maison de la leçon : {{topic}}",
-      "houseB": "Maison à faire à la maison : {{topic}}",
+      "houseB": "Maison des devoirs : {{topic}}",
       "day": "Date : {{day}}",
       "examples": "Exemples : {{examples}}",
       "open": "Pas terminé : {{name}}, étape {{step}} sur {{steps}}",
       "openHint": "Pas terminé : {{name}}, étape {{step}} sur {{steps}}. L'indice a servi aux étapes : {{hinted}}"
     },
     "examples": {
-      "title": "Quels exemples sont déjà sortis",
+      "title": "Exemples déjà rencontrés",
       "none": "Il n'y a pas encore de groupes d'exemples.",
-      "row": "{{title}} : {{seen}} sur {{total}} sont sortis",
+      "row": "{{title}} : {{seen}} sur {{total}} rencontrés",
       "kinds": {
-        "pairs": "Paires jusqu'à dix",
+        "pairs": "Compléments à dix",
         "add": "Addition en passant la dizaine",
         "sub": "Soustraction en passant la dizaine",
         "mult": "Multiplication"
       },
       "splits": "Décompositions des nombres",
-      "met": "Sortis",
-      "never": "Jamais sortis",
-      "noneMet": "Aucun n'est encore sorti.",
-      "allMet": "Il n'en reste aucun : tous sont sortis.",
+      "met": "Rencontrés",
+      "never": "Jamais rencontrés",
+      "noneMet": "Aucun n'a encore été rencontré.",
+      "allMet": "Il n'en reste aucun : tous ont été rencontrés.",
       "times": "{{label}} ×{{n}}"
     },
     "guide": {
       "title": "Comment mener une leçon",
       "order": "L'ordre est le suivant : montrer, faire ensemble, donner à faire à la maison.",
       "time": "Une leçon dure de 10 à 15 minutes.",
-      "pace": "Ne pas presser l'enfant.",
+      "pace": "Ne pressez pas l'enfant.",
       "hint": "L'indice n'est pas une punition, c'est une aide."
     },
     "settings": {
@@ -174,7 +182,7 @@
     },
     "reset": {
       "title": "Remise à zéro de la progression",
-      "text": "Les leçons et les maisons terminées disparaîtront et le village sera vide. Les réglages restent.",
+      "text": "La remise à zéro efface les leçons et les maisons terminées, le suivi des exemples et les devoirs donnés. Le village sera vide. Les réglages restent.",
       "button": "Remettre la progression à zéro",
       "confirm": "Remettre la progression à zéro ? Cela ne peut pas être annulé.",
       "yes": "Oui, remettre à zéro",
@@ -203,13 +211,13 @@
     },
     "tile": {
       "lesson": "Leçon : {{name}}",
-      "houseA": "Maisonnette de la leçon",
-      "houseB": "Maisonnette à faire à la maison"
+      "houseA": "Maison de la leçon",
+      "houseB": "Maison des devoirs"
     },
     "note": {
       "lesson": "Ici on te montre comment compter. Pas à pas.",
-      "houseA": "Résous les problèmes et construis la maison avec un adulte.",
-      "houseB": "Cette maison, tu la construis tout seul, à la maison."
+      "houseA": "Résous les exercices et construis la maison avec un adulte.",
+      "houseB": "Cette maison, tu la construis tout seul, chez toi."
     },
     "done": "Terminé"
   },
@@ -217,7 +225,7 @@
     "supply": "Réserve",
     "supplyNote": "Combien de blocs tu as",
     "seedsNote": "Combien de fleurs tu peux planter",
-    "hint": "Un mur droit : chaque rangée a le même nombre de blocs.",
+    "hint": "Un mur régulier : chaque rangée a le même nombre de blocs.",
     "left": "Restants : {{n}}",
     "seeds": "Graines : {{n}}",
     "mode": "Ce que je fais",
@@ -236,22 +244,41 @@
     "walls": "Mur prêt",
     "wallButton": "{{rows}} sur {{perRow}}",
     "line": {
-      "empty": "Réserve : {{supply}}. Construis un mur droit",
+      "empty": "Réserve : {{supply}}. Construis un mur régulier",
       "placed": "Posés : {{placed}} sur {{supply}}",
-      "question": "Le mur sera-t-il droit ?",
+      "question": "Le mur sera-t-il régulier ?",
       "wall": {
         "one": "{{rows}} rangée de {{perRow}} = {{total}}",
         "few": "{{rows}} rangées de {{perRow}} = {{total}}",
         "many": "{{rows}} rangées de {{perRow}} = {{total}}"
       },
       "thick": "{{height}} · {{across}} · {{deep}} = {{total}}",
-      "seeds": "Graines : {{seeds}}. Plante un massif droit",
+      "seeds": "Graines : {{seeds}}. Plante un parterre régulier",
       "bed": {
-        "one": "Massif : {{rows}} rangée de {{perRow}} = {{total}}",
-        "few": "Massif : {{rows}} rangées de {{perRow}} = {{total}}",
-        "many": "Massif : {{rows}} rangées de {{perRow}} = {{total}}"
+        "one": "Parterre : {{rows}} rangée de {{perRow}} = {{total}}",
+        "few": "Parterre : {{rows}} rangées de {{perRow}} = {{total}}",
+        "many": "Parterre : {{rows}} rangées de {{perRow}} = {{total}}"
       },
-      "count": "Fleurs dans le massif : {{flowers}}"
+      "count": "Fleurs dans le parterre : {{flowers}}"
+    }
+  },
+  "camera": {
+    "tools": "Caméra",
+    "keys": "Touches de la caméra : les flèches déplacent le monde, Q et E le font tourner, plus et moins zooment, 1 et 2 choisissent l'outil.",
+    "pan": {
+      "name": "Déplacement",
+      "caption": "Bouger",
+      "tip": "Déplace le monde : fais glisser ton doigt ou la souris, et le sol suit"
+    },
+    "rotate": {
+      "name": "Rotation",
+      "caption": "Tourner",
+      "tip": "Tourne le monde : fais glisser ton doigt ou la souris, et la caméra tourne autour"
+    },
+    "reset": {
+      "name": "Rétablir la vue",
+      "caption": "Vue",
+      "tip": "Remettre la caméra comme au début"
     }
   },
   "world": {

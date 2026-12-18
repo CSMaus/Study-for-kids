@@ -33,7 +33,7 @@ export function GrownupGate({ onOpen, gate: given }: { onOpen: () => void; /** a
           <Text kind="body" as="p" data-part="gate-question">
             {t("grownup.gate.question", { a: gate.a, b: gate.b })}
           </Text>
-          <Input value={value} onChange={(event) => setValue(event.target.value)} inputMode="numeric" autoComplete="off" aria-label={t("grownup.gate.answer")} />
+          <Input name="gate-answer" value={value} onChange={(event) => setValue(event.target.value)} inputMode="numeric" autoComplete="off" aria-label={t("grownup.gate.answer")} />
           <Actions>
             <Button type="submit">{t("grownup.gate.open")}</Button>
           </Actions>

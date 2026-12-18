@@ -1,6 +1,6 @@
 /// <reference types="node" />
 import { describe, expect, it } from "vitest";
-import { auditSpec, buildLesson, fillLine, idsOf, leaksAnswer, numbersIn, placesIn, unnamedNumbers } from "@/lessons/engine";
+import { auditSpec, buildLesson, fillLine, idsOf, leaksAnswer, numbersIn, placesIn, start, unnamedNumbers, viewOf } from "@/lessons/engine";
 import type { LessonSpec, StepBuilder } from "@/lessons/engine";
 import type { TextSets } from "@/lessons/engine";
 import { APPROVED_LANGUAGES, approvedTextProblems } from "@/test/approved";
@@ -158,6 +158,31 @@ describe("The checks of the engine catch a topic that breaks a rule", () => {
   it("names a condition that is given the number the child is asked for", () => {
     const spec = swap("plusone", "visible", 0, (made) => ({ condition: { id: "plusone.visible.condition", values: { n: made.condition.values!.n, m: 5 } } }));
     expect(audit(spec).join("\n")).toMatch(/is given the number it asks for/);
+  });
+
+  it("lets a note name its numbers with no 'name:' before them, and names a note that is given the number asked for or holds the answer in its words", () => {
+    // the trial's own note ("a + b reads: ...") has bare numbers and passes
+    expect(audit(trialLesson)).toEqual([]);
+    const given = swap("join", "visible", 0, (made) => ({ note: { id: "join.1.note", values: { a: made.note!.values!.a, b: made.note!.values!.b, sum: made.summary.values!.sum } } }));
+    expect(audit(given).join("\n")).toContain("the note of a step is given the number it asks for");
+    const written = swap("join", "visible", 0, () => ({ note: { id: "leaky.note" } }));
+    expect(audit(written, { "leaky.note": "Получится 4, 5, 6, 7, 8, 9, 10 или 11." }).join("\n")).toContain("holds the answer");
+    // a note that stands in no line of the texts is told as a missing line
+    const lost = swap("join", "visible", 0, () => ({ note: { id: "no.such.note" } }));
+    expect(audit(lost).join("\n")).toContain("no text for no.such.note");
+  });
+
+  it("gives the note of a step to its view before the answer and after it, and none to a step with no note, on 1000 seeds", () => {
+    for (let seed = 0; seed < SEEDS; seed++) {
+      const lesson = buildLesson(trialLesson, seed);
+      for (const step of lesson.steps) {
+        const asking = viewOf(lesson, { ...start(lesson), step: step.index });
+        const solved = viewOf(lesson, { ...start(lesson), step: step.index, phase: "solved" });
+        for (const view of [asking, solved]) {
+          expect(view.phase === "finished" ? null : view.note, `seed ${seed} step ${step.index + 1}`).toEqual(step.note ?? null);
+        }
+      }
+    }
   });
 
   it("names a covered picture that shows the number asked for", () => {

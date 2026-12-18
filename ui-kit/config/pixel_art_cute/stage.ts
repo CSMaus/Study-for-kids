@@ -19,6 +19,18 @@ const DOTS_SIZE = 18;
 const DOTS_SPACING = 3;
 const ANSWER_WIDTH = 96;
 
+/** the gap between the lines of a condition set as paragraphs, and between the cells of a table that is only read, in px */
+const PARAGRAPH_GAP = 6;
+const CELLS_GAP = 4;
+
+/** the panel of the camera's tools: the gap between its buttons, the width of a button, the gap of a tip from its button, and the widest a tip grows before it wraps, in px */
+const TOOLS_GAP = 8;
+const TOOL_WIDTH = 64;
+const TIP_GAP = 8;
+const TIP_WIDTH = 260;
+/** the room the panel leaves at the edge of the world on a narrow screen: its column and the gaps round it (the world's cameras keep clear of it, `TOOLS_BAND` in src/world/cameras.ts) */
+export const TOOLS_ROOM = TOOL_WIDTH + SAY_GAP;
+
 export const stageCss = `
 /* hard shadow: a panel and a notice stand on a block of the border colour, shifted down and right */
 [data-slot="panel"], [data-slot="card"], [data-slot="notice"] { box-shadow: ${SHADOW}px ${SHADOW}px 0 var(--c-border); }
@@ -92,8 +104,123 @@ span[data-slot="language"] > select {
 }
 /* the picture takes the whole place, and a finger or a pointer on it turns the camera and never scrolls the page */
 [data-slot="stage-world"] > canvas { display: block; width: 100%; height: 100%; touch-action: none; }
-/* a condition of two lines is written with a line break in its text, and the break is kept on the screen */
-[data-slot="task"] [data-part="condition"] { white-space: pre-line; }
+/* a condition of several lines is set as paragraphs, one to a line, with a small gap between them */
+[data-slot="task"] [data-part="condition"] { display: flex; flex-direction: column; gap: ${PARAGRAPH_GAP}px; }
+[data-slot="task"] [data-part="condition"] > p { margin: 0; }
+/* a label or a button at a point of the world's place: a board with a two-pixel frame and a shifted shadow, in the plain face, never smaller than a finger */
+[data-slot="stage-label"] {
+  position: absolute;
+  left: var(--label-x);
+  top: var(--label-y);
+  transform: translate(-50%, -50%);
+  min-width: ${TOUCH}px;
+  min-height: ${TOUCH}px;
+  max-width: calc(100% - 2 * ${SAY_GAP}px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 12px;
+  border: var(--panel-border) solid var(--c-border);
+  border-radius: 0;
+  background: var(--c-card);
+  color: var(--c-card-foreground);
+  box-shadow: ${SHADOW}px ${SHADOW}px 0 var(--c-border);
+  font-family: var(--font-body);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+button[data-slot="stage-label"] { cursor: pointer; }
+button[data-slot="stage-label"]:active { transform: translate(calc(-50% + ${SHADOW}px), calc(-50% + ${SHADOW}px)); box-shadow: none; }
+/* the panel of the camera's tools over the world: a row along the bottom, a column down the right edge on a narrow screen; each button a picture over a caption, never smaller than a finger */
+[data-slot="camera-tools"] {
+  position: absolute;
+  z-index: 2;
+  left: ${SAY_GAP}px;
+  bottom: ${SAY_GAP}px;
+  display: flex;
+  flex-direction: row;
+  gap: ${TOOLS_GAP}px;
+}
+/* the text of the keys is for a reader of the screen, not for the eye */
+[data-slot="camera-keys"] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+[data-slot="tool-item"] { position: relative; display: flex; }
+[data-slot="tool"] {
+  min-width: ${TOOL_WIDTH}px;
+  min-height: ${TOUCH}px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 4px;
+  border: var(--panel-border) solid var(--c-border);
+  border-radius: 0;
+  background: var(--c-card);
+  color: var(--c-card-foreground);
+  box-shadow: ${SHADOW}px ${SHADOW}px 0 var(--c-border);
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+[data-slot="tool"] [data-part="icon"] { display: flex; }
+[data-slot="tool"]:active { transform: translate(${SHADOW}px, ${SHADOW}px); box-shadow: none; }
+/* the tool that is chosen: sunk into the page, filled, and its caption underlined, so it is told apart by more than its colour */
+[data-slot="tool"][aria-pressed="true"] {
+  background: var(--c-primary);
+  color: var(--c-primary-foreground);
+  transform: translate(${SHADOW}px, ${SHADOW}px);
+  box-shadow: none;
+}
+[data-slot="tool"][aria-pressed="true"] [data-part="caption"] { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 2px; }
+/* the tip: above the button of a row, and at the left of the button of a column; it lets the pointer through, and wraps, so the longest language is not cut */
+[data-slot="tool-tip"] {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + ${TIP_GAP}px);
+  z-index: 3;
+  width: max-content;
+  max-width: min(${TIP_WIDTH}px, calc(100vw - 2 * ${SAY_GAP}px));
+  padding: 8px 12px;
+  border: var(--panel-border) solid var(--c-border);
+  background: var(--c-card);
+  color: var(--c-card-foreground);
+  box-shadow: ${SHADOW}px ${SHADOW}px 0 var(--c-border);
+  font-family: var(--font-body);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.3;
+  text-align: left;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  visibility: hidden;
+}
+[data-slot="tool-item"][data-open="true"] > [data-slot="tool-tip"],
+[data-slot="tool-item"]:has(:focus-visible) > [data-slot="tool-tip"] { visibility: visible; }
+@media (hover: hover) {
+  [data-slot="tool-item"]:hover > [data-slot="tool-tip"] { visibility: visible; }
+}
+/* cells that are only read: close together, wrapping onto the next row, each in a thin frame */
+[data-slot="cells"] { display: flex; flex-wrap: wrap; gap: ${CELLS_GAP}px; }
+[data-slot="cells"] > * { padding: 2px 8px; border: 1px solid var(--c-border); background: var(--c-card); color: var(--c-card-foreground); font-variant-numeric: tabular-nums; }
 /* the example written over the picture: a card at the top of the world, clear of the finger that turns the camera */
 [data-slot="stage-say"] {
   position: absolute;
@@ -137,6 +264,15 @@ span[data-slot="language"] > select {
 }
 @media (max-width: ${NARROW}px) {
   [data-slot="stage"] { flex-direction: column; }
+  [data-slot="camera-tools"] { left: auto; right: ${SAY_GAP}px; flex-direction: column; }
+  [data-slot="tool-tip"] {
+    left: auto;
+    right: calc(100% + ${TIP_GAP}px);
+    bottom: auto;
+    top: 50%;
+    transform: translateY(-50%);
+    max-width: min(${TIP_WIDTH}px, calc(100vw - ${TOOLS_ROOM + 2 * SAY_GAP}px));
+  }
   [data-slot="task"], [data-slot="side"] {
     flex: 0 0 auto;
     max-height: 55%;

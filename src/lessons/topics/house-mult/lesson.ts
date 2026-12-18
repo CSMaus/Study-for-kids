@@ -113,6 +113,9 @@ function yardWord(which: Which, plan: Plan): Item {
   return thing("build", { parts: [...whole.parts, ...gardens], extras: whole.extras, placed: 0, building: 0 }, []);
 }
 
+/** "{r} · {c} reads: {r} rows of {c}", in the form of the word by the number of rows: 2, 3 and 4 rows, and 5 rows and on (the Russian forms) */
+const noteFor = (rows: number): string => (rows <= 4 ? "note.few" : "note.many");
+
 const questionOf = (kind: PartKind): string => (kind === "path" ? "question.path" : isGarden(kind) ? "question.garden" : "question");
 
 const stepOf =
@@ -128,15 +131,18 @@ const stepOf =
       asks: "total",
       record: { id: "record", values: { r, c } },
       entry: { left: r, op: "·", right: c, result: "?" },
+      // how the entry is read, under it on every task: r · c is r rows of c (the form of the word by the number of rows)
+      note: { id: noteFor(r), values: { r, c } },
       condition: { id: `condition.${kind}`, values: { r, c } },
       question: { id: questionOf(kind) },
-      hint: { id: `hint.${r}`, values: { c } },
+      hint: { id: `hint.${r}`, values: { r, c } },
       // the part is not in the picture before the answer: nothing there to count
       before: standing,
       hintPicture: null,
       hintDots: [{ rows: r, cols: c, filled: total }],
       // the part grows row after row, a row being c blocks; what stands with it grows with its last block
-      after: [...standing, thing("build", { parts, extras: part.extras.map((extra) => ({ along: parts.length - 1, part: extra })), placed: 0, building: parts.length, rowSize: c }, ["total"])],
+      // a row is c blocks; the number stands over the last block of each row only and says how many blocks stand at the end of that row (c, 2c, 3c, ...), so the rows are read as rows
+      after: [...standing, thing("build", { parts, extras: part.extras.map((extra) => ({ along: parts.length - 1, part: extra })), placed: 0, building: parts.length, rowSize: c, rowTotals: true }, ["total"])],
       // the written sum has as many terms as there are rows
       summary: { id: `summary.${r}`, values: { r, c, total } },
     };

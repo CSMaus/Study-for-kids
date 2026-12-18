@@ -13,6 +13,7 @@ import ko from "@/explain/multiplication/lesson.ko.json";
 import ru from "@/explain/multiplication/lesson.ru.json";
 import { multiplicationGroup } from "./groups";
 import { multiplicationEnd, multiplicationLesson } from "./lesson";
+import { rowGapFor } from "./pictures";
 
 /**
  * the lesson of multiplication, on 1000 seeds: the numbers of every task are inside the bounds of 23-multiplication.md, no
@@ -300,12 +301,13 @@ describe("The rows of the lesson of multiplication in the picture of the lesson'
   const ASPECTS = [760 / 835, 390 / 350, 1.8];
 
   /** every corner of the box the rows fill, to the top of the blocks, lands inside the picture */
-  const inPicture = (r: number, c: number, aspect: number): string[] => {
+  const inPicture = (r: number, c: number, aspect: number, gap = 0): string[] => {
     const screen = screenOf(cameraFor("lesson", aspect), aspect, 1);
-    const [x0, z0] = rowPlace(r, c, 0, 0);
+    const [x0, z0] = rowPlace(r, c, 0, 0, gap);
+    const [, zLast] = rowPlace(r, c, r - 1, 0, gap);
     const out: string[] = [];
     for (const x of [x0 - 0.5, x0 + c - 0.5]) {
-      for (const z of [z0 - 0.5, z0 + r - 0.5]) {
+      for (const z of [z0 - 0.5, zLast + 0.5]) {
         for (const y of [0.5, 1.5]) {
           const spot = screen([x, y, z]);
           if (!spot || spot.x < 0 || spot.x > aspect || spot.y < 0 || spot.y > 1) out.push(`${r} rows of ${c} at ${aspect.toFixed(2)}: corner ${x},${y},${z} is ${spot ? `at ${(spot.x / aspect).toFixed(2)},${spot.y.toFixed(2)}` : "behind the camera"}`);
@@ -327,6 +329,32 @@ describe("The rows of the lesson of multiplication in the picture of the lesson'
       }
     }
     expect(problems).toEqual([]);
+  });
+
+  it("fit whole with the gap between rows that the level of visible gives them, for every number of rows the lesson can give", () => {
+    const problems: string[] = [];
+    // the examples there are: 2 rows of 2 to 9, 3 rows of 2 to 5, 2 to 9 rows of 5
+    const examples = [...Array.from({ length: 8 }, (_, i) => [2, i + 2]), ...Array.from({ length: 4 }, (_, i) => [3, i + 2]), ...Array.from({ length: 8 }, (_, i) => [i + 2, 5])];
+    for (const [r, c] of examples) for (const aspect of ASPECTS) problems.push(...inPicture(r, c, aspect, rowGapFor(r)));
+    expect(problems).toEqual([]);
+  });
+
+  it("set, at visible, the rows apart by the gap of their number of rows, before and after the answer alike, and touching at covered and numbers", () => {
+    for (const lesson of lessons.slice(0, 200)) {
+      for (const step of lesson.steps) {
+        const { r } = lesson.tasks[step.taskIndex].numbers;
+        const where = `seed ${lesson.seed} step ${step.index + 1}`;
+        const wordsOf = (picture: Picture) => picture.filter((item) => item.word === "rows");
+        if (step.level === "visible") {
+          // every number of rows but nine has a gap; nine have no room in the picture for one
+          if (r < 9) expect(rowGapFor(r), where).toBeGreaterThan(0);
+          for (const picture of [step.before, step.after]) for (const item of wordsOf(picture)) expect(item.params!.gap ?? 0, where).toBe(rowGapFor(r));
+          // the rows are a block and the gap apart
+          const z = [...new Set(blocksOf(step.before).map(rowOf))].sort((a, b) => a - b);
+          for (let i = 1; i < z.length; i++) expect(z[i] - z[i - 1], where).toBeCloseTo(1 + rowGapFor(r), 9);
+        } else for (const picture of [step.before, step.after, ...(step.hintPicture ? [step.hintPicture] : [])]) for (const item of wordsOf(picture)) expect(item.params, where).not.toHaveProperty("gap");
+      }
+    }
   });
 });
 
@@ -371,14 +399,50 @@ describe("The hints and the summaries of the lesson of multiplication", () => {
     }
   });
 
-  it("name, in the condition, the rows and the blocks of a row, so that r · c is read as r rows of c", () => {
+  it("name, in the condition, the rows and the blocks of a row, so that r · c is read as r rows of c: a line of what the blocks do, then the numbers", () => {
     for (const lesson of lessons.slice(0, 50)) {
       for (const step of lesson.steps) {
         const { r, c } = lesson.tasks[step.taskIndex].numbers;
-        expect(filled("ru", step.condition).startsWith(`Рядов: ${r}. Блоков в каждом ряду: ${c}.`)).toBe(true);
+        const [intro, numbers, ...rest] = filled("ru", step.condition).split("\n");
+        expect(rest, `seed ${lesson.seed}`).toEqual([]);
+        expect(intro.startsWith("Блоки стоят одинаковыми рядами."), `seed ${lesson.seed}`).toBe(true);
+        expect(intro, `seed ${lesson.seed}`).not.toMatch(/\d/);
+        expect(numbers, `seed ${lesson.seed}`).toBe(`Рядов: ${r}. Блоков в каждом ряду: ${c}.`);
         expect(filled("ru", step.record)).toBe(`${r} · ${c} = ?`);
       }
     }
+  });
+
+  it("read the entry under it at all nine steps, at visible, covered and numbers: r · c reads r rows of c, with the form of the word for the number of rows (F4-TEXTS.md, item 9)", () => {
+    const form = (rows: number) => (rows <= 4 ? "ряда" : "рядов");
+    for (const lesson of lessons) {
+      expect(lesson.steps, `seed ${lesson.seed}`).toHaveLength(9);
+      for (const step of lesson.steps) {
+        const { r, c } = lesson.tasks[step.taskIndex].numbers;
+        const where = `seed ${lesson.seed} step ${step.index + 1}`;
+        expect(step.note, where).toBeDefined();
+        expect(filled("ru", step.note!), where).toBe(`${r} · ${c} читается так: ${r} ${form(r)} по ${c}`);
+        // the note names the rows and the row, never the whole
+        expect(step.note!.values, where).toEqual({ r, c });
+      }
+    }
+  });
+
+  it("give the hint as the rows, the blocks of a row, and the sum written out in full, with 'Ряды открыты.' before it at covered and numbers only (F4-TEXTS.md, item 10), on 1000 seeds", () => {
+    for (const lesson of lessons) {
+      for (const step of lesson.steps) {
+        const { r, c } = lesson.tasks[step.taskIndex].numbers;
+        const where = `seed ${lesson.seed} step ${step.index + 1}`;
+        expect(step.hint.values, where).toEqual({ r, c });
+        const sum = Array.from({ length: r }, () => c).join(" + ");
+        const body = `Рядов: ${r}. В каждом ряду блоков: ${c}. Прибавь ${c} столько раз, сколько рядов: ${sum}`;
+        expect(filled("ru", step.hint), where).toBe(step.level === "visible" ? body : `Ряды открыты. ${body}`);
+      }
+    }
+  });
+
+  it("have a note in every language that holds the same two numbers as the Russian one", () => {
+    for (const lang of Object.keys(texts)) for (const id of ["mult.note.few", "mult.note.many"]) expect(fillLine(texts[lang][id], { r: 3, c: 4 }), `${lang} ${id}`).toMatch(/3[\s\S]*4/);
   });
 });
 
@@ -403,7 +467,8 @@ describe("The texts of the lesson of multiplication", () => {
         .replace(/\{\{(\w+)\}\}/g, "{$1}")
         .replace(/\{c\}( \+ \{c\})+/g, "{c} + {c} + …")
         .replaceAll("{p}", "{r·c}");
-    for (const [id, line] of Object.entries(texts.ru)) expect(task, id).toContain(asTask(line));
+    // a condition stands in two lines; the task writes them with a slash between, and each line is the task's word for word
+    for (const [id, line] of Object.entries(texts.ru)) for (const piece of line.split("\n")) expect(task, id).toContain(asTask(piece));
   });
 
   it("hold no long dash, and no Cyrillic outside Russian", () => {

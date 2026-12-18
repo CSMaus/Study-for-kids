@@ -1,5 +1,5 @@
 import { Link, useParams, useRouter } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Actions, Button, Caption, Dots, Heading, Input, Panel, TaskPanel, Text, Verdict } from "@kit/index";
@@ -22,21 +22,37 @@ export type LessonPanelProps = {
   onRestart: () => void;
   /** what stands beside "Сначала" when the lesson or the house is over: the way to the house, back to the village */
   finish?: ReactNode;
+  /** what stands in the top line beside the way to the topic on every step (not on the page of the end) */
+  aside?: ReactNode;
+  /**
+   * the examples of the lesson in hand, written on the panel for the scripts that walk a lesson in the browser (the
+   * answers are made from them by the engine, and are never on the page). given in development only: a built page has none
+   */
+  walk?: { examples: string; seed: number };
 };
 
-export function LessonPanel({ view, text, onSubmit, onHint, onNext, onRestart, finish }: LessonPanelProps) {
+/** the lines of a text that has line breaks in it, none of them empty; a text of one line is one paragraph */
+function paragraphs(words: string): string[] {
+  const lines = words.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  return lines.length ? lines : [words];
+}
+
+export function LessonPanel({ view, text, onSubmit, onHint, onNext, onRestart, finish, aside, walk }: LessonPanelProps) {
   const { t } = useTranslation();
   // the field of the next step takes the focus once the child has gone on, and not when a page is first opened
   const [advanced, setAdvanced] = useState(false);
+  const walking = walk ? { "data-examples": walk.examples, "data-seed": walk.seed } : {};
 
   if (view.phase === "finished") {
     return (
-      <TaskPanel aria-label={t("task.label")} step="done">
+      <TaskPanel aria-label={t("task.label")} step="done" {...walking}>
         <Heading level={2}>{t(`task.done.${view.form}.title`)}</Heading>
         <Text kind="body" as="p">
           {t(`task.done.${view.form}.text`)}
         </Text>
-        <Caption>{t("task.done.passed", { n: view.summary.passed })}</Caption>
+        {/* a lesson counts steps while it runs and tasks at its end, and "7 tasks" after "step 11 of 11" confused the readers:
+            the count stands only on a house, where a task is a step */}
+        {view.form === "house" ? <Caption>{t("task.done.passed", { n: view.summary.passed })}</Caption> : null}
         {view.form === "lesson" ? (
           <>
             <Text kind="body" as="p">
@@ -68,7 +84,7 @@ export function LessonPanel({ view, text, onSubmit, onHint, onNext, onRestart, f
   }
 
   return (
-    <TaskPanel aria-label={t("task.label")} step={view.position.step} count={view.position.steps}>
+    <TaskPanel aria-label={t("task.label")} step={view.position.step} count={view.position.steps} {...walking}>
       <Actions data-part="bar">
         <Caption data-part="progress">
           {view.part
@@ -76,6 +92,7 @@ export function LessonPanel({ view, text, onSubmit, onHint, onNext, onRestart, f
             : t("task.progress.step", { step: view.position.step, steps: view.position.steps })}
         </Caption>
         <TopicLink />
+        {aside}
       </Actions>
       <StepForm
         key={view.position.step}
@@ -155,6 +172,17 @@ function StepForm({ view, text, autoFocus, onSubmit, onHint, onNext }: StepFormP
     if (attempts > 0 && !solved) field.current?.select();
   }, [attempts, solved]);
 
+  // on a phone the hint opens under the buttons, below the edge of the screen: it is brought into view when it opens,
+  // or the child presses the button and sees nothing happen
+  const hintBox = useRef<HTMLDivElement>(null);
+  const hinted = Boolean(view.hint);
+  useEffect(() => {
+    const box = hintBox.current;
+    if (hinted && box && typeof box.scrollIntoView === "function") box.scrollIntoView({ block: "nearest" });
+    // a new step starts from the top of the panel: the panel keeps the place the hint of the step before scrolled it to
+    if (!hinted) for (let up = box?.parentElement ?? null; up; up = up.parentElement) if (up.scrollTop > 0) up.scrollTop = 0;
+  }, [hinted]);
+
   const answer = () => {
     setAttempts((n) => n + 1);
     onSubmit(value);
@@ -170,14 +198,24 @@ function StepForm({ view, text, autoFocus, onSubmit, onHint, onNext }: StepFormP
   const feedback = view.feedback ? t(`task.feedback.${view.feedback}`) : "";
   return (
     <>
-      <Text kind="body" as="p" data-part="condition">
-        {text(view.condition)}
+      {/* a condition of several lines is set as paragraphs, one to a line: the first may be a lead-in with no numbers */}
+      <Text kind="body" as="div" data-part="condition">
+        {paragraphs(text(view.condition)).map((line, i) => (
+          // the line break stays between the paragraphs as text, so the words read as written (by a reader of the screen, by a copy) and the sheet shows only the gap
+          <Fragment key={i}>
+            {i > 0 ? "\n" : null}
+            <Text kind="body" as="p" data-part="line">
+              {line}
+            </Text>
+          </Fragment>
+        ))}
       </Text>
       <Heading level={2} data-part="question">
         {text(view.question)}
       </Heading>
       <Input
         ref={field}
+        name="answer"
         value={value}
         onChange={(event) => setValue(event.target.value)}
         onKeyDown={onKey}
@@ -201,8 +239,10 @@ function StepForm({ view, text, autoFocus, onSubmit, onHint, onNext }: StepFormP
           </Button>
         ) : (
           <>
-            <Button onClick={answer}>{t("task.submit")}</Button>
-            <Button variant="outline" onClick={onHint}>
+            <Button data-task="submit" onClick={answer}>
+              {t("task.submit")}
+            </Button>
+            <Button data-task="hint" variant="outline" onClick={onHint}>
               {t("task.hint")}
             </Button>
           </>
@@ -211,7 +251,7 @@ function StepForm({ view, text, autoFocus, onSubmit, onHint, onNext }: StepFormP
       <Verdict good={view.feedback === "right" ? true : undefined} aria-live="polite">
         {feedback}
       </Verdict>
-      <div aria-live="polite">
+      <div aria-live="polite" ref={hintBox}>
         {view.hint ? (
           <Panel tone="muted" data-part="hint">
             <Text kind="body" as="p">

@@ -6,7 +6,7 @@ import { SandboxSay } from "@/components/SandboxSay";
 import { SandboxTools } from "@/components/SandboxTools";
 import { WorldFrame } from "@/components/WorldFrame";
 import { useReducedMotion } from "@/lib/motion";
-import { clearAll, emptySandbox, sandboxPicture, touch, wall, withSupply } from "@/lib/sandbox";
+import { clearAll, emptySandbox, highlightOf, sandboxPicture, touch, wall, withSupply } from "@/lib/sandbox";
 import type { Mode, Sandbox as SandboxState, SandboxMaterial } from "@/lib/sandbox";
 import type { Tap } from "@/world/vocabulary";
 
@@ -25,11 +25,14 @@ export function Sandbox() {
   const [mode, setMode] = useState<Mode>("build");
   const [material, setMaterial] = useState<SandboxMaterial>("stone");
   const picture = useMemo(() => sandboxPicture(state), [state]);
+  // what the mouse rests on, which the frame is drawn from: a finger never rests, so a touch has no frame
+  const [hover, setHover] = useState<Tap | null>(null);
+  const highlight = useMemo(() => highlightOf(state, mode, material, hover) ?? undefined, [state, mode, material, hover]);
   const onTap = useCallback((tap: Tap) => setState((was) => touch(was, mode, material, tap)), [mode, material]);
   return (
     <Stage>
-      <WorldFrame overlay={<SandboxSay state={state} />}>
-        <World picture={picture} camera="sandbox" reducedMotion={reduced} label={t("world.label")} onTap={onTap} />
+      <WorldFrame screen="build" overlay={<SandboxSay state={state} />}>
+        <World picture={picture} camera="sandbox" reducedMotion={reduced} label={t("world.label")} onTap={onTap} onHover={setHover} highlight={highlight} />
       </WorldFrame>
       <SidePanel>
         <Heading level={1}>{t("pages.sandbox.title")}</Heading>

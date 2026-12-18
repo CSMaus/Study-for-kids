@@ -1,11 +1,13 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
-import { lazy } from "react";
+import { lazy, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Actions, Button, Heading, Lede, Panel, Stage, TaskPanel, Text } from "@kit/index";
+import { Actions, Button, Heading, Lede, Panel, Stage, StageTitle, TaskPanel, Text } from "@kit/index";
 import { LessonRun } from "@/components/LessonRun";
+import { useProgress } from "@/components/VillageProgress";
 import { WorldFrame } from "@/components/WorldFrame";
 import { buildLesson, decodeTasks, occasionKey } from "@/lessons/engine";
-import type { FinishedView, LessonSpec, View } from "@/lessons/engine";
+import type { Done, FinishedView, LessonSpec, Progress, View } from "@/lessons/engine";
+import type { Picture as WorldPicture } from "@/world/vocabulary";
 import { HOUSE_FINALES, houseOf, houseTopicOf } from "@/lessons/topics";
 import { TASKS_PARAM, finishCode, isListCode } from "@/lib/homework";
 import { useReducedMotion } from "@/lib/motion";
@@ -74,10 +76,34 @@ function TopicHouse({ topic, which, spec, seed, tasks, names }: { topic: string;
     <World picture={view.phase === "finished" ? endOf(view) : worldPicture(view.picture)} camera="house" reducedMotion={reduced} resetCamera={view.phase === "finished" ? 0 : view.position.step} label={t("world.label")} />
   );
 
+  const progress = useProgress();
+  const [viewing, setViewing] = useState(false);
+  const record = builtRecord(progress, `${owner}/house/${which}`);
+
+  if (viewing && record) {
+    const keys = record.done.examples?.map((example) => example.key);
+    const examples = keys && keys.length > 0 ? keys : undefined;
+    const finale = HOUSE_FINALES[owner];
+    const picture = finale
+      ? finale(which, record.done.seed, examples)
+      : (() => {
+          const lesson = buildLesson(spec, record.done.seed, examples);
+          return worldPicture(lesson.steps[lesson.steps.length - 1].after);
+        })();
+    return <BuiltHouse topic={topic} which={which} picture={picture} code={which === "b" ? finishCode(owner, which, record.source) : null} onBack={() => setViewing(false)} />;
+  }
+
   return (
     <LessonRun
       spec={spec}
       occasion={occasion}
+      aside={
+        record ? (
+          <Button variant="link" onClick={() => setViewing(true)}>
+            {t("house.built.skip")}
+          </Button>
+        ) : undefined
+      }
       title={t(`pages.house.${which}`)}
       seed={tasks === undefined ? seed : undefined}
       tasks={names}
@@ -106,6 +132,67 @@ function TopicHouse({ topic, which, spec, seed, tasks, names }: { topic: string;
         </>
       )}
     />
+  );
+}
+
+/**
+ * the finished house of this plot and letter that the record holds: the key begins with the name of the house, with or
+ * without the seed or the code after a question mark. the latest day wins, and of equal days the last in the record
+ */
+function builtRecord(progress: Progress, base: string): { done: Done; source: number | string } | null {
+  const name = occasionKey(base);
+  let found: { done: Done; source: number | string } | null = null;
+  for (const [key, done] of Object.entries(progress.done)) {
+    if (key !== name && !key.startsWith(`${name}?`)) continue;
+    if (found && (done.day ?? "") < (found.done.day ?? "")) continue;
+    const suffix = key.slice(name.length + 1);
+    found = { done, source: key === name ? done.seed : /^\d+$/.test(suffix) ? Number(suffix) : suffix };
+  }
+  return found;
+}
+
+/** the house that was built, shown by day, with the night to be turned on; the questions are not touched, and the way back to them is here */
+function BuiltHouse({ topic, which, picture, code, onBack }: { topic: string; which: "a" | "b"; picture: WorldPicture; code: string | null; onBack: () => void }) {
+  const { t } = useTranslation();
+  const reduced = useReducedMotion();
+  const [night, setNight] = useState(false);
+  return (
+    <Stage>
+      <StageTitle>{t(`pages.house.${which}`)}</StageTitle>
+      <WorldFrame>
+        <World picture={picture} camera="house" night={night} reducedMotion={reduced} label={t("world.label")} />
+      </WorldFrame>
+      <TaskPanel aria-label={t("task.label")} step="done">
+        <Heading level={2}>{t("house.built.title")}</Heading>
+        <Text kind="body" as="p">
+          {t("house.built.text")}
+        </Text>
+        {code ? (
+          <Panel tone="muted" label={t("house.codeLabel")} data-part="code">
+            <Text kind="heading2" as="p" data-part="code-value">
+              {code}
+            </Text>
+            <Text kind="body" as="p">
+              {t("house.codeHint")}
+            </Text>
+          </Panel>
+        ) : null}
+        <Actions>
+          <Button onClick={onBack}>{t("house.built.back")}</Button>
+          <Button variant="outline" onClick={() => setNight(!night)}>
+            {night ? t("house.built.day") : t("house.built.night")}
+          </Button>
+          <Button variant="outline" asChild>
+            <Link to="/">{t("nav.village")}</Link>
+          </Button>
+          <Button variant="outline" asChild>
+            <Link to="/topics/$topic" params={{ topic }}>
+              {t("nav.topic")}
+            </Link>
+          </Button>
+        </Actions>
+      </TaskPanel>
+    </Stage>
   );
 }
 

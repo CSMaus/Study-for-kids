@@ -1,16 +1,18 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { lazy } from "react";
+import { lazy, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Actions, Button, Heading, Lede, Stage, TaskPanel } from "@kit/index";
+import { Actions, Button, Heading, Lede, Stage, StageLabel, TaskPanel } from "@kit/index";
 import { LessonRun } from "@/components/LessonRun";
 import { WorldFrame } from "@/components/WorldFrame";
+import { lineText } from "@/explain/texts";
 import { occasionKey } from "@/lessons/engine";
-import type { View } from "@/lessons/engine";
+import type { LessonSpec, View } from "@/lessons/engine";
 import { topicOf } from "@/lessons/topics";
 import type { Topic } from "@/lessons/topics";
 import { useReducedMotion } from "@/lib/motion";
-import { pictureOf } from "@/lib/picture";
+import { frameAnchors, pictureOf } from "@/lib/picture";
 import { seedSearch } from "@/lib/search";
+import type { AnchorSpot, Picture as WorldPicture } from "@/world/vocabulary";
 
 // the world loads on demand, so that three is not in the pack of the first page
 const World = lazy(() => import("@/world/World").then((m) => ({ default: m.World })));
@@ -32,7 +34,13 @@ function TopicLesson({ topic, found, seed }: { topic: string; found: Topic; seed
   const { t } = useTranslation();
   const reduced = useReducedMotion();
   const world = (view: View) => (
-    <World picture={pictureOf(view, found.lesson, found.end)} camera="lesson" reducedMotion={reduced} resetCamera={view.phase === "finished" ? 0 : view.position.step} label={t("world.label")} />
+    <LessonWorld
+      spec={found.lesson}
+      picture={pictureOf(view, found.lesson, found.end)}
+      reducedMotion={reduced}
+      resetCamera={view.phase === "finished" ? 0 : view.position.step}
+      label={t("world.label")}
+    />
   );
   return (
     // the title of the page for a reader of the screen is the one heading of level one, which the run puts in
@@ -57,6 +65,29 @@ function TopicLesson({ topic, found, seed }: { topic: string; found: Topic; seed
         </>
       }
     />
+  );
+}
+
+/**
+ * the world of a lesson with the names of its frames: when the picture has two frames, "first frame" and "second frame" hang
+ * over their middles (the points the world reports for them); with one frame, or none, there is no label. the words are the
+ * lines of the lesson's text file, so the page writes none of its own
+ */
+function LessonWorld({ spec, picture, reducedMotion, resetCamera, label }: { spec: LessonSpec; picture: WorldPicture; reducedMotion: boolean; resetCamera: number; label: string }) {
+  const anchors = useMemo(() => frameAnchors(picture), [picture]);
+  const [spots, setSpots] = useState<readonly AnchorSpot[]>([]);
+  return (
+    <>
+      <World picture={picture} camera="lesson" reducedMotion={reducedMotion} resetCamera={resetCamera} label={label} anchors={anchors} onAnchors={setSpots} />
+      {anchors.map((anchor) => {
+        const spot = spots.find((s) => s.id === anchor.id);
+        return spot?.visible ? (
+          <StageLabel key={anchor.id} x={spot.x} y={spot.y} data-frame={anchor.id}>
+            {lineText(spec.id, anchor.id)}
+          </StageLabel>
+        ) : null;
+      })}
+    </>
   );
 }
 

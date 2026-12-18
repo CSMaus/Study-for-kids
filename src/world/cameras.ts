@@ -1,3 +1,4 @@
+import { THIN_LEAST } from "./shapes";
 import type { Anchor, AnchorSpot, Box3, Vec3 } from "./vocabulary";
 
 /**
@@ -10,8 +11,39 @@ export type CameraName = (typeof CAMERA_NAMES)[number];
 
 /** the vertical angle of view, in degrees */
 export const FOV = 60;
-export const NEAR = 0.1;
+/**
+ * the planes of the depth buffer: the blocks stand a few blocks to a hundred from the camera and the hills far behind,
+ * so the near plane is a whole block (the nearest a child may bring the camera is several) and the far plane is the
+ * dome of the sky and no more. a near plane of a tenth would leave the buffer too coarse to tell two faces a hundredth
+ * apart on the village camera
+ */
+export const NEAR = 1;
 export const FAR = 600;
+/** the bits of the depth buffer a phone may be counted on for, and the closest two faces of the scene may be to say apart */
+export const DEPTH_BITS = 24;
+export const MIN_GAP = 0.01;
+
+/** the least step of depth the buffer tells apart at a distance from the camera */
+export function depthStep(distance: number): number {
+  return (distance * distance) / (NEAR * 2 ** DEPTH_BITS);
+}
+
+/** the thinnest a thing may be on the screen and still be drawn the same in every frame, in pixels */
+export const THIN_PIXELS = 1.5;
+/** how much a thin thing (a flower, a rail) may be made thicker when the camera is far, so it stays a pixel and a half, and in what steps (so it is not rewritten every frame) */
+export const THIN_BOOST_MOST = 2.5;
+const THIN_BOOST_STEP = 0.25;
+
+/** how many pixels a block of the scene is across, at a distance from the camera, on a picture of the given height */
+export function pixelsPerBlock(distance: number, height: number): number {
+  return height / (2 * distance * Math.tan(radians(FOV) / 2));
+}
+
+/** how much thicker than drawn the thinnest things are made at this many pixels to a block, so that none is thinner than `THIN_PIXELS` (as far as `THIN_BOOST_MOST` reaches) */
+export function thinBoost(perBlock: number): number {
+  const need = THIN_PIXELS / (THIN_LEAST * perBlock);
+  return Math.min(THIN_BOOST_MOST, Math.max(1, Math.ceil(need / THIN_BOOST_STEP) * THIN_BOOST_STEP));
+}
 
 /** a box of ground and what stands on it, as the range of x, y and z that must stay in the picture */
 export type Keep = Box3;
@@ -32,6 +64,11 @@ type Preset = {
   keep: readonly Keep[];
   /** the camera comes in as near as the boxes allow, whatever the span says */
   tight?: boolean;
+  /**
+   * with what the picture names, the camera holds that and no more: the box of what stands and is going up now, with this
+   * much room round it, and never a box smaller than `least` (a block alone does not fill the picture)
+   */
+  room?: { pad: Vec3; least: Vec3 };
 };
 
 export const PRESETS: Record<CameraName, Preset> = {
@@ -48,8 +85,20 @@ export const PRESETS: Record<CameraName, Preset> = {
       { x: [-3.5, 3.5], y: [0.5, 8], z: [-2.5, 2.5] },
       { x: [-7.5, 7.5], y: [0.5, 2], z: [2, 7.5] },
     ],
+    // the house camera holds what stands and is going up now, with room round it, and moves out as the building grows
+    room: { pad: [1.5, 1, 1.5], least: [7, 4, 7] },
   },
-  village: { target: [0, 1.5, 0], yaw: 0.5, pitch: 0.5, tilt: 0.15, span: 30, spanV: 14, keep: [{ x: [-8, 8], y: [0.5, 3], z: [-4, 8] }] },
+  village: {
+    target: [0, 1.5, 0],
+    yaw: 0.5,
+    pitch: 0.5,
+    tilt: 0.15,
+    span: 30,
+    spanV: 14,
+    keep: [{ x: [-8, 8], y: [0.5, 3], z: [-4, 8] }],
+    // the plots fill the width: the camera is as near as the plots with their signs allow
+    room: { pad: [0.5, 0.5, 0.5], least: [4, 2, 4] },
+  },
   sandbox: { target: [0, 2, 0], yaw: 0.35, pitch: 0.5, tilt: 0.12, span: 16, spanV: 12, keep: [{ x: [-6, 6], y: [0.5, 8], z: [-2, 2] }] },
 };
 
@@ -77,8 +126,25 @@ function poseAt(p: Preset, distance: number): CameraPose {
   return { position, target: aim, fov: FOV, distance, minDistance: distance * NEAREST_SHARE, maxDistance: distance * FARTHEST_SHARE };
 }
 
+/** the share of the picture's width and height that is kept clear on each side, over the margins: where the panel of camera tools lies on it */
+export type Reserve = { left: number; right: number; top: number; bottom: number };
+const NO_RESERVE: Reserve = { left: 0, right: 0, top: 0, bottom: 0 };
+
+/** the side, in pixels, of the band the panel of tools takes at the edge of the world: a button no smaller than a finger with its label, and the gap round it (the kit's sheet gives the panel this room) */
+export const TOOLS_BAND = 80;
+/** the width of the page, in pixels, up to which the panel of tools stands in a column at the right edge and not in a row along the bottom (the kit's narrow screen) */
+export const NARROW_PAGE = 899;
+/** the cameras of the lesson and the house keep what is done clear of the panel of tools */
+const TOOLED: readonly CameraName[] = ["lesson", "house"];
+
+/** the room the panel of tools takes on a picture of the given size: a column at the right on a narrow page, a row along the bottom on a wide one; none for the cameras that hold no task */
+export function toolsReserve(name: CameraName, width: number, height: number, narrow: boolean): Reserve {
+  if (!TOOLED.includes(name) || width <= 0 || height <= 0) return NO_RESERVE;
+  return narrow ? { ...NO_RESERVE, right: TOOLS_BAND / width } : { ...NO_RESERVE, bottom: TOOLS_BAND / height };
+}
+
 /** whether every corner of the boxes lands inside the picture, with the margins left */
-function holds(keep: readonly Keep[], pose: CameraPose, aspect: number): boolean {
+function holds(keep: readonly Keep[], pose: CameraPose, aspect: number, reserve: Reserve): boolean {
   const screen = screenOf(pose, aspect, 1);
   for (const box of keep) {
     for (const x of box.x) {
@@ -87,7 +153,7 @@ function holds(keep: readonly Keep[], pose: CameraPose, aspect: number): boolean
           const spot = screen([x, y, z]);
           if (!spot) return false;
           const across = spot.x / aspect;
-          if (across < MARGIN_X || across > 1 - MARGIN_X || spot.y < MARGIN_Y || spot.y > 1 - MARGIN_Y) return false;
+          if (across < MARGIN_X + reserve.left || across > 1 - MARGIN_X - reserve.right || spot.y < MARGIN_Y + reserve.top || spot.y > 1 - MARGIN_Y - reserve.bottom) return false;
         }
       }
     }
@@ -96,12 +162,12 @@ function holds(keep: readonly Keep[], pose: CameraPose, aspect: number): boolean
 }
 
 /** the least distance at which the boxes are wholly in a picture of the given width over height */
-function nearestFit(p: Preset, aspect: number): number {
+function nearestFit(p: Preset, aspect: number, reserve: Reserve): number {
   let near = FIT_NEAREST;
   let far = FIT_FARTHEST;
   for (let i = 0; i < FIT_STEPS; i++) {
     const mid = (near + far) / 2;
-    if (holds(p.keep, poseAt(p, mid), aspect)) far = mid;
+    if (holds(p.keep, poseAt(p, mid), aspect, reserve)) far = mid;
     else near = mid;
   }
   return far;
@@ -110,6 +176,15 @@ function nearestFit(p: Preset, aspect: number): number {
 /** the preset with what the picture names added to its boxes (the building with its roof, the garden, the fence, the plots), and its place moved to the middle of them all on the ground */
 function withNamed(p: Preset, named: Keep | null | undefined): Preset {
   if (!named) return p;
+  if (p.room) {
+    const { pad, least } = p.room;
+    const middle = (axis: "x" | "z"): number => (named[axis][0] + named[axis][1]) / 2;
+    const padded: Keep = { x: [named.x[0] - pad[0], named.x[1] + pad[0]], y: [named.y[0], named.y[1] + pad[1]], z: [named.z[0] - pad[2], named.z[1] + pad[2]] };
+    const floor: Keep = { x: [middle("x") - least[0] / 2, middle("x") + least[0] / 2], y: [named.y[0], named.y[0] + least[1]], z: [middle("z") - least[2] / 2, middle("z") + least[2] / 2] };
+    const keep = [padded, floor];
+    const across = (axis: "x" | "z"): number => (Math.min(...keep.map((k) => k[axis][0])) + Math.max(...keep.map((k) => k[axis][1]))) / 2;
+    return { ...p, keep, tight: true, target: [across("x"), p.target[1], across("z")] };
+  }
   const keep = [...p.keep, named];
   const across = (axis: "x" | "z"): number => (Math.min(...keep.map((k) => k[axis][0])) + Math.max(...keep.map((k) => k[axis][1]))) / 2;
   return { ...p, keep, target: [across("x"), p.target[1], across("z")] };
@@ -117,12 +192,12 @@ function withNamed(p: Preset, named: Keep | null | undefined): Preset {
 
 /**
  * where the camera stands and what it looks at, so the preset's boxes, and the box of what the picture names when it is
- * given, are wholly in a picture of the given width over height
+ * given, are wholly in a picture of the given width over height, and clear of the part the reserve names
  */
-export function cameraFor(name: CameraName, aspect: number, named?: Keep | null): CameraPose {
+export function cameraFor(name: CameraName, aspect: number, named?: Keep | null, reserve: Reserve = NO_RESERVE): CameraPose {
   const p = withNamed(PRESETS[name], named);
   const tanV = Math.tan(radians(FOV) / 2);
-  const fit = nearestFit(p, aspect);
+  const fit = nearestFit(p, aspect, reserve);
   const distance = p.tight ? fit : Math.max(fit, p.span / (2 * tanV * aspect), p.spanV / (2 * tanV));
   return poseAt(p, distance);
 }

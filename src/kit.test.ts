@@ -23,9 +23,11 @@ describe("The kit copied into ui-kit", () => {
   });
 
   it("has its fonts as packages: every face of the stacks is imported by the kit's sheet", () => {
-    for (const face of ["@fontsource-variable/nunito", "@fontsource-variable/pixelify-sans", "@fontsource/dotgothic16", "@fontsource-variable/geist"]) {
+    for (const face of ["@fontsource-variable/nunito", "@fontsource/dotgothic16", "@fontsource-variable/geist"]) {
       expect(index, face).toContain(face);
     }
+    // a face that no stack names is not imported (the owner, 2026-12-18)
+    expect(index).not.toContain("pixelify");
     const stacks = Object.values(kitTheme.type.fonts).join(" ");
     expect(stacks).toContain("Nunito Variable");
     // the pixel face for Cyrillic is out of every stack: it could hardly be read (the owner, 2026-12-17)

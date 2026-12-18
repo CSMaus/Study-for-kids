@@ -57,6 +57,27 @@ export function parseAccount(raw: unknown): Account {
   return { version: ACCOUNT_VERSION, lessons: raw.lessons, facts: readTallies(raw.facts), splits: readTallies(raw.splits) };
 }
 
+/** of two tallies of one example, the one that has seen it more often (`mine` when equally often): a tally only grows */
+const further = (stored: Tally | undefined, mine: Tally | undefined): Tally | undefined => {
+  if (!stored || !mine) return mine ?? stored;
+  return stored.seen > mine.seen || (stored.seen === mine.seen && stored.last > mine.last) ? stored : mine;
+};
+
+const furtherAll = (stored: Readonly<Record<string, Tally>>, mine: Readonly<Record<string, Tally>>): Record<string, Tally> => {
+  const out: Record<string, Tally> = {};
+  for (const id of new Set([...Object.keys(stored), ...Object.keys(mine)])) out[id] = further(stored[id], mine[id])!;
+  return out;
+};
+
+/**
+ * two accounts of one device put together, for two tabs that each hold the account and write it: `stored` is what
+ * the browser holds, `mine` what the tab that is writing holds. nothing in an account goes down: for each example and
+ * each split the tally that has seen it more often stands, and the number of lessons is the greater of the two
+ */
+export function mergeAccount(stored: Account, mine: Account): Account {
+  return { version: ACCOUNT_VERSION, lessons: Math.max(stored.lessons, mine.lessons), facts: furtherAll(stored.facts, mine.facts), splits: furtherAll(stored.splits, mine.splits) };
+}
+
 /** what is known of an example or a split by its id, or null when it has never come */
 export function tallyOf(account: Account, id: string): Tally | null {
   return account.facts[id] ?? account.splits[id] ?? null;

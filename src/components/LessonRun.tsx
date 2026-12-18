@@ -28,6 +28,8 @@ export type LessonRunProps = {
    * for the page of the end of a house and the code of its result
    */
   finish?: ReactNode | ((finished: FinishedView) => ReactNode);
+  /** what stands in the top line of the panel beside the way to the topic, on every step and not at the end */
+  aside?: ReactNode;
   /** where a new seed comes from; the browser's own unless a test says otherwise */
   freshSeed?: () => number;
 };
@@ -43,7 +45,7 @@ export function LessonRun(props: LessonRunProps) {
   return <Runner key={`${occasionKey(props.occasion, props.seed)}|${props.tasks?.join(",") ?? ""}`} {...props} />;
 }
 
-function Runner({ spec, occasion, title, seed, tasks, renderWorld, finish, freshSeed = browserSeed }: LessonRunProps) {
+function Runner({ spec, occasion, title, seed, tasks, renderWorld, finish, aside, freshSeed = browserSeed }: LessonRunProps) {
   // the page follows the language of the reader: the lines of the lesson are read in it
   const { t } = useTranslation();
   const [state, setState] = useState<{ lesson: Lesson; run: Run }>(() => resume(storedProgress(), occasion, spec, { seed, tasks, freshSeed: freshSeed(), account: storedAccount() }));
@@ -67,16 +69,21 @@ function Runner({ spec, occasion, title, seed, tasks, renderWorld, finish, fresh
   const view = viewOf(lesson, run);
 
   // the entry is the example whose result the child types: the mark in it is the number asked for, and the number once it is answered
+  // the line of the way of working is not said a second time when it is the entry with the number in place of the mark (the pairs to ten: 7 + 3 = 10)
+  const entryLine = view.phase === "finished" ? "" : view.entry ? entryText(view.entry) : text(view.record);
+  const summaryLine = view.phase !== "finished" && view.summary ? text(view.summary) : "";
+  const repeated = summaryLine.trim() !== "" && summaryLine.trim() === entryLine.trim();
   const overlay =
     view.phase === "finished" ? null : (
       <StageSay aria-live="polite">
         <Text kind="heading2" as="p" data-part="entry">
-          {view.entry ? entryText(view.entry) : text(view.record)}
+          {entryLine}
         </Text>
+        {view.note ? <Caption data-part="note">{text(view.note)}</Caption> : null}
         {view.example ? <Caption data-part="example">{t("task.example", { example: exprText(view.example) })}</Caption> : null}
-        {view.summary ? (
-          <Text kind="body" as="p">
-            {text(view.summary)}
+        {summaryLine && !repeated ? (
+          <Text kind="body" as="p" data-part="summary">
+            {summaryLine}
           </Text>
         ) : null}
       </StageSay>
@@ -93,7 +100,9 @@ function Runner({ spec, occasion, title, seed, tasks, renderWorld, finish, fresh
         onHint={() => go(askHint(lesson, run))}
         onNext={() => go(next(lesson, run))}
         onRestart={restart}
+        aside={aside}
         finish={typeof finish === "function" ? (view.phase === "finished" ? finish(view) : null) : finish}
+        walk={import.meta.env.DEV ? { examples: lesson.ids.join("|"), seed: lesson.seed } : undefined}
       />
     </Stage>
   );

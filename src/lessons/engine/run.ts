@@ -96,6 +96,7 @@ export function viewOf(lesson: Lesson, run: Run): View {
     record: step.record,
     entry: step.entry ? (solved ? fillEntry(step.entry, step.answer) : step.entry) : null,
     example: !solved && step.example ? step.example : null,
+    note: step.note ?? null,
     condition: step.condition,
     question: step.question,
     picture: solved ? step.after : hint && step.hintPicture ? step.hintPicture : step.before,

@@ -248,7 +248,8 @@ describe("The end of a lesson and of a house", () => {
     solve(trialLesson, SEED, 3, 7);
     expect(panel().querySelector("h2")?.textContent).toBe(ru.task.done.lesson.title);
     expect(panel().textContent).toContain(ru.task.done.lesson.text);
-    expect(panel().textContent).toContain("Пройдено задач: 5");
+    // the count of tasks stands only at the end of a house: after "step 11 of 11" a lesson's "7 tasks" confused the readers
+    expect(panel().textContent).not.toContain("Пройдено задач");
     const items = [...panel().querySelectorAll("[data-part='examples'] li")].map((li) => li.textContent);
     expect(items).toHaveLength(5);
     // the hint is no penalty: the child's page does not mark the example where it was asked for
@@ -307,6 +308,21 @@ describe("The end of a lesson and of a house", () => {
     expect(panel().querySelector("[data-part='examples']")).toBeNull();
     expect(screen.getByRole("link", { name: ru.nav.village })).toBeTruthy();
     expect(parseProgress(useStore.getState().progress[PROGRESS_NAME]).done[occasionKey(trialHouse.id, 4)]).toMatchObject({ form: "house", seed: 4 });
+  });
+});
+
+describe("What a page puts in the top line of the panel", () => {
+  it("stands in the bar on every step, can be pressed, and is not on the page of the end", () => {
+    const onPress = vi.fn();
+    show({ spec: trialHouse, occasion: occasionKey(trialHouse.id, 4), seed: 4, aside: <button onClick={onPress}>{ru.nav.topic}</button> });
+    const built = lesson(trialHouse, 4);
+    for (const step of built.steps) {
+      expect(part("bar").contains(screen.getByRole("button", { name: ru.nav.topic }))).toBe(true);
+      answer(String(step.answer));
+      fireEvent.click(press(ru.task.next));
+    }
+    expect(screen.queryByRole("button", { name: ru.nav.topic })).toBeNull();
+    expect(onPress).not.toHaveBeenCalled();
   });
 });
 
@@ -442,7 +458,7 @@ describe("The entry over the picture (E13)", () => {
     const step = lesson().steps[1];
     const { a, b } = lesson().tasks[1].numbers;
     expect(entry()).toBe(`${a} + ${b} = ?`);
-    expect(example()?.textContent).toBe(`Пример: ${a} + ${b}`);
+    expect(example()?.textContent).toBe(`Решаем пример: ${a} + ${b}`);
     for (const code of ["en", "fr", "ko"] as const) {
       await act(() => i18n.changeLanguage(code));
       expect(example()?.textContent, code).toBe(i18n.getFixedT(code)("task.example", { example: `${a} + ${b}` }));
@@ -571,5 +587,105 @@ describe("The order of the panel on a narrow screen (T1, T2)", () => {
     expect(panel().contains(part("question"))).toBe(true);
     expect(panel().contains(press(ru.task.submit))).toBe(true);
     expect(field().disabled).toBe(false);
+  });
+});
+
+describe("The note under the entry, the summary that repeats the entry, and a condition of several lines", () => {
+  const note = () => document.querySelector('[data-part="note"]') as HTMLElement | null;
+  const summary = () => document.querySelector('[data-part="summary"]') as HTMLElement | null;
+  const toJoin = () => {
+    show();
+    solve(trialLesson, SEED, 0, 1);
+  };
+
+  /** the trial with a summary of its own words at the first step and a condition of three lines */
+  const worded: LessonSpec = {
+    ...trialLesson,
+    kinds: {
+      ...trialLesson.kinds,
+      plusone: {
+        ...trialLesson.kinds.plusone,
+        steps: {
+          ...trialLesson.kinds.plusone.steps,
+          visible: [(task) => ({ ...trialLesson.kinds.plusone.steps.visible![0](task), summary: { id: "own.summary" }, condition: { id: "own.condition" } })],
+        },
+      },
+    },
+  };
+  const wordedTexts = { "own.summary": "Один и ещё один блок", "own.condition": "Строим дом.\nКаменных блоков: 3.\n\nДеревянных блоков: 4." };
+
+  it("stands under the entry, small, before the answer and after it, and is not there on a step with no note", () => {
+    show();
+    expect(note()).toBeNull();
+    answer(String(lesson().steps[0].answer));
+    expect(note()).toBeNull();
+    fireEvent.click(press(ru.task.next));
+    const step = lesson().steps[1];
+    expect(note()!.textContent).toBe(say(step.note!.id, step.note!.values));
+    expect(document.querySelector('[data-slot="stage-say"]')!.contains(note())).toBe(true);
+    // after the entry, before the larger example
+    const entry = document.querySelector('[data-part="entry"]') as HTMLElement;
+    expect(entry.compareDocumentPosition(note()!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(note()!.compareDocumentPosition(document.querySelector('[data-part="example"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    answer(String(step.answer));
+    expect(note()!.textContent).toBe(say(step.note!.id, step.note!.values));
+    // it does not name the answer
+    expect(note()!.textContent).not.toContain(`= ${step.answer}`);
+  });
+
+  it("is told in the language of the reader", async () => {
+    toJoin();
+    const { a, b } = lesson().tasks[1].numbers;
+    await act(() => i18n.changeLanguage("en"));
+    expect(note()!.textContent).toBe(`${a} + ${b} reads: ${a} and ${b} more`);
+  });
+
+  it("does not say the summary a second time when it is the entry with the number in the mark, on 100 seeds", () => {
+    for (let seed = 0; seed < 100; seed++) {
+      cleanup();
+      window.localStorage.clear();
+      useStore.setState(emptyStored());
+      show({ seed, occasion: occasionKey(trialLesson.id, seed) });
+      const first = lesson(trialLesson, seed).steps[0];
+      answer(String(first.answer));
+      const text = document.querySelector('[data-slot="stage-say"]')!.textContent;
+      // the entry says it once, and no second line carries it
+      expect(summary(), `seed ${seed}`).toBeNull();
+      expect(text!.split(say(first.summary.id, first.summary.values)).length - 1, `seed ${seed}`).toBe(1);
+    }
+  });
+
+  it("says the summary under the entry when it says more than the entry does", () => {
+    const original = trialLessonTexts.ru as Record<string, string>;
+    Object.assign(original, wordedTexts);
+    try {
+      show({ spec: worded, occasion: occasionKey(worded.id) });
+      expect(summary()).toBeNull();
+      const first = buildLesson(worded, SEED).steps[0];
+      answer(String(first.answer));
+      expect(summary()!.textContent).toBe(wordedTexts["own.summary"]);
+    } finally {
+      for (const id of Object.keys(wordedTexts)) delete original[id];
+    }
+  });
+
+  it("sets a condition of several lines as paragraphs, one to a line, with none empty", () => {
+    const original = trialLessonTexts.ru as Record<string, string>;
+    Object.assign(original, wordedTexts);
+    try {
+      show({ spec: worded, occasion: occasionKey(worded.id) });
+      const lines = [...part("condition").querySelectorAll("p")].map((p) => p.textContent);
+      expect(lines).toEqual(["Строим дом.", "Каменных блоков: 3.", "Деревянных блоков: 4."]);
+      expect(part("condition").tagName).toBe("DIV");
+      expect(part("condition").querySelectorAll("p")).toHaveLength(3);
+    } finally {
+      for (const id of Object.keys(wordedTexts)) delete original[id];
+    }
+  });
+
+  it("sets a condition of one line as one paragraph", () => {
+    show();
+    const first = lesson().steps[0];
+    expect([...part("condition").querySelectorAll("p")].map((p) => p.textContent)).toEqual([say(first.condition.id, first.condition.values)]);
   });
 });

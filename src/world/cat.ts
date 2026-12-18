@@ -1,7 +1,8 @@
 import { PLATFORM_HALF, TREE_REACH, type Tree } from "./layout";
+import { DAY_STEPS, chooseAction, graphOf, legAt, route } from "./roam";
 import { between, makeRng } from "./rng";
 import type { Vec2 } from "./vocabulary";
-import { SPEED, clear, type Blocked } from "./wander";
+import { SPEED, type Blocked } from "./wander";
 
 /**
  * what a cat does, as a plain function of the time and the seed: it stands, walks from tree to tree, sleeps by a tree,
@@ -10,8 +11,9 @@ import { SPEED, clear, type Blocked } from "./wander";
  * motion a cat only stands or lies where its plan begins.
  */
 
-export type CatMode = "walk" | "stand" | "sleep" | "jump" | "sit";
-export type Activity = "sleep" | "tree" | "stand";
+export type CatMode = "walk" | "stand" | "sleep" | "jump" | "sit" | "wash" | "look" | "play";
+/** what a cat does at a place: lies down, goes up the tree and sits, stands, washes, looks about, or plays */
+export type Activity = "sleep" | "tree" | "stand" | "wash" | "look" | "play";
 
 /** where a cat is, as x and z; how high above the ground it stands; the way it faces; what it does; and how far through its step cycle, in radians */
 export type CatPose = { x: number; y: number; z: number; heading: number; mode: CatMode; phase: number };
@@ -31,20 +33,33 @@ type Leg = {
   length: number;
 };
 
-export type CatPlan = { legs: Leg[]; total: number; offset: number };
+export type CatPlan = { legs: Leg[]; /** when each leg begins, counted from the start of the plan */ starts: number[]; total: number; offset: number };
 
 /** how far from a tree's middle a cat stands by it: outside the reach of the leaves and the room the animals keep from a tree */
 export const STAND_OFF = TREE_REACH + 1.5;
 const ANGLES = 8;
-const CHAIN = 5;
-const LEG_LEAST = 3;
-/** a cat's way is looked at every fifth of a block, so no small thing is stepped over between two looks */
-const CAT_PROBE = 0.2;
-const SLEEP_SHARE = 0.3;
-const TREE_SHARE = 0.4;
-const SLEEP_FOR: readonly [number, number] = [8, 14];
-const STAND_FOR: readonly [number, number] = [2, 5];
-const SIT_FOR: readonly [number, number] = [3, 6];
+/** what a cat is likely to do at a place; never the same twice running, and never three things round again (roam.ts) */
+const WEIGHTS: readonly (readonly [Activity, number])[] = [
+  ["stand", 0.12],
+  ["sleep", 0.18],
+  ["tree", 0.18],
+  ["wash", 0.2],
+  ["look", 0.17],
+  ["play", 0.15],
+];
+/** the seconds each thing takes, from the least to the most */
+const SLEEP_FOR: readonly [number, number] = [8, 20];
+const STAND_FOR: readonly [number, number] = [2, 6];
+const SIT_FOR: readonly [number, number] = [3, 9];
+const WASH_FOR: readonly [number, number] = [3, 8];
+const LOOK_FOR: readonly [number, number] = [3, 7];
+const PLAY_FOR: readonly [number, number] = [3, 6];
+const WASH_RATE = 4;
+const LOOK_RATE = 1.2;
+const LOOK_SWEEP = 1.3;
+const PLAY_RATE = 7;
+const PLAY_HOP = 0.09;
+const PLAY_TURN = 1.4;
 export const JUMP_SECONDS = 0.85;
 /** how high the arc of a jump rises above the straight line, and how far over the top of the trunk the cat sits on the crown */
 export const JUMP_ARC = 1.6;
@@ -74,36 +89,39 @@ function stations(trees: readonly Tree[], blocked: Blocked, rng: () => number): 
 
 const distance = (a: Vec2, b: Vec2): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
-function activityOf(rng: () => number): Activity {
-  const roll = rng();
-  return roll < SLEEP_SHARE ? "sleep" : roll < SLEEP_SHARE + TREE_SHARE ? "tree" : "stand";
-}
+const stayFor = (activity: Activity, sit: number, rng: () => number): number => {
+  const range = activity === "sleep" ? SLEEP_FOR : activity === "stand" ? STAND_FOR : activity === "wash" ? WASH_FOR : activity === "look" ? LOOK_FOR : PLAY_FOR;
+  return activity === "tree" ? JUMP_SECONDS * 2 + sit : between(rng, range[0], range[1]);
+};
 
-/** the plan of the cat of a number for a seed: a chain of places by trees, every step between neighbours over free ground, walked there and back */
+/**
+ * the plan of the cat of a number for a seed: a long day over the places by the trees, each place left for one that can be
+ * reached over free ground; at each place it does one thing (chosen again each time, never the same twice running and
+ * never the last three things over again) and then walks on. the day is minutes long and does not go round in a circle
+ */
 export function catPlan(seed: number, index: number, trees: readonly Tree[], blocked: Blocked): CatPlan {
   const rng = makeRng(seed * ANGLES + index + 1);
   const spots = stations(trees, blocked, rng);
-  if (spots.length === 0) return { legs: [], total: 0, offset: 0 };
-  const chain = [spots[Math.floor(rng() * spots.length)]];
-  while (chain.length < CHAIN) {
-    const end = chain[chain.length - 1];
-    const next = spots.filter((s) => !chain.includes(s) && distance(s.at, end.at) >= LEG_LEAST && clear(end.at, s.at, blocked, CAT_PROBE));
-    if (next.length === 0) break;
-    chain.push(next[Math.floor(rng() * next.length)]);
-  }
-  // there and back, so every leg is one of the steps already known to be free
-  const order = chain.length === 1 ? [0, 0] : [...chain.keys(), ...[...chain.keys()].slice(1, -1).reverse()];
-  const legs: Leg[] = order.map((from, k) => {
-    const a = chain[from];
-    const b = chain[order[(k + 1) % order.length]];
-    const activity = activityOf(rng);
+  const seq = route(graphOf(spots, blocked), rng, DAY_STEPS);
+  if (seq.length === 0) return { legs: [], starts: [], total: 0, offset: 0 };
+  const history: Activity[] = [];
+  const legs: Leg[] = [];
+  for (let k = 0; k + 1 < seq.length; k++) {
+    const a = spots[seq[k]];
+    const b = spots[seq[k + 1]];
+    const activity = chooseAction(rng, WEIGHTS, history);
+    history.push(activity);
     const sit = between(rng, SIT_FOR[0], SIT_FOR[1]);
-    const rest = activity === "sleep" ? between(rng, SLEEP_FOR[0], SLEEP_FOR[1]) : activity === "tree" ? JUMP_SECONDS * 2 + sit : between(rng, STAND_FOR[0], STAND_FOR[1]);
     const length = distance(a.at, b.at);
-    return { from: a.at, to: b.at, tree: a.tree, activity, rest, walk: length / SPEED.cat, sit, heading: Math.atan2(b.at[0] - a.at[0], b.at[1] - a.at[1]), length };
-  });
-  const total = legs.reduce((sum, leg) => sum + leg.rest + leg.walk, 0);
-  return { legs, total, offset: rng() * total };
+    legs.push({ from: a.at, to: b.at, tree: a.tree, activity, rest: stayFor(activity, sit, rng), walk: length / SPEED.cat, sit, heading: Math.atan2(b.at[0] - a.at[0], b.at[1] - a.at[1]), length });
+  }
+  const starts: number[] = [];
+  let total = 0;
+  for (const leg of legs) {
+    starts.push(total);
+    total += leg.rest + leg.walk;
+  }
+  return { legs, starts, total, offset: rng() * total };
 }
 
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -121,27 +139,26 @@ export function catAt(plan: CatPlan, time: number, still: boolean): CatPose | nu
     return { x: first.from[0], y: 0, z: first.from[1], heading: first.heading, mode: first.activity === "sleep" ? "sleep" : "stand", phase: 0 };
   }
   const t = (((time + plan.offset) % plan.total) + plan.total) % plan.total;
-  let start = 0;
-  for (const leg of plan.legs) {
-    const u = t - start;
-    start += leg.rest + leg.walk;
-    if (u >= leg.rest + leg.walk) continue;
-    const [x, z] = leg.from;
-    if (u >= leg.rest) {
-      const s = leg.walk === 0 ? 1 : (u - leg.rest) / leg.walk;
-      const phase = (u - leg.rest) * STEP_RATE;
-      return { x: lerp(leg.from[0], leg.to[0], s), z: lerp(leg.from[1], leg.to[1], s), y: Math.abs(Math.sin(phase * 2)) * BOB, heading: leg.heading, mode: "walk", phase };
-    }
-    if (leg.activity === "sleep") return { x, y: 0, z, heading: leg.heading, mode: "sleep", phase: 0 };
-    if (leg.activity === "stand") return { x, y: 0, z, heading: leg.heading, mode: "stand", phase: 0 };
-    const crown: [number, number, number] = [leg.tree.at[0], leg.tree.height + CROWN_RISE, leg.tree.at[1]];
-    const ground: [number, number, number] = [x, 0, z];
-    const toTree = Math.atan2(leg.tree.at[0] - x, leg.tree.at[1] - z);
-    if (u < JUMP_SECONDS) return jumpPose(ground, crown, u / JUMP_SECONDS, toTree);
-    if (u < JUMP_SECONDS + leg.sit) return { x: crown[0], y: crown[1], z: crown[2], heading: toTree, mode: "sit", phase: 0 };
-    return jumpPose(crown, ground, (u - JUMP_SECONDS - leg.sit) / JUMP_SECONDS, toTree + Math.PI);
+  const leg = plan.legs[legAt(plan.starts, t)];
+  const u = t - plan.starts[legAt(plan.starts, t)];
+  const [x, z] = leg.from;
+  if (u >= leg.rest) {
+    const s = leg.walk === 0 ? 1 : (u - leg.rest) / leg.walk;
+    const phase = (u - leg.rest) * STEP_RATE;
+    return { x: lerp(leg.from[0], leg.to[0], s), z: lerp(leg.from[1], leg.to[1], s), y: Math.abs(Math.sin(phase * 2)) * BOB, heading: leg.heading, mode: "walk", phase };
   }
-  return null;
+  const here = { x, y: 0, z, heading: leg.heading, phase: 0 };
+  if (leg.activity === "sleep") return { ...here, mode: "sleep" };
+  if (leg.activity === "stand") return { ...here, mode: "stand" };
+  if (leg.activity === "wash") return { ...here, mode: "wash", phase: u * WASH_RATE };
+  if (leg.activity === "look") return { ...here, heading: leg.heading + Math.sin(u * LOOK_RATE) * LOOK_SWEEP, mode: "look" };
+  if (leg.activity === "play") return { ...here, y: Math.abs(Math.sin(u * PLAY_RATE)) * PLAY_HOP, heading: leg.heading + u * PLAY_TURN, mode: "play", phase: u * PLAY_RATE };
+  const crown: [number, number, number] = [leg.tree.at[0], leg.tree.height + CROWN_RISE, leg.tree.at[1]];
+  const ground: [number, number, number] = [x, 0, z];
+  const toTree = Math.atan2(leg.tree.at[0] - x, leg.tree.at[1] - z);
+  if (u < JUMP_SECONDS) return jumpPose(ground, crown, u / JUMP_SECONDS, toTree);
+  if (u < JUMP_SECONDS + leg.sit) return { x: crown[0], y: crown[1], z: crown[2], heading: toTree, mode: "sit", phase: 0 };
+  return jumpPose(crown, ground, (u - JUMP_SECONDS - leg.sit) / JUMP_SECONDS, toTree + Math.PI);
 }
 
 /** the poses a gallery shows side by side, with a tree it builds itself at `PREVIEW_TREE`: one walking, one asleep, one on the crown */

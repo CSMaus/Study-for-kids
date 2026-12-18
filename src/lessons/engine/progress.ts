@@ -10,7 +10,11 @@ import type { Form, Lesson, LessonSpec, Run } from "./types";
 
 export const PROGRESS_VERSION = 1;
 
-/** an example of a finished lesson: the key it is told by, and whether the hint was asked for on it. the child is not shown the mark; the page of the grown-up is */
+/**
+ * an example of a finished lesson: the key it is told by, and the one mark kept of how it went: whether the hint was
+ * asked for or a second try was needed on it (`hinted`). no count of wrong tries is kept, and nothing of the mark is
+ * put on the child's screen: the account uses it to keep the examples in balance, and the page of the grown-up shows it
+ */
 export type DoneExample = { readonly key: string; readonly hinted: boolean };
 
 /** a lesson or a house that was finished: which, with what seed, on what day (year-month-day, no time) and which examples */
@@ -161,6 +165,32 @@ export function keep(progress: Progress, key: string, lesson: Lesson, run: Run, 
     const examples = summaryOf(lesson, run).examples.map((example) => ({ key: example.key, hinted: example.hinted }));
     done[key] = { form: lesson.form, seed: lesson.seed, ...(day && isDay(day) ? { day } : {}), examples };
   } else {
+    open[key] = run;
+  }
+  return { version: PROGRESS_VERSION, open, done };
+}
+
+const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * two records of one device put together, for two tabs that each hold the record and write it: `stored` is what the
+ * browser holds, `mine` what the tab that is writing holds. what is finished only grows: every occasion finished in
+ * either is finished in the result, and for one finished in both the later day stands (`mine` on the same day, or when
+ * one of them has no day: a record made before the day was kept). a run
+ * kept open is a place and not a sum, so for one occasion `mine` stands, the tab in hand; a run that only `stored`
+ * has stays, unless `mine` has just finished that occasion (it differs from what `stored` holds as finished).
+ */
+export function mergeProgress(stored: Progress, mine: Progress): Progress {
+  const done: Record<string, Done> = { ...stored.done };
+  for (const [key, value] of Object.entries(mine.done)) {
+    const other = stored.done[key];
+    // the later day stands when both have one: a tab that has been open since before the other finished the lesson again holds the older finish
+    done[key] = other?.day && value.day && other.day > value.day ? other : value;
+  }
+  const open: Record<string, Run> = { ...mine.open };
+  for (const [key, run] of Object.entries(stored.open)) {
+    if (key in open) continue;
+    if (key in mine.done && !sameValue(mine.done[key], stored.done[key])) continue;
     open[key] = run;
   }
   return { version: PROGRESS_VERSION, open, done };

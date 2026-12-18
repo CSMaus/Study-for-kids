@@ -124,7 +124,7 @@ function Assigned({ state, topics, houses, copy, onChange, onCopy }: AssignedPro
             </Text>
             <Heading level={3}>{t("grownup.homework.step3")}</Heading>
             {/* a field of several lines, so that the whole link is seen on a narrow screen; it is read only and takes the whole link when it is pressed */}
-            <Textarea value={link} readOnly rows={4} aria-label={t("grownup.homework.link")} data-part="link" onFocus={(event) => event.currentTarget.select()} />
+            <Textarea name="homework-link" value={link} readOnly rows={4} aria-label={t("grownup.homework.link")} data-part="link" onFocus={(event) => event.currentTarget.select()} />
             <Actions>
               <Button onClick={() => void copyLink()}>{t("grownup.homework.copy")}</Button>
             </Actions>

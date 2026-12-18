@@ -13,7 +13,7 @@
   },
   "pages": {
     "village": {
-      "lede": "Here are the plots of the topics and the houses you have built.",
+      "lede": "Here are the topic plots and the houses you have built.",
       "sandbox": "To the sandbox"
     },
     "topic": {
@@ -35,7 +35,7 @@
     },
     "grownup": {
       "title": "For grown-ups",
-      "lede": "Homework by link and a mark of what is done will be here."
+      "lede": "Homework by link and a record of what is done will be here."
     }
   },
   "task": {
@@ -49,13 +49,13 @@
     "hint": "Hint",
     "next": "Next",
     "restart": "Start over",
-    "example": "Example: {{example}}",
+    "example": "We are solving the example: {{example}}",
     "toHouse": "To the house",
     "feedback": {
-      "number": "Type a number with digits",
+      "number": "Write the number in digits",
       "almost": "Almost. Try again",
-      "advice": "Take your time. Press “Hint”, it will help",
-      "right": "Right!"
+      "advice": "Take your time. Press “Hint”. It will help",
+      "right": "Correct!"
     },
     "done": {
       "lesson": {
@@ -74,7 +74,15 @@
   "house": {
     "codeLabel": "House code",
     "codeHint": "Tell this code to the grown-up.",
-    "badCode": "This link does not open a house. Ask the grown-up to send it again."
+    "badCode": "This link does not open a house. Ask the grown-up to send it again.",
+    "built": {
+      "skip": "To the built house",
+      "title": "The house is built",
+      "text": "You have already built this house. You can build it again.",
+      "back": "Solve the tasks",
+      "night": "Night",
+      "day": "Day"
+    }
   },
   "settings": {
     "title": "Settings",
@@ -83,19 +91,19 @@
   },
   "grownup": {
     "title": "For grown-ups",
-    "lede": "Here the homework is handed out by a link, and what has been done can be seen.",
+    "lede": "Here you give homework by a link and see what has been done.",
     "gate": {
       "title": "A question for a grown-up",
-      "text": "This is not protection, only a barrier against a press by chance. To open the page, the sum has to be solved.",
+      "text": "This is not protection, only a guard against an accidental tap. To open the page, solve the sum.",
       "question": "What is {{a}} × {{b}}?",
       "answer": "Answer to the question for a grown-up",
       "open": "Open",
-      "wrong": "That answer did not fit. The sum has to be solved again."
+      "wrong": "That answer is not right. Solve the sum again."
     },
     "homework": {
       "title": "Homework",
       "topic": "Topic",
-      "house": "Activity",
+      "house": "House",
       "topics": {
         "addition": "Addition and subtraction",
         "multiplication": "Multiplication"
@@ -104,8 +112,8 @@
       "step1": "1. Choose the topic and the house",
       "step2": "2. Look at the tasks",
       "step3": "3. Copy the link and send it",
-      "task": "{{n}}. {{record}}. Answers by step: {{answers}}",
-      "taskPart": "{{n}}. {{part}}: {{record}}. Answers by step: {{answers}}",
+      "task": "{{n}}. {{record}}. Answers for each step: {{answers}}",
+      "taskPart": "{{n}}. {{part}}: {{record}}. Answers for each step: {{answers}}",
       "link": "Link to the task",
       "copy": "Copy the link",
       "copied": "The link is copied.",
@@ -119,10 +127,10 @@
       "guide": "Here is the note on how to lead a lesson."
     },
     "code": {
-      "title": "Code of the end",
+      "title": "Final code",
       "step4": "4. After the lesson, type the code the child tells you",
       "text": "After the last task of the house for home, the child sees a code. The child says it on a call or sends a screenshot, and here the code can be checked.",
-      "note": "The code is not protection, only a convention: the app works it out from the topic, the house and the list of examples in the link. Whoever reads the code of the app can get it.",
+      "note": "The code is not protection, only a convention: the app works it out from the topic, the house and the list of examples in the link. Whoever reads the app's code can work it out.",
       "label": "Code",
       "check": "Check",
       "ok": "Task done: {{house}}, {{topic}}. Tasks: {{records}}",
@@ -138,12 +146,12 @@
         "multiplication": "multiplication"
       },
       "lesson": "Lesson: {{topic}}",
-      "houseA": "House at the lesson: {{topic}}",
+      "houseA": "House for the lesson: {{topic}}",
       "houseB": "House for home: {{topic}}",
       "day": "Date: {{day}}",
       "examples": "Examples: {{examples}}",
       "open": "Not finished: {{name}}, step {{step}} of {{steps}}",
-      "openHint": "Not finished: {{name}}, step {{step}} of {{steps}}. The hint was used at steps: {{hinted}}"
+      "openHint": "Not finished: {{name}}, step {{step}} of {{steps}}. Hint used at steps: {{hinted}}"
     },
     "examples": {
       "title": "Which examples have come up",
@@ -155,16 +163,16 @@
         "sub": "Subtraction across ten",
         "mult": "Multiplication"
       },
-      "splits": "Splits of numbers",
+      "splits": "Ways to split numbers",
       "met": "Came up",
-      "never": "Not once",
-      "noneMet": "None has come up yet.",
+      "never": "Never came up",
+      "noneMet": "None have come up yet.",
       "allMet": "None left: all have come up.",
       "times": "{{label}} ×{{n}}"
     },
     "guide": {
       "title": "How to lead a lesson",
-      "order": "The order is: show, do together, set for home.",
+      "order": "The order: show, do together, set for home.",
       "time": "A lesson takes 10 to 15 minutes.",
       "pace": "Do not hurry the child.",
       "hint": "The hint is not a penalty, it is help."
@@ -173,8 +181,8 @@
       "language": "Language of the app"
     },
     "reset": {
-      "title": "Reset of progress",
-      "text": "The lessons and houses that are done will be gone, and the village will be empty. The settings stay.",
+      "title": "Reset progress",
+      "text": "The reset erases the finished lessons and houses, the record of examples and the homework handed out. The village will be empty. The settings stay.",
       "button": "Reset progress",
       "confirm": "Reset the progress? This cannot be undone.",
       "yes": "Yes, reset",
@@ -183,7 +191,7 @@
     }
   },
   "village": {
-    "plots": "Plots of the themes",
+    "plots": "Topic plots",
     "night": "Night",
     "day": "Day"
   },
@@ -203,8 +211,8 @@
     },
     "tile": {
       "lesson": "Lesson: {{name}}",
-      "houseA": "Little house in the lesson",
-      "houseB": "Little house for home"
+      "houseA": "House for the lesson",
+      "houseB": "House for home"
     },
     "note": {
       "lesson": "Here you see how to count. Step by step.",
@@ -217,10 +225,10 @@
     "supply": "Supply",
     "supplyNote": "How many blocks you have",
     "seedsNote": "How many flowers you can plant",
-    "hint": "A flat wall: every row has the same number of blocks.",
+    "hint": "An even wall: every row has the same number of blocks.",
     "left": "Left: {{n}}",
     "seeds": "Seeds: {{n}}",
-    "mode": "What I do",
+    "mode": "What to do",
     "modes": {
       "build": "Build",
       "break": "Break",
@@ -233,25 +241,44 @@
       "planks": "Planks",
       "earth": "Earth"
     },
-    "walls": "Ready wall",
+    "walls": "Ready-made wall",
     "wallButton": "{{rows}} by {{perRow}}",
     "line": {
-      "empty": "Supply: {{supply}}. Build a flat wall",
+      "empty": "Supply: {{supply}}. Build an even wall",
       "placed": "Placed {{placed}} of {{supply}}",
-      "question": "Will the wall come out flat?",
+      "question": "Will the wall come out even?",
       "wall": {
         "one": "{{rows}} row of {{perRow}} = {{total}}",
         "few": "{{rows}} rows of {{perRow}} = {{total}}",
         "many": "{{rows}} rows of {{perRow}} = {{total}}"
       },
       "thick": "{{height}} · {{across}} · {{deep}} = {{total}}",
-      "seeds": "Seeds: {{seeds}}. Plant a flat bed",
+      "seeds": "Seeds: {{seeds}}. Plant an even bed",
       "bed": {
         "one": "Bed: {{rows}} row of {{perRow}} = {{total}}",
         "few": "Bed: {{rows}} rows of {{perRow}} = {{total}}",
         "many": "Bed: {{rows}} rows of {{perRow}} = {{total}}"
       },
       "count": "Flowers in the bed: {{flowers}}"
+    }
+  },
+  "camera": {
+    "tools": "Camera",
+    "keys": "Camera keys: the arrows move the world, Q and E rotate it, plus and minus zoom in and out, 1 and 2 choose the tool.",
+    "pan": {
+      "name": "Move",
+      "caption": "Move",
+      "tip": "Move the world: drag with a finger or a mouse and the ground follows"
+    },
+    "rotate": {
+      "name": "Rotate",
+      "caption": "Rotate",
+      "tip": "Turn the world: drag with a finger or a mouse and the camera goes around"
+    },
+    "reset": {
+      "name": "Reset view",
+      "caption": "View",
+      "tip": "Put the camera back as it was at the start"
     }
   },
   "world": {

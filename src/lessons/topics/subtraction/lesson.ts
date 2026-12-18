@@ -1,7 +1,7 @@
 import { fromCandidates } from "@/lessons/engine";
 import type { KindSpec, LessonSpec, Picture, StepBuilder } from "@/lessons/engine";
 import { subtractionGroup } from "./groups";
-import { chest, emptySecondFrame, fullStoneFrame, leftFrame, markedFrame, secondFrame } from "./pictures";
+import { chest, emptiedSecondFrame, emptySecondFrame, fullStoneFrame, leftFrame, markedFrame, secondFrame } from "./pictures";
 
 /**
  * the lesson of subtraction across ten (docs/story-pack-k1/22-subtraction.md, and the addendum 1, sections 4 and 5): a
@@ -55,7 +55,8 @@ const stay =
   (task) => {
     const { a, b, e, k, left, diff } = task.numbers;
     const covered = level === "covered";
-    const marked: Picture = [markedFrame(k, ["left", "k"]), emptySecondFrame];
+    // one frame: the second was taken away at the first step, and the condition says so
+    const marked: Picture = [markedFrame(k, ["left", "k"])];
     return {
       asks: "left",
       record: { id: "sub.2.record", values: { k } },
@@ -64,9 +65,9 @@ const stay =
       condition: { id: `sub.2.${level}.condition`, values: { k } },
       question: { id: "sub.2.question" },
       hint: { id: `sub.2.${level}.hint` },
-      before: covered ? [fullStoneFrame, emptySecondFrame] : marked,
+      before: covered ? [fullStoneFrame] : marked,
       hintPicture: covered ? marked : null,
-      after: [leftFrame(left, ["left"]), emptySecondFrame],
+      after: [leftFrame(left, ["left"])],
       summary: { id: "sub.2.summary", values: { a, b, e, k, diff } },
     };
   };
@@ -80,10 +81,11 @@ const chests: StepBuilder = (task) => {
     entry: { left: a, op: "−", right: b, result: "?" },
     condition: { id: "sub.numbers.condition", values: { a, b } },
     question: { id: "sub.numbers.question" },
-    hint: { id: "sub.numbers.hint" },
+    hint: { id: "sub.numbers.hint", values: { e, b, k } },
     before: [chest],
     hintPicture: [fullStoneFrame, secondFrame(e, ["e"])],
-    after: [leftFrame(diff, ["diff"]), emptySecondFrame],
+    // the blocks of the second frame go first, then the others of the first frame
+    after: [leftFrame(diff, ["diff"]), emptiedSecondFrame(e)],
     summary: { id: "sub.numbers.summary", values: { a, b, e, k, diff } },
   };
 };

@@ -63,6 +63,8 @@ const LAMPS: readonly Vec2[] = [
   [1.5, 2.4],
 ];
 const BLOCKS_BUILT = 10;
+/** the empty space between the rows of the gallery's rows, as a share of a block */
+const ROWS_GAP = 0.35;
 
 /** the plots of a village: the first has a house on it, the second is marked and empty, the third is a lawn that waits for a theme */
 const PLOT_SIZE: Vec2 = [5, 5];
@@ -167,8 +169,8 @@ export const VIEWS: Record<ViewId, View> = {
   },
   lid: { picture: [{ word: "frame10", frame: 0, filled: 7, material: "stone" }, { word: "lid", over: { frame: 0 } }, { word: "frame10", frame: 1, filled: 3, material: "planks" }], camera: "lesson", animals: "walk" },
   pile: { picture: [{ word: "frame10", frame: 0, filled: 8, material: "stone" }, { word: "pile", count: 8, material: "planks" }], camera: "lesson", animals: "walk" },
-  rows: { picture: [{ word: "rows", rows: 4, perRow: 9, materials: ["stone", "planks"] }], camera: "lesson", animals: "walk" },
-  "rows-covered": { picture: [{ word: "rows", rows: 4, perRow: 9, materials: ["stone", "planks"] }, { word: "lid", over: { rows: 4, perRow: 9, upTo: 3 } }], camera: "lesson", animals: "walk" },
+  rows: { picture: [{ word: "rows", rows: 4, perRow: 9, materials: ["stone", "planks"], gap: ROWS_GAP }], camera: "lesson", animals: "walk" },
+  "rows-covered": { picture: [{ word: "rows", rows: 4, perRow: 9, materials: ["stone", "planks"], gap: ROWS_GAP }, { word: "lid", over: { rows: 4, perRow: 9, upTo: 3, gap: ROWS_GAP } }], camera: "lesson", animals: "walk" },
   build: { picture: [{ word: "build", parts: HOUSE, placed: BLOCKS_BUILT, building: BLOCKS_BUILT }], camera: "house", animals: "walk" },
   "build-rows": { picture: [{ word: "build", parts: HOUSE, placed: BUILD_STANDING, building: HOUSE.length - BUILD_STANDING, rowSize: BUILD_ROW }], camera: "house", animals: "walk" },
   decor: { picture: [{ word: "decor", flowers: GARDEN, posts: FENCE, lamps: LAMPS }], camera: "house", animals: "walk" },

@@ -21,7 +21,20 @@ import type { Picture, Tap } from "@/world/vocabulary";
  * got: its place holds a stand-in that keeps what it was told, and the test touches it as a finger would.
  */
 
-const world = vi.hoisted(() => ({ props: null as null | { picture: unknown; camera: string; night?: boolean; label?: string; reducedMotion: boolean; onTap?: (tap: unknown) => void } }));
+const world = vi.hoisted(() => ({
+  props: null as null | {
+    picture: unknown;
+    camera: string;
+    night?: boolean;
+    label?: string;
+    reducedMotion: boolean;
+    onTap?: (tap: unknown) => void;
+    onHover?: (tap: unknown) => void;
+    highlight?: { cell: readonly number[]; tone: string };
+    anchors?: { id: string; at: readonly number[] }[];
+    onAnchors?: (spots: { id: string; x: number; y: number; visible: boolean }[]) => void;
+  },
+}));
 
 vi.mock("@/world/World", async () => {
   const { createElement } = await import("react");
@@ -81,6 +94,43 @@ describe("The village", () => {
     expect(links.map((l) => l.textContent)).toEqual([`1. ${ru.topic.plot.addition}`, `2. ${ru.topic.plot.multiplication}`]);
     expect(links.map((l) => l.getAttribute("href"))).toEqual(["/topics/addition", "/topics/multiplication"]);
     expect(screen.getByRole("link", { name: ru.pages.village.sandbox }).getAttribute("href")).toBe("/sandbox");
+  });
+
+  it("hangs the number and the name of each theme over its plots, where the world says the point lands, and opens the theme on a press, by touch or by keyboard", async () => {
+    const router = await open("/");
+    expect(world.props?.anchors?.map((a) => a.id)).toEqual(["addition", "multiplication"]);
+    // nothing hangs until the world has said where the points land on the screen
+    expect(document.querySelectorAll('[data-slot="stage-label"]')).toHaveLength(0);
+    await act(async () =>
+      world.props?.onAnchors?.([
+        { id: "addition", x: 120.4, y: 80, visible: true },
+        { id: "multiplication", x: 300, y: 90, visible: false },
+      ]),
+    );
+    const labels = Array.from(document.querySelectorAll('[data-slot="stage-label"]')) as HTMLElement[];
+    // a point behind the camera or out of the picture has no label, and the other keeps its place
+    expect(labels.map((l) => l.textContent)).toEqual([`1. ${ru.topic.plot.addition}`]);
+    expect(labels[0].tagName).toBe("BUTTON");
+    expect(labels[0].style.getPropertyValue("--label-x")).toBe("120px");
+    await act(async () => world.props?.onAnchors?.([{ id: "multiplication", x: 40, y: 50, visible: true }]));
+    const second = screen.getByRole("button", { name: `2. ${ru.topic.plot.multiplication}` });
+    await act(async () => void fireEvent.click(second));
+    expect(router.state.location.pathname).toBe("/topics/multiplication");
+  });
+
+  it("names the themes over the plots in every language, and every label is a button with a name", async () => {
+    await open("/");
+    await act(async () =>
+      world.props?.onAnchors?.([
+        { id: "addition", x: 10, y: 10, visible: true },
+        { id: "multiplication", x: 90, y: 10, visible: true },
+      ]),
+    );
+    for (const { code } of LANGUAGES) {
+      await act(() => i18n.changeLanguage(code));
+      const names = Array.from(document.querySelectorAll('[data-slot="stage-label"]')).map((l) => l.textContent);
+      expect(names, code).toEqual([`1. ${i18n.t("topic.plot.addition")}`, `2. ${i18n.t("topic.plot.multiplication")}`]);
+    }
   });
 
   it("shows every plot marked and empty, and two lawns for the next themes, before anything is built", async () => {
@@ -305,6 +355,28 @@ describe("The sandbox", () => {
     expect(screen.getByRole("button", { name: ru.sandbox.modes.build }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByRole("button", { name: ru.sandbox.materials.stone }).getAttribute("aria-pressed")).toBe("true");
     expect(blocks()).toHaveLength(0);
+  });
+
+  it("frames the place under the mouse by what a press would do: green for a block, pink for a block to break, white for a flower, none where nothing would happen or the mouse has left", async () => {
+    await open("/sandbox");
+    const hover = (value: Tap | null) => act(async () => world.props?.onHover?.(value));
+    await hover({ kind: "ground", cell: [2, 1] });
+    expect(world.props?.highlight).toEqual({ cell: [2, 1, 1], tone: "good" });
+    await hover({ kind: "ground", cell: [2, 1] });
+    await tap({ kind: "ground", cell: [2, 1] });
+    expect(blocks()).toHaveLength(1);
+    // breaking nothing on the bare ground changes nothing, so nothing is framed; the block is
+    await press(ru.sandbox.modes.break);
+    await hover({ kind: "ground", cell: [3, 1] });
+    expect(world.props?.highlight).toBeUndefined();
+    const block = blocks()[0];
+    await hover({ kind: "item", key: block.key, cell: [2, 1], normal: [0, 1, 0] });
+    expect(world.props?.highlight).toEqual({ cell: [2, 1, 1], tone: "warn" });
+    await press(ru.sandbox.modes.plant);
+    await hover({ kind: "ground", cell: [5, 3] });
+    expect(world.props?.highlight).toEqual({ cell: [5, 3], tone: "soft" });
+    await hover(null);
+    expect(world.props?.highlight).toBeUndefined();
   });
 
   it("says in the child's words what the supply and the seeds are, and what a flat wall is until the wall is begun", async () => {

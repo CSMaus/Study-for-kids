@@ -2,7 +2,7 @@ import { RouterProvider, createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
-import { buildLesson, builtHouses, parseProgress } from "@/lessons/engine";
+import { buildLesson, builtHouses, encodeTasks, entryText, fillEntry, parseProgress } from "@/lessons/engine";
 import { HOUSES, houseOf, houseTopicOf } from "@/lessons/topics";
 import { houseFinale } from "@/lessons/topics/house-addsub";
 import { finishCode } from "@/lib/homework";
@@ -117,13 +117,13 @@ describe("The page of a house of addition and subtraction", () => {
       expect(document.querySelector('[data-slot="stage"] [data-slot="stage-world"]')).not.toBeNull();
       expect(screen.getByRole("region", { name: ru.task.label })).toBeTruthy();
       expect(world()!.getAttribute("data-camera")).toBe("house");
-      expect(panel().getAttribute("data-count")).toBe("6");
+      expect(panel().getAttribute("data-count")).toBe(String(builtA.steps.length));
       expect(document.querySelector('[data-slot="notice"][role="alert"]')).toBeNull();
       cleanup();
     }
   });
 
-  it("starts from the seed of the address: the same six tasks, in the same order, on any device", async () => {
+  it("starts from the seed of the address: the same eight tasks, in the same order, on any device", async () => {
     const seen: string[][] = [];
     for (let device = 0; device < 2; device++) {
       window.localStorage.clear();
@@ -142,13 +142,13 @@ describe("The page of a house of addition and subtraction", () => {
       cleanup();
     }
     expect(seen[0]).toEqual(seen[1]);
-    expect(seen[0]).toHaveLength(6);
+    expect(seen[0]).toHaveLength(builtB.steps.length);
   });
 
   it("shows, in the progress line, the task and the part that is being built", async () => {
     await open(`/topics/addition/house/a?seed=${SEED}`);
     await ready();
-    expect(part("progress")!.textContent).toBe(ru.task.progress.house.replace("{{task}}", "1").replace("{{tasks}}", "6").replace("{{part}}", ruA.lines["part.1"]));
+    expect(part("progress")!.textContent).toBe(ru.task.progress.house.replace("{{task}}", "1").replace("{{tasks}}", String(builtA.steps.length)).replace("{{part}}", ruA.lines["part.1"]));
   });
 
   it("keeps the picture while the answer is wrong, and on a right answer stands the blocks h + 1 to N one after another, under the record N - h", async () => {
@@ -167,7 +167,9 @@ describe("The page of a house of addition and subtraction", () => {
       expect(shownPicture()).toEqual(worldPicture(step.after));
       expect(numbersOf(shownPicture())).toEqual(Array.from({ length: n - h }, (_, i) => h + 1 + i));
       const over = document.querySelector('[data-slot="stage-say"]')!.textContent!;
-      expect(over).toContain(say("a", "ru", step.record.id, step.record.values));
+      // the mark of the entry is replaced by the number: N - h = d, h + d = N
+      expect(over).toContain(entryText(fillEntry(step.entry!, step.answer)));
+      expect(over).not.toContain("?");
       expect(over).toContain(say("a", "ru", step.summary.id, step.summary.values));
       fireEvent.click(press(ru.task.next));
     }
@@ -304,11 +306,190 @@ describe("The end of a house of addition and subtraction", () => {
   });
 });
 
+describe("The way to the house that was built", () => {
+  const OTHER = 13;
+  const stored = () => JSON.stringify(useStore.getState().progress[PROGRESS_NAME]);
+  const skip = () => screen.queryByRole("button", { name: ru.house.built.skip });
+  const build = async (which: "a" | "b") => {
+    await open(`/topics/addition/house/${which}?seed=${SEED}`);
+    await ready();
+    solveAll(which === "a" ? builtA : builtB);
+    cleanup();
+  };
+
+  it("is not there while no house of this letter was built, and not for the other letter", async () => {
+    await open(`/topics/addition/house/a?seed=${OTHER}`);
+    await ready();
+    expect(skip()).toBeNull();
+    cleanup();
+    await build("a");
+    await open(`/topics/addition/house/b?seed=${OTHER}`);
+    await ready();
+    expect(skip()).toBeNull();
+  });
+
+  it("is there on every step beside the way to the topic, reached by the keyboard, and not on the page of the end", async () => {
+    await build("a");
+    await open(`/topics/addition/house/a?seed=${OTHER}`);
+    await ready();
+    const other = buildLesson(HOUSES.addition.a, OTHER);
+    for (const step of other.steps) {
+      const button = skip()!;
+      expect(button, `step ${step.index + 1}`).toBeTruthy();
+      expect(button.tagName).toBe("BUTTON");
+      expect(button.hasAttribute("disabled")).toBe(false);
+      expect(button.getAttribute("tabindex")).not.toBe("-1");
+      expect(part("bar")!.contains(button)).toBe(true);
+      answer(step.answer);
+      fireEvent.click(press(ru.task.next));
+    }
+    expect(skip()).toBeNull();
+  });
+
+  it("shows the built house by day with the night on a button, changes nothing in the record, and goes back to the same step", async () => {
+    await build("a");
+    await open(`/topics/addition/house/a?seed=${OTHER}`);
+    await ready();
+    const other = buildLesson(HOUSES.addition.a, OTHER);
+    answer(other.steps[0].answer);
+    fireEvent.click(press(ru.task.next));
+    expect(panel().getAttribute("data-step")).toBe("2");
+    const before = stored();
+    const button = skip()!;
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    fireEvent.click(button);
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(ru.house.built.title);
+    expect(screen.getByText(ru.house.built.text)).toBeTruthy();
+    expect(shownPicture()).toEqual(houseFinale("a", SEED));
+    expect(part("code")).toBeNull();
+    expect(screen.getByRole("link", { name: ru.nav.village }).getAttribute("href")).toBe("/");
+    expect(screen.getByRole("link", { name: ru.nav.topic }).getAttribute("href")).toBe("/topics/addition");
+    expect(press(ru.house.built.night)).toBeTruthy();
+    fireEvent.click(press(ru.house.built.night));
+    expect(press(ru.house.built.day)).toBeTruthy();
+    // no answer of the tasks is on the page
+    expect(document.body.textContent).not.toContain(String(other.steps[1].answer) + " =");
+    expect(stored()).toBe(before);
+    fireEvent.click(press(ru.house.built.back));
+    expect(panel().getAttribute("data-step")).toBe("2");
+    expect(shownPicture()).toEqual(worldPicture(other.steps[1].before));
+    expect(stored()).toBe(before);
+    // a reload goes on from the same step too
+    cleanup();
+    await open(`/topics/addition/house/a?seed=${OTHER}`);
+    await ready();
+    expect(panel().getAttribute("data-step")).toBe("2");
+  });
+
+  it("shows the code of a house set for home", async () => {
+    await build("b");
+    await open(`/topics/addition/house/b?seed=${OTHER}`);
+    await ready();
+    fireEvent.click(skip()!);
+    expect(part("code-value")!.textContent).toBe(finishCode("addition", "b", SEED));
+    expect(shownPicture()).toEqual(houseFinale("b", SEED, builtB.ids));
+  });
+
+  it("is there in the address of the list of examples, and in the address with no seed", async () => {
+    await build("b");
+    const lesson = buildLesson(HOUSES.addition.b, 0, builtB.ids);
+    await open(`/topics/addition/house/b?tasks=${encodeTasks(lesson)}`);
+    await ready();
+    expect(skip()).toBeTruthy();
+    cleanup();
+    await build("a");
+    await open("/topics/subtraction/house/a");
+    await ready();
+    expect(skip()).toBeTruthy();
+  });
+
+  it("has its words in all four languages, with no key in place of a word", async () => {
+    await build("a");
+    for (const lang of ["ru", "en", "ko", "fr"]) {
+      await act(() => i18n.changeLanguage(lang));
+      await open(`/topics/addition/house/a?seed=${OTHER}`);
+      await ready();
+      const label = i18n.t("house.built.skip");
+      expect(label).not.toMatch(/^house\./);
+      fireEvent.click(screen.getByRole("button", { name: label }));
+      for (const key of ["title", "text", "back", "night"]) expect(i18n.t(`house.built.${key}`), `${lang} ${key}`).not.toMatch(/^house\./);
+      expect(screen.getByRole("heading", { level: 2 }).textContent).toBe(i18n.t("house.built.title"));
+      cleanup();
+    }
+  });
+});
+
 describe("The page of a house of a topic that has none", () => {
   it("says the house is not here yet, keeps its heading and the way back to the topic", async () => {
     await open("/topics/nowhere/house/a");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(ru.pages.house.a);
     expect(document.querySelector('[data-slot="stage-world"] [data-slot="notice"]')).not.toBeNull();
     expect(screen.getByRole("link", { name: ru.nav.topic }).getAttribute("href")).toBe("/topics/nowhere");
+  });
+});
+
+describe("The house set for home by a link with a list of examples", () => {
+  const lesson = buildLesson(HOUSES.addition.b, 0, builtB.ids);
+  const code = encodeTasks(lesson);
+
+  it("builds the house from the list of the address, the same tasks on any device, and shows the code of the end of that list", async () => {
+    await open(`/topics/addition/house/b?tasks=${code}`);
+    await ready();
+    expect(panel().getAttribute("data-count")).toBe(String(lesson.steps.length));
+    for (const step of lesson.steps) {
+      expect(part("condition")!.textContent).toBe(say("b", "ru", step.condition.id, step.condition.values));
+      answer(step.answer);
+      fireEvent.click(press(ru.task.next));
+    }
+    expect(part("code-value")!.textContent).toBe(finishCode("addition", "b", code));
+    // the garden of the house is the size of the garden of the list, and not of the seed 0
+    expect(shownPicture()).toEqual(houseFinale("b", 0, lesson.ids));
+  });
+
+  it("opens the same house for the old address with a seed, and says that a list which is not the house's builds nothing", async () => {
+    await open(`/topics/addition/house/b?seed=${SEED}`);
+    await ready();
+    expect(part("condition")!.textContent).toBe(say("b", "ru", builtB.steps[0].condition.id, builtB.steps[0].condition.values));
+    cleanup();
+    await open("/topics/addition/house/b?tasks=ZZZZZZZZZZZZZZZZZZ");
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(ru.pages.house.b);
+    expect(screen.getByText(ru.house.badCode)).toBeTruthy();
+    expect(screen.getByRole("link", { name: ru.nav.topic }).getAttribute("href")).toBe("/topics/addition");
+  });
+
+  it("has the way back to the topic while the tasks go on, to the topic of the address", async () => {
+    for (const topic of ["addition", "subtraction"]) {
+      await open(`/topics/${topic}/house/a?seed=${SEED}`);
+      await ready();
+      expect(screen.getByRole("link", { name: ru.nav.topic }).getAttribute("href")).toBe(`/topics/${topic}`);
+      cleanup();
+    }
+  });
+});
+
+describe("A house of a topic with another number of tasks", () => {
+  it("goes through six, seven and eight tasks: the count, the end and the code of the end are of the house, and none is fixed", async () => {
+    const { houseSpecOf, FORMS, GARDEN_SIZES } = await import("@/lessons/topics/house-addsub");
+    const registry = HOUSES as Record<string, { a: unknown; b: unknown }>;
+    for (const count of [6, 7, 8]) {
+      const spec = houseSpecOf("b", FORMS.b, GARDEN_SIZES.b, count);
+      registry[`tasks${count}`] = { a: spec, b: spec };
+      try {
+        await open(`/topics/tasks${count}/house/b?seed=${SEED}`);
+        await ready();
+        const built = buildLesson(spec, SEED);
+        expect(panel().getAttribute("data-count")).toBe(String(count));
+        solveAll(built);
+        expect(panel().querySelector("h2")!.textContent).toBe(ru.task.done.house.title);
+        expect(part("code-value")!.textContent).toBe(finishCode("tasks" + count, "b", SEED));
+        expect(screen.getByRole("link", { name: ru.nav.topic }).getAttribute("href")).toBe(`/topics/tasks${count}`);
+      } finally {
+        delete registry[`tasks${count}`];
+        cleanup();
+        window.localStorage.clear();
+        useStore.setState(emptyStored());
+      }
+    }
   });
 });

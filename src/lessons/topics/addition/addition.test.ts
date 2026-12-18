@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { auditBalance, auditSpec, buildLesson, capacity, emptyAccount, entryText, exprText, fillEntry, idsOf, learn, placesIn, solveEntry, splitId, start } from "@/lessons/engine";
+import { auditBalance, auditSpec, buildLesson, capacity, emptyAccount, entryText, exprText, fillEntry, fillLine, idsOf, learn, placesIn, solveEntry, splitId, start } from "@/lessons/engine";
 import type { Account, Picture, Step } from "@/lessons/engine";
 import { APPROVED_LANGUAGES, approvedTextProblems } from "@/test/approved";
 import { cameraFor, screenOf } from "@/world/cameras";
@@ -24,6 +24,8 @@ import { additionEnd } from "./pictures";
  */
 
 const SEEDS = 1000;
+/** the lines of the text file that name the two frames over a picture (src/lib/picture.ts, `FRAME_LINES`; a topic's test does not import the shell) */
+const FRAME_LINES = ["frame.first", "frame.second"];
 const texts: Record<string, Record<string, string>> = { ru: ru.lines, en: en.lines, ko: ko.lines, fr: fr.lines };
 const lessons = Array.from({ length: SEEDS }, (_, seed) => buildLesson(additionLesson, seed));
 
@@ -238,12 +240,45 @@ describe("The entry of every step of the lesson of addition says what the questi
         first.add(step.entry!.left as number);
         expect(step.entry!.left, `seed ${lesson.seed}`).toBe(turnedRound(task) ? task.numbers.b : task.numbers.a);
         const { a, b, k, r, sum } = task.numbers;
-        expect(texts.ru[step.summary.id].replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(step.summary.values![name]))).toBe(`${a} + ${b} = ${a} + ${k} + ${r} = ${sum}`);
+        // a sum written turned round is first turned back (b + a = a + b), and then worked from the larger addend
+        const chain = `${a} + ${b} = ${a} + ${k} + ${r} = ${sum}`;
+        expect(texts.ru[step.summary.id].replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(step.summary.values![name]))).toBe(turnedRound(task) ? `${b} + ${a} = ${chain}` : chain);
       }
     }
     // both orders do occur: a first number below 6 is a smaller addend written first
     expect([...first].some((n) => n < 6)).toBe(true);
     expect([...first].some((n) => n >= 6)).toBe(true);
+  });
+
+  it("names the numbers in the condition of the level of numbers in the order of the entry, in all four languages, on 1000 seeds (F4-TEXTS.md, item 3)", () => {
+    const numbersIn = (line: string) => [...line.matchAll(/\d+/g)].map((m) => Number(m[0]));
+    let round = 0;
+    let straight = 0;
+    for (const lesson of lessons) {
+      for (const step of lesson.steps.filter((s) => s.level === "numbers")) {
+        const where = `seed ${lesson.seed}`;
+        for (const lang of Object.keys(texts)) {
+          const second = fillLine(texts[lang][step.condition.id], step.condition.values).split("\n")[1];
+          expect(numbersIn(second), `${lang} ${where}: ${second}`).toEqual([step.entry!.left, step.entry!.right]);
+        }
+        if (turnedRound(lesson.tasks[step.taskIndex])) round++;
+        else straight++;
+      }
+    }
+    expect(round).toBeGreaterThan(0);
+    expect(straight).toBeGreaterThan(0);
+  });
+
+  it("gives the hint of the level of numbers in steps with the numbers of the task: the stone blocks, what is missing to ten, what is left of the wood, and 10 to add", () => {
+    for (const lesson of lessons) {
+      for (const step of lesson.steps.filter((s) => s.level === "numbers")) {
+        const { a, k, r } = lesson.tasks[step.taskIndex].numbers;
+        expect(step.hint.values, `seed ${lesson.seed}`).toEqual({ a, k, r });
+        expect(fillLine(texts.ru[step.hint.id], step.hint.values), `seed ${lesson.seed}`).toBe(
+          `Блоки выложены. Каменных блоков в рамке: ${a}. До десяти не хватает: ${k}. Возьми столько из деревянных блоков. Деревянных блоков останется: ${r}. Теперь сложи 10 и то, что осталось.`,
+        );
+      }
+    }
   });
 
   it("takes the second sentence out of the hint of the pair 5 and 5 only, which would name its answer, and keeps it for every other pair", () => {
@@ -288,12 +323,37 @@ describe("The pictures of the lesson of addition", () => {
           // two chests and nothing else
           expect([stone, wood, countItems(before, "slab"), countItems(before, "chest")], where).toEqual([0, 0, 0, 2]);
         } else if (step.asks === "k") {
-          // the first frame is under the lid, the second is empty, and the chest keeps the wood closed
-          expect([stone, wood, countItems(before, "lid"), countItems(before, "chest"), countItems(before, "slab")], where).toEqual([0, 0, 1, 1, 10]);
+          // the only frame is under the lid (no block and no free place of it to count), and the chest keeps the wood closed
+          expect([stone, wood, countItems(before, "lid"), countItems(before, "chest"), countItems(before, "slab")], where).toEqual([0, 0, 1, 1, 0]);
         } else {
           // the first frame is full, a stone and k wood; the wood left over is in a closed chest
           expect([stone, wood, countItems(before, "chest")], where).toEqual([numbers.a, numbers.k, 1]);
         }
+      }
+    }
+  });
+
+  /** the picture and the condition say the same (the third round): the frames of a picture are the frames the text names, the second only where the text says "second" */
+  const framesIn = (picture: Picture) => picture.filter((item) => item.word === "frame10").length;
+  const framesSaid = (id: string) => (/втор/i.test(texts.ru[id]) ? 2 : 1);
+
+  it("hold, before the answer, as many frames as the condition names: one for a pair and the first two steps of a sum, two for the third, on 1000 seeds", () => {
+    for (const lesson of lessons) {
+      for (const step of lesson.steps) {
+        const where = `seed ${lesson.seed} step ${step.index + 1}`;
+        if (step.level === "numbers") {
+          // nothing but chests before the answer; the picture of the hint is the one the hint speaks of
+          expect(framesIn(step.before), where).toBe(0);
+          expect(framesIn(step.hintPicture!), where).toBe(framesSaid(step.hint.id));
+          expect(framesIn(step.hintPicture!), where).toBe(1);
+        } else {
+          expect(framesIn(step.before), where).toBe(framesSaid(step.condition.id));
+          expect(framesIn(step.before), where).toBe(step.asks === "sum" ? 2 : 1);
+          if (step.hintPicture) expect(framesIn(step.hintPicture), where).toBe(framesIn(step.before));
+        }
+        // the second frame comes into the picture when the wood that is left is put in it, and not before
+        if (step.asks === "k") expect(framesIn(step.after), where).toBe(1);
+        if (step.asks === "r" || step.level === "numbers") expect(framesIn(step.after), where).toBe(2);
       }
     }
   });
@@ -442,7 +502,24 @@ describe("The pictures of the lesson of addition", () => {
 describe("The texts of the lesson of addition", () => {
   it("are whole in the four languages, use every line, and have no line the lesson does not use", () => {
     const files = Object.fromEntries(APPROVED_LANGUAGES.map((code) => [code, { lines: texts[code] }]));
-    expect(approvedTextProblems(files, idsOf(additionLesson, 200))).toEqual([]);
+    // the lines that name the two frames of a picture are used by the page, not by a step
+    expect(approvedTextProblems(files, [...idsOf(additionLesson, 200), ...FRAME_LINES])).toEqual([]);
+  });
+
+  it("name the two frames 'Первая рамка' and 'Вторая рамка', and the condition that speaks of a first and a second frame goes with a picture that has two", () => {
+    expect(texts.ru["frame.first"]).toBe("Первая рамка");
+    expect(texts.ru["frame.second"]).toBe("Вторая рамка");
+    const framesOf = (picture: Picture) => new Set(picture.filter((item) => item.word === "frame10").map((item) => item.params?.frame)).size;
+    for (const lesson of lessons) {
+      for (const step of lesson.steps) {
+        const names = ["первой рамке", "второй рамке", "вторую рамку", "Первая рамка", "Вторая рамка"];
+        const says = fillLine(texts.ru[step.condition.id], step.condition.values);
+        const speaksOfTwo = names.some((name) => says.includes(name));
+        // a picture that names two frames in its text draws two (the first frame, the second frame), and one that draws one names one
+        if (speaksOfTwo) expect(framesOf(step.before), `seed ${lesson.seed} step ${step.index + 1}: ${says}`).toBe(2);
+        else expect(framesOf(step.before), `seed ${lesson.seed} step ${step.index + 1}: ${says}`).toBeLessThan(2);
+      }
+    }
   });
 
   it("have the same places of values in every language", () => {
@@ -460,7 +537,8 @@ describe("The texts of the lesson of addition", () => {
     // the two ways of writing the sum of the level of numbers turned round, and the hints of the pair 5 and 5 which are the task's with a sentence taken out, are not in the files as lines
     const apart = new Set(["add.numbers.record.round"]);
     for (const [id, line] of Object.entries(texts.ru)) {
-      if (!apart.has(id) && !id.endsWith(".hint.plain")) expect(task, id).toContain(line.replace(/\{\{(\w+)\}\}/g, "{$1}"));
+      // a condition stands in two lines; the task writes them with a slash between, and each line is the task's word for word
+      if (!apart.has(id) && !id.endsWith(".hint.plain")) for (const piece of line.split("\n")) expect(task, id).toContain(piece.replace(/\{\{(\w+)\}\}/g, "{$1}"));
     }
     // the hint of the pair 5 and 5 is the task's hint without its second sentence
     expect(task).toContain(texts.ru["pair.visible.hint.plain"] + " В каждом ряду рамки 5 мест.");

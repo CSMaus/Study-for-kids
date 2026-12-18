@@ -5,9 +5,8 @@
 @import "@fontsource-variable/geist-mono";
 /* the pixel case's titles and labels: DotGothic16 with its Latin letters only, so Cyrillic falls to the next face of the stack, narrower */
 @import "@fontsource/dotgothic16/latin-400.css";
-/* the running text and the Cyrillic of titles: Nunito and Pixelify Sans, as packages, so no font is loaded from another address */
+/* the running text and the Cyrillic of titles: Nunito, as a package, so no font is loaded from another address */
 @import "@fontsource-variable/nunito";
-@import "@fontsource-variable/pixelify-sans";
 
 @custom-variant dark (&:is(.dark *));
 

@@ -96,6 +96,9 @@ const CLOUD_RISE = 12;
 const CLOUD_NEAR = -90;
 const CLOUD_DEPTH = 70;
 const PUFF_STEP = 3;
+/** a puff is a little thicker than the one before it, so no two puffs of a cloud have their tops in one plane */
+const PUFF_HEIGHT = 1.4;
+const PUFF_THICKEN = 0.08;
 const RAISED = 0.3;
 const RAISE = 1.2;
 
@@ -106,7 +109,7 @@ export function clouds(seed: number): Cloud[] {
     const n = PUFFS_MIN + Math.floor(rng() * PUFFS_SPREAD);
     const boxes: CloudBox[] = [];
     for (let k = 0; k < n; k++) {
-      boxes.push({ dx: k * PUFF_STEP - n * (PUFF_STEP / 2), dy: rng() < RAISED ? RAISE : 0, dz: (rng() - 0.5) * PUFF_STEP, w: between(rng, 4, 9), h: 1.4, d: between(rng, 3, 6) });
+      boxes.push({ dx: k * PUFF_STEP - n * (PUFF_STEP / 2), dy: rng() < RAISED ? RAISE : 0, dz: (rng() - 0.5) * PUFF_STEP, w: between(rng, 4, 9), h: PUFF_HEIGHT + k * PUFF_THICKEN, d: between(rng, 3, 6) });
     }
     list.push({ x: between(rng, -CLOUD_SPAN / 2, CLOUD_SPAN / 2), y: CLOUD_LOW + rng() * CLOUD_RISE, z: CLOUD_NEAR + rng() * CLOUD_DEPTH, boxes });
   }

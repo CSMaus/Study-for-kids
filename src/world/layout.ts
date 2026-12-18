@@ -1,3 +1,4 @@
+import { bushShape } from "./bush";
 import { CAMERA_NAMES, cameraFor } from "./cameras";
 import { between, makeRng } from "./rng";
 import type { Vec2 } from "./vocabulary";
@@ -16,6 +17,9 @@ export type Box2 = { x0: number; x1: number; z0: number; z1: number };
 
 /** the place of the lesson: frames, piles, chests, a house with its garden and fence. nothing grows or walks in it */
 export const ACTION_ZONE: Box2 = { x0: -8, x1: 8, z0: -4, z1: 8 };
+
+/** the height of what may stand in the place of the lesson: from the ground to the top of a roof with a chimney */
+const ZONE_HEIGHT: readonly [number, number] = [0.5, 9];
 
 /** the aspects the corridors are made for: a tall phone picture and a wide screen */
 const ASPECTS = [0.45, 1.8];
@@ -97,6 +101,9 @@ export function corridor(): Pt[] {
     for (const aspect of ASPECTS) {
       const pose = cameraFor(name, aspect);
       points.push([pose.position[0], pose.position[2]]);
+      // the house and the village cameras hold only what the picture names, so with the whole place named they stand where this one does
+      const whole = cameraFor(name, aspect, { x: [ACTION_ZONE.x0, ACTION_ZONE.x1], y: ZONE_HEIGHT, z: [ACTION_ZONE.z0, ACTION_ZONE.z1] });
+      points.push([whole.position[0], whole.position[2]]);
     }
   }
   return hullOf(points);
@@ -134,6 +141,44 @@ export function plants(seed: number): Plants {
     bushes.push({ at, tall: rng() < BUSH_TALL_CHANCE, pink: bushes.length % BUSH_PINK_EVERY === BUSH_PINK_EVERY - 2 });
   }
   return { trees, bushes };
+}
+
+/** the blocks of a tree: a trunk of logs, two layers of crown (the lower a full square, the upper a plus) and a block on top */
+const CROWN_LAYERS = 2;
+const CROWN_TOP = 3;
+const BLOCK_HALF = 0.5;
+export type PlantBlock = { key: string; material: "log" | "leaves" | "blossom"; at: readonly [number, number, number] };
+
+export function treeBlocks(t: Tree): PlantBlock[] {
+  const blocks: PlantBlock[] = [];
+  for (let y = 1; y <= t.height; y++) blocks.push({ key: `t${t.at.join(",")}:${y}`, material: "log", at: [t.at[0], y, t.at[1]] });
+  // every third tree blossoms pink
+  const leaf = t.pink ? "blossom" : "leaves";
+  for (let y = t.height + 1; y <= t.height + CROWN_LAYERS; y++) {
+    for (let a = -1; a <= 1; a++) {
+      for (let b = -1; b <= 1; b++) if (y === t.height + 1 || Math.abs(a) + Math.abs(b) < 2) blocks.push({ key: `l${t.at.join(",")}:${y}:${a}:${b}`, material: leaf, at: [t.at[0] + a, y, t.at[1] + b] });
+    }
+  }
+  blocks.push({ key: `l${t.at.join(",")}:top`, material: leaf, at: [t.at[0], t.height + CROWN_TOP, t.at[1]] });
+  return blocks;
+}
+
+/** the boxes a tree or a bush is drawn as, in the world: [x0, x1, z0, z1] of each piece */
+export function plantFootprints(plant: Tree | Bush): Box2[] {
+  if ("height" in plant) return treeBlocks(plant).map((b) => ({ x0: b.at[0] - BLOCK_HALF, x1: b.at[0] + BLOCK_HALF, z0: b.at[2] - BLOCK_HALF, z1: b.at[2] + BLOCK_HALF }));
+  const shape = bushShape(plant.at, plant.tall);
+  const lumps = shape.leaves.map((l) => ({ x0: plant.at[0] + l.at[0] - l.size[0] / 2, x1: plant.at[0] + l.at[0] + l.size[0] / 2, z0: plant.at[1] + l.at[2] - l.size[2] / 2, z1: plant.at[1] + l.at[2] + l.size[2] / 2 }));
+  const dots = shape.dots.map((d) => ({ x0: plant.at[0] + d.at[0] - d.size / 2, x1: plant.at[0] + d.at[0] + d.size / 2, z0: plant.at[1] + d.at[2] - d.size / 2, z1: plant.at[1] + d.at[2] + d.size / 2 }));
+  return [...lumps, ...dots];
+}
+
+const overlaps = (a: Box2, b: Box2): boolean => a.x0 < b.x1 && a.x1 > b.x0 && a.z0 < b.z1 && a.z1 > b.z0;
+
+/** the plants of a world that stand clear of the ground a picture names (a house with its yard, a plot, a lawn): any plant with a block inside it is not there, so no leaf lies in a roof */
+export function visiblePlants(set: Plants, named: Box2 | null): Plants {
+  if (!named) return set;
+  const free = (plant: Tree | Bush): boolean => !plantFootprints(plant).some((f) => overlaps(f, named));
+  return { trees: set.trees.filter(free), bushes: set.bushes.filter(free) };
 }
 
 /** the wild flowers of the lawn for a seed: rare, small, of three kinds, never in the place of the lesson and never under a tree or a bush */

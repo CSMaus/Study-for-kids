@@ -1,13 +1,13 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Actions, Button, Heading, Lede, SidePanel, Stack, Stage } from "@kit/index";
+import { Actions, Button, Heading, Lede, SidePanel, Stack, Stage, StageLabel } from "@kit/index";
 import { VillageNight } from "@/components/VillageNight";
 import { useProgress } from "@/components/VillageProgress";
 import { WorldFrame } from "@/components/WorldFrame";
-import { PLOTS, builtCount, plotOfTap, villagePicture } from "@/lessons/topics/plots";
+import { PLOTS, builtCount, plotAnchors, plotOfTap, villagePicture } from "@/lessons/topics/plots";
 import { useReducedMotion } from "@/lib/motion";
-import type { Tap } from "@/world/vocabulary";
+import type { AnchorSpot, Tap } from "@/world/vocabulary";
 
 // the world loads on demand, so that three is not in the pack of the first page
 const World = lazy(() => import("@/world/World").then((m) => ({ default: m.World })));
@@ -35,10 +35,25 @@ export function Village() {
     },
     [navigate],
   );
+  // the name of each theme hangs over its plots, where the world says the point lands on the screen
+  const anchors = useMemo(() => plotAnchors(picture), [picture]);
+  const [spots, setSpots] = useState<readonly AnchorSpot[]>([]);
+  const labels = (
+    <>
+      {PLOTS.map((plot, i) => {
+        const spot = spots.find((s) => s.id === plot.id);
+        return spot?.visible ? (
+          <StageLabel key={plot.id} x={spot.x} y={spot.y} data-plot={plot.id} onClick={() => void navigate({ to: "/topics/$topic", params: { topic: plot.id } })}>
+            {i + 1}. {t(`topic.plot.${plot.id}`)}
+          </StageLabel>
+        ) : null;
+      })}
+    </>
+  );
   return (
     <Stage>
-      <WorldFrame>
-        <World picture={picture} camera="village" night={dark} reducedMotion={reduced} label={t("world.label")} onTap={open} />
+      <WorldFrame screen="build" overlay={labels}>
+        <World picture={picture} camera="village" night={dark} reducedMotion={reduced} label={t("world.label")} onTap={open} anchors={anchors} onAnchors={setSpots} />
       </WorldFrame>
       <SidePanel>
         <Heading level={1}>{t("site.name")}</Heading>

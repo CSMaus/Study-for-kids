@@ -50,8 +50,8 @@ const placed = (items: readonly Item[]): Placed[] => items.filter((i): i is Plac
 const houseParts_ = (items: readonly Item[]): Placed[] => placed(items).filter((i) => i.kind !== "post");
 const numOf = (item: Item): number | undefined => ("num" in item ? item.num : undefined);
 const orderOf = (item: Item): number | undefined => ("order" in item ? item.order : undefined);
-/** what grows in with a number: the part just built */
-const growing = (picture: Picture): Placed[] => placed(scene(picture).items).filter((i) => numOf(i) !== undefined);
+/** what grows in: the part just built, every block of it (with the row totals only the last block of each row carries a number, so a thing grows if it has an order) */
+const growing = (picture: Picture): Placed[] => placed(scene(picture).items).filter((i) => orderOf(i) !== undefined);
 const keysOf = (items: readonly Item[]): string[] => items.map((i) => i.key).sort();
 
 /** the pairs of factors of lesson 3: (2, 2 to 9), (3, 2 to 5), (2 to 9, 5) */
@@ -494,16 +494,20 @@ describe("The pictures of the houses of multiplication", () => {
     }
   });
 
-  it("put up, after the answer, exactly r times c parts, in r rows of c, numbered 1 to r times c along the rows, each number one block from the one before in its row", () => {
+  it("put up, after the answer, exactly r times c parts, in r rows of c, the number over the last block of each row only and saying how many stand by then (c, 2c, 3c, to r times c), the rows next to one another in their row", () => {
     for (const which of WHICH) {
       for (const lesson of houses[which]) {
         const plan = PLANS[which][lesson.tasks[0].numbers.plan];
         for (const step of lesson.steps) {
           const { r, c, total } = lesson.tasks[step.taskIndex].numbers;
           const where = `${which} seed ${lesson.seed} ${step.kind}`;
-          const made = growing(step.after).sort((x, y) => (numOf(x) ?? 0) - (numOf(y) ?? 0));
+          const made = growing(step.after).sort((x, y) => (orderOf(x) ?? 0) - (orderOf(y) ?? 0));
           expect(made, where).toHaveLength(total);
-          expect(made.map(numOf), where).toEqual(Array.from({ length: total }, (_, i) => i + 1));
+          // a row is read as a row (F4-TEXTS.md, item 16): the totals stand over the last block of each row, 5, 10, 15 for three rows of 5
+          expect(
+            made.flatMap((item, i) => (numOf(item) === undefined ? [] : [[i, numOf(item)]])),
+            where,
+          ).toEqual(Array.from({ length: r }, (_, k) => [(k + 1) * c - 1, (k + 1) * c]));
           const axis = rowAxis(step.kind as PartKind, plan);
           const rows = Array.from({ length: r }, (_, k) => made.slice(k * c, (k + 1) * c));
           for (const row of rows) expect(new Set(row.map((m) => coordOf(m, axis))).size, `${where} one line to a row`).toBe(1);
@@ -752,7 +756,7 @@ describe("What the child does in a house of multiplication", () => {
           const view = viewAt(lesson, run);
           const { r, c, total } = lesson.tasks[step.taskIndex].numbers;
           expect(view.hint?.dots).toEqual([{ rows: r, cols: c, filled: total }]);
-          expect(Object.keys(view.hint!.text.values ?? {})).toEqual(["c"]);
+          expect(Object.keys(view.hint!.text.values ?? {})).toEqual(["r", "c"]);
           expect(view.summary).toBeNull();
           for (const lang of APPROVED_LANGUAGES) {
             const written = fillLine(texts[which][lang][view.hint!.text.id], view.hint!.text.values);
@@ -904,27 +908,38 @@ describe("The texts of the houses of multiplication", () => {
     const ru = texts.a.ru;
     const names: Record<PartKind, string> = { back: "Задняя и боковые стены", front: "Передняя стена", roof: "Нижний слой крыши", top: "Верхний слой крыши", path: "Дорожка", garden: "Большой садик", small: "Маленький садик" };
     const unit = (kind: PartKind) => (kind === "path" ? "Плиток" : isGarden(kind) ? "Цветов" : "Блоков");
+    // the condition is two lines (F3-PAGES.md, item 5): what is built and how it will stand, then the numbers
+    const pages = readFileSync("docs/story-pack-k1/F3-PAGES.md", "utf8");
+    expect(pages).toContain("«Строим: {часть}. Блоки встанут одинаковыми рядами. / Рядов: {r}. Блоков в каждом ряду: {c}.»");
+    expect(pages).toContain("«Плитки лягут одинаковыми рядами»");
+    expect(pages).toContain("«Плиток в каждом ряду»");
+    expect(pages).toContain("«Цветы встанут одинаковыми рядами»");
+    expect(pages).toContain("«Цветов в каждом ряду»");
+    const lays = (kind: PartKind) => (kind === "path" ? "Плитки лягут" : isGarden(kind) ? "Цветы встанут" : "Блоки встанут");
     for (const kind of PART_KINDS) {
-      expect(braces(ru[`condition.${kind}`]), kind).toBe(`${names[kind]}. Рядов: {r}. ${unit(kind)} в каждом ряду: {c}.`);
+      expect(braces(ru[`condition.${kind}`]), kind).toBe(`Строим: ${names[kind].toLowerCase()}. ${lays(kind)} одинаковыми рядами.\nРядов: {r}. ${unit(kind)} в каждом ряду: {c}.`);
       // what is built is the name of the part in small letters
       expect(ru[`part.${kind}`], kind).toBe(names[kind].toLowerCase());
     }
     // the words of the task and of the addendum
-    expect(task).toContain("{Часть}. Рядов: {r}. Блоков в каждом ряду: {c}.");
     expect(task).toContain("Сколько блоков нужно всего?");
     expect(task).toContain("Сколько цветов нужно всего?");
-    expect(task).toContain("Считай рядами. В каждом ряду {c}. Сложи {c} столько раз, сколько рядов: {c} + {c} + …");
+    expect(task).toContain("Рядов: {r}. В каждом ряду блоков: {c}. Прибавь {c} столько раз, сколько рядов: {c} + {c} + …");
+    expect(task).toContain("{r} · {c} читается так: {r} ряда по {c}");
+    expect(task).toContain("{r} · {c} читается так: {r} рядов по {c}");
+    expect(ru["note.few"]).toBe("{{r}} · {{c}} читается так: {{r}} ряда по {{c}}");
+    expect(ru["note.many"]).toBe("{{r}} · {{c}} читается так: {{r}} рядов по {{c}}");
     expect(addendum).toContain("| 6 | Большой садик | 2 | 6, 8 или 9 цветов |");
     expect(addendum).toContain("| 7 | Маленький садик | 3 | 3 или 4 цветка |");
     expect(addendum).toContain("| 5 | Дорожка | 2 | 3 плитки |");
-    expect(ru["condition.path"]).toBe("Дорожка. Рядов: {{r}}. Плиток в каждом ряду: {{c}}.");
+    expect(ru["condition.path"]).toBe("Строим: дорожка. Плитки лягут одинаковыми рядами.\nРядов: {{r}}. Плиток в каждом ряду: {{c}}.");
     expect(ru.question).toBe("Сколько блоков нужно всего?");
     expect(ru["question.path"]).toBe("Сколько плиток нужно всего?");
     expect(ru["question.garden"]).toBe("Сколько цветов нужно всего?");
     expect(ru.record).toBe("{{r}} · {{c}} = ?");
     for (const [id, line] of Object.entries(ru).filter(([key]) => key.startsWith("hint."))) {
       const rows = Number(id.slice("hint.".length));
-      expect(braces(line), id).toBe(`Считай рядами. В каждом ряду {c}. Сложи {c} столько раз, сколько рядов: ${Array(rows).fill("{c}").join(" + ")}`);
+      expect(braces(line), id).toBe(`Рядов: {r}. В каждом ряду блоков: {c}. Прибавь {c} столько раз, сколько рядов: ${Array(rows).fill("{c}").join(" + ")}`);
     }
   });
 

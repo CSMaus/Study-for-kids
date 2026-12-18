@@ -1,7 +1,7 @@
 import { fromCandidates } from "@/lessons/engine";
 import type { Generator, KindSpec, Lesson, LessonSpec, Picture, StepBuilder } from "@/lessons/engine";
 import { multiplicationGroup, multiplicationNumbers } from "./groups";
-import { allRows, chestOfRows, endRows, lidOverRows } from "./pictures";
+import { allRows, chestOfRows, endRows, lidOverRows, rowGapFor } from "./pictures";
 
 /**
  * the lesson of multiplication (docs/story-pack-k1/23-multiplication.md, and the addendum 1, sections 4 and 5): "r · c" is r rows
@@ -72,18 +72,24 @@ const on5 = fromCandidates({
 /** the words of the world name every number of the whole: the rows, the row, the whole */
 const COUNTED = ["r", "c", "p"];
 
+/** "{r} · {c} reads: {r} rows of {c}", in the form of the word by the number of rows: 2, 3 and 4 rows, and 5 rows and on (the Russian forms) */
+const noteFor = (rows: number): string => (rows <= 4 ? "mult.note.few" : "mult.note.many");
+
 const visible: StepBuilder = (task) => {
   const { r, c, p } = task.numbers;
+  // the rows stand with a gap between them, so that they read as rows; the same gap before and after the answer
+  const gap = rowGapFor(r);
   return {
     asks: "p",
     record: { id: "mult.record", values: { r, c } },
     entry: { left: r, op: "·", right: c, result: "?" },
+    note: { id: noteFor(r), values: { r, c } },
     condition: { id: "mult.visible.condition", values: { r, c } },
     question: { id: "mult.question" },
-    hint: { id: `mult.visible.hint.${r}`, values: { c } },
-    before: [allRows(r, c, COUNTED)],
+    hint: { id: `mult.visible.hint.${r}`, values: { r, c } },
+    before: [allRows(r, c, COUNTED, false, gap)],
     hintPicture: null,
-    after: [allRows(r, c, COUNTED)],
+    after: [allRows(r, c, COUNTED, false, gap)],
     summary: { id: `mult.summary.${r}`, values: { r, c, p } },
   };
 };
@@ -94,9 +100,10 @@ const covered: StepBuilder = (task) => {
     asks: "p",
     record: { id: "mult.record", values: { r, c } },
     entry: { left: r, op: "·", right: c, result: "?" },
+    note: { id: noteFor(r), values: { r, c } },
     condition: { id: "mult.covered.condition", values: { r, c } },
     question: { id: "mult.question" },
-    hint: { id: `mult.covered.hint.${r}`, values: { c } },
+    hint: { id: `mult.covered.hint.${r}`, values: { r, c } },
     // the nearest row is open, so its c blocks can be counted; the other rows are under one solid lid
     before: [allRows(r, c, ["c"]), lidOverRows(r, c)],
     hintPicture: [allRows(r, c, COUNTED)],
@@ -111,10 +118,11 @@ const numbers: StepBuilder = (task) => {
     asks: "p",
     record: { id: "mult.record", values: { r, c } },
     entry: { left: r, op: "·", right: c, result: "?" },
+    note: { id: noteFor(r), values: { r, c } },
     condition: { id: "mult.numbers.condition", values: { r, c } },
     question: { id: "mult.question" },
     // the hint of the level of numbers is the one of covered: the rows are laid out and counted by rows
-    hint: { id: `mult.covered.hint.${r}`, values: { c } },
+    hint: { id: `mult.covered.hint.${r}`, values: { r, c } },
     before: [chestOfRows],
     hintPicture: [allRows(r, c, COUNTED)],
     after: [allRows(r, c, COUNTED, true)],

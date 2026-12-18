@@ -108,6 +108,12 @@ export type StepSpec = {
   readonly entry?: Entry;
   /** the larger example this step is a part of, written small under the entry before the answer */
   readonly example?: Expr;
+  /**
+   * a small line under the entry, before the answer and after it ("3 · 5 reads: 3 rows of 5"). it explains how the
+   * entry is read, so it may name the given numbers and never the number asked for; the rule that a number has a name
+   * before it is not held against it.
+   */
+  readonly note?: TextRef;
   readonly condition: TextRef;
   readonly question: TextRef;
   readonly hint: TextRef;
@@ -153,6 +159,12 @@ export type Step = StepSpec & {
   readonly answer: number;
 };
 
+/**
+ * the picture a topic gives for the end of its lesson: a ready picture, or a function from the lesson that was played
+ * (its last example, say) to the picture
+ */
+export type EndPicture = Picture | ((lesson: Lesson) => Picture);
+
 /** a lesson built from a spec and a seed: the same seed always gives the same lesson */
 export type Lesson = {
   readonly id: string;
@@ -177,7 +189,7 @@ export type Run = {
   /** the index of the step in hand; the number of steps once the lesson is over */
   readonly step: number;
   readonly phase: "asking" | "solved" | "finished";
-  /** wrong answers on this step; the child is never shown it */
+  /** wrong answers on this step, for the feedback only: it lies in a run that is still open and is cleared at the next step, the child is never shown it, and what is kept of it afterwards is only the step in `slipped` */
   readonly wrong: number;
   readonly hintShown: boolean;
   /** the steps on which the hint was asked for, in order of steps */
@@ -203,6 +215,8 @@ export type StepView = {
   readonly entry: Entry | null;
   /** the larger example, small under the entry, before the answer; null when there is none or the step is solved */
   readonly example: Expr | null;
+  /** the small line under the entry, before the answer and after it; null when the step has none */
+  readonly note: TextRef | null;
   readonly condition: TextRef;
   readonly question: TextRef;
   /** before the answer, or the check after it; the hint's picture while the hint is up and has one */

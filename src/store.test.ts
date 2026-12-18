@@ -1,4 +1,8 @@
+import { act } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { ACCOUNT_VERSION, PROGRESS_VERSION, mergeAccount, mergeProgress, parseProgress } from "@/lessons/engine";
+import type { Account, Done, Progress, Run, Tally } from "@/lessons/engine";
+import { ACCOUNT_NAME, PROGRESS_NAME, storedAccount, storedProgress } from "@/lib/lessons";
 import { STORE_KEY, STORE_VERSION, emptyStored, loadStored, parseStored, saveStored, useStore } from "@/lib/store";
 import { FALLBACK_LANGUAGE, LANGUAGES, startLanguage } from "@/lib/site";
 import { resolveMotion } from "@/lib/motion";
@@ -9,7 +13,7 @@ afterEach(() => {
   useStore.setState(emptyStored());
 });
 
-const record = (extra: object = {}) => JSON.stringify({ version: STORE_VERSION, settings: { lang: "en", reducedMotion: true }, progress: { "addition/lesson": { done: true } }, ...extra });
+const kept = (extra: object = {}) => JSON.stringify({ version: STORE_VERSION, settings: { lang: "en", reducedMotion: true }, progress: { "addition/lesson": { done: true } }, ...extra });
 
 describe("The record of the reader", () => {
   it("lives under one key, and carries its version inside", () => {
@@ -19,7 +23,7 @@ describe("The record of the reader", () => {
   });
 
   it("reads back what was kept", () => {
-    expect(parseStored(record())).toEqual({ version: STORE_VERSION, settings: { lang: "en", reducedMotion: true }, progress: { "addition/lesson": { done: true } } });
+    expect(parseStored(kept())).toEqual({ version: STORE_VERSION, settings: { lang: "en", reducedMotion: true }, progress: { "addition/lesson": { done: true } } });
   });
 
   it("reads nothing as an empty record", () => {
@@ -28,7 +32,7 @@ describe("The record of the reader", () => {
   });
 
   it("reads a record of another version as empty: an old one, a future one, none", () => {
-    for (const version of [0, 2, 99, "1", null]) expect(parseStored(record({ version })), String(version)).toEqual(emptyStored());
+    for (const version of [0, 2, 99, "1", null]) expect(parseStored(kept({ version })), String(version)).toEqual(emptyStored());
     expect(parseStored(JSON.stringify({ settings: { lang: "en" } }))).toEqual(emptyStored());
   });
 
@@ -98,6 +102,115 @@ describe("The store of settings and progress", () => {
     expect(useStore.getState().progress).toEqual({});
     expect(useStore.getState().settings.lang).toBe("fr");
     expect(parseStored(window.localStorage.getItem(STORE_KEY)).progress).toEqual({});
+  });
+});
+
+/** a small seeded source of whole numbers, for the checks over 1000 shuffled records */
+function source(seed: number) {
+  let state = seed + 1;
+  return (below: number) => {
+    state = (state * 1103515245 + 12345) % 2147483648;
+    return state % below;
+  };
+}
+
+const finished = (day: string, seed = 1): Done => ({ form: "lesson", seed, day, examples: [{ key: "a", hinted: false }] });
+const record = (done: Record<string, Done>, open: Record<string, Run> = {}): Progress => ({ version: PROGRESS_VERSION, open, done });
+const tally = (seen: number, last: number): Tally => ({ seen, helped: 0, last, recent: [false] });
+const account = (facts: Record<string, Tally>, lessons: number): Account => ({ version: ACCOUNT_VERSION, lessons, facts, splits: {} });
+const run = (step: number, seed = 5): Run => ({ seed, step, phase: "asking", wrong: 0, hintShown: false, hinted: [], slipped: [], tasks: [], feedback: null });
+
+describe("Two tabs on one device", () => {
+  it("do not write over each other's finished lessons: a tab that has been open for long keeps what the other kept", () => {
+    const { setProgress } = useStore.getState();
+    setProgress(PROGRESS_NAME, record({ "addition/lesson": finished("2026-12-01") }));
+    // the other tab started before that lesson was finished and knows only its own
+    useStore.setState({ progress: {} });
+    setProgress(PROGRESS_NAME, record({ "subtraction/lesson": finished("2026-12-02") }));
+    const inBrowser = parseProgress(parseStored(window.localStorage.getItem(STORE_KEY)).progress[PROGRESS_NAME]);
+    expect(Object.keys(inBrowser.done).sort()).toEqual(["addition/lesson", "subtraction/lesson"]);
+    // and the tab itself now knows both
+    expect(Object.keys(storedProgress().done).sort()).toEqual(["addition/lesson", "subtraction/lesson"]);
+  });
+
+  it("do not write over each other's account of examples: what was seen only goes up", () => {
+    const { setProgress } = useStore.getState();
+    setProgress(ACCOUNT_NAME, account({ "g:1": tally(3, 3), "g:2": tally(1, 1) }, 3));
+    useStore.setState({ progress: {} });
+    setProgress(ACCOUNT_NAME, account({ "g:2": tally(2, 2), "g:3": tally(1, 1) }, 2));
+    const now = storedAccount();
+    expect(now.facts["g:1"].seen).toBe(3);
+    expect(now.facts["g:2"].seen).toBe(2);
+    expect(now.facts["g:3"].seen).toBe(1);
+    expect(now.lessons).toBe(3);
+  });
+
+  it("do not write over the progress when one of them only changes a setting", () => {
+    useStore.getState().setProgress(PROGRESS_NAME, record({ "addition/lesson": finished("2026-12-01") }));
+    useStore.setState({ progress: {} });
+    useStore.getState().setLang("fr");
+    expect(Object.keys(parseProgress(parseStored(window.localStorage.getItem(STORE_KEY)).progress[PROGRESS_NAME]).done)).toEqual(["addition/lesson"]);
+    expect(parseStored(window.localStorage.getItem(STORE_KEY)).settings.lang).toBe("fr");
+  });
+
+  it("take up what the other wrote when the browser says the record changed", () => {
+    useStore.getState().setProgress(PROGRESS_NAME, record({ "addition/lesson": finished("2026-12-01") }));
+    const other = { version: STORE_VERSION, settings: { lang: "ko", reducedMotion: null }, progress: { [PROGRESS_NAME]: record({ "multiplication/lesson": finished("2026-12-03") }) } };
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: STORE_KEY, newValue: JSON.stringify(other) }));
+    });
+    expect(Object.keys(storedProgress().done).sort()).toEqual(["addition/lesson", "multiplication/lesson"]);
+    expect(useStore.getState().settings.lang).toBe("ko");
+  });
+
+  it("let another key of the browser be, and take an emptied record as a reset", () => {
+    useStore.getState().setProgress(PROGRESS_NAME, record({ "addition/lesson": finished("2026-12-01") }));
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "something-else", newValue: "{}" }));
+    });
+    expect(Object.keys(storedProgress().done)).toEqual(["addition/lesson"]);
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: STORE_KEY, newValue: JSON.stringify(emptyStored()) }));
+    });
+    expect(storedProgress().done).toEqual({});
+  });
+
+  it("keep the run in hand, finish what was finished, and keep the later day of a lesson finished in both", () => {
+    const stored = record({ x: finished("2026-12-05", 1), y: finished("2026-12-01", 2) }, { z: run(4), w: run(2) });
+    const mine = record({ x: finished("2026-12-02", 3), y: finished("2026-12-09", 4), w: finished("2026-12-09", 6) }, { z: run(1, 9) });
+    const merged = mergeProgress(stored, mine);
+    // the later day stands
+    expect(merged.done.x.seed).toBe(1);
+    expect(merged.done.y.seed).toBe(4);
+    // the run of the tab in hand stands over the other's run of the same occasion
+    expect(merged.open.z).toEqual(run(1, 9));
+    // a run that the writing tab has just finished is not brought back from the other record
+    expect(merged.open.w).toBeUndefined();
+  });
+
+  it("only grow, whatever the two records are, on 1000 shuffled pairs: nothing finished or seen is lost, and a join of a record with itself is itself", () => {
+    for (let n = 0; n < 1000; n++) {
+      const pick = source(n);
+      const keys = ["a", "b", "c", "d", "e"];
+      const some = (flag: number) => keys.filter((_, i) => pick(flag) === 0 || i === pick(keys.length));
+      const side = () => record(Object.fromEntries(some(2).map((key) => [key, finished(`2026-12-0${1 + pick(9)}`, pick(50))])), Object.fromEntries(some(3).map((key) => [key, run(pick(5), pick(50))])));
+      const stored = side();
+      const mine = side();
+      const merged = mergeProgress(stored, mine);
+      for (const key of [...Object.keys(stored.done), ...Object.keys(mine.done)]) expect(merged.done[key], `pair ${n} ${key}`).toBeDefined();
+      for (const key of Object.keys(mine.open)) expect(merged.open[key], `pair ${n} ${key}`).toEqual(mine.open[key]);
+      expect(mergeProgress(stored, stored)).toEqual(stored);
+
+      const facts = () => Object.fromEntries(some(2).map((key) => [key, tally(1 + pick(9), pick(30))]));
+      const one = account(facts(), pick(30));
+      const two = account(facts(), pick(30));
+      const both = mergeAccount(one, two);
+      expect(both.lessons).toBeGreaterThanOrEqual(Math.max(one.lessons, two.lessons));
+      for (const id of new Set([...Object.keys(one.facts), ...Object.keys(two.facts)])) {
+        expect(both.facts[id].seen, `pair ${n} ${id}`).toBe(Math.max(one.facts[id]?.seen ?? 0, two.facts[id]?.seen ?? 0));
+      }
+      expect(mergeAccount(one, one)).toEqual(one);
+    }
   });
 });
 

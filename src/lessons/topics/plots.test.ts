@@ -4,7 +4,7 @@ import type { Progress } from "@/lessons/engine";
 import { cameraFor, screenOf } from "@/world/cameras";
 import { KERB_WIDTH, PLOT_MOST, describe as sceneOf, extentOf } from "@/world/vocabulary";
 import type { Item, Picture, Vec2, Word } from "@/world/vocabulary";
-import { HOUSE_WHICH, LAWN_WIDTH, PLOTS, ROW_GAP, SAMPLE_SEEDS, SITE_GAP, builtCount, builtOf, houseDone, housePartsOf, lawnId, layoutOf, lessonDone, onSite, plotOf, plotOfTap, sampleSize, siteSizeOf, villagePicture, yardSize } from "./plots";
+import { HOUSE_WHICH, LAWN_WIDTH, PLOTS, ROW_GAP, SITE_GAP, builtCount, builtOf, houseDone, housePartsOf, lawnId, layoutOf, lessonDone, onSite, plotAnchors, plotOf, plotOfTap, siteOf, siteSizeOf, topicSize, villagePicture } from "./plots";
 import type { HouseWhich, PartsOf } from "./plots";
 
 /**
@@ -27,7 +27,9 @@ function built(...houses: [topic: string, which: HouseWhich, seed: number, examp
 
 type Block = Extract<Item, { kind: "block" }>;
 const blocksOf = (picture: Picture): Block[] => sceneOf(picture).items.filter((i): i is Block => i.kind === "block");
-const key = (b: Block, dx = 0, dz = 0) => `${b.material}:${b.at[0] + dx},${b.at[1]},${b.at[2] + dz}`;
+// a place is compared to the hundredth of a block: a shift by a fraction leaves the noise of floating point in the last digits
+const near = (x: number) => Math.round(x * 100) / 100;
+const key = (b: Block, dx = 0, dz = 0) => `${b.material}:${near(b.at[0] + dx)},${b.at[1]},${near(b.at[2] + dz)}`;
 const plotsOf = (picture: Picture): Extract<Word, { word: "plot" }>[] => picture.filter((w): w is Extract<Word, { word: "plot" }> => w.word === "plot");
 
 /** the box of a site on the ground */
@@ -225,7 +227,6 @@ describe("A house built stands on its plot, whole", () => {
       const reach = seed === 500 ? 12 : 3;
       return [{ word: "build", parts: [{ kind: "block", material: "stone", at: [-reach, 1, 0] }, { kind: "block", material: "stone", at: [reach, 1, 0] }], placed: 2, building: 0 }];
     };
-    expect(SAMPLE_SEEDS).toBeLessThan(500);
     const before = siteSizeOf(emptyProgress(), wide);
     const after = siteSizeOf(built(["addition", "a", 500]), wide);
     expect(after[0]).toBeGreaterThan(before[0]);
@@ -238,11 +239,34 @@ describe("A house built stands on its plot, whole", () => {
     expect(named.x[1]).toBeLessThanOrEqual(area.x1);
   });
 
-  it("takes the size of a house from the topic when the topic says it, and from the house when it does not", () => {
-    const parts: PartsOf = () => [{ word: "build", parts: [{ kind: "block", material: "stone", at: [0, 1, 0] }], placed: 1, building: 0 }];
-    expect(sampleSize(PLOTS[0], parts)).toEqual(yardSize(parts(PLOTS[0], "a", 0) as Picture));
-    expect(sampleSize({ ...PLOTS[0], size: (which) => (which === "a" ? [9, 6] : [7, 8]) }, parts)).toEqual([9, 8]);
-    expect(sampleSize(PLOTS[0], () => null)).toBeNull();
+  it("takes the size of a site from what the topic of the houses says (`houseSize`) with the room inside the rim, and tries no seeds", () => {
+    expect(siteOf([14, 9])).toEqual([Math.ceil(14 + 2 * (KERB_WIDTH + 0.2)), Math.ceil(9 + 2 * (KERB_WIDTH + 0.2))]);
+    expect(topicSize({ ...PLOTS[0], size: (which) => (which === "a" ? [9, 6] : [7, 8]) })).toEqual(siteOf([9, 8]));
+    for (const plot of PLOTS) {
+      const size = topicSize(plot);
+      for (const which of HOUSE_WHICH) {
+        const [wide, deep] = plot.size(which);
+        expect(Number.isInteger(wide) && Number.isInteger(deep), plot.id).toBe(true);
+        expect(size[0], plot.id).toBeGreaterThanOrEqual(siteOf([wide, deep])[0]);
+        expect(size[1], plot.id).toBeGreaterThanOrEqual(siteOf([wide, deep])[1]);
+      }
+      // the site of the village is the biggest of the topics', whole blocks, with no house built
+      expect(siteSizeOf(emptyProgress())[0]).toBeGreaterThanOrEqual(size[0]);
+      expect(siteSizeOf(emptyProgress())[1]).toBeGreaterThanOrEqual(size[1]);
+    }
+  });
+
+  it("names for each theme one point of the scene for its label, halfway between the signs of its two sites, and none for a lawn", () => {
+    const anchors = plotAnchors(villagePicture(emptyProgress()));
+    expect(anchors.map((a) => a.id)).toEqual(["addition", "multiplication"]);
+    const layout = layoutOf(siteSizeOf(emptyProgress()));
+    anchors.forEach((anchor, row) => {
+      const [ax] = layout.site(row, "a");
+      const [bx] = layout.site(row, "b");
+      expect(anchor.at[0]).toBeCloseTo((ax + bx) / 2, 6);
+      expect(anchor.at[1]).toBeGreaterThan(1);
+    });
+    expect(plotAnchors([])).toEqual([]);
   });
 
   it("puts a house by the middle of all it names, nothing left out, and moves what has a place of its own", () => {

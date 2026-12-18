@@ -1,10 +1,10 @@
 import { builtHouses, occasionKey } from "@/lessons/engine";
 import type { Progress } from "@/lessons/engine";
 import { topicOf } from "@/lessons/topics";
-import { KERB_WIDTH, PLOT_LEAST, PLOT_MOST, PILE_START, extentOf } from "@/world/vocabulary";
-import type { Picture, Vec2, Word } from "@/world/vocabulary";
-import { houseFinale as addsubFinale, houseParts as addsubParts } from "./house-addsub";
-import { houseFinale as multFinale, houseParts as multParts } from "./house-mult";
+import { KERB_WIDTH, PLOT_LEAST, PLOT_MOST, PILE_START, extentOf, plotAnchor } from "@/world/vocabulary";
+import type { Anchor, Picture, Vec2, Vec3, Word } from "@/world/vocabulary";
+import { houseFinale as addsubFinale, houseParts as addsubParts, houseSize as addsubSize } from "./house-addsub";
+import { houseFinale as multFinale, houseParts as multParts, houseSize as multSize } from "./house-mult";
 
 /**
  * the plots of the village (docs/story-pack-k1/41-village.md): the ground of the themes the child can go to. a plot
@@ -36,13 +36,13 @@ export type Plot = {
   readonly parts: HouseParts | null;
   /** the finished house with the cat of the reward, which is what the village shows at night; the house is the same as `parts` */
   readonly finale: HouseParts | null;
-  /** the ground a house of the topic takes with all its yard, when the topic of the houses says it (`houseSize`); null when it does not, and the size is then read off the house (`yardSize`) */
-  readonly size: ((which: HouseWhich) => Vec2) | null;
+  /** the ground the biggest house of the topic takes with all its yard, as the topic of the houses says it (`houseSize`): whole blocks, without the room round the yard inside the rim of the site (`siteOf` adds it) */
+  readonly size: (which: HouseWhich) => Vec2;
 };
 
 export const PLOTS: readonly Plot[] = [
-  { id: "addition", lessons: ["addition", "subtraction"], houses: "addition", parts: addsubParts, finale: addsubFinale, size: null },
-  { id: "multiplication", lessons: ["multiplication"], houses: "multiplication", parts: multParts, finale: multFinale, size: null },
+  { id: "addition", lessons: ["addition", "subtraction"], houses: "addition", parts: addsubParts, finale: addsubFinale, size: (which) => addsubSize(which) },
+  { id: "multiplication", lessons: ["multiplication"], houses: "multiplication", parts: multParts, finale: multFinale, size: (which) => multSize(which) },
 ];
 
 /** the plot an address names: by its own name or by the name of one of its lessons; null when the village has no such plot */
@@ -61,8 +61,6 @@ export const LAWN_WIDTH = 6;
 export const VILLAGE_Z = 2;
 /** the size of a site when no house says what it needs */
 export const SITE_LEAST: Vec2 = [5, 5];
-/** how many seeds of each house are tried to find the most room a house of a topic may take */
-export const SAMPLE_SEEDS = 40;
 
 /** the id of the lawn after the plots, counted from the plots there are: the third plot of the village, the fourth */
 export const lawnId = (row: number): string => `lawn-${PLOTS.length + 1 + row}`;
@@ -195,30 +193,30 @@ const biggest = (sizes: readonly (Vec2 | null)[]): Vec2 | null => {
 
 const yardOfHouse = (house: Picture | null): Vec2 | null => (house ? yardSize(house) : null);
 
-/** what the houses a topic can make take: what the topic says, or else the most of the seeds tried */
-export function sampleSize(plot: Plot, partsOf: PartsOf): Vec2 | null {
-  const sizes = HOUSE_WHICH.flatMap((which) => (plot.size ? [plot.size(which)] : Array.from({ length: SAMPLE_SEEDS }, (_, seed) => yardOfHouse(partsOf(plot, which, seed)))));
-  return biggest(sizes);
+/** the ground of a site for a yard of the size a topic says: the yard and the room round it inside the rim, whole blocks */
+export const siteOf = ([wide, deep]: Vec2): Vec2 => [Math.ceil(round(wide + 2 * YARD_PAD)), Math.ceil(round(deep + 2 * YARD_PAD))];
+
+/** what the houses a topic can make take, which the topic of the houses says (`houseSize`): the most of its two houses */
+export function topicSize(plot: Plot): Vec2 {
+  return biggest(HOUSE_WHICH.map((which) => siteOf(plot.size(which)))) ?? SITE_LEAST;
 }
 
 /** what the houses that were built take, each from the seed and the examples it was built from */
 const builtSize = (plot: Plot, partsOf: PartsOf, built: readonly Built[]): Vec2 | null => biggest(built.map((b) => yardOfHouse(partsOf(plot, b.which, b.seed, b.examples))));
 
 const clampSite = (n: number): number => Math.min(PLOT_MOST, Math.max(PLOT_LEAST, n));
-const sampled = new WeakMap<PartsOf, Map<string, Vec2 | null>>();
+const topicSizes = new Map<string, Vec2>();
 
 /**
  * the size of the site of every plot of the village: the ground the biggest house of any plot takes with its yard, so
- * that the sites are alike and every house stands whole on its own. the houses a topic can make are sampled once; a
- * house built from a seed that was not sampled is measured as well, so no house is ever left without room
+ * that the sites are alike and every house stands whole on its own. what a topic can make is what its houses say
+ * (`houseSize`), asked once; a house that was built is measured as well, so no house is ever left without room
  */
 export function siteSizeOf(progress: Progress, partsOf: PartsOf = housePartsOf): Vec2 {
-  const cache = sampled.get(partsOf) ?? new Map<string, Vec2 | null>();
-  sampled.set(partsOf, cache);
   const sizes: (Vec2 | null)[] = [SITE_LEAST];
   for (const plot of PLOTS) {
-    if (!cache.has(plot.id)) cache.set(plot.id, sampleSize(plot, partsOf));
-    sizes.push(cache.get(plot.id) ?? null, builtSize(plot, partsOf, builtOf(progress, plot)));
+    if (!topicSizes.has(plot.id)) topicSizes.set(plot.id, topicSize(plot));
+    sizes.push(topicSizes.get(plot.id) ?? null, builtSize(plot, partsOf, builtOf(progress, plot)));
   }
   const [wide, deep] = biggest(sizes) ?? SITE_LEAST;
   return [clampSite(wide), clampSite(deep)];
@@ -244,6 +242,19 @@ export function villagePicture(progress: Progress, partsOf: PartsOf = houseParts
   });
   PLOTS.forEach((_, row) => words.push({ word: "plot", at: layout.lawn(row), size: layout.lawnSize, id: lawnId(row), state: "lawn" }));
   return words;
+}
+
+/**
+ * the points of the scene where the village hangs the name of each theme (the place over the signs of its two sites, `plotAnchor`):
+ * one for a theme, halfway between its two signs. a lawn has none. the page asks the world where each lands on the screen
+ */
+export function plotAnchors(picture: Picture): Anchor[] {
+  return PLOTS.flatMap((plot) => {
+    const signs = picture.flatMap((word) => (word.word === "plot" && word.id === plot.id ? [plotAnchor(word)] : []));
+    if (signs.length === 0) return [];
+    const middle = (axis: 0 | 1 | 2): number => signs.reduce((sum, at) => sum + at[axis], 0) / signs.length;
+    return [{ id: plot.id, at: [middle(0), middle(1), middle(2)] as Vec3 }];
+  });
 }
 
 /** the plot a tap of the world means: a plot of the village, not a lawn; null for any other tap */

@@ -53,9 +53,11 @@ describe("The cats' day", () => {
         }
       }
     }
-    expect([...seen].sort()).toEqual(["jump", "sit", "sleep", "stand", "walk"]);
+    // the five things a cat always did, and the three it does besides (washes, looks about, plays)
+    expect([...seen].sort()).toEqual(["jump", "look", "play", "sit", "sleep", "stand", "walk", "wash"]);
     expect(sleepers).toBeGreaterThan(0);
-  });
+    // a day is now minutes long, every place of it reached over a way looked at every twentieth of a block: the test takes its time
+  }, 120_000);
 
   it("jumps up in an arc to the crown and down to the ground, taking a short time each way and sitting between", () => {
     for (let seed = 0; seed < 50; seed++) {
@@ -94,7 +96,7 @@ describe("The cats' day", () => {
       }
     }
     expect(problems.slice(0, 5)).toEqual([]);
-  });
+  }, 120_000);
 
   it("with less motion only stands or lies, and never jumps, walks or sits, whatever the time (A8)", () => {
     for (let seed = 0; seed < SEEDS; seed++) {

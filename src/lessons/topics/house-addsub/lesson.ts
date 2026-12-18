@@ -151,7 +151,10 @@ export function houseFinale(which: Which, seed = 0, examples?: readonly string[]
 }
 
 /** the ground the finished house takes with its yard and fence, in blocks: the width and the depth. pure; the same for every seed and both houses */
-export function houseSize(which: Which): Vec2 {
+export function houseSize(which: Which, seed?: number, examples?: readonly string[]): Vec2 {
+  // the yard is the same for every seed, every list of examples and both houses: the garden is inside the fence
   void which;
+  void seed;
+  void examples;
   return houseExtent();
 }

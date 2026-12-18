@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Actions, Button, Caption, Stack, Tag, Text } from "@kit/index";
+import { Button, Caption, Cells, Stack, Text } from "@kit/index";
 import type { LessonSpec } from "@/lessons/engine";
 import { exampleTable, registryTable, seenOf, useAccount } from "@/lib/examples";
 import type { ExampleItem } from "@/lib/examples";
@@ -66,16 +66,16 @@ export function GrownupExamples({ specs }: { specs?: readonly LessonSpec[] }) {
   );
 }
 
-/** the examples of one list side by side, wrapping by the width of the screen (the kit's row of actions: it has no closer grid), or a line saying there are none */
+/** the examples of one list in close cells that are only read, wrapping onto the next row by the width of the screen (the kit's `Cells`), or a line saying there are none */
 function Grid({ items, text, empty, part }: { items: readonly ExampleItem[]; text: (item: ExampleItem) => string; empty: string; part: string }) {
   if (!items.length) return <Caption>{empty}</Caption>;
   return (
-    <Actions role="list" data-part={part}>
+    <Cells role="list" data-part={part}>
       {items.map((item) => (
-        <Tag role="listitem" key={item.id}>
+        <span role="listitem" key={item.id}>
           {text(item)}
-        </Tag>
+        </span>
       ))}
-    </Actions>
+    </Cells>
   );
 }

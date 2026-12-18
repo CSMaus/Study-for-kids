@@ -38,11 +38,39 @@ const jittered = (rng: () => number, lump: Lump): Lump => ({
   at: [lump.at[0] + between(rng, -SHIFT, SHIFT), lump.at[1], lump.at[2] + between(rng, -SHIFT, SHIFT)],
 });
 
+/** two faces that look the same way and lie nearer than this (a hundredth is what the depth buffer cannot tell apart, so this is well more) are moved apart by `NUDGE` */
+const CLEAR = 0.03;
+const NUDGE = 0.04;
+const SETTLE_PASSES = 12;
+const AXES = [0, 1, 2] as const;
+
+/** the lumps and flowers moved, a little and only along the ground, so that no face of one is in the plane of a face of an earlier one: the faces that share a plane flicker as the camera turns */
+function settled(leaves: Lump[], dots: Dot[]): BushShape {
+  const boxes = [...leaves, ...dots.map((d): Lump => ({ size: [d.size, d.size, d.size], at: d.at }))].map((b) => ({ size: b.size, at: [...b.at] as [number, number, number] }));
+  for (let pass = 0; pass < SETTLE_PASSES; pass++) {
+    let moved = false;
+    for (let i = 1; i < boxes.length; i++) {
+      for (let j = 0; j < i; j++) {
+        for (const axis of AXES) {
+          // the first lump stands on the ground, and nothing is moved along the height under it
+          const faces = [-1, 1].map((sign) => Math.abs(boxes[i].at[axis] + (sign * boxes[i].size[axis]) / 2 - (boxes[j].at[axis] + (sign * boxes[j].size[axis]) / 2)));
+          if (faces.some((gap) => gap < CLEAR)) {
+            boxes[i].at[axis] += NUDGE;
+            moved = true;
+          }
+        }
+      }
+    }
+    if (!moved) break;
+  }
+  return { leaves: leaves.map((l, i) => ({ size: l.size, at: boxes[i].at })), dots: dots.map((d, i) => ({ ...d, at: boxes[leaves.length + i].at })) };
+}
+
 /** the lumps and flowers of the bush standing at a place */
 export function bushShape(at: Vec2, tall: boolean): BushShape {
   const rng = makeRng(seedOf(`bush ${at[0]},${at[1]}`));
   const leaves = (tall ? [...LOW, TALL_TOP] : LOW).map((lump) => jittered(rng, lump));
   const spots = tall ? [...DOTS, TALL_DOT] : DOTS;
   const dots = spots.map((spot, i): Dot => ({ size: DOT_SIZE, at: spot, white: (i + Math.floor(rng() * 2)) % 2 === 0 }));
-  return { leaves, dots };
+  return settled(leaves, dots);
 }

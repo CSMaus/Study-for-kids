@@ -16,6 +16,7 @@ import {
   emptySandbox,
   flatBed,
   flatWall,
+  highlightOf,
   bedLine,
   place,
   plant,
@@ -303,6 +304,56 @@ describe("The word for rows", () => {
     expect([1, 2, 8].map((n) => rowForm(n, "en"))).toEqual(["one", "many", "many"]);
     expect([1, 2, 8].map((n) => rowForm(n, "fr"))).toEqual(["one", "many", "many"]);
     expect([1, 2, 8].map((n) => rowForm(n, "ko"))).toEqual(["many", "many", "many"]);
+  });
+});
+
+describe("The frame under a mouse that rests on a place", () => {
+  it("is where a press would put a block (green), take a block away (pink) or grow a flower (white), and is none where a press would change nothing, on 1000 seeds", () => {
+    for (let seed = 0; seed < SEEDS_OF_PLAY; seed++) {
+      const rng = makeRng(seed);
+      const pick = <T,>(list: readonly T[]): T => list[Math.floor(rng() * list.length)];
+      let state = emptySandbox(pick(SUPPLIES));
+      for (let step = 0; step < 40; step++) {
+        const mode = pick(MODES);
+        const material = pick(SANDBOX_MATERIALS);
+        const face = pick([[0, 1, 0], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1]] as const);
+        const flower = state.flowers.length > 0 && rng() < 0.3 ? pick(state.flowers) : null;
+        const tap: Tap = flower
+          ? { kind: "item", key: sceneOf(sandboxPicture(state)).items.find((i) => i.kind === "flower" && i.at[0] === flower[0] && i.at[2] === flower[1])!.key, cell: [flower[0], flower[1]], normal: [0, 1, 0] }
+          : state.blocks.length > 0 && rng() < 0.6
+            ? onBlock(state, pick(state.blocks).cell, face)
+            : ground(Math.floor(rng() * 9) - 4, Math.floor(rng() * 5) - 2);
+        const frame = highlightOf(state, mode, material, tap);
+        const after = touch(state, mode, material, tap);
+        const where = `${seed} ${step} ${mode}`;
+        // a frame where a press does something, and only there
+        expect(frame === null, where).toBe(after === state);
+        if (frame) {
+          const added = after.blocks.filter((b) => !state.blocks.some((o) => o.cell.join() === b.cell.join()));
+          const taken = state.blocks.filter((b) => !after.blocks.some((o) => o.cell.join() === b.cell.join()));
+          const planted = after.flowers.filter((f) => !state.flowers.some((o) => o.join() === f.join()));
+          const pulled = state.flowers.filter((f) => !after.flowers.some((o) => o.join() === f.join()));
+          if (mode === "build") {
+            expect(added, where).toHaveLength(1);
+            expect(frame, where).toEqual({ cell: [added[0].cell[0], added[0].cell[2], added[0].cell[1]], tone: "good" });
+          } else if (mode === "plant") {
+            expect(planted, where).toHaveLength(1);
+            expect(frame, where).toEqual({ cell: [planted[0][0], planted[0][1]], tone: "soft" });
+          } else if (taken.length > 0) {
+            expect(frame, where).toEqual({ cell: [taken[0].cell[0], taken[0].cell[2], taken[0].cell[1]], tone: "warn" });
+          } else {
+            expect(pulled, where).toHaveLength(1);
+            expect(frame, where).toEqual({ cell: [pulled[0][0], pulled[0][1]], tone: "warn" });
+          }
+        }
+        state = after;
+      }
+    }
+  });
+
+  it("has no frame for a plot, nor when the mouse has left the picture", () => {
+    expect(highlightOf(emptySandbox(), "build", "stone", null)).toBeNull();
+    expect(highlightOf(emptySandbox(), "build", "stone", { kind: "plot", id: "addition" })).toBeNull();
   });
 });
 

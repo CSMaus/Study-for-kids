@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { auditBalance, auditSpec, buildLesson, capacity, entryText, factOf, fillEntry, holds, idsOf, placesIn, solveEntry } from "@/lessons/engine";
+import { auditBalance, auditSpec, buildLesson, capacity, entryText, factOf, fillEntry, fillLine, holds, idsOf, placesIn, solveEntry } from "@/lessons/engine";
 import type { Picture } from "@/lessons/engine";
 import { APPROVED_LANGUAGES, approvedTextProblems } from "@/test/approved";
 import { countItems, describe as sceneOf } from "@/world/vocabulary";
@@ -181,12 +181,24 @@ describe("The entry of every step of the lesson of subtraction (E13)", () => {
 });
 
 describe("The condition of the first step of the lesson of subtraction", () => {
-  it("stands in two lines in every language, the numbers of the whole and of the frames first, and what is to be taken away after", () => {
+  it("stands in two lines in every language: what is done and what the picture shows, without numbers, and then the numbers of the two frames and of what is to be taken away", () => {
     for (const [lang, lines] of Object.entries(texts)) {
       const parts = lines["sub.1.condition"].split("\n");
       expect(parts, lang).toHaveLength(2);
-      expect(placesIn(parts[0]).sort(), lang).toEqual(["a", "e"]);
-      expect(placesIn(parts[1]), lang).toEqual(["b"]);
+      expect(placesIn(parts[0]), lang).toEqual([]);
+      expect(parts[0], lang).not.toMatch(/\d/);
+      expect(placesIn(parts[1]).sort(), lang).toEqual(["b", "e"]);
+    }
+  });
+
+  it("stands in two lines at every other step as well, the first without a number, in every language", () => {
+    for (const [lang, lines] of Object.entries(texts)) {
+      for (const id of ["sub.2.visible.condition", "sub.2.covered.condition", "sub.numbers.condition"]) {
+        const parts = lines[id].split("\n");
+        expect(parts, `${lang} ${id}`).toHaveLength(2);
+        expect(placesIn(parts[0]), `${lang} ${id}`).toEqual([]);
+        expect(parts[0], `${lang} ${id}`).not.toMatch(/\d/);
+      }
     }
   });
 });
@@ -301,6 +313,47 @@ describe("The pictures of the lesson of subtraction", () => {
     }
   });
 
+  /** the picture and the condition say the same (the third round): the frames of a picture are the frames the text names */
+  const framesIn = (picture: Picture) => picture.filter((item) => item.word === "frame10").length;
+
+  it("hold, before the answer, the frames the condition names: two at the first step, one at the second (the second frame is said to be taken away), none but a chest at numbers, on 1000 seeds", () => {
+    for (const lesson of lessons) {
+      for (const step of lesson.steps) {
+        const where = `seed ${lesson.seed} step ${step.index + 1}`;
+        if (step.level === "numbers") {
+          expect(framesIn(step.before), where).toBe(0);
+          expect(texts.ru[step.hint.id], where).toContain("две рамки");
+          expect(framesIn(step.hintPicture!), where).toBe(2);
+        } else if (step.asks === "k") {
+          expect(texts.ru[step.condition.id], where).toContain("в двух рамках");
+          expect(framesIn(step.before), where).toBe(2);
+        } else {
+          expect(texts.ru[step.condition.id], where).toContain("Вторую рамку убрали");
+          expect(framesIn(step.before), where).toBe(1);
+          expect(framesIn(step.after), where).toBe(1);
+          if (step.hintPicture) expect(framesIn(step.hintPicture), where).toBe(1);
+        }
+      }
+    }
+  });
+
+  it("send the blocks of the second frame away first at numbers, and the others of the first frame after, in the picture that follows the right answer", () => {
+    for (const lesson of lessons) {
+      for (const step of lesson.steps.filter((s) => s.level === "numbers")) {
+        const { e } = lesson.tasks[step.taskIndex].numbers;
+        const where = `seed ${lesson.seed}`;
+        const second = blocksOf(step.hintPicture!).filter(inSecondFrame);
+        const first = scene(step.after).leaveFirst;
+        // the keys that leave first are the blocks of the second frame, all of them and no other
+        expect(first.size, where).toBe(e);
+        expect([...first].sort(), where).toEqual(second.map((b) => b.key).sort());
+        // and the blocks of the first frame that go are not among them, so that they go after the pause
+        const gone = blocksOf(step.hintPicture!).filter((b) => !keys(blocksOf(step.after)).has(b.key));
+        expect(gone.filter((b) => !first.has(b.key)).length, where).toBe(lesson.tasks[step.taskIndex].numbers.k);
+      }
+    }
+  });
+
   it("name only numbers the task has, and never the asked number before the answer at covered and numbers", () => {
     for (const lesson of lessons) {
       for (const step of lesson.steps) {
@@ -317,7 +370,35 @@ describe("The pictures of the lesson of subtraction", () => {
 describe("The texts of the lesson of subtraction", () => {
   it("are whole in the four languages, use every line, and have no line the lesson does not use", () => {
     const files = Object.fromEntries(APPROVED_LANGUAGES.map((code) => [code, { lines: texts[code] }]));
-    expect(approvedTextProblems(files, idsOf(subtractionLesson, 200))).toEqual([]);
+    // the lines that name the two frames of a picture are used by the page, not by a step
+    expect(approvedTextProblems(files, [...idsOf(subtractionLesson, 200), "frame.first", "frame.second"])).toEqual([]);
+  });
+
+  it("says in the hint of the level of numbers what is in each frame, what is taken away, and how much more from the first, with the numbers of the task, on 1000 seeds (F4-TEXTS.md, item 8)", () => {
+    for (let seed = 0; seed < SEEDS; seed++) {
+      const lesson = buildLesson(subtractionLesson, seed);
+      for (const step of lesson.steps.filter((s) => s.level === "numbers")) {
+        const { b, e, k } = lesson.tasks[step.taskIndex].numbers;
+        expect(step.hint.values, `seed ${seed}`).toEqual({ e, b, k });
+        expect(fillLine(texts.ru[step.hint.id], step.hint.values), `seed ${seed}`).toBe(
+          `Блоки выложены в две рамки. Блоков в первой рамке: 10. Блоков во второй рамке: ${e}. Сначала убери все блоки из второй рамки. Надо убрать ${b}, значит из первой рамки убери ещё ${k}.`,
+        );
+      }
+    }
+  });
+
+  it("tells the first step as the task has it: the intro names the order, the numbers line says 'to take away', the question asks 'how many more from the first frame', the hint tells what the dots show", () => {
+    for (let seed = 0; seed < 50; seed++) {
+      const lesson = buildLesson(subtractionLesson, seed);
+      const step = lesson.steps[0];
+      const { b, e } = lesson.tasks[step.taskIndex].numbers;
+      expect(fillLine(texts.ru[step.condition.id], step.condition.values)).toBe(
+        `Убираем каменные блоки. Блоки стоят в двух рамках. Сначала уберём все блоки из второй рамки, потом остальные из первой.\nБлоков в первой рамке: 10. Блоков во второй рамке: ${e}. Надо убрать блоков: ${b}.`,
+      );
+      expect(texts.ru[step.question.id]).toBe("Сколько блоков ещё надо убрать из первой рамки?");
+      expect(fillLine(texts.ru[step.hint.id], step.hint.values)).toBe(`Надо убрать ${b}. Из второй рамки уберём ${e}. Число ${b} состоит из ${e} и ещё одной части. Найди её. Точки показывают число ${b}.`);
+      expect(step.hintDots).toEqual([{ rows: 2, cols: 5, filled: b }]);
+    }
   });
 
   it("have the same places of values in every language", () => {
@@ -333,8 +414,8 @@ describe("The texts of the lesson of subtraction", () => {
       if (id.endsWith(".record")) continue;
       for (const piece of line.split("\n")) expect(task, id).toContain(piece.replace(/\{\{(\w+)\}\}/g, "{$1}"));
     }
-    expect(texts.ru["sub.1.condition"].replace("\n", " ")).toBe(
-      "Каменных блоков всего: {{a}}. В первой рамке: 10. Во второй рамке: {{e}}. Надо убрать блоков: {{b}}. Сначала убираем все блоки из второй рамки.",
+    expect(texts.ru["sub.1.condition"]).toBe(
+      "Убираем каменные блоки. Блоки стоят в двух рамках. Сначала уберём все блоки из второй рамки, потом остальные из первой.\nБлоков в первой рамке: 10. Блоков во второй рамке: {{e}}. Надо убрать блоков: {{b}}.",
     );
     expect(texts.ru["sub.1.record"]).toBe("{{b}} − {{e}} = ?");
     expect(texts.ru["sub.2.record"]).toBe("10 − {{k}} = ?");

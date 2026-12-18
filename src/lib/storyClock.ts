@@ -22,10 +22,36 @@ function reduced(): boolean {
  * starts paused for a reader who asked for less motion.
  */
 export function useStoryClock(host: RefObject<HTMLElement | null>): StoryClock {
+  const [tick, setTick] = useState<Tick>({ time: 0, dt: 0 });
+  const { playing, toggle } = useStoryPlaying(host);
+
+  useEffect(() => {
+    if (!playing) return;
+    let frame = 0;
+    // the first frame after a stop only takes the time, so the stop itself is not counted
+    let last: number | null = null;
+    const loop = (now: number) => {
+      const dt = last === null ? 0 : Math.min(CAP, Math.max(0, (now - last) / 1000));
+      last = now;
+      setTick((t) => ({ time: t.time + dt, dt }));
+      frame = requestAnimationFrame(loop);
+    };
+    frame = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(frame);
+  }, [playing]);
+
+  return { time: tick.time, dt: playing ? tick.dt : 0, playing, toggle };
+}
+
+/**
+ * whether the story is in motion, and nothing else: it changes only when the reader pauses it, the tab is hidden or the
+ * story leaves the screen, so a component that draws in its own frame loop (the world) is not drawn again by the page
+ * on every frame. the time itself is then counted by that loop, from the frames it is given while this is true.
+ */
+export function useStoryPlaying(host: RefObject<HTMLElement | null>): { playing: boolean; toggle: () => void } {
   const [paused, setPaused] = useState(reduced);
   const [hidden, setHidden] = useState(() => document.hidden);
   const [seen, setSeen] = useState(true);
-  const [tick, setTick] = useState<Tick>({ time: 0, dt: 0 });
   const playing = !paused && !hidden && seen;
 
   useEffect(() => {
@@ -48,22 +74,7 @@ export function useStoryClock(host: RefObject<HTMLElement | null>): StoryClock {
     return () => watch.disconnect();
   }, [host]);
 
-  useEffect(() => {
-    if (!playing) return;
-    let frame = 0;
-    // the first frame after a stop only takes the time, so the stop itself is not counted
-    let last: number | null = null;
-    const loop = (now: number) => {
-      const dt = last === null ? 0 : Math.min(CAP, Math.max(0, (now - last) / 1000));
-      last = now;
-      setTick((t) => ({ time: t.time + dt, dt }));
-      frame = requestAnimationFrame(loop);
-    };
-    frame = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(frame);
-  }, [playing]);
-
   const toggle = useCallback(() => setPaused((v) => !v), []);
 
-  return { time: tick.time, dt: playing ? tick.dt : 0, playing, toggle };
+  return { playing, toggle };
 }

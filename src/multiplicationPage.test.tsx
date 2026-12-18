@@ -102,7 +102,9 @@ describe("The lesson of multiplication on the page of a lesson", () => {
     expect(world()!.getAttribute("data-camera")).toBe("lesson");
     expect(part("condition").textContent).toBe(say("ru", first.condition.id, first.condition.values));
     expect(part("question").textContent).toBe(say("ru", first.question.id));
-    expect(say$().textContent).toBe(say("ru", first.record.id, first.record.values));
+    // under the entry, at visible, the line that reads it: "r · c читается так: r ряда по c"
+    expect(part("note").textContent).toBe(say("ru", first.note!.id, first.note!.values));
+    expect(say$().textContent).toBe(say("ru", first.record.id, first.record.values) + say("ru", first.note!.id, first.note!.values));
     expect(shownPicture()).toEqual(worldPicture(first.before));
     expect(words(shownPicture())).toEqual(["rows"]);
     expect(document.querySelector('[data-slot="notice"][role="alert"]')).toBeNull();
@@ -163,7 +165,9 @@ describe("The lesson of multiplication on the page of a lesson", () => {
     const lesson = await goTo(firstOf("numbers"));
     const step = lesson.steps[firstOf("numbers")];
     expect(words(shownPicture())).toEqual(["chest"]);
-    expect(part("condition").textContent).toContain("Все блоки лежат в сундуке.");
+    expect(part("condition").textContent).toContain("Все блоки лежат в сундуке, их не видно.");
+    // the line that reads the entry stands on all nine steps, at numbers too (F4-TEXTS.md, item 9)
+    expect(part("note").textContent).toBe(say("ru", step.note!.id, step.note!.values));
     fireEvent.click(press(ru.task.hint));
     expect(shownPicture()).toEqual(worldPicture(step.hintPicture!));
     expect(words(shownPicture())).toEqual(["rows"]);
@@ -224,7 +228,7 @@ describe("The lesson of multiplication on the page of a lesson", () => {
         await act(() => i18n.changeLanguage(lang));
         expect(part("condition").textContent, `${lang} step ${step.index + 1}`).toBe(say(lang, step.condition.id, step.condition.values));
         expect(part("question").textContent, `${lang} step ${step.index + 1}`).toBe(say(lang, step.question.id));
-        expect(say$().textContent, lang).toBe(say(lang, step.record.id, step.record.values));
+        expect(say$().textContent, lang).toBe(say(lang, step.record.id, step.record.values) + (step.note ? say(lang, step.note.id, step.note.values) : ""));
         expect(panel().textContent, `${lang} step ${step.index + 1}`).not.toMatch(/\[[\w.]+\]/);
       }
     }
