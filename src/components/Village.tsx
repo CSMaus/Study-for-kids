@@ -43,8 +43,15 @@ export function Village() {
       {PLOTS.map((plot, i) => {
         const spot = spots.find((s) => s.id === plot.id);
         return spot?.visible ? (
-          <StageLabel key={plot.id} x={spot.x} y={spot.y} data-plot={plot.id} onClick={() => void navigate({ to: "/topics/$topic", params: { topic: plot.id } })}>
-            {i + 1}. {t(`topic.plot.${plot.id}`)}
+          <StageLabel
+            key={plot.id}
+            x={spot.x}
+            y={spot.y}
+            data-plot={plot.id}
+            aria-label={`${i + 1}. ${t(`topic.plot.${plot.id}`)}`}
+            onClick={() => void navigate({ to: "/topics/$topic", params: { topic: plot.id } })}
+          >
+            <span data-part="number">{i + 1}.</span> <span data-part="name">{t(`topic.plot.${plot.id}`)}</span>
           </StageLabel>
         ) : null;
       })}
@@ -52,7 +59,7 @@ export function Village() {
   );
   return (
     <Stage>
-      <WorldFrame screen="build" overlay={labels}>
+      <WorldFrame overlay={labels}>
         <World picture={picture} camera="village" night={dark} reducedMotion={reduced} label={t("world.label")} onTap={open} anchors={anchors} onAnchors={setSpots} />
       </WorldFrame>
       <SidePanel>

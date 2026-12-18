@@ -88,6 +88,7 @@ span[data-slot="language"] > select {
   display: grid;
   place-items: center;
   overflow: hidden;
+  overflow: clip;
   background: color-mix(in oklab, var(--c-secondary) 22%, var(--c-background));
 }
 /* the title of a page whose stage fills the screen: for a screen reader, not for the eye */
@@ -119,6 +120,7 @@ span[data-slot="language"] > select {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 0.3em;
   padding: 4px 12px;
   border: var(--panel-border) solid var(--c-border);
   border-radius: 0;
@@ -191,7 +193,11 @@ button[data-slot="stage-label"]:active { transform: translate(calc(-50% + ${SHAD
   box-shadow: none;
 }
 [data-slot="tool"][aria-pressed="true"] [data-part="caption"] { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 2px; }
-/* the tip: above the button of a row, and at the left of the button of a column; it lets the pointer through, and wraps, so the longest language is not cut */
+/* the small button with a picture only: a square of the size of a finger */
+[data-slot="tool"][data-kind="icon"] { min-width: ${TOUCH}px; padding: 0; }
+[data-slot="tool"][data-kind="icon"][aria-expanded="true"] { background: var(--c-primary); color: var(--c-primary-foreground); transform: translate(${SHADOW}px, ${SHADOW}px); box-shadow: none; }
+[data-slot="tool-help"] { position: relative; display: flex; }
+/* the hint: above its button in a row, and at the left of the button of a column, in the world's place; shown only when the page opens it (the element is hidden otherwise); it wraps, so the longest language is not cut */
 [data-slot="tool-tip"] {
   position: absolute;
   left: 0;
@@ -211,12 +217,6 @@ button[data-slot="stage-label"]:active { transform: translate(calc(-50% + ${SHAD
   text-align: left;
   overflow-wrap: anywhere;
   pointer-events: none;
-  visibility: hidden;
-}
-[data-slot="tool-item"][data-open="true"] > [data-slot="tool-tip"],
-[data-slot="tool-item"]:has(:focus-visible) > [data-slot="tool-tip"] { visibility: visible; }
-@media (hover: hover) {
-  [data-slot="tool-item"]:hover > [data-slot="tool-tip"] { visibility: visible; }
 }
 /* cells that are only read: close together, wrapping onto the next row, each in a thin frame */
 [data-slot="cells"] { display: flex; flex-wrap: wrap; gap: ${CELLS_GAP}px; }
@@ -268,11 +268,13 @@ button[data-slot="stage-label"]:active { transform: translate(calc(-50% + ${SHAD
   [data-slot="tool-tip"] {
     left: auto;
     right: calc(100% + ${TIP_GAP}px);
-    bottom: auto;
-    top: 50%;
-    transform: translateY(-50%);
+    bottom: 0;
     max-width: min(${TIP_WIDTH}px, calc(100vw - ${TOOLS_ROOM + 2 * SAY_GAP}px));
   }
+  /* a name that does not fit beside its neighbours gives way to the number of the plot; the full name is on the button for a reader of the screen and in the list under the world */
+  [data-slot="stage-label"] [data-part="name"] { display: none; }
+  /* the labels stay clear of the column of buttons at the right edge */
+  [data-slot="stage-label"] { left: clamp(${TOUCH / 2 + SAY_GAP}px, var(--label-x), calc(100% - ${TOOLS_ROOM + TOUCH / 2}px)); }
   [data-slot="task"], [data-slot="side"] {
     flex: 0 0 auto;
     max-height: 55%;

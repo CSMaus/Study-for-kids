@@ -33,17 +33,24 @@ function bedText(t: TFunction, language: string, line: BedLine): string {
   }
 }
 
-/** the two lines over the picture: what the blocks make, and what the flowers make */
+/** the one short line over the picture: what the blocks make. the rest (what a flat wall is, what the flowers make) is in the panel, so the picture is not covered */
 export function SandboxSay({ state }: { state: Sandbox }) {
   const { t, i18n } = useTranslation();
-  const wall = wallLine(state);
   return (
     <StageSay aria-live="polite">
       <Text kind="heading2" as="p" data-part="wall-line">
-        {wallText(t, i18n.language, wall)}
+        {wallText(t, i18n.language, wallLine(state))}
       </Text>
-      {/* what a flat wall is, while the wall is not begun */}
-      {wall.kind === "empty" ? (
+    </StageSay>
+  );
+}
+
+/** the lines of the panel: what a flat wall is, while the wall is not begun, and what the flowers make */
+export function SandboxNotes({ state }: { state: Sandbox }) {
+  const { t, i18n } = useTranslation();
+  return (
+    <div aria-live="polite">
+      {wallLine(state).kind === "empty" ? (
         <Text kind="caption" as="p" data-part="wall-hint">
           {t("sandbox.hint")}
         </Text>
@@ -51,6 +58,6 @@ export function SandboxSay({ state }: { state: Sandbox }) {
       <Text kind="body" as="p" data-part="bed-line">
         {bedText(t, i18n.language, bedLine(state))}
       </Text>
-    </StageSay>
+    </div>
   );
 }

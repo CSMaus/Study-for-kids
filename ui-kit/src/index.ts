@@ -14,7 +14,7 @@ export { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 export { Label as FormLabel } from "./components/ui/label";
 export { Chips, Choices, Field, Slider, Swatch } from "./components/controls";
 export { Band, Banner, Brand, BrandInner, Caption, CaseSwitch, Counter, Display, Figure, Furniture, Heading, Hero, HeroPanel, IconCard, Label, LanguageSwitch, Lede, ModeSwitch, Page, PaletteSwitch, Panel, PanelHead, Plot, Readout, Screen, Screens, ScrollHint, SearchButton, Share, SideNav, SideNavLink, SkipLink, Strip, Tag, Text, TextLink, ThemeSwitch, TopBar, TopBarDivider, TopBarLink, Verdict } from "./components/pieces";
-export { Actions, Cells, Dots, Notice, SidePanel, Stack, Stage, StageLabel, StageSay, StageTitle, StageWorld, SwitchRow, TaskPanel, ToolBar, ToolButton } from "./components/stage";
+export { Actions, Cells, Dots, Notice, SidePanel, Stack, Stage, StageLabel, StageSay, StageTitle, StageWorld, SwitchRow, TaskPanel, ToolBar, ToolButton, ToolHelp } from "./components/stage";
 export { EdgeFigure, LineFigure, SolidFigure } from "./components/figures";
 export { arc, arrow, axes, box, circle, fit, loop, plot, poly, seg, type Pt } from "./lib/motifs";
 export { SOLID_KINDS, SOLID_NAMES, type SolidKind } from "./lib/solids";

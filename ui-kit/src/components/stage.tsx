@@ -45,9 +45,9 @@ export function StageLabel({ x, y, className, onClick, ...props }: React.Compone
 }
 
 /**
- * the panel of the camera's tools, over the world at its edge: in a row along the bottom on a wide screen and in a column
- * down the right edge on a narrow one. it holds `ToolButton`s, and, hidden from the eye, a text for a reader of the screen
- * that says which keys move the camera (`keys`, named `keysId` so the world can point to it).
+ * the panel of the camera's buttons, over the world at its edge: in a row along the bottom on a wide screen and in a column
+ * down the right edge on a narrow one. it holds a `ToolButton` and a `ToolHelp`, and, hidden from the eye, a text for a
+ * reader of the screen that says which keys move the camera (`keys`, named `keysId` so the world can point to it).
  */
 export function ToolBar({ keys, keysId, className, children, ...props }: React.ComponentProps<"div"> & { keys: React.ReactNode; keysId: string }) {
   return (
@@ -61,25 +61,13 @@ export function ToolBar({ keys, keysId, className, children, ...props }: React.C
 }
 
 /**
- * one button of the panel of tools: a picture (`icon`) with a short caption under it that is always there, and a tip that
- * says what the button changes. the tip appears when the button is pointed at, when it has the keyboard's focus, and when
- * the page says it is `open` (a phone has no pointing, so the page shows it by itself for a few seconds). the button's own
- * name for a reader of the screen is the page's `aria-label`; the tip is tied to the button by `tipId`. `pressed` is the
- * state "chosen" of a tool; a button that only does something leaves it out.
+ * one button of the panel: a picture (`icon`) with a short caption under it that is always there. its name for a reader of
+ * the screen is the page's `aria-label`.
  */
-export function ToolButton({
-  icon,
-  caption,
-  tip,
-  tipId,
-  open,
-  pressed,
-  className,
-  ...props
-}: Omit<React.ComponentProps<"button">, "children"> & { icon: React.ReactNode; caption: React.ReactNode; tip: React.ReactNode; tipId: string; open?: boolean; pressed?: boolean }) {
+export function ToolButton({ icon, caption, className, ...props }: Omit<React.ComponentProps<"button">, "children"> & { icon: React.ReactNode; caption: React.ReactNode }) {
   return (
-    <span data-slot="tool-item" data-open={open ? "true" : undefined}>
-      <button type="button" data-slot="tool" aria-pressed={pressed} aria-describedby={tipId} className={className} {...props}>
+    <span data-slot="tool-item">
+      <button type="button" data-slot="tool" className={className} {...props}>
         <span data-part="icon" aria-hidden="true">
           {icon}
         </span>
@@ -87,7 +75,24 @@ export function ToolButton({
           {caption}
         </span>
       </button>
-      <span role="tooltip" id={tipId} data-slot="tool-tip">
+    </span>
+  );
+}
+
+/**
+ * the small button with a picture that opens the hint of how the camera is controlled, and the hint itself. the hint is
+ * shown only while `open` is true, which the page sets from a press on this button and nowhere else; it never appears by
+ * pointing or focus. the button's name for a reader of the screen is the page's `aria-label`; `tipId` ties it to the hint.
+ */
+export function ToolHelp({ icon, tip, tipId, open, className, ...props }: Omit<React.ComponentProps<"button">, "children"> & { icon: React.ReactNode; tip: React.ReactNode; tipId: string; open: boolean }) {
+  return (
+    <span data-slot="tool-help" data-open={open ? "true" : undefined}>
+      <button type="button" data-slot="tool" data-kind="icon" aria-expanded={open} aria-controls={tipId} className={className} {...props}>
+        <span data-part="icon" aria-hidden="true">
+          {icon}
+        </span>
+      </button>
+      <span role="note" id={tipId} data-slot="tool-tip" hidden={!open}>
         {tip}
       </span>
     </span>

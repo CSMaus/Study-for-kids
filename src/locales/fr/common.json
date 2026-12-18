@@ -309,21 +309,14 @@
   },
   "camera": {
     "tools": "Caméra",
-    "keys": "Touches de la caméra : les flèches déplacent le monde, Q et E le font tourner, plus et moins zooment, 1 et 2 choisissent l'outil.",
-    "pan": {
-      "name": "Déplacement",
-      "caption": "Bouger",
-      "tip": "Déplace le monde : fais glisser ton doigt ou la souris, et le sol suit"
-    },
-    "rotate": {
-      "name": "Rotation",
-      "caption": "Tourner",
-      "tip": "Tourne le monde : fais glisser ton doigt ou la souris, et la caméra tourne autour"
-    },
+    "keys": "Touches de la caméra : les flèches déplacent le monde, Q et E le font tourner, plus et moins zooment.",
     "reset": {
       "name": "Rétablir la vue",
-      "caption": "Vue",
-      "tip": "Remettre la caméra comme au début"
+      "caption": "Vue"
+    },
+    "help": {
+      "name": "Comment commander la caméra",
+      "tip": "Souris : le bouton gauche fait tourner, le bouton droit déplace, la molette zoome. Téléphone : un doigt fait tourner, deux doigts déplacent et zooment. Clavier : les flèches déplacent, Q et E font tourner, plus et moins zooment."
     }
   },
   "world": {

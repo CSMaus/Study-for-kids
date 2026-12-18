@@ -1,132 +1,52 @@
-import { LocateFixed, Move, Rotate3d } from "lucide-react";
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import type { ComponentProps, ReactNode } from "react";
+import { CircleQuestionMark, LocateFixed } from "lucide-react";
+import { useEffect, useId, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ToolBar, ToolButton } from "@kit/index";
-import { useStore } from "@/lib/store";
+import { ToolBar, ToolButton, ToolHelp } from "@kit/index";
 import type { CameraControlState } from "@/world/cameraContext";
-import { DEFAULT_TOOL, type CameraTool, type ToolScreen } from "@/world/cameraMove";
 
 /**
- * the panel of the camera's tools of a world: "move" and "rotate", of which one is always chosen, and "reset view". the
- * look is the kit's (`ToolBar`, `ToolButton`); here are the choice, which is kept in the settings, and the time of the tip,
- * which is the interface's and not the scene's: on a screen that cannot point, the tip of a tool shows by itself for a few
- * seconds when the tool is chosen, and again for a long press.
+ * the camera's buttons of a world: "reset view" and the small button with a picture that opens the hint of how the camera
+ * is controlled. the look is the kit's (`ToolBar`, `ToolButton`, `ToolHelp`). the camera has no tools to choose: a mouse and
+ * fingers do everything (the left button or one finger turns, the right button or two fingers move, the wheel or a pinch
+ * zooms). the hint opens only by a press on its button, and a second press, the Escape key, or a press anywhere else closes it;
+ * it never opens by itself, not when the screen is entered, not when a step changes, not by pointing.
  */
 
-/** how long a tip that shows by itself stays, and how long a press must last to be a long one, in milliseconds */
-export const TIP_SHOWN_MS = 4000;
-export const LONG_PRESS_MS = 500;
+/** the data slot of the hint with its button, so a press inside it is not a press "anywhere else" */
+const HELP_SLOT = '[data-slot="tool-help"]';
 
-type ButtonId = CameraTool | "reset";
-
-const TOOLS: readonly { id: CameraTool; icon: ReactNode }[] = [
-  { id: "pan", icon: <Move size={24} strokeWidth={2.5} /> },
-  { id: "rotate", icon: <Rotate3d size={24} strokeWidth={2.5} /> },
-];
-
-/** whether the screen can point at a button without pressing it: a mouse can, a finger cannot */
-const canPoint = (): boolean => typeof window.matchMedia === "function" && window.matchMedia("(hover: hover)").matches;
-
-/**
- * a button of the panel that shows its tip again for a long press of a finger. the click that ends a long press does
- * nothing, so a press that was only to read the tip does not choose, or bring the camera home. a mouse has the pointer to
- * show the tip, so it has no long press
- */
-function Press({ onShowTip, onAct, ...props }: Omit<ComponentProps<typeof ToolButton>, "onClick"> & { onShowTip: () => void; onAct: () => void }) {
-  const holding = useRef<number | undefined>(undefined);
-  const held = useRef(false);
-  useEffect(() => () => window.clearTimeout(holding.current), []);
-  return (
-    <ToolButton
-      {...props}
-      onPointerDown={(e) => {
-        if (e.pointerType === "mouse") return;
-        held.current = false;
-        window.clearTimeout(holding.current);
-        holding.current = window.setTimeout(() => {
-          held.current = true;
-          onShowTip();
-        }, LONG_PRESS_MS);
-      }}
-      onPointerUp={() => window.clearTimeout(holding.current)}
-      onPointerCancel={() => window.clearTimeout(holding.current)}
-      onPointerLeave={() => window.clearTimeout(holding.current)}
-      onContextMenu={(e) => e.preventDefault()}
-      onClick={() => {
-        if (held.current) {
-          held.current = false;
-          return;
-        }
-        onAct();
-      }}
-    />
-  );
-}
-
-/**
- * the state of the tools of one kind of screen, for the world to be given (`CameraControlContext`), and the panel to put
- * over the world. the chosen tool is the child's, kept in the settings, or else the screen's own: the sandbox and the
- * village move, the lesson and the house turn
- */
-export function useCameraDock(screen: ToolScreen): { state: CameraControlState; toolbar: ReactNode } {
+/** the state of the camera's buttons, for the world to be given (`CameraControlContext`), and the panel to put over the world */
+export function useCameraDock(): { state: CameraControlState; toolbar: ReactNode } {
   const { t } = useTranslation();
-  const kept = useStore((s) => s.settings.cameraTool?.[screen]);
-  const keep = useStore((s) => s.setCameraTool);
-  const tool = kept ?? DEFAULT_TOOL[screen];
   const [recall, setRecall] = useState(0);
-  const [tip, setTip] = useState<ButtonId | null>(null);
-  const hide = useRef<number | undefined>(undefined);
+  const [open, setOpen] = useState(false);
   const base = useId();
   const keysId = `${base}-keys`;
+  const helpId = `${base}-help`;
 
-  useEffect(() => () => window.clearTimeout(hide.current), []);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    const onPress = (e: Event) => {
+      if (!(e.target instanceof Element) || !e.target.closest(HELP_SLOT)) setOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onPress, true);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onPress, true);
+    };
+  }, [open]);
 
-  const showTip = useCallback((id: ButtonId) => {
-    window.clearTimeout(hide.current);
-    setTip(id);
-    hide.current = window.setTimeout(() => setTip(null), TIP_SHOWN_MS);
-  }, []);
-
-  const choose = useCallback(
-    (next: CameraTool) => {
-      keep(screen, next);
-      // a screen that cannot point has no hovering to show the tip, so choosing shows it
-      if (!canPoint()) showTip(next);
-    },
-    [keep, screen, showTip],
-  );
-
-  const state = useMemo<CameraControlState>(() => ({ tool, onTool: choose, recall, describedBy: keysId }), [tool, choose, recall, keysId]);
+  const state = useMemo<CameraControlState>(() => ({ recall, describedBy: keysId }), [recall, keysId]);
 
   const toolbar = (
     <ToolBar aria-label={t("camera.tools")} keys={t("camera.keys")} keysId={keysId}>
-      {TOOLS.map(({ id, icon }) => (
-        <Press
-          key={id}
-          data-tool={id}
-          icon={icon}
-          caption={t(`camera.${id}.caption`)}
-          tip={t(`camera.${id}.tip`)}
-          tipId={`${base}-${id}`}
-          open={tip === id}
-          pressed={tool === id}
-          aria-label={t(`camera.${id}.name`)}
-          onAct={() => choose(id)}
-          onShowTip={() => showTip(id)}
-        />
-      ))}
-      <Press
-        data-tool="reset"
-        icon={<LocateFixed size={24} strokeWidth={2.5} />}
-        caption={t("camera.reset.caption")}
-        tip={t("camera.reset.tip")}
-        tipId={`${base}-reset`}
-        open={tip === "reset"}
-        aria-label={t("camera.reset.name")}
-        onAct={() => setRecall((n) => n + 1)}
-        onShowTip={() => showTip("reset")}
-      />
+      <ToolButton data-tool="reset" icon={<LocateFixed size={24} strokeWidth={2.5} />} caption={t("camera.reset.caption")} aria-label={t("camera.reset.name")} onClick={() => setRecall((n) => n + 1)} />
+      <ToolHelp data-tool="help" icon={<CircleQuestionMark size={24} strokeWidth={2.5} />} tip={t("camera.help.tip")} tipId={helpId} open={open} aria-label={t("camera.help.name")} onClick={() => setOpen((v) => !v)} />
     </ToolBar>
   );
   return { state, toolbar };

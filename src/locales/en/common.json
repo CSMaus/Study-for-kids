@@ -309,21 +309,14 @@
   },
   "camera": {
     "tools": "Camera",
-    "keys": "Camera keys: the arrows move the world, Q and E rotate it, plus and minus zoom in and out, 1 and 2 choose the tool.",
-    "pan": {
-      "name": "Move",
-      "caption": "Move",
-      "tip": "Move the world: drag with a finger or a mouse and the ground follows"
-    },
-    "rotate": {
-      "name": "Rotate",
-      "caption": "Rotate",
-      "tip": "Turn the world: drag with a finger or a mouse and the camera goes around"
-    },
+    "keys": "Camera keys: the arrows move the world, Q and E rotate it, plus and minus zoom in and out.",
     "reset": {
       "name": "Reset view",
-      "caption": "View",
-      "tip": "Put the camera back as it was at the start"
+      "caption": "View"
+    },
+    "help": {
+      "name": "How to control the camera",
+      "tip": "Mouse: the left button rotates, the right button moves, the wheel zooms. Phone: one finger rotates, two fingers move and zoom. Keyboard: the arrows move, Q and E rotate, plus and minus zoom."
     }
   },
   "world": {

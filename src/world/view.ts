@@ -3,7 +3,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { bushShape } from "./bush";
 import { FAR, FOV, NARROW_PAGE, NEAR, anchorSpots, cameraFor, makeProjector, pixelsPerBlock, thinBoost, toolsReserve, type CameraName, type CameraPose } from "./cameras";
-import { TAP_PIXELS, applyCommand, commandOf, gestureAt, groundAt, keysReach, type CameraTool, type Gesture, type Point, type Pose } from "./cameraMove";
+import { TAP_PIXELS, actionOf, applyCommand, commandOf, gestureAt, groundAt, keysReach, type Gesture, type Point, type Pose } from "./cameraMove";
 import { catAt, catPlan, previewCats, type CatPlan, type CatPose } from "./cat";
 import { createCreatures, type CatRig, type RewardRig } from "./creatures";
 import { MOON_FROM, doorLampAt, lightAt, moveNight } from "./daylight";
@@ -73,7 +73,7 @@ const vec3 = (v: THREE.Vector3): Vec3 => [v.x, v.y, v.z];
 /** `walk` they live their day; `lineup` they stand side by side; `poses` the cats show a walk, a sleep and a seat in a tree (the gallery) */
 export type AnimalMode = "walk" | "lineup" | "poses";
 /** what the page hears from the world: a tap, and where its anchors are on the screen when the camera moves */
-export type ViewHandlers = { onTap?: (tap: Tap) => void; onHover?: (tap: Tap | null) => void; onAnchors?: (spots: AnchorSpot[]) => void; onTool?: (tool: CameraTool) => void };
+export type ViewHandlers = { onTap?: (tap: Tap) => void; onHover?: (tap: Tap | null) => void; onAnchors?: (spots: AnchorSpot[]) => void };
 
 /**
  * the view draws in its own frame loop: one drawing for each frame of the screen, and none when nothing changed and
@@ -88,8 +88,6 @@ export type WorldView = {
   setNight(goal: boolean | null): void;
   setAnimals(mode: AnimalMode): void;
   setHighlight(highlight: Highlight | null): void;
-  /** what one finger or the left button of the mouse does: `pan` moves the world along the ground, `rotate` takes the camera round what it looks at. two fingers and the wheel always come nearer and go farther */
-  setTool(tool: CameraTool): void;
   /** true when nothing is to move: blocks stand whole, animals and clouds stand still, day and night change at once */
   setStill(still: boolean): void;
   resize(width: number, height: number): void;
@@ -990,28 +988,43 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   /** the pointers that are down, and where the first of them went down; a second finger, or a move of more than a few pixels, makes it no tap */
   const pointers = new Map<number, { x: number; y: number }>();
   let tapStart: { id: number; x: number; y: number } | null = null;
-  /** the one-finger gesture of the `pan` tool that is going on: the point of the ground it took, and where the finger is now, till the loop has moved the world to it */
-  let panning: { id: number; gesture: Gesture; at: Point | null } | null = null;
-  let tool: CameraTool = "rotate";
-  const localPoint = (e: PointerEvent): Point => {
-    const box = canvas.getBoundingClientRect();
-    return { x: e.clientX - box.left, y: e.clientY - box.top };
-  };
+  /** the gesture that moves the world (the right button of the mouse, or two fingers) that is going on: the point of the ground it took, and where the pointer (or the middle of the two fingers) is now, till the loop has moved the world to it */
+  let panning: { gesture: Gesture; at: Point | null } | null = null;
   const boxSize = () => {
     const box = canvas.getBoundingClientRect();
     return { w: box.width, h: box.height };
   };
-  const onDown = (e: PointerEvent) => {
-    if (e.pointerType === "mouse" && e.button !== 0) return;
-    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    tapStart = pointers.size === 1 ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
-    // one finger moves the world in the tool that moves it; a second finger is a pinch, which only comes nearer and goes farther
-    const size = boxSize();
-    if (tool === "pan" && pointers.size === 1 && size.w > 0 && size.h > 0) {
-      const start = localPoint(e);
-      panning = { id: e.pointerId, gesture: { tool, start, grab: groundAt(poseOf(), size, start), active: false }, at: null };
-    } else panning = null;
+  /** the middle of the pointers that are down, in pixels of the picture */
+  const middle = (): Point => {
+    const box = canvas.getBoundingClientRect();
+    let x = 0;
+    let y = 0;
+    pointers.forEach((p) => {
+      x += p.x;
+      y += p.y;
+    });
+    return { x: x / pointers.size - box.left, y: y / pointers.size - box.top };
   };
+  const startPan = () => {
+    const size = boxSize();
+    if (size.w <= 0 || size.h <= 0) {
+      panning = null;
+      return;
+    }
+    const start = middle();
+    panning = { gesture: { start, grab: groundAt(poseOf(), size, start), active: false }, at: null };
+  };
+  const onDown = (e: PointerEvent) => {
+    // the turning (left button, one finger) and the zoom are the controls' own; the moving of the world (right button, two fingers) is done here
+    if (e.pointerType === "mouse" && actionOf("mouse", e.button, 1) === null) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    const action = actionOf(e.pointerType, e.button, pointers.size);
+    tapStart = action === "turn" ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+    if (action === "move") startPan();
+    else panning = null;
+  };
+  /** no menu of the right button over the picture: the button moves the world */
+  const onMenu = (e: Event) => e.preventDefault();
   /** where the mouse is over the picture, till the loop has looked at what is under it; a finger is no hover */
   let hoverPoint: { x: number; y: number } | null = null;
   const sayHover = (tap: Tap | null) => {
@@ -1021,7 +1034,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   };
   const onMove = (e: PointerEvent) => {
     if (tapStart && tapStart.id === e.pointerId && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) >= TAP_PIXELS) tapStart = null;
-    if (panning && panning.id === e.pointerId) panning.at = localPoint(e);
+    if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (panning) panning.at = middle();
     if (e.pointerType !== "mouse") return;
     // while a button is down the mouse turns the camera: nothing is pointed at
     if (e.buttons !== 0) {
@@ -1046,7 +1060,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   const onUp = (e: PointerEvent) => {
     const start = tapStart;
     pointers.delete(e.pointerId);
-    if (panning && panning.id === e.pointerId) panning = null;
+    panning = null;
     if (!start || start.id !== e.pointerId) return;
     tapStart = null;
     if (Math.hypot(e.clientX - start.x, e.clientY - start.y) >= TAP_PIXELS) return;
@@ -1076,10 +1090,6 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     const command = commandOf(e);
     if (!command) return;
     e.preventDefault();
-    if (command.kind === "tool") {
-      handlers.onTool?.(command.tool);
-      return;
-    }
     home = false;
     goal = null;
     setPose(applyCommand(poseOf(), command, controls.minDistance, controls.maxDistance));
@@ -1092,6 +1102,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   canvas.addEventListener("pointerup", onUp);
   canvas.addEventListener("pointercancel", onCancel);
   canvas.addEventListener("pointerleave", onLeave);
+  canvas.addEventListener("contextmenu", onMenu);
 
   /* ---------- the frame loop: one loop, one drawing to a frame of the screen ---------- */
   /** the sizes the canvas was last made, in whole pixels */
@@ -1214,11 +1225,6 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       setFrame();
       dirty = true;
     },
-    setTool(next) {
-      tool = next;
-      controls.enableRotate = next === "rotate";
-      if (next !== "pan") panning = null;
-    },
     setStill(still) {
       if (still === stillNow) return;
       stillNow = still;
@@ -1249,6 +1255,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       canvas.removeEventListener("pointerup", onUp);
       canvas.removeEventListener("pointercancel", onCancel);
       canvas.removeEventListener("pointerleave", onLeave);
+      canvas.removeEventListener("contextmenu", onMenu);
       fading.forEach(letGo);
       fading = [];
       if (current) letGo(current);

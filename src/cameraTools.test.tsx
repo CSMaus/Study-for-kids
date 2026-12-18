@@ -1,11 +1,10 @@
 import axe from "axe-core";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useContext } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WorldFrame } from "@/components/WorldFrame";
-import { LONG_PRESS_MS, TIP_SHOWN_MS } from "@/components/CameraTools";
 import i18n from "@/i18n";
-import { STORE_KEY, loadStored, parseStored, useStore } from "@/lib/store";
+import { parseStored } from "@/lib/store";
 import en from "@/locales/en/common.json";
 import fr from "@/locales/fr/common.json";
 import ko from "@/locales/ko/common.json";
@@ -15,101 +14,62 @@ import { NARROW_PAGE, TOOLS_BAND } from "@/world/cameras";
 import { stageCss, TOOLS_ROOM, TOUCH_SIZE } from "../ui-kit/config/pixel_art_cute/stage.ts";
 
 /**
- * the panel of the camera's tools on a screen with a world (43-camera.md): its two tools and the button that brings the
- * camera home, their names and their state "chosen", the tip tied to each, the tool kept in the settings, and the time of
- * the tip on a screen that cannot point. the world itself needs WebGL, which a test has not got: a stand-in canvas reads
- * what the page tells the world through the context, as the world does.
+ * the camera's buttons on a screen with a world: "reset view" and the small button of the hint of how the camera is
+ * controlled. the camera has gestures and no modes (the left button or one finger turns, the right button or two fingers
+ * move, the wheel or a pinch zooms; the gestures themselves are tested in world/cameraMove.test.ts). the world needs WebGL,
+ * which a test has not got: a stand-in canvas reads what the page tells the world through the context, as the world does.
  */
 
 const catalogues = { ru, en, fr, ko } as const;
 
 function Probe() {
   const camera = useContext(CameraControlContext);
-  return <canvas role="img" aria-label="world" tabIndex={0} data-tool={camera.tool} data-recall={camera.recall} aria-describedby={camera.describedBy} />;
+  return <canvas role="img" aria-label="world" tabIndex={0} data-recall={camera.recall} aria-describedby={camera.describedBy} />;
 }
 
-const show = (screenName: "build" | "lesson" = "lesson") => render(<WorldFrame screen={screenName}><Probe /></WorldFrame>);
+const show = () => render(<WorldFrame><Probe /></WorldFrame>);
 const world = () => screen.getByRole("img", { name: "world" });
 const button = (name: string) => screen.getByRole("button", { name });
-const itemOf = (name: string) => button(name).closest('[data-slot="tool-item"]') as HTMLElement;
-
-const pointing = (can: boolean) =>
-  vi.stubGlobal("matchMedia", (query: string) => ({ matches: can && query === "(hover: hover)", media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, onchange: null, dispatchEvent: () => false }));
+const help = () => button("Как управлять камерой");
+const tip = () => document.getElementById(help().getAttribute("aria-controls") as string) as HTMLElement;
 
 beforeEach(async () => {
-  window.localStorage.clear();
-  useStore.setState({ settings: { lang: null, reducedMotion: null } });
-  pointing(true);
   await act(() => i18n.changeLanguage("ru"));
 });
 
 afterEach(async () => {
   cleanup();
-  vi.useRealTimers();
   await act(() => i18n.changeLanguage("ru"));
 });
 
-describe("The panel of the camera's tools", () => {
-  it("has the two tools and the button that brings the view back, each with its name and a caption under its picture", () => {
+describe("The camera's buttons", () => {
+  it("are the button that brings the view back and the small button of the hint, and no button of a mode", () => {
     show();
     expect(screen.getByRole("toolbar", { name: "Камера" })).toBeTruthy();
-    for (const [name, caption] of [["Перемещение", "Двигать"], ["Вращение", "Вращать"], ["Вернуть вид", "Вид"]]) {
-      const b = button(name);
-      expect(b.querySelector('[data-part="icon"] svg'), name).toBeTruthy();
-      expect(b.querySelector('[data-part="caption"]')?.textContent, name).toBe(caption);
-    }
+    const reset = button("Вернуть вид");
+    expect(reset.querySelector('[data-part="icon"] svg')).toBeTruthy();
+    expect(reset.querySelector('[data-part="caption"]')?.textContent).toBe("Вид");
+    expect(help().querySelector('[data-part="icon"] svg')).toBeTruthy();
+    expect(screen.getAllByRole("button")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "Перемещение" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Вращение" })).toBeNull();
+    expect(document.querySelector('[aria-pressed]')).toBeNull();
   });
 
-  it("holds the tip of each button word for word, tied to its button", () => {
+  it("bring the camera home with `reset view`, through the context", () => {
     show();
-    const tips: Record<string, string> = {
-      Перемещение: "Двигай мир: веди пальцем или мышью, и земля поедет следом",
-      Вращение: "Поворачивай мир: веди пальцем или мышью, и камера обойдёт вокруг",
-      "Вернуть вид": "Поставить камеру как в начале",
-    };
-    for (const [name, text] of Object.entries(tips)) {
-      const id = button(name).getAttribute("aria-describedby") as string;
-      const tip = document.getElementById(id) as HTMLElement;
-      expect(tip.getAttribute("role"), name).toBe("tooltip");
-      expect(tip.textContent, name).toBe(text);
-    }
+    expect(world().getAttribute("data-recall")).toBe("0");
+    fireEvent.click(button("Вернуть вид"));
+    expect(world().getAttribute("data-recall")).toBe("1");
   });
 
-  it("has exactly one tool chosen at a time, told by the state `pressed` and not by colour alone, and none for the button that only does something", () => {
+  it("give the world the text of the keys, for a reader of the screen", () => {
     show();
-    expect(button("Вращение").getAttribute("aria-pressed")).toBe("true");
-    expect(button("Перемещение").getAttribute("aria-pressed")).toBe("false");
-    expect(button("Вернуть вид").hasAttribute("aria-pressed")).toBe(false);
-    fireEvent.click(button("Перемещение"));
-    expect(button("Перемещение").getAttribute("aria-pressed")).toBe("true");
-    expect(button("Вращение").getAttribute("aria-pressed")).toBe("false");
-    expect(screen.getAllByRole("button").filter((b) => b.getAttribute("aria-pressed") === "true")).toHaveLength(1);
-    // the sheet sinks and underlines the chosen one
-    const rule = stageCss.split('[data-slot="tool"][aria-pressed="true"] {')[1].split("}")[0];
-    expect(rule).toContain("transform: translate");
-    expect(stageCss).toMatch(/\[aria-pressed="true"\] \[data-part="caption"\] \{ text-decoration: underline/);
-  });
-
-  it("gives the world the tool, and the text of its keys, through the context", () => {
-    show();
-    expect(world().getAttribute("data-tool")).toBe("rotate");
-    fireEvent.click(button("Перемещение"));
-    expect(world().getAttribute("data-tool")).toBe("pan");
     const keys = document.getElementById(world().getAttribute("aria-describedby") as string) as HTMLElement;
     expect(keys.textContent).toBe(ru.camera.keys);
   });
 
-  it("brings the camera home with `reset view`, and leaves the chosen tool as it is", () => {
-    show();
-    fireEvent.click(button("Перемещение"));
-    expect(world().getAttribute("data-recall")).toBe("0");
-    fireEvent.click(button("Вернуть вид"));
-    expect(world().getAttribute("data-recall")).toBe("1");
-    expect(world().getAttribute("data-tool")).toBe("pan");
-    expect(button("Перемещение").getAttribute("aria-pressed")).toBe("true");
-  });
-
-  it("is not there when the browser cannot draw the world, and not there without a world", () => {
+  it("are not there when the browser cannot draw the world, and not there without a world", () => {
     const original = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = (() => null) as unknown as typeof original;
     show();
@@ -119,151 +79,158 @@ describe("The panel of the camera's tools", () => {
     render(<WorldFrame />);
     expect(screen.queryByRole("toolbar")).toBeNull();
   });
-});
 
-describe("The chosen tool", () => {
-  it("is Moving in the sandbox and the village and Turning in the lesson and the house until the child chooses", () => {
-    show("build");
-    expect(world().getAttribute("data-tool")).toBe("pan");
-    cleanup();
-    show("lesson");
-    expect(world().getAttribute("data-tool")).toBe("rotate");
-  });
-
-  it("is kept in the settings for the two kinds of screen apart, and found again by a new visit", () => {
-    show("build");
-    fireEvent.click(button("Вращение"));
-    cleanup();
-    show("lesson");
-    // the lesson has not been chosen on: it still turns
-    expect(world().getAttribute("data-tool")).toBe("rotate");
-    fireEvent.click(button("Перемещение"));
-    cleanup();
-    expect(loadStored().settings.cameraTool).toEqual({ build: "rotate", lesson: "pan" });
-    // the browser's record read again, as at a new visit, gives the same
-    useStore.setState({ settings: parseStored(window.localStorage.getItem(STORE_KEY)).settings });
-    show("build");
-    expect(world().getAttribute("data-tool")).toBe("rotate");
-    cleanup();
-    show("lesson");
-    expect(world().getAttribute("data-tool")).toBe("pan");
-  });
-
-  it("reads a record that holds nothing known, or a tool that is none, as not chosen", () => {
-    const read = parseStored(JSON.stringify({ version: 1, settings: { lang: "en", cameraTool: { build: "fly", lesson: 3 } }, progress: {} }));
-    expect(read.settings.cameraTool).toBeUndefined();
-    expect(parseStored(JSON.stringify({ version: 1, settings: { cameraTool: { build: "pan" } }, progress: {} })).settings.cameraTool).toEqual({ build: "pan" });
+  it("leave the old record of a chosen tool readable and unused: the record still holds it, no button of the page uses it", () => {
+    const read = parseStored(JSON.stringify({ version: 1, settings: { lang: "en", cameraTool: { build: "pan", lesson: "rotate" } }, progress: {} }));
+    expect(read.settings.cameraTool).toEqual({ build: "pan", lesson: "rotate" });
+    show();
+    expect(document.querySelector("[data-tool]")?.getAttribute("data-tool")).not.toBe("pan");
+    expect(screen.queryByRole("button", { pressed: true })).toBeNull();
   });
 });
 
-describe("The tip on a screen that cannot point", () => {
-  it("shows by itself for a few seconds when a tool is chosen, and goes", () => {
-    pointing(false);
-    vi.useFakeTimers();
+describe("The hint of the camera", () => {
+  it("is closed when the screen is entered, and has the new text of the gestures word for word", () => {
     show();
-    expect(itemOf("Перемещение").getAttribute("data-open")).toBeNull();
-    fireEvent.click(button("Перемещение"));
-    expect(itemOf("Перемещение").getAttribute("data-open")).toBe("true");
-    expect(itemOf("Вращение").getAttribute("data-open")).toBeNull();
-    act(() => {
-      vi.advanceTimersByTime(TIP_SHOWN_MS - 1);
-    });
-    expect(itemOf("Перемещение").getAttribute("data-open")).toBe("true");
-    act(() => {
-      vi.advanceTimersByTime(2);
-    });
-    expect(itemOf("Перемещение").getAttribute("data-open")).toBeNull();
-    expect(TIP_SHOWN_MS).toBeGreaterThanOrEqual(3000);
-    expect(TIP_SHOWN_MS).toBeLessThanOrEqual(5000);
+    expect(help().getAttribute("aria-expanded")).toBe("false");
+    expect(tip().hidden).toBe(true);
+    expect(ru.camera.help.tip.startsWith("Мышь: левая кнопка вращает, правая двигает, колесо приближает. Телефон: один палец вращает, два пальца двигают и приближают.")).toBe(true);
+    expect(tip().textContent).toBe(ru.camera.help.tip);
   });
 
-  it("shows again for a long press, without choosing what was pressed", () => {
-    pointing(false);
-    vi.useFakeTimers();
-    show();
-    fireEvent.pointerDown(button("Перемещение"));
-    act(() => {
-      vi.advanceTimersByTime(LONG_PRESS_MS + 1);
-    });
-    expect(itemOf("Перемещение").getAttribute("data-open")).toBe("true");
-    fireEvent.pointerUp(button("Перемещение"));
-    fireEvent.click(button("Перемещение"));
-    expect(world().getAttribute("data-tool")).toBe("rotate");
-    // a short press that follows chooses as it always does
-    fireEvent.pointerDown(button("Перемещение"));
-    fireEvent.pointerUp(button("Перемещение"));
-    fireEvent.click(button("Перемещение"));
-    expect(world().getAttribute("data-tool")).toBe("pan");
+  it("opens by a press on its button, and only so: not by pointing, not by the focus, not when the step changes", () => {
+    const view = show();
+    fireEvent.mouseEnter(help());
+    fireEvent.mouseOver(help());
+    fireEvent.pointerEnter(help());
+    act(() => help().focus());
+    expect(tip().hidden).toBe(true);
+    // a step of a lesson changes: the world is given a new number, the overlay a new line
+    view.rerender(
+      <WorldFrame overlay={<p>step 2</p>}>
+        <Probe />
+      </WorldFrame>,
+    );
+    expect(tip().hidden).toBe(true);
+    expect(help().getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(help());
+    expect(tip().hidden).toBe(false);
+    expect(help().getAttribute("aria-expanded")).toBe("true");
+    expect(help().getAttribute("aria-controls")).toBe(tip().id);
   });
 
-  it("does not show by itself where the pointer can rest on a button, for there the pointer or the keyboard's focus shows it", () => {
-    pointing(true);
-    vi.useFakeTimers();
+  it("closes by a second press on the button", () => {
     show();
-    fireEvent.click(button("Перемещение"));
-    expect(itemOf("Перемещение").getAttribute("data-open")).toBeNull();
-    const sheet = stageCss;
-    expect(sheet).toContain('@media (hover: hover) {\n  [data-slot="tool-item"]:hover > [data-slot="tool-tip"] { visibility: visible; }');
-    expect(sheet).toContain('[data-slot="tool-item"]:has(:focus-visible) > [data-slot="tool-tip"]');
+    fireEvent.click(help());
+    fireEvent.click(help());
+    expect(tip().hidden).toBe(true);
   });
-});
 
-describe("The panel in the four languages", () => {
-  it("has a name, a caption and a tip for each button, the same in the panel as in the catalogue", async () => {
+  it("closes by the Escape key", () => {
+    show();
+    fireEvent.click(help());
+    fireEvent.keyDown(document, { key: "Enter" });
+    expect(tip().hidden).toBe(false);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(tip().hidden).toBe(true);
+  });
+
+  it("closes by a press anywhere else, and stays open for a press on the hint itself", () => {
+    show();
+    fireEvent.click(help());
+    fireEvent.pointerDown(tip());
+    expect(tip().hidden).toBe(false);
+    fireEvent.pointerDown(world());
+    expect(tip().hidden).toBe(true);
+    fireEvent.click(help());
+    fireEvent.pointerDown(document.body);
+    expect(tip().hidden).toBe(true);
+  });
+
+  it("stays closed through a change of the language, and is the same text in each of the four", async () => {
     for (const [code, catalogue] of Object.entries(catalogues)) {
       await act(() => i18n.changeLanguage(code));
       show();
-      for (const id of ["pan", "rotate", "reset"] as const) {
-        const own = catalogue.camera[id];
-        const b = button(own.name);
-        expect(b.querySelector('[data-part="caption"]')?.textContent, `${code} ${id}`).toBe(own.caption);
-        expect(document.getElementById(b.getAttribute("aria-describedby") as string)?.textContent, `${code} ${id}`).toBe(own.tip);
-      }
-      expect(screen.getByRole("toolbar", { name: catalogue.camera.tools })).toBeTruthy();
+      const opener = screen.getByRole("button", { name: catalogue.camera.help.name });
+      const note = document.getElementById(opener.getAttribute("aria-controls") as string) as HTMLElement;
+      expect(note.hidden, code).toBe(true);
+      fireEvent.click(opener);
+      expect(note.textContent, code).toBe(catalogue.camera.help.tip);
+      expect(screen.getByRole("toolbar", { name: catalogue.camera.tools }), code).toBeTruthy();
+      expect(button(catalogue.camera.reset.name).querySelector('[data-part="caption"]')?.textContent, code).toBe(catalogue.camera.reset.caption);
       cleanup();
     }
   });
 
-  it("carries the tips of the task word for word in Russian", () => {
-    expect(ru.camera.pan.tip).toBe("Двигай мир: веди пальцем или мышью, и земля поедет следом");
-    expect(ru.camera.rotate.tip).toBe("Поворачивай мир: веди пальцем или мышью, и камера обойдёт вокруг");
-    expect(ru.camera.reset.tip).toBe("Поставить камеру как в начале");
-    expect([ru.camera.pan.caption, ru.camera.rotate.caption, ru.camera.reset.caption]).toEqual(["Двигать", "Вращать", "Вид"]);
-    expect([ru.camera.pan.name, ru.camera.rotate.name, ru.camera.reset.name]).toEqual(["Перемещение", "Вращение", "Вернуть вид"]);
-  });
-
-  it("keeps a tip to a few lines in the narrowest room it has: the longest of the four, in a column of the sheet's width", () => {
-    const longest = Math.max(...Object.values(catalogues).flatMap((c) => [c.camera.pan.tip.length, c.camera.rotate.tip.length, c.camera.reset.tip.length]));
-    // a tip wraps (it is not cut) and is no wider than its sheet allows; at 16px a line of 260px holds about 28 signs, so even the longest is under five lines
-    expect(stageCss).toContain("overflow-wrap: anywhere");
-    expect(stageCss).toMatch(/\[data-slot="tool-tip"\] \{[^}]*width: max-content/);
-    expect(longest).toBeLessThan(28 * 5);
+  it("has no text of the modes left in the four catalogues, and speaks of the right button, two fingers and the keys", () => {
+    for (const [code, catalogue] of Object.entries(catalogues)) {
+      const camera = catalogue.camera as Record<string, unknown>;
+      expect(camera.pan, code).toBeUndefined();
+      expect(camera.rotate, code).toBeUndefined();
+      expect(catalogue.camera.keys, code).not.toMatch(/\b1\b/);
+      // the letters are named by their place on the keyboard: Q and E, and in Russian the letters of the same keys
+      expect(catalogue.camera.help.tip, code).toContain(code === "ru" ? "Й и У" : "Q");
+      expect(catalogue.camera.help.tip, code).not.toContain("—");
+    }
   });
 });
 
-describe("The panel for fingers and readers", () => {
-  it("makes every button no smaller than 44 by 44 pixels, in a row on a wide screen and in a column at the edge on a narrow one", () => {
+describe("The camera's buttons for fingers and readers", () => {
+  it("make every button no smaller than 44 by 44 pixels", () => {
     const rule = stageCss.split('[data-slot="tool"] {')[1].split("}")[0];
     expect(Number(/min-width: (\d+)px/.exec(rule)?.[1])).toBeGreaterThanOrEqual(44);
     expect(rule).toContain(`min-height: ${TOUCH_SIZE}px`);
     expect(TOUCH_SIZE).toBeGreaterThanOrEqual(44);
-    expect(stageCss).toMatch(/\[data-slot="camera-tools"\] \{[^}]*flex-direction: row/);
-    expect(stageCss).toMatch(/@media \(max-width: 899px\) \{[^@]*\[data-slot="camera-tools"\] \{[^}]*right: \d+px; flex-direction: column/);
+    expect(stageCss).toMatch(/\[data-kind="icon"\] \{ min-width: 44px/);
   });
 
-  it("fits in the band that the cameras of the lesson and the house keep clear, and the narrow page of the sheet is the world's", () => {
+  it("lie in a row on a wide screen and in a column at the right edge of a narrow one, inside the band the cameras keep clear", () => {
+    expect(stageCss).toMatch(/\[data-slot="camera-tools"\] \{[^}]*flex-direction: row/);
+    expect(stageCss).toMatch(/@media \(max-width: 899px\) \{[^@]*\[data-slot="camera-tools"\] \{[^}]*right: \d+px; flex-direction: column/);
     expect(TOOLS_BAND).toBeGreaterThanOrEqual(TOOLS_ROOM);
     expect(NARROW_PAGE).toBe(899);
     expect(stageCss).toContain(`@media (max-width: ${NARROW_PAGE}px)`);
+  });
+
+  it("keep the open hint inside the world's place at 390: no wider than the place less the column, and aligned to its button", () => {
+    // 390 less the room of the column (76) and two gaps (24) is 290, and the hint's own limit is 260
+    const narrow = stageCss.split("@media (max-width: 899px) {")[1];
+    const rule = narrow.split('[data-slot="tool-tip"] {')[1].split("}")[0];
+    expect(rule).toContain(`calc(100vw - ${TOOLS_ROOM + 24}px)`);
+    expect(rule).toContain("right: calc(100%");
+    expect(rule).toContain("bottom: 0");
+    expect(390 - TOOLS_ROOM - 24).toBeGreaterThan(0);
+    expect(stageCss).toContain("overflow-wrap: anywhere");
+    expect(stageCss).toMatch(/\[data-slot="stage-world"\] \{[^}]*overflow: clip/);
+  });
+
+  it("shows the hint only when the page opens it, and by no rule of pointing or focus", () => {
+    expect(stageCss).not.toMatch(/tool-item"\]:hover/);
+    expect(stageCss).not.toMatch(/:focus-visible\) > \[data-slot="tool-tip"\]/);
+    expect(stageCss).not.toContain("visibility: visible");
   });
 
   it("lets the browser keep the page still while a finger moves the world", () => {
     expect(stageCss).toMatch(/\[data-slot="stage-world"\] > canvas \{[^}]*touch-action: none/);
   });
 
-  it("holds no violation of accessibility", async () => {
+  it("shows only the number of a plot's label on a narrow screen, and keeps the label off the column of buttons", () => {
+    const narrow = stageCss.split("@media (max-width: 899px) {")[1];
+    expect(narrow).toMatch(/\[data-slot="stage-label"\] \[data-part="name"\] \{ display: none; \}/);
+    expect(narrow).toMatch(/\[data-slot="stage-label"\] \{ left: clamp\(/);
+  });
+
+  it("keeps a space between the number and the name in a label, though the label is laid out as flex (the space of the text is dropped there, so the sheet puts a gap)", () => {
+    const rule = stageCss.split('[data-slot="stage-label"] {')[1].split("}")[0];
+    expect(rule).toContain("display: inline-flex");
+    expect(rule).toMatch(/gap: [\d.]+em/);
+  });
+
+  it("holds no violation of accessibility, with the hint shut and open", async () => {
     show();
-    const result = await axe.run(document.body, { rules: { region: { enabled: false }, "color-contrast": { enabled: false } } });
-    expect(result.violations.map((v) => `${v.id} ${v.nodes.map((n) => n.html).join(" ")}`)).toEqual([]);
+    const check = async () => (await axe.run(document.body, { rules: { region: { enabled: false }, "color-contrast": { enabled: false } } })).violations.map((v) => `${v.id} ${v.nodes.map((n) => n.html).join(" ")}`);
+    expect(await check()).toEqual([]);
+    fireEvent.click(help());
+    expect(await check()).toEqual([]);
   });
 });

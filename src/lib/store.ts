@@ -15,7 +15,7 @@ export type Settings = {
   lang: string | null;
   /** less motion, asked for in the settings; null follows the system's own setting */
   reducedMotion: boolean | null;
-  /** the tool of the camera the child chose, for the screens that are built on (the sandbox and the village) and for those that hold a lesson (the lesson and the house); a screen the child has not chosen on is not here, and its own default stands */
+  /** the tool of the camera that older versions kept for each kind of screen; the camera has no tools now, so the app never reads this, but the record and the save codes still hold it */
   cameraTool?: Partial<Record<ToolScreen, CameraTool>>;
 };
 
@@ -116,8 +116,6 @@ const keep = (state: Stored, replace = false): Progress => {
 type State = Stored & {
   setLang: (lang: string | null) => void;
   setReducedMotion: (value: boolean | null) => void;
-  /** keeps the tool of the camera the child chose for a kind of screen */
-  setCameraTool: (screen: ToolScreen, tool: CameraTool) => void;
   /** keeps the record of one lesson or house under its name, joined to what the browser holds under it */
   setProgress: (name: string, value: unknown) => void;
   /** drops all progress and keeps the settings */
@@ -134,11 +132,6 @@ export const useStore = create<State>()((set, get) => ({
   },
   setReducedMotion: (reducedMotion) => {
     set({ settings: { ...get().settings, reducedMotion } });
-    set({ progress: keep(get()) });
-  },
-  setCameraTool: (screen, tool) => {
-    const settings = get().settings;
-    set({ settings: { ...settings, cameraTool: { ...settings.cameraTool, [screen]: tool } } });
     set({ progress: keep(get()) });
   },
   setProgress: (name, value) => {

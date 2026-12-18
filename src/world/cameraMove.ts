@@ -8,20 +8,21 @@ import { GROUND_TOP, type Vec3 } from "./vocabulary";
  * may cross. the view (`view.ts`) holds the camera and the frame loop and asks these functions for the next pose.
  */
 
+/*
+ * the camera has no modes: the left button of a mouse and one finger turn it, the right button and two fingers move the
+ * world, the wheel and a pinch come nearer and go farther. the tool names below are only what the settings still hold from
+ * the time of the two tools: the record keeps its field (and its save codes), and the app no longer uses it.
+ */
 export const CAMERA_TOOLS = ["pan", "rotate"] as const;
-/** `pan` moves the world along the ground under a finger or a mouse; `rotate` takes the camera round what it looks at */
 export type CameraTool = (typeof CAMERA_TOOLS)[number];
 
-/** the two kinds of screen that keep a tool of their own: the ones the child builds on, and the ones that hold a lesson or a house */
+/** the two kinds of screen the settings kept a tool for */
 export const TOOL_SCREENS = ["build", "lesson"] as const;
 export type ToolScreen = (typeof TOOL_SCREENS)[number];
 
-/** the tool a screen has until the child chooses: the sandbox and the village move, the lesson and the house turn */
-export const DEFAULT_TOOL: Record<ToolScreen, CameraTool> = { build: "pan", lesson: "rotate" };
-
 export const isCameraTool = (x: unknown): x is CameraTool => x === "pan" || x === "rotate";
 
-/** the data slot of the panel of tools: a key reaches the camera when the focus is on the world or inside this */
+/** the data slot of the panel of camera buttons: a key reaches the camera when the focus is on the world or inside this */
 export const TOOLS_SLOT = "camera-tools";
 
 /** the most a finger or a mouse may move, in pixels, and still make a tap and not a gesture of the camera */
@@ -125,14 +126,12 @@ export function stepPose(pose: Pose, forward: number, right: number): Pose {
 export type Command =
   | { kind: "move"; forward: number; right: number }
   | { kind: "turn"; angle: number }
-  | { kind: "zoom"; factor: number }
-  | { kind: "tool"; tool: CameraTool };
+  | { kind: "zoom"; factor: number };
 
 export type KeyLike = { key: string; code?: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean };
 
 /**
- * the command a key gives, or null: the arrows move, Q and E turn, plus and minus come nearer and go farther, 1 and 2 choose
- * the tool. the letters are known by their place on the keyboard too, so they work in every layout. a key held with
+ * the command a key gives, or null: the arrows move, Q and E turn, plus and minus come nearer and go farther. the letters are known by their place on the keyboard too, so they work in every layout. a key held with
  * control, command or alt is the browser's own and gives nothing.
  */
 export function commandOf(event: KeyLike): Command | null {
@@ -147,17 +146,14 @@ export function commandOf(event: KeyLike): Command | null {
   if (code === "KeyE" || key.toLowerCase() === "e") return { kind: "turn", angle: KEY_TURN };
   if (key === "+" || key === "=" || code === "NumpadAdd") return { kind: "zoom", factor: KEY_ZOOM };
   if (key === "-" || key === "_" || code === "NumpadSubtract") return { kind: "zoom", factor: 1 / KEY_ZOOM };
-  if (key === "1" || code === "Digit1" || code === "Numpad1") return { kind: "tool", tool: "pan" };
-  if (key === "2" || code === "Digit2" || code === "Numpad2") return { kind: "tool", tool: "rotate" };
   return null;
 }
 
-/** the pose a command gives from a pose; a tool command gives the same pose, the tool being the page's to change */
+/** the pose a command gives from a pose */
 export function applyCommand(pose: Pose, command: Command, least: number, most: number): Pose {
   if (command.kind === "move") return stepPose(pose, command.forward, command.right);
   if (command.kind === "turn") return orbitPose(pose, command.angle);
-  if (command.kind === "zoom") return zoomPose(pose, command.factor, least, most);
-  return pose;
+  return zoomPose(pose, command.factor, least, most);
 }
 
 /** whether the keys of the camera are for what holds the focus: the world itself, or the panel of tools; not the field of an answer, nor a button of the task */
@@ -166,21 +162,33 @@ export function keysReach(target: EventTarget | null, world: Element): boolean {
   return target instanceof Element && target.closest(`[data-slot="${TOOLS_SLOT}"]`) !== null;
 }
 
+/**
+ * what a press does to the camera. a mouse: the left button turns, the right button moves the world, no other button does
+ * anything. a finger: one finger turns, two fingers move the world (and, pinching, come nearer or go farther; that part is the
+ * controls'), more do nothing. the wheel zooms and is no press.
+ */
+export type PressAction = "turn" | "move" | null;
+export function actionOf(pointerType: string, button: number, fingers: number): PressAction {
+  if (pointerType === "mouse") return button === 0 ? "turn" : button === 2 ? "move" : null;
+  return fingers === 1 ? "turn" : fingers === 2 ? "move" : null;
+}
+
 /** whether a finger or a mouse that went down at one point and is now at another has moved far enough to be a gesture and no tap */
 export const movedFar = (from: Point, to: Point): boolean => Math.hypot(to.x - from.x, to.y - from.y) >= TAP_PIXELS;
 
 /**
- * what a one-finger gesture of a tool has done by now. a gesture that has not moved far is a tap, whatever the tool is; one
- * that has, moves the world with `pan` and turns the camera with `rotate` (the turning is the controls' own, so here it is
- * only named). `grab` is the point of the ground that was under the finger at the start.
+ * what a gesture that moves the world (the right button of a mouse, or two fingers) has done by now. a gesture that has not
+ * moved far is a tap; one that has moves the world so that the point of the ground that was taken stays under the pointer
+ * (the turning and the coming nearer are the controls' own). `grab` is the point of the ground that was under the pointer
+ * at the start.
  */
-export type Gesture = { tool: CameraTool; start: Point; grab: Vec3 | null; active: boolean };
+export type Gesture = { start: Point; grab: Vec3 | null; active: boolean };
 export type GestureResult = { tap: boolean; active: boolean; pose: Pose };
 
 /** a gesture that has once moved far stays a gesture, even when the finger comes back to where it began */
 export function gestureAt(gesture: Gesture, pose: Pose, size: Size, now: Point): GestureResult {
   const active = gesture.active || movedFar(gesture.start, now);
   if (!active) return { tap: true, active, pose };
-  if (gesture.tool === "pan" && gesture.grab) return { tap: false, active, pose: panPose(pose, size, gesture.grab, now) };
+  if (gesture.grab) return { tap: false, active, pose: panPose(pose, size, gesture.grab, now) };
   return { tap: false, active, pose };
 }

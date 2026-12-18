@@ -350,6 +350,13 @@ describe("The sandbox", () => {
     expect(world.props?.camera).toBe("sandbox");
     expect(wallLine()).toBe("Запас: 16. Построй ровную стенку");
     expect(bedLine()).toBe("Семян 12. Посади ровную грядку");
+    // over the picture stands the one short line; the rest is in the panel, so the picture is not covered and no text is said twice
+    const over = document.querySelector('[data-slot="stage-say"]') as HTMLElement;
+    expect(over.querySelector('[data-part="wall-line"]')).not.toBeNull();
+    expect(over.querySelector('[data-part="bed-line"]')).toBeNull();
+    expect(over.querySelector('[data-part="wall-hint"]')).toBeNull();
+    expect(document.querySelector('[data-slot="side"] [data-part="bed-line"]')).not.toBeNull();
+    expect(document.querySelectorAll('[data-part="bed-line"]')).toHaveLength(1);
     expect(document.querySelector('[data-part="left"]')?.textContent).toBe("Осталось: 16");
     expect(document.querySelector('[data-part="seeds"]')?.textContent).toBe("Семян: 12");
     expect(screen.getByRole("button", { name: ru.sandbox.modes.build }).getAttribute("aria-pressed")).toBe("true");

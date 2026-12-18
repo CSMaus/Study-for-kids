@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   CAMERA_FLOOR,
-  DEFAULT_TOOL,
   EDGE_MARGIN,
   KEY_TURN,
   TAP_PIXELS,
   TOOLS_SLOT,
+  actionOf,
   applyCommand,
   clampPose,
   commandOf,
@@ -16,7 +16,6 @@ import {
   panPose,
   stepPose,
   zoomPose,
-  type CameraTool,
   type Gesture,
   type Pose,
   type Size,
@@ -27,9 +26,9 @@ import { makeRng } from "./rng";
 import { GROUND_TOP, type Vec3 } from "./vocabulary";
 
 /**
- * the two tools of the camera (43-camera.md): moving the world along the ground, which keeps the angle and the height and
- * keeps the point that was taken under the finger; turning, which keeps what the camera looks at; the borders none of them
- * crosses; the keys; and a tap, which the tools leave alone.
+ * the moves of the camera, which has gestures and no modes: moving the world along the ground (the right button, two
+ * fingers), which keeps the angle and the height and keeps the point that was taken under the pointer; turning, which keeps
+ * what the camera looks at; the borders none of them crosses; the keys; and a tap, which the gestures leave alone.
  */
 
 const SIZES: readonly Size[] = [
@@ -170,9 +169,9 @@ describe("The borders of the camera", () => {
 });
 
 describe("A tap and a gesture", () => {
-  const gestureOf = (tool: CameraTool, start: { x: number; y: number }, pose: Pose, size: Size): Gesture => ({ tool, start, grab: groundAt(pose, size, start), active: false });
+  const gestureOf = (start: { x: number; y: number }, pose: Pose, size: Size): Gesture => ({ start, grab: groundAt(pose, size, start), active: false });
 
-  it("is a tap in both tools while the finger has moved less than the tap's few pixels, and leaves the camera where it was, on 1000 seeds", () => {
+  it("is a tap while the pointer has moved less than the tap's few pixels, and leaves the camera where it was, on 1000 seeds", () => {
     for (let seed = 1; seed <= SEEDS; seed++) {
       const rng = makeRng(seed);
       const { pose, size } = home(seed);
@@ -180,44 +179,53 @@ describe("A tap and a gesture", () => {
       const angle = rng() * Math.PI * 2;
       const reach = rng() * (TAP_PIXELS - 0.01);
       const now = { x: start.x + Math.cos(angle) * reach, y: start.y + Math.sin(angle) * reach };
-      for (const tool of ["pan", "rotate"] as const) {
-        const result = gestureAt(gestureOf(tool, start, pose, size), pose, size, now);
-        expect(result.tap, tool).toBe(true);
-        expect(result.pose, tool).toBe(pose);
-      }
+      const result = gestureAt(gestureOf(start, pose, size), pose, size, now);
+      expect(result.tap).toBe(true);
+      expect(result.pose).toBe(pose);
     }
   });
 
-  it("is no tap once it has moved the tap's few pixels: the pan tool moves the world, the rotate tool leaves it to the controls", () => {
+  it("is no tap once it has moved the tap's few pixels, and moves the world so the point taken stays under the pointer", () => {
     const { pose, size } = home(1);
     const start = { x: 200, y: size.h * 0.8 };
     const now = { x: start.x + TAP_PIXELS, y: start.y };
-    const moved = gestureAt(gestureOf("pan", start, pose, size), pose, size, now);
+    const moved = gestureAt(gestureOf(start, pose, size), pose, size, now);
     expect(moved.tap).toBe(false);
     expect(moved.pose).not.toBe(pose);
-    const turned = gestureAt(gestureOf("rotate", start, pose, size), pose, size, now);
-    expect(turned.tap).toBe(false);
-    expect(turned.pose).toBe(pose);
+    near(groundAt(moved.pose, size, now) as Vec3, gestureOf(start, pose, size).grab as Vec3, 0.01);
   });
 
-  it("stays a gesture when the finger comes back to where it began", () => {
+  it("stays a gesture when the pointer comes back to where it began", () => {
     const { pose, size } = home(1);
     const start = { x: 200, y: size.h * 0.8 };
-    const far = gestureAt(gestureOf("pan", start, pose, size), pose, size, { x: 260, y: start.y });
-    const back = gestureAt({ ...gestureOf("pan", start, pose, size), active: far.active }, far.pose, size, start);
+    const far = gestureAt(gestureOf(start, pose, size), pose, size, { x: 260, y: start.y });
+    const back = gestureAt({ ...gestureOf(start, pose, size), active: far.active }, far.pose, size, start);
     expect(back.tap).toBe(false);
-    near(groundAt(back.pose, size, start) as Vec3, gestureOf("pan", start, pose, size).grab as Vec3, 0.01);
+    near(groundAt(back.pose, size, start) as Vec3, gestureOf(start, pose, size).grab as Vec3, 0.01);
+  });
+});
+
+describe("What a press does to the camera", () => {
+  it("lets the left button of a mouse turn, the right button move the world, and no other button do anything", () => {
+    expect(actionOf("mouse", 0, 1)).toBe("turn");
+    expect(actionOf("mouse", 2, 1)).toBe("move");
+    expect(actionOf("mouse", 1, 1)).toBeNull();
+    expect(actionOf("mouse", 3, 1)).toBeNull();
   });
 
-  it("starts each screen on its own tool: the sandbox and the village move, the lesson and the house turn", () => {
-    expect(DEFAULT_TOOL).toEqual({ build: "pan", lesson: "rotate" });
+  it("lets one finger turn, two fingers move the world, and three do nothing", () => {
+    for (const kind of ["touch", "pen"]) {
+      expect(actionOf(kind, 0, 1)).toBe("turn");
+      expect(actionOf(kind, 0, 2)).toBe("move");
+      expect(actionOf(kind, 0, 3)).toBeNull();
+    }
   });
 });
 
 describe("The keys of the camera", () => {
   const key = (k: string, code = "") => commandOf({ key: k, code });
 
-  it("move with the arrows, turn with Q and E, come nearer with plus and farther with minus, and choose the tool with 1 and 2", () => {
+  it("move with the arrows, turn with Q and E, come nearer with plus and farther with minus, with no key for a mode", () => {
     expect(key("ArrowUp")).toEqual({ kind: "move", forward: 1, right: 0 });
     expect(key("ArrowDown")).toEqual({ kind: "move", forward: -1, right: 0 });
     expect(key("ArrowLeft")).toEqual({ kind: "move", forward: 0, right: -1 });
@@ -227,8 +235,8 @@ describe("The keys of the camera", () => {
     expect(key("+")).toMatchObject({ kind: "zoom" });
     expect((key("+") as { factor: number }).factor).toBeLessThan(1);
     expect((key("-") as { factor: number }).factor).toBeGreaterThan(1);
-    expect(key("1")).toEqual({ kind: "tool", tool: "pan" });
-    expect(key("2")).toEqual({ kind: "tool", tool: "rotate" });
+    expect(key("1")).toBeNull();
+    expect(key("2")).toBeNull();
   });
 
   it("are known by their place on the keyboard, so they work with a Russian layout too", () => {
@@ -240,7 +248,7 @@ describe("The keys of the camera", () => {
 
   it("give nothing with control, command or alt held, and nothing for any other key", () => {
     expect(commandOf({ key: "+", ctrlKey: true })).toBeNull();
-    expect(commandOf({ key: "1", metaKey: true })).toBeNull();
+    expect(commandOf({ key: "=", metaKey: true })).toBeNull();
     expect(commandOf({ key: "q", altKey: true })).toBeNull();
     for (const other of ["a", "Enter", " ", "Tab", "3", "Escape"]) expect(key(other)).toBeNull();
   });
@@ -258,7 +266,6 @@ describe("The keys of the camera", () => {
     expect(distance(applyCommand(pose, { kind: "zoom", factor: 0.5 }, 1, 100))).toBeLessThan(distance(pose));
     expect(distance(applyCommand(pose, { kind: "zoom", factor: 2 }, 1, 100))).toBeGreaterThan(distance(pose));
     expect(distance(applyCommand(pose, { kind: "zoom", factor: 0.0001 }, distance(pose) * 0.5, 100))).toBeCloseTo(distance(pose) * 0.5, 9);
-    expect(applyCommand(pose, { kind: "tool", tool: "pan" }, 1, 100)).toBe(pose);
   });
 
   it("reach the camera only when the focus is on the world or its panel of tools, never on the field of an answer or a button of the task", () => {

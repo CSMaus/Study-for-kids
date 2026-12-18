@@ -35,9 +35,9 @@ export type WorldProps = {
  * whether the story is in motion (the story clock: it stands while the page is hidden, off the screen or paused, and
  * starts standing for a reader who asked for less motion). it must stand directly in the place of the world, which the
  * kit lays out (data-slot="stage-world"), and under a boundary that says what to show if it breaks.
- * the canvas does not scroll the page when it is touched. what one finger does (moves the world or turns the camera), the
- * call for a key that chooses the tool, and the number that brings the camera home come from the page through
- * `CameraControlContext`; the canvas takes the focus, so its keys (arrows, Q and E, plus and minus) can be pressed.
+ * the canvas does not scroll the page when it is touched. the left button of a mouse and one finger turn the camera, the
+ * right button and two fingers move the world, the wheel and a pinch zoom. the number that brings the camera home comes
+ * from the page through `CameraControlContext`; the canvas takes the focus, so its keys (arrows, Q and E, plus and minus) can be pressed.
  */
 export function World({ picture, camera, night, reducedMotion, resetCamera = 0, animals = "walk", label, onTap, onHover, highlight, anchors, onAnchors }: WorldProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -49,8 +49,7 @@ export function World({ picture, camera, night, reducedMotion, resetCamera = 0, 
   const taps = useRef(onTap);
   const hovers = useRef(onHover);
   const spots = useRef(onAnchors);
-  const { tool, onTool, recall, describedBy } = useContext(CameraControlContext);
-  const tools = useRef(onTool);
+  const { recall, describedBy } = useContext(CameraControlContext);
   // a clock that stands, for any reason, must not leave blocks that have not grown: then the world is drawn whole and still
   const still = reducedMotion || !playing;
   const stillNow = useRef(still);
@@ -59,15 +58,14 @@ export function World({ picture, camera, night, reducedMotion, resetCamera = 0, 
     taps.current = onTap;
     hovers.current = onHover;
     spots.current = onAnchors;
-    tools.current = onTool;
     stillNow.current = still;
-  }, [onTap, onHover, onAnchors, onTool, still]);
+  }, [onTap, onHover, onAnchors, still]);
 
   useEffect(() => {
     const el = canvas.current;
     if (!el) return;
     const made = createWorldView(el);
-    made.setHandlers({ onTap: (tap) => taps.current?.(tap), onHover: (tap) => hovers.current?.(tap), onAnchors: (list) => spots.current?.(list), onTool: (chosen) => tools.current?.(chosen) });
+    made.setHandlers({ onTap: (tap) => taps.current?.(tap), onHover: (tap) => hovers.current?.(tap), onAnchors: (list) => spots.current?.(list) });
     // the stillness is set before the picture, so the blocks of a story that begins standing never grow
     made.setStill(stillNow.current);
     view.current = made;
@@ -89,10 +87,6 @@ export function World({ picture, camera, night, reducedMotion, resetCamera = 0, 
   useEffect(() => {
     view.current?.setCamera(camera, true);
   }, [camera, resetCamera, recall]);
-
-  useEffect(() => {
-    view.current?.setTool(tool);
-  }, [tool]);
 
   useEffect(() => {
     view.current?.setNight(night ?? null);

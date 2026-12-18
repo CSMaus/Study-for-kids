@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { lazy, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Actions, Button, Heading, Lede, SidePanel, Stage } from "@kit/index";
-import { SandboxSay } from "@/components/SandboxSay";
+import { SandboxNotes, SandboxSay } from "@/components/SandboxSay";
 import { SandboxTools } from "@/components/SandboxTools";
 import { WorldFrame } from "@/components/WorldFrame";
 import { useReducedMotion } from "@/lib/motion";
@@ -31,12 +31,13 @@ export function Sandbox() {
   const onTap = useCallback((tap: Tap) => setState((was) => touch(was, mode, material, tap)), [mode, material]);
   return (
     <Stage>
-      <WorldFrame screen="build" overlay={<SandboxSay state={state} />}>
+      <WorldFrame overlay={<SandboxSay state={state} />}>
         <World picture={picture} camera="sandbox" reducedMotion={reduced} label={t("world.label")} onTap={onTap} onHover={setHover} highlight={highlight} />
       </WorldFrame>
       <SidePanel>
         <Heading level={1}>{t("pages.sandbox.title")}</Heading>
         <Lede>{t("pages.sandbox.lede")}</Lede>
+        <SandboxNotes state={state} />
         <SandboxTools
           state={state}
           mode={mode}
