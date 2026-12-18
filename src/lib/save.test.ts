@@ -1,10 +1,11 @@
+import { deflateSync, strToU8 } from "fflate";
 import { describe, expect, it } from "vitest";
 import { buildLesson, emptyAccount, keep, learn, occasionKey, parseAccount, parseProgress, start } from "@/lessons/engine";
 import type { Account, Progress as Lessons, Run } from "@/lessons/engine";
 import { HOUSES, TOPICS, TOPIC_IDS } from "@/lessons/topics";
 import { ACCOUNT_NAME, PROGRESS_NAME } from "@/lib/lessons";
 import { QUIET, qrMatrix, readQr } from "@/lib/qr";
-import { CHUNK, SANDBOX_NAME, SAVE_FORMAT, SAVE_VERSION, buildSave, checksum, countsOfSave, countsOfStore, mergeSave, readSave, replaceSave, saveFileName, saveText, toCodes } from "@/lib/save";
+import { CHUNK, SANDBOX_NAME, SINGLE, packedLength, saveLink, SAVE_FORMAT, SAVE_VERSION, buildSave, checksum, countsOfSave, countsOfStore, mergeSave, readSave, replaceSave, saveFileName, saveText, toCodes } from "@/lib/save";
 import type { Read, Save } from "@/lib/save";
 import { STORE_VERSION, emptyStored } from "@/lib/store";
 import type { Stored } from "@/lib/store";
@@ -111,6 +112,158 @@ describe("S1: a save taken out by any of the three ways gives the same state whe
     expect(countsOfSave(save)).toEqual(countsOfStore(source));
     expect(countsOfSave(save).lessons).toBeGreaterThan(0);
     expect(countsOfSave(save).houses).toBeGreaterThan(0);
+  });
+});
+
+describe("A save of one code is a link that opens the page of the save", () => {
+  const small = buildSave(emptyStored(), "0123456789abcdef", "2026-12-17");
+  const [code] = toCodes(small);
+
+  it("is one code when the packed save is no longer than SINGLE, and the link has the code after its #, under the base of the build", () => {
+    expect(toCodes(small)).toHaveLength(1);
+    expect(code.split("~")[4].length).toBeLessThanOrEqual(SINGLE);
+    expect(saveLink(code, "https://example.org", "/")).toBe(`https://example.org/save#${code}`);
+    expect(saveLink(code, "https://example.org", "/Study-for-kids/")).toBe(`https://example.org/Study-for-kids/save#${code}`);
+    expect(saveLink(code, "https://example.org", "/Study-for-kids")).toBe(`https://example.org/Study-for-kids/save#${code}`);
+    // the characters of the code are fit for an address after a #
+    expect(code).toMatch(/^[A-Za-z0-9+/=~]+$/);
+  });
+
+  it("is read from the link, from the code and from a link among other text, to the same save", () => {
+    const link = saveLink(code, "https://example.org", "/Study-for-kids/");
+    expect(okOf(readSave(link))).toEqual(small);
+    expect(okOf(readSave(code))).toEqual(small);
+    expect(okOf(readSave(`  ${link}\n`))).toEqual(small);
+    expect(readSave(link.replace("save#", "save#x"))).toEqual({ kind: "refused" });
+  });
+
+  it("is a picture that a program reading a picture reads back as the link", () => {
+    const link = saveLink(code, "https://example.org", "/Study-for-kids/");
+    const { data, side } = pixelsOf(link);
+    expect(readQr(data, side, side)).toBe(link);
+    expect(okOf(readSave(readQr(data, side, side)!))).toEqual(small);
+  });
+
+  it("is not a link when the save needs several codes: the codes are the plain text, in pieces", () => {
+    const codes = toCodes(buildSave(playedStore([1, 2, 3]), "0123456789abcdef", "2026-12-17"));
+    expect(codes.length).toBeGreaterThan(1);
+    for (const piece of codes) expect(piece.startsWith("KS2~")).toBe(true);
+  });
+
+  it("takes a save of a few lessons in one code, as far as SINGLE allows", () => {
+    // lessons finished with their examples and no account: how many of them still fit in one code
+    const lessons = (count: number): Stored => ({
+      ...emptyStored(),
+      progress: { [PROGRESS_NAME]: { version: 1, open: {}, done: Object.fromEntries(Array.from({ length: count }, (_, i) => [`addition/lesson?${i}`, { form: "lesson", seed: i + 1000, day: "2026-12-01", examples: [{ key: "pairs:3+4", hinted: false }, { key: "pairs:2+5", hinted: true }] }])) } },
+    });
+    let count = 0;
+    while (count < 200 && toCodes(buildSave(lessons(count + 1), "0123456789abcdef", "2026-12-17")).length === 1) count++;
+    expect(count).toBeGreaterThan(3);
+  });
+});
+
+/** the codes as the first way made them (`KS1`, no dictionary), written out here so that the test does not depend on the code it tests */
+function plainCodes(save: Save): string[] {
+  const packed = btoa(Array.from(deflateSync(strToU8(JSON.stringify(save)), { level: 9 }), (b) => String.fromCharCode(b)).join(""));
+  const id = checksum(packed);
+  if (packed.length <= SINGLE) return [`KS1~${id}~1~1~${packed}`];
+  const count = Math.ceil(packed.length / CHUNK);
+  return Array.from({ length: count }, (_, i) => `KS1~${id}~${i + 1}~${count}~${packed.slice(i * CHUNK, (i + 1) * CHUNK)}`);
+}
+
+describe("KS2: the codes packed with the dictionary", () => {
+  const empty = buildSave(emptyStored(), "0123456789abcdef", "2026-12-17");
+  const once = buildSave(playedStore([1]), "0123456789abcdef", "2026-12-17");
+  const big = buildSave(playedStore(Array.from({ length: 40 }, (_, i) => i + 1), "2026-12-05", true), "0123456789abcdef", "2026-12-17");
+
+  it("goes round on an empty, an ordinary and a big save: the very save comes back, with the text of it the same to the letter", () => {
+    for (const save of [empty, once, big]) {
+      const codes = toCodes(save);
+      expect(codes.every((code) => code.startsWith("KS2~"))).toBe(true);
+      const read = okOf(readSave(codes.join("\n")));
+      expect(JSON.stringify(read)).toBe(JSON.stringify(save));
+      expect(okOf(readSave([...codes].reverse().join(" ")))).toEqual(save);
+    }
+  });
+
+  it("is a link too: the code after the # of a link of KS2 reads", () => {
+    const [code] = toCodes(empty);
+    expect(code.startsWith("KS2~")).toBe(true);
+    expect(okOf(readSave(saveLink(code, "https://example.org", "/Study-for-kids/")))).toEqual(empty);
+  });
+
+  it("reads a code of KS2 that was made once and written down here: the dictionary has not been changed (a change of it needs a new mark)", () => {
+    const saved = okOf(readSave("KS2~751763a9~1~1~o6+7oakLaDv+YAbmOezBDORRz+8GKWYmxmnGyUq1AA=="));
+    expect([saved.format, saved.version, saved.exported, saved.device]).toEqual(["kids-save", 1, "2026-12-17", "0123456789abcdef"]);
+    expect(countsOfSave(saved)).toEqual({ lessons: 0, houses: 0 });
+  });
+
+  it("still reads a code made the first way (KS1), one piece and several", () => {
+    for (const save of [empty, once, big]) expect(okOf(readSave(plainCodes(save).join("\n")))).toEqual(save);
+    expect(plainCodes(empty)[0].startsWith("KS1~")).toBe(true);
+    expect(okOf(readSave(saveLink(plainCodes(empty)[0], "https://example.org", "/")))).toEqual(empty);
+  });
+
+  it("refuses a mix of the pieces of KS1 and KS2 of one save, and a piece marked the wrong way", () => {
+    const dense = toCodes(big);
+    const plain = plainCodes(big);
+    expect(dense.length).toBeGreaterThan(1);
+    expect(readSave([dense[0], plain[1]].join("\n")).kind).toBe("refused");
+    expect(readSave([dense[0], dense[1].replace("KS2~", "KS1~")].join("\n")).kind).toBe("refused");
+    // all marked KS1 but packed with the dictionary: it does not unpack to a save
+    expect(readSave(dense.map((code) => code.replace("KS2~", "KS1~")).join("\n")).kind).toBe("refused");
+    // a plain packing under the mark KS2 still reads: a stream that never looks back into the dictionary does not need it
+  });
+
+  it("refuses a KS2 that is damaged: a letter changed, a piece cut, or the checksum of the pieces made to fit a damaged packing", () => {
+    const [code] = toCodes(empty);
+    const [mark, id, n, m, payload] = code.split("~");
+    const flipped = payload.slice(0, 20) + (payload[20] === "A" ? "B" : "A") + payload.slice(21);
+    expect(readSave([mark, id, n, m, flipped].join("~")).kind).toBe("refused");
+    expect(readSave([mark, id, n, m, payload.slice(0, -10)].join("~")).kind).toBe("refused");
+    expect(readSave([mark, checksum(flipped), n, m, flipped].join("~")).kind).toBe("refused");
+    expect(readSave([mark, checksum(payload.slice(0, -10)), n, m, payload.slice(0, -10)].join("~")).kind).toBe("refused");
+  });
+
+  it("makes the codes the first way when the codes it made do not read back to the very save", () => {
+    for (const [name, reader] of [
+      ["refuses", () => ({ kind: "refused" }) as Read],
+      ["gives another save", () => ({ kind: "ok", save: { ...once, app: "9.9.9" } }) as Read],
+      ["misses codes", () => ({ kind: "missing", have: 1, total: 2 }) as Read],
+      [
+        "throws",
+        () => {
+          throw new Error("boom");
+        },
+      ],
+    ] as [string, (text: string) => Read][]) {
+      const codes = toCodes(once, reader);
+      expect(codes.every((code) => code.startsWith("KS1~")), name).toBe(true);
+      expect(okOf(readSave(codes.join("\n"))), name).toEqual(once);
+    }
+    // and with a reader that is honest the dense ones stay
+    expect(toCodes(once, readSave)[0].startsWith("KS2~")).toBe(true);
+  });
+
+  it("packs shorter than the first way, and the dictionary is the one that is kept (a measure for the record)", () => {
+    const rows = [
+      ["empty", empty],
+      ["all once", once],
+      ["big (S4)", big],
+    ] as const;
+    const measured = rows.map(([name, save]) => ({ name, plain: packedLength(save, false), dense: packedLength(save, true), codes1: plainCodes(save).length, codes2: toCodes(save).length }));
+    for (const row of measured) {
+      expect(row.dense, row.name).toBeLessThan(row.plain);
+      expect(row.codes2, row.name).toBeLessThanOrEqual(row.codes1);
+    }
+    // an empty save is a code of one piece, link and all
+    expect(measured[0].dense).toBeLessThanOrEqual(SINGLE);
+    // measured on the day of writing (docs/KIDS-SAVE.md, section 3): empty 248 to 44, all once 1392 to 908, big 9536 to 9264
+    expect(measured.map((row) => [row.plain, row.dense])).toEqual([
+      [248, 44],
+      [1392, 908],
+      [9536, 9264],
+    ]);
   });
 });
 
@@ -278,7 +431,7 @@ describe("S4: a big save is divided into codes and put back together in any orde
     expect(codes.length).toBeGreaterThan(5);
     codes.forEach((code, i) => {
       const [mark, id, n, m, payload] = code.split("~");
-      expect(mark).toBe("KS1");
+      expect(mark).toBe("KS2");
       expect(id).toMatch(/^[0-9a-f]{8}$/);
       expect([Number(n), Number(m)]).toEqual([i + 1, codes.length]);
       expect(payload.length).toBeLessThanOrEqual(CHUNK);

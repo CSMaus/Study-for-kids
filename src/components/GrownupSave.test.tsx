@@ -9,7 +9,8 @@ import { buildLesson, emptyAccount, keep, learn, occasionKey, parseAccount, pars
 import type { Run } from "@/lessons/engine";
 import { TOPICS } from "@/lessons/topics";
 import { ACCOUNT_NAME, PROGRESS_NAME, today } from "@/lib/lessons";
-import { buildSave, readSave, saveText, toCodes } from "@/lib/save";
+import { qrMatrix, qrPath, readQr } from "@/lib/qr";
+import { buildSave, readSave, saveLink, saveText, toCodes } from "@/lib/save";
 import { emptyStored, useStore } from "@/lib/store";
 import ru from "@/locales/ru/common.json";
 import saveSource from "@/components/GrownupSave.tsx?raw";
@@ -21,7 +22,7 @@ const fill = (template: string, values: Record<string, string | number>) => Obje
 
 vi.mock("@/lib/qr", async (original) => {
   const real = await original<typeof import("@/lib/qr")>();
-  return { ...real, scanImage: vi.fn(async (file: Blob) => (file as File).name.startsWith("code-") ? (file as File).name.slice(5) : null) };
+  return { ...real, readQr: vi.fn(real.readQr), scanImage: vi.fn(async (file: Blob) => (file as File).name.startsWith("code-") ? (file as File).name.slice(5) : null) };
 });
 
 const finished = (lesson: ReturnType<typeof buildLesson>): Run => ({ ...start(lesson), step: lesson.steps.length, phase: "finished" });
@@ -92,6 +93,9 @@ afterEach(() => {
   Reflect.deleteProperty(navigator, "share");
   Reflect.deleteProperty(navigator, "canShare");
   Reflect.deleteProperty(navigator, "sendBeacon");
+  Reflect.deleteProperty(navigator, "mediaDevices");
+  Reflect.deleteProperty(HTMLVideoElement.prototype, "videoWidth");
+  Reflect.deleteProperty(HTMLVideoElement.prototype, "videoHeight");
   window.localStorage.clear();
   useStore.setState(emptyStored());
 });
@@ -102,7 +106,122 @@ async function openPage(path: string) {
     render(<RouterProvider router={router} />);
     await router.load();
   });
+  return router;
 }
+
+/** the save of a small device as the one code it fits in, and the link to the page of the save that a camera opens from it */
+function smallSave() {
+  const save = buildSave({ version: 1, settings: { lang: null, reducedMotion: null }, progress: {} }, "0123456789abcdef", "2026-12-17");
+  const [code] = toCodes(save);
+  return { save, code, link: saveLink(code, window.location.origin, import.meta.env.BASE_URL) };
+}
+
+describe("A save in the address of the page of the save", () => {
+  it("shows the summary and the question at once, with the words that all on the device is replaced; yes replaces, says it is loaded, and takes the save out of the address", async () => {
+    setDevice(played([9], "2026-12-02"));
+    const { code } = smallSave();
+    const router = await openPage(`/save#${code}`);
+    expect(say("incoming")).toContain(fill(text.summary, { a: 0, b: 0, date: "2026-12-17", c: 1, d: 0 }));
+    expect(say("incoming")).toContain(text.incomingQuestion);
+    expect(say("incoming")).toContain(text.replaceConfirm);
+    expect(doneKeys()).toEqual([occasionKey("addition/lesson", 9)]);
+    await act(async () => {
+      fireEvent.click(press(text.yes));
+    });
+    expect(doneKeys()).toEqual([]);
+    expect(say("incoming-say")).toBe(text.done);
+    expect(router.state.location.hash).toBe("");
+    expect(screen.queryByRole("button", { name: text.yes })).toBeNull();
+  });
+
+  it("changes nothing on no, and takes the save out of the address", async () => {
+    setDevice(played([9], "2026-12-02"));
+    const { code } = smallSave();
+    const router = await openPage(`/save#${code}`);
+    await act(async () => {
+      fireEvent.click(press(text.no));
+    });
+    expect(doneKeys()).toEqual([occasionKey("addition/lesson", 9)]);
+    expect(router.state.location.hash).toBe("");
+    expect(document.querySelector('[data-part="incoming-ask"]')).toBeNull();
+    expect(say("incoming-say")).toBe("");
+  });
+
+  it("refuses a broken save, a save of another app and a part of a save in the address with the usual words, clears the address, and the page stands", async () => {
+    setDevice(played([9]));
+    const { code } = smallSave();
+    for (const hash of [code.slice(0, -6) + "AAAAAA", "KS1~00000000~1~1~AAAA", "hello", "%7B%7D"]) {
+      const router = await openPage(`/save#${hash}`);
+      expect(say("incoming-say"), hash).toBe(text.refused);
+      expect(router.state.location.hash, hash).toBe("");
+      expect(screen.getByRole("heading", { name: text.uploadTitle })).toBeTruthy();
+      expect(doneKeys()).toEqual([occasionKey("addition/lesson", 9)]);
+      cleanup();
+    }
+  });
+
+  it("makes no request while it asks and answers", async () => {
+    const check = watchNetwork();
+    const { code } = smallSave();
+    await openPage(`/save#${code}`);
+    await act(async () => {
+      fireEvent.click(press(text.yes));
+    });
+    check();
+  });
+
+  it("does not ask when the page is opened with nothing in the address", async () => {
+    await openPage("/save");
+    expect(document.querySelector('[data-part="incoming"]')).toBeNull();
+  });
+});
+
+describe("The code of one piece is a link to the page of the save", () => {
+  it("draws the link when the save fits in one code, with the code under it as the text to paste", () => {
+    const { code, link } = smallSave();
+    expect(code.length).toBeLessThan(600 + 20);
+    expect(link).toBe(`${window.location.origin}${import.meta.env.BASE_URL}save#${code}`);
+    expect(link.startsWith("http")).toBe(true);
+    render(<GrownupSave />);
+    fireEvent.click(press(text.show));
+    // the device number is made at random, so the code shown is read from the page and its link made the same way
+    const shown = screen.getByRole("textbox", { name: fill(text.codeText, { n: 1, m: 1 }) }).textContent!;
+    expect(shown.startsWith("KS2~")).toBe(true);
+    expect(readSave(shown).kind).toBe("ok");
+    expect(code.length).toBeGreaterThan(0);
+    expect(document.querySelector('[data-part="code-image"] path')?.getAttribute("d")).toBe(qrPath(qrMatrix(saveLink(shown, window.location.origin, import.meta.env.BASE_URL))));
+    expect(say("code-caption")).toBe(fill(text.codeCaption, { n: 1, m: 1 }));
+  });
+
+  it("draws the code itself, with no link, when the save is of several codes", () => {
+    setDevice(played([1, 2, 3, 4, 5, 6]));
+    render(<GrownupSave />);
+    fireEvent.click(press(text.show));
+    const first = screen.getByRole("textbox", { name: new RegExp(`^${text.codeText.replace("{{n}}", "1").replace("{{m}}", "\\d+")}$`) }).textContent!;
+    expect(first.startsWith("KS2~")).toBe(true);
+    expect(document.querySelector('[data-part="code-image"] path')?.getAttribute("d")).toBe(qrPath(qrMatrix(first)));
+  });
+
+  it("is read from a pasted link and from the picture of a code that holds a link: the save is taken out of the address", async () => {
+    const { link, save } = smallSave();
+    render(<GrownupSave />);
+    fireEvent.click(press(text.pasteText));
+    fireEvent.change(screen.getByRole("textbox", { name: text.pasteLabel }), { target: { value: link } });
+    await act(async () => {
+      fireEvent.click(press(text.pasteRead));
+    });
+    expect(say("summary")).toContain(fill(text.summary, { a: 0, b: 0, date: save.exported!, c: 0, d: 0 }));
+    cleanup();
+    render(<GrownupSave />);
+    const input = document.querySelector('input[data-part="pick-image"]') as HTMLInputElement;
+    await act(async () => {
+      fireEvent.change(input, { target: { files: [new File(["x"], "code-" + link, { type: "image/png" })] } });
+    });
+    await waitFor(() => expect(say("summary")).toContain(fill(text.summary, { a: 0, b: 0, date: save.exported!, c: 0, d: 0 })));
+    // the usual load: joins by default
+    expect(press(text.merge)).toBeTruthy();
+  });
+});
 
 describe("The page of the save, opened from the menu", () => {
   it("is at /save with the title and the whole section, and no question at the door", async () => {
@@ -228,7 +347,7 @@ describe("Taking the save out", () => {
     expect(first.tabIndex).toBe(0);
     // no empty message takes room before there is one
     expect(document.querySelector('[data-part="export-say"]')?.children.length).toBe(0);
-    expect(first.textContent!.startsWith("KS1~")).toBe(true);
+    expect(first.textContent!.startsWith("KS2~")).toBe(true);
     expect(screen.getByRole("img", { name: fill(text.codeImage, { n: 1, m: total }) })).toBeTruthy();
     expect((press(text.prev) as HTMLButtonElement).disabled).toBe(true);
     const seen = [first.textContent!];
@@ -250,6 +369,11 @@ describe("Taking the save out", () => {
 describe("Putting a save in", () => {
   const source = played([1, 2, 3], "2026-12-05");
   const fileText = () => saveText(buildSave({ version: 1, settings: { lang: null, reducedMotion: null }, progress: { [PROGRESS_NAME]: source.lessons, [ACCOUNT_NAME]: source.account } }, "0123456789abcdef", "2026-12-17"));
+  /** the same three lessons with a sandbox that is full of blocks, so that the save is too long for one code and goes in several */
+  const manyCodes = () => {
+    const blocks = Array.from({ length: 220 }, (_, i) => ({ cell: [(i * 7) % 25, 1 + ((i * 3) % 8), (i * 5) % 17], material: ["stone", "planks", "earth"][(i * 11) % 3] }));
+    return toCodes(buildSave({ version: 1, settings: { lang: null, reducedMotion: null }, progress: { [PROGRESS_NAME]: source.lessons, [ACCOUNT_NAME]: source.account, sandbox: { supply: 24, blocks, flowers: [] } } }, "0123456789abcdef", "2026-12-17"));
+  };
   const paste = async (value: string) => {
     if (!screen.queryByRole("textbox", { name: text.pasteLabel })) fireEvent.click(press(text.pasteText));
     fireEvent.change(screen.getByRole("textbox", { name: text.pasteLabel }), { target: { value } });
@@ -315,7 +439,7 @@ describe("Putting a save in", () => {
 
   it("takes the codes pasted a few at a time, in any order, and says how many are loaded of how many until all are", async () => {
     render(<GrownupSave />);
-    const codes = toCodes(readSave(fileText()).kind === "ok" ? (readSave(fileText()) as { save: Parameters<typeof toCodes>[0] }).save : (null as never));
+    const codes = manyCodes();
     expect(codes.length).toBeGreaterThan(2);
     await paste(codes[2]);
     expect(say("import-say")).toBe(fill(text.missing, { n: 1, m: codes.length }));
@@ -341,7 +465,7 @@ describe("Putting a save in", () => {
 
   it("takes one picture or several pictures of the codes, and refuses a picture with no code in it", async () => {
     render(<GrownupSave />);
-    const codes = toCodes((readSave(fileText()) as { save: Parameters<typeof toCodes>[0] }).save);
+    const codes = manyCodes();
     const input = document.querySelector('input[data-part="pick-image"]') as HTMLInputElement;
     const picture = (name: string) => new File(["x"], name, { type: "image/png" });
     await act(async () => {
@@ -377,6 +501,177 @@ describe("Putting a save in", () => {
       fireEvent.click(press(text.merge));
     });
     expect(say("import-say")).toBe(text.notKept);
+  });
+});
+
+/** a camera that gives a stream of one track, and frames that the reader of codes is told to see: the codes in the queue, one for each look, then nothing */
+function fakeCamera() {
+  const track = { stop: vi.fn() };
+  const getUserMedia = vi.fn(async (...asked: [MediaStreamConstraints]) => (void asked, { getTracks: () => [track] }) as unknown as MediaStream);
+  Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia }, configurable: true });
+  Object.defineProperty(HTMLVideoElement.prototype, "videoWidth", { get: () => 640, configurable: true });
+  Object.defineProperty(HTMLVideoElement.prototype, "videoHeight", { get: () => 480, configurable: true });
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockImplementation(async () => undefined);
+  const queue: string[] = [];
+  vi.mocked(readQr).mockImplementation(() => queue.shift() ?? null);
+  return { track, getUserMedia, queue };
+}
+
+const smallCodes = () => toCodes(buildSave({ version: 1, settings: { lang: null, reducedMotion: null }, progress: {} }, "0123456789abcdef", "2026-12-17"));
+const bigCodes = () => toCodes(buildSave({ version: 1, settings: { lang: null, reducedMotion: null }, progress: { [PROGRESS_NAME]: played([1, 2, 3, 4, 5, 6]).lessons, [ACCOUNT_NAME]: played([1, 2, 3, 4, 5, 6]).account } }, "0123456789abcdef", "2026-12-17"));
+const openCamera = async () => {
+  await act(async () => {
+    fireEvent.click(press(text.pickCamera));
+  });
+};
+const SOON = { timeout: 3000 };
+
+describe("The camera that reads the codes", () => {
+  it("opens the rear camera with no sound, and reads one code, bare or with its link, to the summary; the camera goes off", async () => {
+    for (const make of [(code: string) => code, (code: string) => saveLink(code, window.location.origin, import.meta.env.BASE_URL)]) {
+      const camera = fakeCamera();
+      camera.queue.push(make(smallCodes()[0]));
+      render(<GrownupSave />);
+      await openCamera();
+      expect(screen.getByText(text.cameraAim)).toBeTruthy();
+      expect(screen.getByLabelText(text.cameraLabel).tagName).toBe("VIDEO");
+      await waitFor(() => expect(say("summary")).toContain(fill(text.summary, { a: 0, b: 0, date: "2026-12-17", c: 0, d: 0 })), SOON);
+      expect(camera.getUserMedia).toHaveBeenCalledWith({ video: { facingMode: { ideal: "environment" } }, audio: false });
+      await waitFor(() => expect(camera.track.stop).toHaveBeenCalled(), SOON);
+      expect(document.querySelector('[data-part="camera"]')).toBeNull();
+      // the usual summary: joins by default, replaces on its own button with its own question
+      expect(press(text.merge)).toBeTruthy();
+      fireEvent.click(press(text.replace));
+      expect(screen.getByRole("alert").textContent).toBe(text.replaceConfirm);
+      cleanup();
+    }
+  });
+
+  it("reads several codes in any order, counts a repeat once, says how many are in, and goes off when all are", async () => {
+    const camera = fakeCamera();
+    setDevice(played([9], "2026-12-02"));
+    const codes = bigCodes();
+    expect(codes.length).toBeGreaterThan(2);
+    camera.queue.push(codes[2], codes[2], codes[0]);
+    render(<GrownupSave />);
+    await openCamera();
+    await waitFor(() => expect(say("import-say")).toContain(fill(text.missing, { n: 2, m: codes.length })), SOON);
+    // the repeat did not count
+    expect(say("import-say")).not.toContain(fill(text.missing, { n: 3, m: codes.length }));
+    expect(camera.track.stop).not.toHaveBeenCalled();
+    camera.queue.push(...codes.filter((_, i) => i !== 0 && i !== 2).reverse());
+    await waitFor(() => expect(say("summary")).toContain("2026-12-17"), SOON);
+    await waitFor(() => expect(camera.track.stop).toHaveBeenCalled(), SOON);
+    expect(document.querySelector('[data-part="camera"]')).toBeNull();
+    await act(async () => {
+      fireEvent.click(press(text.merge));
+    });
+    expect(doneKeys()).toContain(occasionKey("addition/lesson", 9));
+    expect(doneKeys()).toContain(occasionKey("addition/lesson", 1));
+  });
+
+  it("passes over a code that is not a save of this app, and keeps looking", async () => {
+    const camera = fakeCamera();
+    camera.queue.push("a code of some shop", smallCodes()[0]);
+    render(<GrownupSave />);
+    await openCamera();
+    await waitFor(() => expect(say("summary")).not.toBe(""), SOON);
+    expect(say("import-say")).not.toContain(text.refused);
+  });
+
+  it("says the camera did not open, and the page stands, when the leave is refused, there is no camera, or the camera is shut", async () => {
+    for (const how of ["denied", "none", "throws"]) {
+      const camera = fakeCamera();
+      if (how === "denied") camera.getUserMedia.mockRejectedValueOnce(new DOMException("no", "NotAllowedError"));
+      if (how === "throws") camera.getUserMedia.mockImplementationOnce(() => {
+        throw new Error("shut");
+      });
+      if (how === "none") Reflect.deleteProperty(navigator, "mediaDevices");
+      render(<GrownupSave />);
+      await openCamera();
+      await waitFor(() => expect(say("import-say")).toContain(text.cameraFailed), SOON);
+      expect(document.querySelector('[data-part="camera"]')).toBeNull();
+      // the other ways in are there
+      expect(press(text.pickImage)).toBeTruthy();
+      expect(press(text.pickCamera)).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  it("stops the tracks when the camera is closed, when the page is left, and when the tab is hidden", async () => {
+    let camera = fakeCamera();
+    render(<GrownupSave />);
+    await openCamera();
+    await waitFor(() => expect(document.querySelector('[data-part="camera"]')).not.toBeNull());
+    await waitFor(() => expect(camera.getUserMedia).toHaveBeenCalled());
+    await act(async () => {
+      fireEvent.click(press(text.cameraClose));
+    });
+    expect(camera.track.stop).toHaveBeenCalled();
+    expect(document.querySelector('[data-part="camera"]')).toBeNull();
+    cleanup();
+
+    camera = fakeCamera();
+    const view = render(<GrownupSave />);
+    await openCamera();
+    await waitFor(() => expect(camera.getUserMedia).toHaveBeenCalled());
+    view.unmount();
+    await waitFor(() => expect(camera.track.stop).toHaveBeenCalled());
+
+    camera = fakeCamera();
+    render(<GrownupSave />);
+    await openCamera();
+    await waitFor(() => expect(camera.getUserMedia).toHaveBeenCalled());
+    vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await waitFor(() => expect(camera.track.stop).toHaveBeenCalled());
+    expect(document.querySelector('[data-part="camera"]')).toBeNull();
+  });
+
+  it("looks at a frame only a few times in a second, and only while the camera is open", async () => {
+    const camera = fakeCamera();
+    render(<GrownupSave />);
+    await openCamera();
+    await waitFor(() => expect(camera.getUserMedia).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 1100));
+    const looked = vi.mocked(readQr).mock.calls.length;
+    expect(looked).toBeGreaterThan(0);
+    expect(looked).toBeLessThanOrEqual(5);
+    await act(async () => {
+      fireEvent.click(press(text.cameraClose));
+    });
+    const after = vi.mocked(readQr).mock.calls.length;
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(vi.mocked(readQr).mock.calls.length).toBe(after);
+  });
+
+  it("makes no request, and keeps no frame, while it reads", async () => {
+    const check = watchNetwork();
+    const camera = fakeCamera();
+    camera.queue.push(smallCodes()[0]);
+    render(<GrownupSave />);
+    await openCamera();
+    await waitFor(() => expect(say("summary")).not.toBe(""), SOON);
+    check();
+    expect(window.localStorage.getItem("kids_state") ?? "").not.toContain("data:");
+  });
+
+  it("works from the keyboard and has no failure of access with the camera open", async () => {
+    fakeCamera();
+    render(<GrownupSave />);
+    const button = press(text.pickCamera);
+    act(() => button.focus());
+    expect(document.activeElement).toBe(button);
+    expect(button.tagName).toBe("BUTTON");
+    await openCamera();
+    await waitFor(() => expect(document.querySelector('[data-part="camera"]')).not.toBeNull());
+    const close = press(text.cameraClose);
+    act(() => close.focus());
+    expect(document.activeElement).toBe(close);
+    const result = await axe.run(document.body, { rules: { region: { enabled: false }, "color-contrast": { enabled: false } } });
+    expect(result.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(" | ")}`)).toEqual([]);
   });
 });
 

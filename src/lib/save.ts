@@ -29,9 +29,32 @@ const MOST_UNPACKED = 5_000_000;
 /** how many characters of the packed save one code carries: small enough for a code that a phone camera reads from a screen */
 export const CHUNK = 300;
 
-/** the mark that opens every code, so that a code is told from any other text */
-export const CODE_MARK = "KS1";
+/** the mark that opens every code, so that a code is told from any other text: `KS1` is packed with no dictionary, `KS2` with the dictionary below. `KS2` is what is made now; both are read */
+export const CODE_MARK_PLAIN = "KS1";
+export const CODE_MARK = "KS2";
+const MARKS: readonly string[] = [CODE_MARK_PLAIN, CODE_MARK];
 const CODE_JOIN = "~";
+
+/**
+ * the dictionary of the packing of `KS2`: the field names and the common strings of the text of a save, which the packer
+ * and the unpacker both start from, so that a name that stands in the dictionary costs a few bits and not a few bytes.
+ * IT MUST NEVER BE CHANGED: a code made with it is unpacked with exactly these bytes, and one letter of difference
+ * makes every code ever shown unreadable. a better dictionary is a new mark (`KS3`) with its own constant, and `KS2` keeps this one.
+ * the commonest strings are at the end, nearest to the text, which the packer reaches with the shortest distance.
+ */
+const DICTIONARY_KS2 = strToU8(
+  [
+    '"splits":{"5=2+3":{"seen":1,"helped":0,"last":1,"recent":[false]},"7=3+4":{"seen":2,"helped":1,"last":2,"recent":[false,true]},"10=4+6":{"seen":3,"helped":0,"last":3,"recent":[false,false,true]}}',
+    '"houses":{"addition/house/a?1":{"form":"house","seed":1,"day":"2026-12-01","examples":[]},"addition/house/b?1":{"form":"house","seed":1,"day":"2026-12-01","examples":[]},"multiplication/house/a?1":{"form":"house","seed":1,"day":"2026-12-01"},"multiplication/house/b?1":{"form":"house","seed":1,"day":"2026-12-01"},"subtraction/house/a?1":{"form":"house","seed":1}}',
+    '"settings":{"lang":"ru","reducedMotion":null,"cameraTool":{"build":"pan","lesson":"rotate"}},"sandbox":{"supply":16,"blocks":[{"cell":[0,1,0],"material":"stone"},{"cell":[1,1,0],"material":"planks"},{"cell":[2,1,0],"material":"earth"}],"flowers":[[3,1]]}',
+    '"facts":{"pairs-to-ten:7":{"seen":1,"helped":0,"last":1,"recent":[false]},"addition-across-ten:8+8":{"seen":3,"helped":0,"last":7,"recent":[false,false,false]},"subtraction-ten:14-8":{"seen":2,"helped":1,"last":6,"recent":[false,true]},"multiplication:2x9":{"seen":1,"helped":0,"last":3,"recent":[false]},"house-mult-a:p1:2x5":{"seen":1,"helped":0,"last":8,"recent":[false]},"house-mult-b:p1:3x4:g0":{"seen":1,"helped":0,"last":9,"recent":[false]},"house-add-a:p1:":{"seen":1,"helped":0,"last":1,"recent":[false]},"house-sub-b:p1:":{"seen":1,"helped":0,"last":1,"recent":[false]}',
+    '"examples":[{"key":"pair:7","hinted":false},{"key":"add:8+8","hinted":false},{"key":"sub:14-8","hinted":true},{"key":"on2:2x9","hinted":false},{"key":"on3:3x5","hinted":false},{"key":"on5:4x5","hinted":false}]',
+    '"done":{"addition/lesson?1":{"form":"lesson","seed":1,"day":"2026-12-01","examples":[]},"subtraction/lesson?1":{"form":"lesson","seed":1,"day":"2026-12-01","examples":[]},"multiplication/lesson?1":{"form":"lesson","seed":1,"day":"2026-12-01","examples":[]}}',
+    '"tally":{"version":1,"lessons":9,"facts":{},"splits":{}}',
+    '{"format":"kids-save","version":1,"app":"0.1.0","exported":"2026-12-17","device":"0123456789abcdef","study":{',
+    '"world":{"houses":{},"settings":{"lang":null,"reducedMotion":null}},"sum":"',
+  ].join(""),
+);
 
 /** the study of the child: the lessons finished, with the examples and the marks of the hint, and the account of examples */
 export type Study = { readonly done: Readonly<Record<string, Done>>; readonly tally: Account };
@@ -152,13 +175,47 @@ function fromBase64(text: string): Uint8Array {
   return Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 }
 
+/**
+ * how many characters of the packed save a single code may carry: a save that fits is one code, which can then be a
+ * link to the app (the link adds about eighty characters, and the code stays one a phone reads from a screen). a
+ * longer save is cut into pieces of `CHUNK`
+ */
+export const SINGLE = 600;
+
 /** the codes of a save, in order: each says which of how many it is and which save it belongs to, so that they are put together in any order */
-export function toCodes(save: Save): string[] {
-  const packed = toBase64(deflateSync(strToU8(JSON.stringify(save)), { level: 9 }));
+function codesOf(mark: string, packed: string): string[] {
   const id = checksum(packed);
-  const count = Math.max(1, Math.ceil(packed.length / CHUNK));
-  return Array.from({ length: count }, (_, i) => [CODE_MARK, id, i + 1, count, packed.slice(i * CHUNK, (i + 1) * CHUNK)].join(CODE_JOIN));
+  if (packed.length <= SINGLE) return [[mark, id, 1, 1, packed].join(CODE_JOIN)];
+  const count = Math.ceil(packed.length / CHUNK);
+  return Array.from({ length: count }, (_, i) => [mark, id, i + 1, count, packed.slice(i * CHUNK, (i + 1) * CHUNK)].join(CODE_JOIN));
 }
+
+/**
+ * the codes of a save, in order: each says which of how many it is and which save it belongs to, so that they are put
+ * together in any order. they are packed with the dictionary (`KS2`), and the codes are read back at once, by `read`: if
+ * what comes back is not the very text of the save, or the reading refuses, the codes are made the plain way (`KS1`),
+ * which needs no dictionary, so that a code that is shown is always one that reads
+ */
+export function toCodes(save: Save, read: (text: string) => Read = readSave): string[] {
+  const text = JSON.stringify(save);
+  const dense = codesOf(CODE_MARK, toBase64(deflateSync(strToU8(text), { level: 9, dictionary: DICTIONARY_KS2 })));
+  try {
+    const back = read(dense.join("\n"));
+    if (back.kind === "ok" && JSON.stringify(back.save) === text) return dense;
+  } catch {
+    // the plain way below
+  }
+  return codesOf(CODE_MARK_PLAIN, toBase64(deflateSync(strToU8(text), { level: 9 })));
+}
+
+/** the length of the packed text of a save, as a code of one piece or all the pieces would carry it: for a measure of the packing (`dictionary`: `KS2`, otherwise `KS1`) */
+export function packedLength(save: Save, dictionary: boolean): number {
+  const bytes = deflateSync(strToU8(JSON.stringify(save)), { level: 9, ...(dictionary ? { dictionary: DICTIONARY_KS2 } : {}) });
+  return toBase64(bytes).length;
+}
+
+/** the address of the page of the save with a whole save in it after the `#`, which the browser never sends to a server; `origin` and `base` are the site's own (`location.origin` and the base of the build) */
+export const saveLink = (code: string, origin: string, base: string): string => `${origin}${base.endsWith("/") ? base : `${base}/`}save#${code}`;
 
 // ---------------------------------------------------------------------------------------------------- reading
 
@@ -224,10 +281,10 @@ function fromJson(text: string): Read {
 }
 
 /** the text a packed save unpacks to; throws when it is not packed or unpacks to more than is allowed */
-function unpack(packed: string): string {
+function unpack(packed: string, dictionary?: Uint8Array): string {
   const parts: Uint8Array[] = [];
   let total = 0;
-  const inflate = new Inflate((chunk) => {
+  const inflate = new Inflate(dictionary ? { dictionary } : {}, (chunk) => {
     total += chunk.length;
     if (total > MOST_UNPACKED) throw new Error("too long");
     parts.push(chunk);
@@ -242,13 +299,13 @@ function unpack(packed: string): string {
   return strFromU8(whole);
 }
 
-type Piece = { readonly id: string; readonly n: number; readonly m: number; readonly payload: string };
+type Piece = { readonly mark: string; readonly id: string; readonly n: number; readonly m: number; readonly payload: string };
 
 function pieceOf(token: string): Piece | null {
   const [mark, id, n, m, payload, ...rest] = token.split(CODE_JOIN);
-  if (mark !== CODE_MARK || rest.length > 0 || payload === undefined || !/^[0-9a-f]{8}$/.test(id) || !/^\d{1,3}$/.test(n) || !/^\d{1,3}$/.test(m)) return null;
+  if (!MARKS.includes(mark) || rest.length > 0 || payload === undefined || !/^[0-9a-f]{8}$/.test(id) || !/^\d{1,3}$/.test(n) || !/^\d{1,3}$/.test(m)) return null;
   if (!/^[A-Za-z0-9+/=]*$/.test(payload) || Number(n) < 1 || Number(n) > Number(m)) return null;
-  return { id, n: Number(n), m: Number(m), payload };
+  return { mark, id, n: Number(n), m: Number(m), payload };
 }
 
 /** the save in the codes of a text, put together in any order; fewer than all gives how many there are of how many */
@@ -260,7 +317,8 @@ function fromCodes(tokens: readonly string[]): Read {
     pieces.push(piece);
   }
   const first = pieces[0];
-  if (pieces.some((p) => p.id !== first.id || p.m !== first.m)) return REFUSED;
+  // the pieces of one save are all of one mark: a mix of `KS1` and `KS2` is not one save
+  if (pieces.some((p) => p.id !== first.id || p.m !== first.m || p.mark !== first.mark)) return REFUSED;
   const byNumber = new Map<number, string>();
   for (const piece of pieces) {
     if (byNumber.has(piece.n) && byNumber.get(piece.n) !== piece.payload) return REFUSED;
@@ -270,7 +328,7 @@ function fromCodes(tokens: readonly string[]): Read {
   const packed = Array.from({ length: first.m }, (_, i) => byNumber.get(i + 1) ?? "").join("");
   if (checksum(packed) !== first.id) return REFUSED;
   try {
-    return fromJson(unpack(packed));
+    return fromJson(unpack(packed, first.mark === CODE_MARK ? DICTIONARY_KS2 : undefined));
   } catch {
     return REFUSED;
   }
@@ -285,8 +343,9 @@ export function readSave(text: string): Read {
   const trimmed = text.replace(/^\uFEFF/, "").trim();
   if (trimmed.length === 0 || trimmed.length > MOST_TEXT) return REFUSED;
   if (trimmed.startsWith("{")) return fromJson(trimmed);
-  const tokens = trimmed.split(/\s+/);
-  return tokens.every((t) => t.startsWith(CODE_MARK + CODE_JOIN)) ? fromCodes(tokens) : REFUSED;
+  // a code that is a link (what a code of one piece shows on the screen) gives the code after its `#`
+  const tokens = trimmed.replace(/\S*#(KS[12]~\S+)/g, "$1").split(/\s+/);
+  return tokens.every((t) => MARKS.some((mark) => t.startsWith(mark + CODE_JOIN))) ? fromCodes(tokens) : REFUSED;
 }
 
 // ---------------------------------------------------------------------------------------------------- putting a save on the device

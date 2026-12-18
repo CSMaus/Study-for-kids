@@ -1,9 +1,9 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Actions, Button, Caption, FormLabel, Heading, Panel, Stack, Text, Textarea, Verdict } from "@kit/index";
-import { qrMatrix, qrPath, qrSpan, scanImage } from "@/lib/qr";
-import { buildSave, countsOfSave, countsOfStore, mergeSave, readSave, replaceSave, saveFileName, saveText, toCodes } from "@/lib/save";
+import { qrMatrix, qrPath, qrSpan, readQr, scanImage } from "@/lib/qr";
+import { buildSave, countsOfSave, countsOfStore, mergeSave, readSave, replaceSave, saveFileName, saveLink, saveText, toCodes } from "@/lib/save";
 import type { Read, Save } from "@/lib/save";
 import { STORE_VERSION, useStore } from "@/lib/store";
 import type { Stored } from "@/lib/store";
@@ -37,18 +37,80 @@ function canShareFile(): boolean {
  * the codes need no download and no messenger, so they work on a phone that is shut for both. nothing is sent anywhere;
  * a load is shown first and waits for a press, and joins by default
  */
-export function GrownupSave() {
+export function GrownupSave({ incoming, onAnswered }: { incoming?: string; onAnswered?: () => void }) {
   const { t } = useTranslation();
+  // what the address carried when the page opened: held, so that taking it out of the address does not take the question away
+  const [held] = useState(incoming);
   return (
     <Panel label={t("grownup.save.title")} data-part="save">
       <Stack>
         <Text kind="body" as="p">
           {t("grownup.save.lede")}
         </Text>
+        {held ? <Incoming text={held} onAnswered={onAnswered} /> : null}
         <Export />
         <Import />
       </Stack>
     </Panel>
+  );
+}
+
+/**
+ * a save that came in the address (a camera opened the page from a code of one piece): shown at once, with the question
+ * whether to load it. "yes" replaces what the device holds, and is the confirmation itself; "no" changes nothing. a save
+ * that is broken or of another app says so like any load. the address is cleared when the question is answered, or at
+ * once when there is nothing to ask, so that a refresh does not ask again
+ */
+function Incoming({ text, onAnswered }: { text: string; onAnswered?: () => void }) {
+  const { t } = useTranslation();
+  const [read] = useState<Read>(() => readSave(text));
+  const [step, setStep] = useState<"asking" | "no" | "done" | "notKept">("asking");
+  const device = useStore((s) => s.progress);
+  const deviceCounts = useMemo(() => countsOfStore({ version: STORE_VERSION, settings: { lang: null, reducedMotion: null }, progress: device }), [device]);
+  const cleared = useRef(false);
+  useEffect(() => {
+    if (read.kind !== "ok" && !cleared.current) {
+      cleared.current = true;
+      onAnswered?.();
+    }
+  }, [read, onAnswered]);
+
+  const answer = (yes: boolean) => {
+    if (read.kind === "ok" && yes) {
+      const done = replaceSave(current(), read.save);
+      setStep(useStore.getState().restore(done.progress, done.settings) ? "done" : "notKept");
+    } else {
+      setStep("no");
+    }
+    onAnswered?.();
+  };
+
+  const counts = read.kind === "ok" ? countsOfSave(read.save) : null;
+  return (
+    <Stack data-part="incoming">
+      <div aria-live="polite" data-part="incoming-say">
+        {read.kind === "refused" ? <Verdict>{t("grownup.save.refused")}</Verdict> : null}
+        {read.kind === "missing" ? <Verdict>{t("grownup.save.missing", { n: read.have, m: read.total })}</Verdict> : null}
+        {step === "done" || step === "notKept" ? <Verdict good={step === "done" ? true : undefined}>{t(`grownup.save.${step}`)}</Verdict> : null}
+      </div>
+      {read.kind === "ok" && counts && step === "asking" ? (
+        <Stack data-part="incoming-ask">
+          <Text kind="body" as="p">
+            {t("grownup.save.summary", { a: counts.lessons, b: counts.houses, date: read.save.exported ?? t("grownup.save.noDate"), c: deviceCounts.lessons, d: deviceCounts.houses })}
+          </Text>
+          <Heading level={3}>{t("grownup.save.incomingQuestion")}</Heading>
+          <Text kind="body" as="p">
+            {t("grownup.save.replaceConfirm")}
+          </Text>
+          <Actions>
+            <Button onClick={() => answer(true)}>{t("grownup.save.yes")}</Button>
+            <Button variant="outline" onClick={() => answer(false)}>
+              {t("grownup.save.no")}
+            </Button>
+          </Actions>
+        </Stack>
+      ) : null}
+    </Stack>
   );
 }
 
@@ -114,10 +176,12 @@ function Export() {
   );
 }
 
+/** the picture of a code: for a save of one code the link to the page of the save with the code after its `#`, otherwise the code itself; the text under the picture is always the code, to be pasted by hand */
 function Codes({ codes, at, onAt, onHide }: { codes: string[]; at: number; onAt: (n: number) => void; onHide: () => void }) {
   const { t } = useTranslation();
   const values = { n: at + 1, m: codes.length };
-  const matrix = useMemo(() => qrMatrix(codes[at]), [codes, at]);
+  const drawn = codes.length === 1 ? saveLink(codes[0], window.location.origin, import.meta.env.BASE_URL) : codes[at];
+  const matrix = useMemo(() => qrMatrix(drawn), [drawn]);
   const span = qrSpan(matrix);
   return (
     <Stack data-part="codes">
@@ -158,9 +222,105 @@ function Codes({ codes, at, onAt, onHide }: { codes: string[]; at: number; onAt:
   );
 }
 
+/** how often a frame of the camera is looked at for a code, in milliseconds: a few times in a second is enough to read a code held still, and spares the device */
+const LOOK_EVERY = 250;
+/** the widest a frame is taken to be looked at: a wider one is scaled down first */
+const LOOK_WIDTH = 640;
+
+/**
+ * the live camera that reads codes: the rear camera, no sound, frames looked at a few times a second by jsQR and kept
+ * nowhere (they are drawn on a canvas that is never shown, and read). it stays open only while this is on the page: the
+ * tracks are stopped when it is closed, when the page is left, when the tab is hidden, and by the page once all the codes
+ * are in. a camera that is missing, a page that is not on https, or a refusal of leave is told to the parent, which says so
+ */
+function Camera({ onCode, onClose, onFail }: { onCode: (text: string) => void; onClose: () => void; onFail: () => void }) {
+  const { t } = useTranslation();
+  const video = useRef<HTMLVideoElement>(null);
+  // the latest handlers, read by the loop without starting the camera again at each render
+  const handlers = useRef({ onCode, onClose, onFail });
+  useEffect(() => {
+    handlers.current = { onCode, onClose, onFail };
+  });
+
+  useEffect(() => {
+    let stream: MediaStream | null = null;
+    let timer: number | undefined;
+    let stopped = false;
+    const canvas = document.createElement("canvas");
+
+    const stop = () => {
+      stopped = true;
+      window.clearInterval(timer);
+      stream?.getTracks().forEach((track) => track.stop());
+      stream = null;
+      if (video.current) video.current.srcObject = null;
+    };
+
+    const look = () => {
+      const el = video.current;
+      if (stopped || !el || el.videoWidth === 0 || el.videoHeight === 0) return;
+      const scale = Math.min(1, LOOK_WIDTH / el.videoWidth);
+      canvas.width = Math.round(el.videoWidth * scale);
+      canvas.height = Math.round(el.videoHeight * scale);
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (!context) return;
+      context.drawImage(el, 0, 0, canvas.width, canvas.height);
+      const { data, width, height } = context.getImageData(0, 0, canvas.width, canvas.height);
+      const text = readQr(data, width, height);
+      if (text !== null) handlers.current.onCode(text);
+    };
+
+    const onVisibility = () => {
+      if (document.hidden) handlers.current.onClose();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+
+    void (async () => {
+      try {
+        if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") throw new Error("no camera");
+        const opened = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
+        if (stopped) {
+          opened.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        stream = opened;
+        if (video.current) {
+          video.current.srcObject = opened;
+          try {
+            await video.current.play();
+          } catch {
+            // a frame still comes without the play call finishing; the loop looks at what there is
+          }
+        }
+        if (!stopped) timer = window.setInterval(look, LOOK_EVERY);
+      } catch {
+        stop();
+        handlers.current.onFail();
+      }
+    })();
+
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      stop();
+    };
+  }, []);
+
+  return (
+    <Stack data-part="camera">
+      <Caption>{t("grownup.save.cameraAim")}</Caption>
+      <video ref={video} muted playsInline aria-label={t("grownup.save.cameraLabel")} className="h-auto max-w-full" data-part="camera-video" />
+      <Actions>
+        <Button variant="outline" onClick={onClose} data-part="camera-close">
+          {t("grownup.save.cameraClose")}
+        </Button>
+      </Actions>
+    </Stack>
+  );
+}
+
 function Import() {
   const { t } = useTranslation();
-  const [sources, setSources] = useState<string[]>([]);
+  const [, setSources] = useState<string[]>([]);
   const [read, setRead] = useState<Read | null>(null);
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState("");
@@ -174,9 +334,17 @@ function Import() {
 
   const [imageBad, setImageBad] = useState(false);
 
+  const [camera, setCamera] = useState<"off" | "open" | "failed">("off");
+  // the camera reads a frame many times and each read takes the codes already collected: they are kept in a ref as well, so that a read never works on an old list
+  const collected = useRef<string[]>([]);
+  const keepSources = (next: string[]) => {
+    collected.current = next;
+    setSources(next);
+  };
+
   const refuse = () => {
     setImageBad(false);
-    setSources([]);
+    keepSources([]);
     setRead({ kind: "refused" });
     setAsking(false);
     setResult(null);
@@ -185,14 +353,22 @@ function Import() {
   /** puts what was read with what is waiting: a whole file stands alone, a code joins the codes already read */
   const take = (items: readonly string[]) => {
     const whole = items.find((item) => item.trim().startsWith("{"));
-    const next = whole !== undefined ? [whole] : [...sources, ...items];
+    const next = whole !== undefined ? [whole] : [...collected.current, ...items];
     const outcome = readSave(next.join("\n"));
     if (outcome.kind === "refused") return refuse();
     setImageBad(false);
-    setSources(next);
+    keepSources(next);
     setRead(outcome);
     setAsking(false);
     setResult(null);
+    // all the codes are in: the camera is not needed
+    if (outcome.kind === "ok") setCamera("off");
+  };
+
+  /** a code read by the camera: one that this app does not know is passed over (a camera sees any code), one already taken does not count again */
+  const onCameraCode = (text: string) => {
+    if (collected.current.includes(text) || readSave(text).kind === "refused") return;
+    take([text]);
   };
 
   const onFile = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -227,7 +403,7 @@ function Import() {
     if (read?.kind !== "ok") return;
     const done = (replace ? replaceSave : mergeSave)(current(), read.save);
     const kept = useStore.getState().restore(done.progress, done.settings);
-    setSources([]);
+    keepSources([]);
     setRead(null);
     setPasted("");
     setPasting(false);
@@ -251,7 +427,11 @@ function Import() {
         <Button variant="outline" onClick={() => imageInput.current?.click()}>
           {t("grownup.save.pickImage")}
         </Button>
+        <Button variant="outline" aria-expanded={camera === "open"} onClick={() => setCamera("open")} disabled={camera === "open"} data-part="camera-open">
+          {t("grownup.save.pickCamera")}
+        </Button>
       </Actions>
+      {camera === "open" ? <Camera onCode={onCameraCode} onClose={() => setCamera("off")} onFail={() => setCamera("failed")} /> : null}
       <input ref={fileInput} type="file" accept=".json,application/json,text/plain" hidden aria-label={t("grownup.save.pickFile")} data-part="pick-file" onChange={(event) => void onFile(event)} />
       <input ref={imageInput} type="file" accept="image/*" multiple hidden aria-label={t("grownup.save.pickImage")} data-part="pick-image" onChange={(event) => void onImages(event)} />
       {pasting ? (
@@ -272,6 +452,7 @@ function Import() {
         </Stack>
       ) : null}
       <div aria-live="polite" data-part="import-say">
+        {camera === "failed" ? <Verdict>{t("grownup.save.cameraFailed")}</Verdict> : null}
         {imageBad ? <Verdict>{t("grownup.save.imageRefused")}</Verdict> : null}
         {read?.kind === "refused" ? <Verdict>{t("grownup.save.refused")}</Verdict> : null}
         {read?.kind === "missing" ? <Verdict>{t("grownup.save.missing", { n: read.have, m: read.total })}</Verdict> : null}
