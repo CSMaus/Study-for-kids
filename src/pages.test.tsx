@@ -89,6 +89,8 @@ describe("The top bar", () => {
     expect(bar.querySelector('[data-slot="topbar-brand"]')?.getAttribute("href")).toBe("/");
     expect(bar.querySelector('[data-slot="topbar-brand"]')?.textContent).toBe(catalogue.site.name);
     expect(screen.getByRole("link", { name: catalogue.nav.grownup }).getAttribute("href")).toBe("/grownup");
+    // the save has its own item beside it, and opens the page of the save
+    expect(screen.getByRole("link", { name: catalogue.nav.save }).getAttribute("href")).toBe("/save");
     expect(screen.getByRole("combobox", { name: catalogue.nav.language })).toBeTruthy();
     expect(screen.getByRole("navigation", { name: catalogue.nav.label })).toBeTruthy();
   });
@@ -111,6 +113,12 @@ describe("The top bar", () => {
     await open("/grownup");
     expect(screen.getByRole("link", { name: catalogue.nav.grownup }).getAttribute("aria-current")).toBe("page");
   });
+
+  it("marks the page of the save as the current one while the reader is on it", async () => {
+    await open("/save");
+    expect(screen.getByRole("link", { name: catalogue.nav.save }).getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: catalogue.nav.grownup }).getAttribute("aria-current")).toBeNull();
+  });
 });
 
 describe("The addresses of the app", () => {
@@ -124,6 +132,7 @@ describe("The addresses of the app", () => {
     ["/topics/addition/house/a", "task"],
     ["/topics/addition/house/b?seed=3", "task"],
     ["/grownup", "page"],
+    ["/save", "page"],
   ];
 
   it("open, each with one heading of level one and the place it is for", async () => {

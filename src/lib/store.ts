@@ -122,6 +122,8 @@ type State = Stored & {
   setProgress: (name: string, value: unknown) => void;
   /** drops all progress and keeps the settings */
   resetProgress: () => void;
+  /** takes the whole record as it is given, progress and settings, and keeps it: a save loaded on this device (lib/save.ts has joined it already, or means it to replace); false when the browser refuses to keep it */
+  restore: (progress: Progress, settings: Settings) => boolean;
 };
 
 export const useStore = create<State>()((set, get) => ({
@@ -146,6 +148,10 @@ export const useStore = create<State>()((set, get) => ({
   resetProgress: () => {
     set({ progress: {} });
     keep(get(), true);
+  },
+  restore: (progress, settings) => {
+    set({ progress, settings });
+    return saveStored({ version: STORE_VERSION, settings, progress });
   },
 }));
 

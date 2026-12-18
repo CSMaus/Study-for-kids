@@ -20,6 +20,7 @@ describe("The rules of code for the files of a page", () => {
         "./routes/kit.tsx",
         "./routes/sandbox.tsx",
         "./routes/grownup.tsx",
+        "./routes/save.tsx",
         "./routes/topics/$topic/index.tsx",
         "./routes/topics/$topic/lesson.tsx",
         "./routes/topics/$topic/house.$which.tsx",
