@@ -1,0 +1,16 @@
+{
+  "lines": {
+    "map.title": "성 지도",
+    "map.locked": "잠김",
+    "map.open": "열림",
+    "map.chest": "상자를 열지 않았어요",
+    "map.chestHard": "어려운 상자를 열지 않았어요",
+    "map.chestOpen": "상자를 열었어요",
+    "map.finds": "찾은 물건이 있어요",
+    "map.here": "여기에 있어요",
+    "map.empty": "아직 방이 없어요",
+    "unlock.door": "문이 열렸어요",
+    "unlock.chest": "방에 새 세트가 생겼어요: {{name}}",
+    "unlock.finds": "방에 찾은 물건이 나타났어요"
+  }
+}

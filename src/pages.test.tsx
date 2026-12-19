@@ -126,6 +126,7 @@ describe("The addresses of the app", () => {
   const pages: [string, string][] = [
     ["/", "side"],
     ["/sandbox", "side"],
+    ["/castle", "side"],
     ["/topics/addition", "page"],
     ["/topics/multiplication/lesson", "task"],
     ["/topics/addition/lesson?seed=12", "task"],

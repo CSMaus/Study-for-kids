@@ -1,0 +1,10 @@
+{
+  "lines": {
+    "room.kitchen": "Кухня",
+    "set.kitchen": "Трапезная",
+    "view.main": "Общий",
+    "view.door": "От входа",
+    "view.top": "Сверху",
+    "view.kitchen": "У печи"
+  }
+}

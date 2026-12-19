@@ -5,6 +5,7 @@ import { Chips, Choices, Field } from "../components/controls";
 import { EdgeFigure } from "../components/figures";
 import { FIGURE_KINDS, FIGURE_NAMES } from "../lib/figures";
 import { Banner, Caption, CaseSwitch, Counter, Figure, Heading, IconCard, Label, LanguageSwitch, Lede, ModeSwitch, Panel, PanelHead, Plot, Readout, ScrollHint, SearchButton, Share, Strip, Tag, Verdict } from "../components/pieces";
+import { CastlePlace, CastleSteps } from "../components/castle-steps";
 import { Actions, Notice, SwitchRow } from "../components/stage";
 import { caseLabels, pickCase } from "../lib/case";
 import { useModeChoice } from "../lib/mode";
@@ -250,6 +251,21 @@ export function Gallery() {
           <p className="text-xs">A banner, as the consent notice is shown: a bar or a card, by the config.</p>
         </Banner>
         <Lede>The paragraph under a display line, at its configured size and colour.</Lede>
+      </section>
+
+      <section className="max-w-md space-y-4">
+        <Heading level={2}>Panel of the castle</Heading>
+        <p className="font-mono text-[11px] text-muted-foreground">The panel that walks a series of steps: a counter, the buttons of the series, and named places that other parts of the app fill (empty places take no room).</p>
+        <CastleSteps step={3} count={14}>
+          <Caption data-part="counter" role="status">Step 3 of 14. Walls</Caption>
+          <Actions data-part="row">
+            <Button variant="outline">Back</Button>
+            <Button>Next</Button>
+            <Button variant="outline">Start over</Button>
+          </Actions>
+          <CastlePlace name="view" />
+          <CastlePlace name="map" />
+        </CastleSteps>
       </section>
 
       <section className="space-y-4">

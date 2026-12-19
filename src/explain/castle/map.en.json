@@ -1,0 +1,16 @@
+{
+  "lines": {
+    "map.title": "Castle map",
+    "map.locked": "Closed",
+    "map.open": "Open",
+    "map.chest": "Chest not opened",
+    "map.chestHard": "Hard chest not opened",
+    "map.chestOpen": "Chest opened",
+    "map.finds": "Finds discovered",
+    "map.here": "You are here",
+    "map.empty": "No rooms yet",
+    "unlock.door": "The door is open",
+    "unlock.chest": "The room has a new set: {{name}}",
+    "unlock.finds": "Finds have appeared in the room"
+  }
+}

@@ -1,0 +1,306 @@
+import * as THREE from "three";
+import { bushShape } from "@/world/bush";
+import type { Guest, Rect, Tick } from "@/world/guest";
+import { treeBlocks } from "@/world/layout";
+import * as W from "@/world/palette";
+import { GROUND_TOP, PLATE_MIDDLE, PLATE_SIZE } from "@/world/vocabulary";
+import { SOFT } from "../../kit/effects";
+import { Library } from "../../kit/library";
+import * as C from "../../palette";
+import type { PartId } from "../castle/data";
+import { CASTLE_AT } from "../place";
+import { BLADES, FOOTPRINT, LANTERN, LAWN, LEAVE_SECONDS, LIFTED_BY, LOZENGE, SHINE, SIGN, SIGN_GOES, TERRACE_TOP, type Vec3 } from "./data";
+import { createMaterials, sidedBox, type SiteMaterials } from "./materials";
+import { diamondAt, marksOf, type Mark, type MarkMat } from "./marks";
+import * as P from "./palette";
+import { sitePlan, type SitePlan } from "./scatter";
+
+/**
+ * the place the castle will stand on, as a guest of the world (src/world/guest.ts): the lawn laid beyond the village's platform, the path of tiles, the little wood with its benches and
+ * lanterns, the ring of trees and flowers round the castle, and what marks the castle out: the kerb, the pegs and rope, the posts of the gate and the sign with its diamond. every kind of thing is
+ * one instanced mesh. the marks go as the castle is built (marks.ts says which mark goes with which part) and are lifted onto the terrace when it is laid. the ground it gives the world
+ * keeps the world's trees, bushes, animals and clouds off it, so the clouds do not pass over the site and the castle, and the world's trees do not stand in the wood or on the path.
+ */
+
+export type Site = Guest & {
+  /** the parts of the castle that are built now; a mark whose part is built goes (shrinking away when `animate`, else at once) */
+  setBuilt(parts: readonly PartId[], animate?: boolean): void;
+  /** the names of the marks that are drawn now */
+  standing(): string[];
+  /** how many calls to the screen and how many triangles the site asks for now */
+  stats(): { draws: number; triangles: number };
+  readonly plan: SitePlan;
+};
+
+const TRIANGLES_OF_A_BOX = 12;
+const TRIANGLES_OF_A_PLANE = 2;
+const HIDDEN = 0.0001;
+/** a mark shrinks away as it goes: it eases in */
+const ease = (a: number): number => a * a;
+
+type Placed = { at: Vec3; size: Vec3; colour?: number };
+type Slot = { mesh: THREE.InstancedMesh; index: number; mark: Mark };
+
+export function createSite(plan: SitePlan = sitePlan()): Site {
+  const root = new THREE.Group();
+  const materials: SiteMaterials = createMaterials({ bulb: P.BULB.body, shine: P.BULB.shine });
+  const library = new Library(1);
+  const BOX = new THREE.BoxGeometry(1, 1, 1);
+  /** a block of the world's material: its sides are one group of faces, so it is three calls to the screen and not six */
+  const SIDED = sidedBox(1, 1, 1);
+  const owned: { dispose(): void }[] = [BOX, SIDED];
+  const dummy = new THREE.Object3D();
+  const colour = new THREE.Color();
+
+  /** one instanced mesh of unit boxes: each is a middle, a size and perhaps a colour of its own */
+  const boxes = (parent: THREE.Object3D, geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], list: readonly Placed[]): THREE.InstancedMesh => {
+    const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, list.length));
+    list.forEach((p, i) => {
+      dummy.position.set(...p.at);
+      dummy.scale.set(...p.size);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(i, dummy.matrix);
+      if (p.colour !== undefined) mesh.setColorAt(i, colour.set(p.colour));
+    });
+    dummy.scale.set(1, 1, 1);
+    mesh.count = list.length;
+    mesh.frustumCulled = false;
+    parent.add(mesh);
+    return mesh;
+  };
+
+  /* ---------- the lawn beyond the platform, and the tiles of the path ---------- */
+  for (const r of LAWN) {
+    const [w, h] = [r.x1 - r.x0, r.z1 - r.z0];
+    const geometry = new THREE.PlaneGeometry(w, h);
+    geometry.rotateX(-Math.PI / 2);
+    const lawn = new THREE.Mesh(geometry, materials.lawn(w, h));
+    lawn.position.set((r.x0 + r.x1) / 2, GROUND_TOP, (r.z0 + r.z1) / 2);
+    root.add(lawn);
+    owned.push(geometry);
+  }
+  const plate = sidedBox(...PLATE_SIZE);
+  owned.push(plate);
+  boxes(root, plate, materials.faces("pathTile"), plan.cells.map(([x, z]) => ({ at: [x, PLATE_MIDDLE, z], size: [1, 1, 1] })));
+
+  /* ---------- the trees, the bushes, the flowers ---------- */
+  const blocks = plan.trees.flatMap(treeBlocks);
+  for (const id of ["log", "leaves", "blossom"] as const) {
+    const at = blocks.filter((b) => b.material === id).map((b): Placed => ({ at: b.at, size: [1, 1, 1] }));
+    if (at.length > 0) boxes(root, SIDED, materials.faces(id), at);
+  }
+  for (const pink of [false, true]) {
+    const lumps = plan.bushes.filter((b) => b.pink === pink).flatMap((b) => bushShape(b.at, b.tall).leaves.map((l): Placed => ({ at: [b.at[0] + l.at[0], GROUND_TOP + l.at[1], b.at[1] + l.at[2]], size: l.size })));
+    if (lumps.length > 0) boxes(root, SIDED, materials.faces(pink ? "blossom" : "leaves"), lumps);
+  }
+  const dots = plan.bushes.flatMap((b) => bushShape(b.at, b.tall).dots.map((d): Placed => ({ at: [b.at[0] + d.at[0], GROUND_TOP + d.at[1], b.at[1] + d.at[2]], size: [d.size, d.size, d.size], colour: d.white ? W.WHITE : W.PINK })));
+  if (dots.length > 0) boxes(root, BOX, materials.tinted(), dots);
+  /* a flower is a thin stem and a head: the prototype's bloom */
+  if (plan.blooms.length > 0) {
+    boxes(root, BOX, materials.plain(P.BLOOM.stem), plan.blooms.map((b): Placed => ({ at: [b.at[0], GROUND_TOP + 0.2, b.at[1]], size: [0.1, 0.4, 0.1] })));
+    boxes(root, BOX, materials.tinted(), plan.blooms.map((b): Placed => ({ at: [b.at[0], GROUND_TOP + 0.55, b.at[1]], size: [0.34, 0.3, 0.34], colour: P.BLOOM.heads[b.head] })));
+  }
+
+  /* ---------- the benches and the lanterns ---------- */
+  const wood: Placed[] = [];
+  const planks: Placed[] = [];
+  for (const b of plan.benches) {
+    for (const p of b.pieces) (p.mat === "plank" ? planks : wood).push({ at: [p.at[0], GROUND_TOP + p.at[1] + p.size[1] / 2, p.at[2]], size: p.size });
+  }
+  for (const l of plan.lanterns) wood.push({ at: [l.at[0], GROUND_TOP + LANTERN.post[1] / 2, l.at[1]], size: LANTERN.post });
+  if (wood.length > 0) boxes(root, BOX, materials.plain(W.LOG), wood);
+  if (planks.length > 0) boxes(root, BOX, materials.plain(W.PLANKS), planks);
+  const bulbs = plan.lanterns.map((l): Placed => ({ at: [l.at[0], GROUND_TOP + LANTERN.post[1] + LANTERN.bulb / 2, l.at[1]], size: [LANTERN.bulb, LANTERN.bulb, LANTERN.bulb] }));
+  boxes(root, BOX, materials.bulb, bulbs);
+  // the glow round a bulb: a larger block of light added to what is behind it, there by night only
+  const haloMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(P.BULB.halo), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  owned.push(haloMaterial);
+  const halo = boxes(root, BOX, haloMaterial, bulbs.map((b): Placed => ({ at: b.at, size: [LANTERN.halo, LANTERN.halo, LANTERN.halo] })));
+  halo.renderOrder = 2;
+  halo.visible = false;
+
+  /* ---------- the blades of grass in front of the bridge: one batch, drawn only while the camera is near ---------- */
+  const lod = new THREE.LOD();
+  const middle: Vec3 = [(BLADES.x0 + BLADES.x1) / 2, GROUND_TOP, (BLADES.z0 + BLADES.z1) / 2];
+  lod.position.set(...middle);
+  const bladeMesh = new THREE.InstancedMesh(BOX, materials.tinted(), Math.max(1, plan.blades.length));
+  const euler = new THREE.Euler();
+  plan.blades.forEach((b, i) => {
+    euler.set(...b.lean);
+    dummy.quaternion.setFromEuler(euler);
+    dummy.position.set(b.at[0] - middle[0], b.height / 2 - 0.03, b.at[2] - middle[2]);
+    dummy.scale.set(0.15, b.height, 0.06);
+    dummy.updateMatrix();
+    bladeMesh.setMatrixAt(i, dummy.matrix);
+    bladeMesh.setColorAt(i, colour.setRGB(P.BLADE.low[0] + b.shade * P.BLADE.rise[0], P.BLADE.low[1] + b.shade * P.BLADE.rise[1], P.BLADE.low[2] + b.shade * P.BLADE.rise[2], THREE.SRGBColorSpace));
+  });
+  dummy.quaternion.identity();
+  dummy.scale.set(1, 1, 1);
+  bladeMesh.count = plan.blades.length;
+  bladeMesh.frustumCulled = false;
+  lod.addLevel(bladeMesh, 0);
+  lod.addLevel(new THREE.Object3D(), BLADES.seen + BLADES.wide);
+  root.add(lod);
+
+  /* ---------- the marks: in the castle's own blocks, so the group stands where the castle will ---------- */
+  const marks = marksOf();
+  const markRoot = new THREE.Group();
+  markRoot.position.set(CASTLE_AT.x, GROUND_TOP, CASTLE_AT.z);
+  root.add(markRoot);
+  const colours: Record<MarkMat, () => THREE.Material> = {
+    stone: () => materials.plain(W.STONE),
+    log: () => materials.plain(W.LOG),
+    plank: () => materials.plain(P.BOARD),
+    rope: () => materials.plain(P.ROPE),
+    pixel: () => materials.tinted(),
+  };
+  const slots: Slot[] = [];
+  const meshes: THREE.InstancedMesh[] = [];
+  for (const mat of Object.keys(colours) as MarkMat[]) {
+    const list = marks.filter((m) => m.mat === mat);
+    const mesh = boxes(markRoot, BOX, colours[mat](), list.map((m): Placed => ({ at: [m.at[0], m.at[1] + m.size[1] / 2, m.at[2]], size: m.size, colour: m.colour ? P.SIGN_PIXEL[m.colour] : undefined })));
+    meshes.push(mesh);
+    list.forEach((mark, index) => slots.push({ mesh, index, mark }));
+  }
+
+  /* the diamond over the sign: the chest's lozenge (a gold diamond with a lighter heart and two small ones, and a soft glow), larger so that it is seen from the village */
+  const basic = (hex: number, extra: THREE.MeshBasicMaterialParameters = {}) => {
+    const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(hex), ...extra });
+    owned.push(m);
+    return m;
+  };
+  const diamond = new THREE.Group();
+  const [dx, dy, dz] = diamondAt();
+  diamond.position.set(dx, dy, dz);
+  diamond.scale.setScalar(SIGN.diamondScale);
+  const lozenge = new THREE.Group();
+  diamond.add(lozenge);
+  const stones: readonly (readonly [number, number, number, number, number])[] = [
+    [0.34, 0.34, 0.09, 0, 0],
+    [0.16, 0.16, 0.11, 0, 0],
+    [0.1, 0.1, 0.04, -0.42, -0.05],
+    [0.1, 0.1, 0.04, 0.42, -0.05],
+  ];
+  stones.forEach(([w, h, d, x, y], i) => {
+    const mesh = new THREE.Mesh(BOX, basic(i === 1 ? C.CHEST_MARK_CORE : C.CHEST_MARK));
+    mesh.scale.set(w, h, d);
+    mesh.rotation.z = Math.PI / 4;
+    mesh.position.set(x, y, 0);
+    lozenge.add(mesh);
+  });
+  const softTexture = library.picture(SOFT.id, SOFT.width, SOFT.height, SOFT.paint, { clamp: true, smooth: true });
+  const glowMaterial = new THREE.SpriteMaterial({ map: softTexture, color: new THREE.Color(C.CHEST_MARK), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: LOZENGE.glow });
+  owned.push(glowMaterial);
+  const glow = new THREE.Sprite(glowMaterial);
+  glow.scale.set(LOZENGE.glowSize, LOZENGE.glowSize, 1);
+  diamond.add(glow);
+  markRoot.add(diamond);
+
+  /* ---------- what is built, what is going, the night ---------- */
+  let built: readonly PartId[] = [];
+  /** how much of a mark is still there, from 1 to 0, by the part whose being built takes it away */
+  const standingBy = new Map<PartId, number>();
+  const going = new Set<PartId>();
+  for (const m of marks) standingBy.set(m.until, 1);
+  let night = 0;
+  let clock = 0;
+  let still = true;
+  const bobbed = diamond.position.y;
+
+  const place = (s: Slot) => {
+    const f = ease(standingBy.get(s.mark.until) ?? 1);
+    const [sx, sy, sz] = s.mark.size;
+    dummy.position.set(s.mark.at[0], s.mark.at[1] + (sy * f) / 2, s.mark.at[2]);
+    dummy.scale.set(Math.max(HIDDEN, sx * f), Math.max(HIDDEN, sy * f), Math.max(HIDDEN, sz * f));
+    dummy.updateMatrix();
+    s.mesh.setMatrixAt(s.index, dummy.matrix);
+  };
+  const applyMarks = () => {
+    for (const s of slots) place(s);
+    meshes.forEach((m) => (m.instanceMatrix.needsUpdate = true));
+    const f = standingBy.get(SIGN_GOES) ?? 1;
+    diamond.visible = f > 0.02;
+    lozenge.scale.setScalar(ease(f));
+    markRoot.position.y = GROUND_TOP + (built.includes(LIFTED_BY) ? TERRACE_TOP : 0);
+  };
+  const shine = () => {
+    materials.bulb.emissiveIntensity = SHINE.day + SHINE.night * night;
+    halo.visible = night > 0.02;
+    haloMaterial.opacity = SHINE.halo * night;
+  };
+  const sway = () => {
+    const t = still ? 0 : clock;
+    lozenge.rotation.y = t * LOZENGE.turn;
+    diamond.position.y = bobbed + Math.sin(t * LOZENGE.bobRate) * LOZENGE.bob * SIGN.diamondScale;
+    glowMaterial.opacity = LOZENGE.glow + LOZENGE.glowSwing * Math.sin(t * LOZENGE.glowRate);
+  };
+  applyMarks();
+  shine();
+  sway();
+
+  const guest: Site = {
+    id: "castle-site",
+    object: root,
+    footprints: [FOOTPRINT] as readonly Rect[],
+    plan,
+    setBuilt(list, animate = false) {
+      built = list;
+      for (const part of standingBy.keys()) {
+        const gone = list.includes(part);
+        if (gone && (standingBy.get(part) ?? 0) > 0) {
+          if (animate && !still) going.add(part);
+          else {
+            standingBy.set(part, 0);
+            going.delete(part);
+          }
+        } else if (!gone) {
+          standingBy.set(part, 1);
+          going.delete(part);
+        }
+      }
+      applyMarks();
+    },
+    standing() {
+      return marks.filter((m) => (standingBy.get(m.until) ?? 1) > 0).map((m) => m.name);
+    },
+    stats() {
+      let draws = 0;
+      let triangles = 0;
+      root.traverseVisible((o) => {
+        const mesh = o as THREE.InstancedMesh;
+        if (!mesh.isMesh) return;
+        draws += Array.isArray(mesh.material) ? mesh.material.length : 1;
+        const count = mesh.isInstancedMesh ? mesh.count : 1;
+        triangles += (mesh.geometry.type === "PlaneGeometry" ? TRIANGLES_OF_A_PLANE : TRIANGLES_OF_A_BOX) * count;
+      });
+      return { draws, triangles };
+    },
+    advance(tick: Tick) {
+      night = tick.night;
+      clock = tick.time;
+      still = tick.still;
+      let moving = false;
+      for (const part of [...going]) {
+        const f = Math.max(0, (standingBy.get(part) ?? 0) - (tick.still ? 1 : tick.dt / LEAVE_SECONDS));
+        standingBy.set(part, f);
+        if (f === 0) going.delete(part);
+        moving = true;
+      }
+      if (moving) applyMarks();
+      shine();
+      sway();
+      return moving || (!tick.still && diamond.visible);
+    },
+    dispose() {
+      root.removeFromParent();
+      root.traverse((o) => {
+        const mesh = o as THREE.InstancedMesh;
+        if (mesh.isInstancedMesh) mesh.dispose();
+      });
+      materials.dispose();
+      library.dispose();
+      owned.forEach((o) => o.dispose());
+    },
+  };
+  return guest;
+}

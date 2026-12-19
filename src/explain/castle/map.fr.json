@@ -1,0 +1,16 @@
+{
+  "lines": {
+    "map.title": "Plan du château",
+    "map.locked": "Fermée",
+    "map.open": "Ouverte",
+    "map.chest": "Coffre non ouvert",
+    "map.chestHard": "Coffre difficile non ouvert",
+    "map.chestOpen": "Coffre ouvert",
+    "map.finds": "Trouvailles faites",
+    "map.here": "Tu es ici",
+    "map.empty": "Pas encore de salle",
+    "unlock.door": "La porte est ouverte",
+    "unlock.chest": "La salle a un nouvel ensemble : {{name}}",
+    "unlock.finds": "Des trouvailles sont apparues dans la salle"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "lines": {
+    "walk.hint.keys": "Walk: the keys W, A, S, D or the arrows. Look: move the mouse with the button held down.",
+    "walk.hint.touch": "Walk: the circle on the left. Look: drag a finger on the right.",
+    "walk.sealed": "The door is sealed",
+    "walk.sit": "Sit",
+    "walk.stand": "Stand up",
+    "walk.open": "Open"
+  }
+}

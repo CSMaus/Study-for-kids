@@ -10,7 +10,7 @@ import type { Run } from "@/lessons/engine";
 import { TOPICS } from "@/lessons/topics";
 import { ACCOUNT_NAME, PROGRESS_NAME, today } from "@/lib/lessons";
 import { qrMatrix, qrPath, readQr } from "@/lib/qr";
-import { buildSave, exportCode, readSave, saveLink, saveText, toCodes } from "@/lib/save";
+import { buildSave, checksum, exportCode, readSave, saveLink, saveText, toCodes } from "@/lib/save";
 import { emptyStored, useStore } from "@/lib/store";
 import ru from "@/locales/ru/common.json";
 import saveSource from "@/components/GrownupSave.tsx?raw";
@@ -549,6 +549,32 @@ describe("Putting a save in", () => {
     await paste(fileText());
     expect(say("summary")).toContain(fill(text.summary, { a: 3, b: 0, date: "2026-12-17", c: 1, d: 0 }));
     expect(doneKeys()).toEqual([occasionKey("addition/lesson", 9)]);
+  });
+
+  it("says in the summary whether the save has a castle and how much is built in it; for a save without one, or one that cannot be read, that the castle of the device stays; and that a castle of a later app on the device is left", async () => {
+    const castleText = () => document.querySelector('[data-part="castle-line"]')?.textContent ?? "";
+    setDevice(played([9], "2026-12-02"));
+    render(<GrownupSave />);
+    // a file of a child who never built: the castle is there and nothing is built, so Replace all takes the castle off
+    await paste(fileText());
+    expect(castleText()).toBe(fill(text.castleHas, { n: 0, m: 20 }));
+    // a file of the kind before the castle: silent, and the castle of the device stays
+    const signed = (file: Record<string, unknown>): string => {
+      const rest = { ...file };
+      delete rest.sum;
+      return JSON.stringify({ ...rest, sum: checksum(JSON.stringify(rest)) });
+    };
+    const old = JSON.parse(fileText());
+    delete old.world.castle;
+    await paste(signed(old));
+    expect(castleText()).toBe(text.castleNone);
+    // a castle of a later version in the file: it cannot be read, and the castle of the device stays
+    old.world.castle = { version: 2, built: ["moat"] };
+    await paste(signed(old));
+    expect(castleText()).toBe(text.castleUnread);
+    // and the device holds a castle of a later app
+    act(() => useStore.setState({ progress: { ...useStore.getState().progress, castle: { version: 2, built: ["moat"] } } }));
+    expect(castleText()).toBe(`${text.castleUnread} ${text.castleDeviceNewer}`);
   });
 
   it("joins by default: the finished stays finished, the counters take the greater, nothing of the device is lost", async () => {

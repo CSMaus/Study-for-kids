@@ -1,0 +1,10 @@
+{
+  "lines": {
+    "room.kitchen": "Kitchen",
+    "set.kitchen": "Dining hall",
+    "view.main": "Overview",
+    "view.door": "From the door",
+    "view.top": "From above",
+    "view.kitchen": "By the stove"
+  }
+}

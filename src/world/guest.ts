@@ -1,0 +1,79 @@
+import type * as THREE from "three";
+import type { Vec3 } from "./vocabulary";
+
+/**
+ * what a guest of the world is: a part of the scene that the world does not make and does not know the words of (the castle
+ * seen from outside, a dragon), the camera that a walk drives, and a whole scene of its own that the world's one frame loop
+ * draws in the place of the world (a room of the castle). the world takes all three through its page and imports none of them:
+ * it stays free of the rest of the app (src/test/boundaries.ts). a guest draws in the world's one loop and never starts one.
+ */
+
+/** one frame of the loop, as a guest is told it */
+export type Tick = {
+  /** the story's time in seconds; it stands when the story stands */
+  time: number;
+  /** the length of this frame in seconds (never more than the loop's cap) */
+  dt: number;
+  /** nothing is to move: less motion, a pause, a hidden tab. a guest stands in its quiet pose */
+  still: boolean;
+  /** the night, 0 by day to 1 by night, as the world's own sky has it now (it eases between the two) */
+  night: number;
+};
+
+/** a flat piece of the ground, in blocks of the world: x from x0 to x1, z from z0 to z1 */
+export type Rect = { x0: number; x1: number; z0: number; z1: number };
+
+/** whether a point of the ground is inside the ground of a guest (the edge is not inside) */
+export function insideRects(rects: readonly Rect[], x: number, z: number): boolean {
+  return rects.some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
+}
+
+/** whether a piece of ground shares ground with a guest */
+export function touchesRects(rects: readonly Rect[], f: Rect): boolean {
+  return rects.some((r) => f.x0 < r.x1 && f.x1 > r.x0 && f.z0 < r.z1 && f.z1 > r.z0);
+}
+
+/** whether a box centred at (x, z) with a width and a depth shares ground with a guest: a puff of cloud over a tower */
+export function overRects(rects: readonly Rect[], x: number, z: number, w: number, d: number): boolean {
+  return touchesRects(rects, { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 });
+}
+
+export type Guest = {
+  id: string;
+  /** a group of the three.js scene; the world adds it to its scene and takes it away */
+  object: THREE.Object3D;
+  /** the ground the guest stands on: no tree or bush of the world stands in it, no animal walks in it, no cloud passes over it */
+  footprints: readonly Rect[];
+  /** more ground the animals keep off, and nothing else does (the site of a castle before it is built, where plants may stand and clouds pass but a child walks); left out, none */
+  keepOut?: readonly Rect[];
+  /** called each frame; true when something of the guest moves, so the frame is drawn though nothing else changed */
+  advance(tick: Tick): boolean;
+  dispose(): void;
+};
+
+/** where a driver puts the camera in a frame; `near` and `far` are its own (a walk needs a nearer plane than the world's) */
+export type DriverFrame = { position: Vec3; target: Vec3; near: number; far: number; fov?: number; moving: boolean };
+
+/** whoever leads the camera for a time: the fly-round of the castle with its own bounds, the walk with its own near plane. the controls of the world stand while a driver leads */
+export type Driver = {
+  frame(tick: Tick, aspect: number): DriverFrame;
+};
+
+/**
+ * a scene of its own that the world's loop draws, with its own camera, in the place of the world's scene (a room of the castle).
+ * the world keeps the one `renderer.render`: it only chooses what it is given. while a stage is shown the pixel density is held
+ * to `pixelRatioMax`, and the output is not converted when `raw` is set, which keeps a scene made in the old way of three.js
+ * (colours as they are written, no conversion) as it was seen.
+ */
+export type Stage = {
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  pixelRatioMax: number;
+  raw: boolean;
+  /** the canvas it may listen to (its own controls), and the call that asks for one drawing */
+  attach(canvas: HTMLCanvasElement, redraw: () => void): void;
+  resize(width: number, height: number): void;
+  /** true when something moves, so the frame is drawn though nothing else changed */
+  advance(tick: Tick): boolean;
+  detach(): void;
+};

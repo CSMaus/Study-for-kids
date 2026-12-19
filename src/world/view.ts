@@ -8,7 +8,8 @@ import { catAt, catPlan, previewCats, type CatPlan, type CatPose } from "./cat";
 import { createCreatures, type CatRig, type RewardRig } from "./creatures";
 import { MOON_FROM, doorLampAt, lightAt, moveNight } from "./daylight";
 import { BADGE, GROW, LEAVE_PAUSE, STAGGER, glowAt, opacityAt, planLabels, shownAt, stillTime, tagsOf, type Planned } from "./labels";
-import { PLATFORM, plants, treeBlocks, visiblePlants, wildflowers, type Bush } from "./layout";
+import { insideRects, overRects, touchesRects, type Driver, type Guest, type Rect, type Stage, type Tick } from "./guest";
+import { PLATFORM, plantFootprints, plants, treeBlocks, visiblePlants, wildflowers, type Bush } from "./layout";
 import { MATERIALS, faceTextures, paint, TILE, type MaterialId } from "./materials";
 import * as P from "./palette";
 import { cssOf } from "./palette";
@@ -62,6 +63,8 @@ const MOON_SPOTS: readonly (readonly [number, number, number])[] = [
   [0.2, -0.16, 0.16],
   [0.05, 0.25, 0.12],
 ];
+/** the size of a thing that is not there */
+const GONE = 0.0001;
 const LINEUP_Z = 5;
 const LINEUP_STEP = 2;
 const LINEUP_CATS = 7;
@@ -90,6 +93,12 @@ export type WorldView = {
   setHighlight(highlight: Highlight | null): void;
   /** true when nothing is to move: blocks stand whole, animals and clouds stand still, day and night change at once */
   setStill(still: boolean): void;
+  /** parts of the scene the world does not make: their ground is kept clear of plants, animals and clouds, and they are told each frame (guest.ts) */
+  setGuests(list: readonly Guest[]): void;
+  /** whoever leads the camera for a time; the controls of the world stand while there is one, and `null` gives the camera back */
+  setDriver(driver: Driver | null): void;
+  /** a scene of its own that the one frame loop draws in the place of the world's, with its own camera; `null` gives the world back */
+  setStage(stage: Stage | null): void;
   resize(width: number, height: number): void;
   dispose(): void;
 };
@@ -225,7 +234,8 @@ type Layer = { group: THREE.Group; batches: Batch[]; solids: THREE.Object3D[]; d
 const cellOf = (x: number, z: number): readonly [number, number] => [Math.round(x), Math.round(z)];
 
 export function createWorldView(canvas: HTMLCanvasElement): WorldView {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  // a stencil buffer: the windows of the castle's rooms show a deep view through the opening of a mask (castle/surround)
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PIXEL_RATIO_MAX));
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(P.HAZE_DAY, FOG_NEAR, FOG_FAR);
@@ -246,6 +256,24 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
 
   const BOX = new THREE.BoxGeometry(1, 1, 1);
   const disposables: { dispose(): void }[] = [BOX, kit];
+
+  /* the guests: parts of the scene that others make; their ground is clear of plants, animals and clouds */
+  const guestGroup = new THREE.Group();
+  scene.add(guestGroup);
+  let guestList: readonly Guest[] = [];
+  let guestRects: readonly Rect[] = [];
+  /** ground only the animals keep off (a guest's `keepOut`) */
+  let guestKeep: readonly Rect[] = [];
+  /** the ground of the guests as a text, so a plant is made again only when it changed */
+  let guestsKey = "[][]";
+  let guestsMoving = false;
+  const inGuests = (x: number, z: number): boolean => insideRects(guestRects, x, z);
+  const touchesGuests = (f: Rect): boolean => touchesRects(guestRects, f);
+  /** a scene of its own and the one who leads the camera: while they are there the world's own scene and controls stand */
+  let stage: Stage | null = null;
+  let stageMoving = false;
+  let driver: Driver | null = null;
+  let driven = "";
 
   /* the ground: the platform of grass blocks, and the same grass flat on to the horizon */
   const half = PLATFORM / 2;
@@ -347,7 +375,9 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       const x = drift(c.x, time);
       for (const b of c.boxes) {
         dummy.position.set(x + b.dx, c.y + b.dy, c.z + b.dz);
-        dummy.scale.set(b.w, b.h, b.d);
+        // a puff over the ground of a guest is not there: the cloud passes through a tower no more
+        const over = overRects(guestRects, x + b.dx, c.z + b.dz, b.w, b.d);
+        dummy.scale.set(over ? GONE : b.w, over ? GONE : b.h, over ? GONE : b.d);
         dummy.updateMatrix();
         cloudMesh.setMatrixAt(i++, dummy.matrix);
       }
@@ -472,7 +502,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   const placeWild = (yard: { x0: number; x1: number; z0: number; z1: number } | null) => {
     for (const { mesh, spots } of wildMeshes) {
       spots.forEach((w, i) => {
-        const inside = yard !== null && w.at[0] > yard.x0 && w.at[0] < yard.x1 && w.at[1] > yard.z0 && w.at[1] < yard.z1;
+        const inside = (yard !== null && w.at[0] > yard.x0 && w.at[0] < yard.x1 && w.at[1] > yard.z0 && w.at[1] < yard.z1) || inGuests(w.at[0], w.at[1]);
         dummy.position.set(w.at[0], GROUND_TOP, w.at[1]);
         dummy.scale.setScalar(inside ? 0.0001 : thinNow);
         dummy.updateMatrix();
@@ -487,7 +517,9 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   const dress = (named: Footprint | null) => {
     plantGroup.children.forEach((c) => (c as THREE.InstancedMesh).dispose());
     plantGroup.clear();
-    const set = visiblePlants(dressing, named);
+    // the ground of the guests is a second list of named ground: no tree and no bush has a block or a lump inside it
+    const open = visiblePlants(dressing, named);
+    const set = guestRects.length === 0 ? open : { trees: open.trees.filter((t) => !plantFootprints(t).some(touchesGuests)), bushes: open.bushes.filter((b) => !plantFootprints(b).some(touchesGuests)) };
     const blocks = set.trees.flatMap(treeBlocks);
     for (const m of ["log", "leaves", "blossom"] as const) {
       const at = blocks.filter((b) => b.material === m).map((b) => b.at);
@@ -502,7 +534,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     }
     makeBushes(set.bushes, plantGroup, []);
   };
-  let dressedFor = "null";
+  let dressedFor = "null[][]";
   dress(null);
 
   /* the animals */
@@ -512,7 +544,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   disposables.push(bunnyGeometry, ...flowerGeometry, creatures);
   /** the cells things of the picture stand on, and the yard the picture names with a margin: animals keep off both */
   let yard: ReturnType<typeof yardOf> = null;
-  const free: Blocked = (x, z) => occupied.has(`${Math.round(x)},${Math.round(z)}`) || yardBlocked(yard)(x, z);
+  const free: Blocked = (x, z) => occupied.has(`${Math.round(x)},${Math.round(z)}`) || yardBlocked(yard)(x, z) || inGuests(x, z) || insideRects(guestKeep, x, z);
   const walls = blockedBy(dressing, free);
   /** the rabbits hop about by their own steps; the cats follow a plan that is a function of the time */
   let animals: Animal[] = spawnAnimals(WORLD_SEED, walls).filter((a) => a.kind === "bunny");
@@ -843,7 +875,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     makePlans();
     placeWild(yard);
     // the trees and bushes that would stand in the ground the picture names are not drawn
-    const yardKey = JSON.stringify(yard);
+    const yardKey = JSON.stringify(yard) + guestsKey;
     if (yardKey !== dressedFor) {
       dressedFor = yardKey;
       dress(yard);
@@ -952,8 +984,10 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
 
   /** the one drawing of a frame; what changed it has been seen to by now, so the picture is clean again after it */
   const draw = () => {
-    renderer.render(scene, camera);
-    sendAnchors();
+    // the one drawing: the world's own scene, or the scene of the stage a guest gave, with its own camera
+    const shown = stage ?? { scene, camera };
+    renderer.render(shown.scene, shown.camera);
+    if (stage === null) sendAnchors();
     dirty = false;
   };
   // the controls tell, when the camera moves, that the picture is to be drawn: the frame loop draws it, once, and not on every change
@@ -1014,7 +1048,10 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     const start = middle();
     panning = { gesture: { start, grab: groundAt(poseOf(), size, start), active: false }, at: null };
   };
+  /** a stage or a driver has the camera: the world's own taps, hovers and gestures stand */
+  const led = (): boolean => stage !== null || driver !== null;
   const onDown = (e: PointerEvent) => {
+    if (led()) return;
     // the turning (left button, one finger) and the zoom are the controls' own; the moving of the world (right button, two fingers) is done here
     if (e.pointerType === "mouse" && actionOf("mouse", e.button, 1) === null) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1033,6 +1070,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     handlers.onHover?.(tap);
   };
   const onMove = (e: PointerEvent) => {
+    if (led()) return;
     if (tapStart && tapStart.id === e.pointerId && Math.hypot(e.clientX - tapStart.x, e.clientY - tapStart.y) >= TAP_PIXELS) tapStart = null;
     if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (panning) panning.at = middle();
@@ -1086,7 +1124,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   };
   /** a key of the camera, when the focus is on the world or on its panel of tools; the field of an answer keeps its own keys */
   const onKey = (e: KeyboardEvent) => {
-    if (!keysReach(e.target, canvas)) return;
+    if (led() || !keysReach(e.target, canvas)) return;
     const command = commandOf(e);
     if (!command) return;
     e.preventDefault();
@@ -1132,9 +1170,14 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       lightKey = key;
       applyLight(night);
     }
+    // the guests and the stage are told the frame; while a stage is shown the world's own scene stands
+    const tick: Tick = { time: clockTime, dt, still, night };
+    guestsMoving = guestList.reduce((moving, g) => g.advance(tick) || moving, false);
+    stageMoving = stage !== null && stage.advance(tick);
+    if (stage !== null) return;
     if (!still) {
       placeClouds(clockTime);
-      easeCamera(dt);
+      if (driver === null) easeCamera(dt);
     }
     if (animalMode === "walk") placeAnimals(clockTime);
     placeCats(clockTime, still);
@@ -1175,10 +1218,11 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     lastNow = now;
     lookUnderMouse();
     applyPan();
+    followDriver(dt);
     // a picture that stands and has not changed is not drawn again
     if (stillNow && !dirty) return;
     controls.enableDamping = !stillNow;
-    if (!stillNow) controls.update();
+    if (!stillNow && driver === null) controls.update();
     const boost = thinBoost(pixelsPerBlock(camera.position.distanceTo(controls.target), sizeH || 1));
     if (boost !== thinNow) {
       thinNow = boost;
@@ -1188,7 +1232,99 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       placeWild(yard);
     }
     advance(dt);
+    // with a stage, a frame in which nothing moved and nothing was asked for is not drawn, though the story is in motion
+    if (stage !== null && !dirty && !stageMoving && !guestsMoving) return;
     draw();
+  };
+
+  const resizeTo = (width: number, height: number) => {
+    // the observer hands out fractions of a pixel: the canvas is made in whole pixels and only when they change, since making it clears it
+    const w = Math.round(width);
+    const h = Math.round(height);
+    if (w <= 0 || h <= 0 || (w === sizeW && h === sizeH)) return;
+    sizeW = w;
+    sizeH = h;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    stage?.resize(w, h);
+    if (home) goHome();
+    // drawn in the same tick, so the cleared canvas is never seen
+    draw();
+  };
+
+  /** the driver's frame, once a frame whatever the picture does: its camera is put in the camera of the world, and the picture is drawn again when it moved */
+  const followDriver = (dt: number) => {
+    if (driver === null) return;
+    const f = driver.frame({ time: clockTime, dt, still: stillNow, night }, camera.aspect);
+    const key = `${f.position.join(",")}|${f.target.join(",")}|${f.near}|${f.far}|${f.fov ?? camera.fov}`;
+    if (key !== driven) {
+      driven = key;
+      camera.near = f.near;
+      camera.far = f.far;
+      camera.fov = f.fov ?? camera.fov;
+      camera.position.set(...f.position);
+      controls.target.set(...f.target);
+      camera.lookAt(...f.target);
+      camera.updateProjectionMatrix();
+      dirty = true;
+    }
+    if (f.moving) dirty = true;
+  };
+
+  const setStage = (next: Stage | null) => {
+    if (next === stage) return;
+    stage?.detach();
+    stage = next;
+    stageMoving = false;
+    controls.enabled = stage === null && driver === null;
+    // a scene made in the old way of three.js is shown as it was made: its colours are written as they are seen, so they are not converted
+    renderer.outputColorSpace = stage?.raw ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, stage ? Math.min(stage.pixelRatioMax, PIXEL_RATIO_MAX) : PIXEL_RATIO_MAX));
+    // the canvas is made again at the new density
+    sizeW = 0;
+    sizeH = 0;
+    stage?.attach(canvas, () => {
+      dirty = true;
+    });
+    resizeTo(canvas.clientWidth, canvas.clientHeight);
+    dirty = true;
+  };
+
+  const setDriver = (next: Driver | null) => {
+    if (next === driver) return;
+    driver = next;
+    driven = "";
+    controls.enabled = stage === null && driver === null;
+    if (driver === null) {
+      // the world's own camera comes back with its own planes
+      camera.near = NEAR;
+      camera.far = FAR;
+      camera.fov = FOV;
+      camera.updateProjectionMatrix();
+      goHome();
+    }
+    dirty = true;
+  };
+
+  const setGuests = (next: readonly Guest[]) => {
+    guestGroup.clear();
+    guestList = next;
+    next.forEach((g) => guestGroup.add(g.object));
+    guestRects = next.flatMap((g) => g.footprints);
+    guestKeep = next.flatMap((g) => g.keepOut ?? []);
+    const key = JSON.stringify(guestRects) + JSON.stringify(guestKeep);
+    if (key !== guestsKey) {
+      guestsKey = key;
+      // what stood on the new ground is put off it: the animals go to free ground, the plants are made again, the clouds and wild flowers leave it
+      animals = animals.map((a) => evict(a, walls));
+      makePlans();
+      placeWild(yard);
+      dressedFor = JSON.stringify(yard) + guestsKey;
+      dress(yard);
+      placeClouds(clockTime);
+    }
+    dirty = true;
   };
 
   const view: WorldView = {
@@ -1231,24 +1367,17 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       refreshGoal();
       dirty = true;
     },
-    resize(width, height) {
-      // the observer hands out fractions of a pixel: the canvas is made in whole pixels and only when they change, since making it clears it
-      const w = Math.round(width);
-      const h = Math.round(height);
-      if (w <= 0 || h <= 0 || (w === sizeW && h === sizeH)) return;
-      sizeW = w;
-      sizeH = h;
-      renderer.setSize(w, h, false);
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      if (home) goHome();
-      // drawn in the same tick, so the cleared canvas is never seen
-      draw();
-    },
+    setGuests,
+    setDriver,
+    setStage,
+    resize: resizeTo,
     dispose() {
       if (disposed) return;
       disposed = true;
       cancelAnimationFrame(frameId);
+      stage?.detach();
+      stage = null;
+      guestGroup.clear();
       keyTarget.removeEventListener("keydown", onKey as EventListener);
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointermove", onMove);

@@ -1,0 +1,103 @@
+/* the walk through the castle (task W1): the controls over the picture, in the colours of the theme */
+[data-slot="walk-pad"][data-part="pad"] { display: flex; flex-wrap: nowrap; gap: 8px; }
+[data-slot="walk-pad"][data-part="pad"] > [data-slot="button"] { flex: 1 1 0; min-width: 44px; min-height: 44px; }
+[data-slot="walk-pad"][data-part="pad"]:empty { display: none; }
+/* the row of buttons lies over the picture, low in the middle (the circle is in the corner, the camera's tools at the other) */
+[data-slot="stage-world"] > [data-slot="walk-pad"][data-part="pad"] { position: absolute; z-index: 3; bottom: 16px; left: 50%; transform: translateX(-50%); }
+
+/* the sheet of the theme hides an empty pad; these parts are empty by design and stay */
+[data-slot="walk-pad"][data-part="surface"]:empty, [data-slot="walk-pad"][data-part="knob"]:empty, [data-slot="walk-pad"][data-part="fog"]:empty { display: block; }
+
+/* the whole picture: the look is dragged on it and the keys are heard when it has the focus */
+[data-slot="walk-pad"][data-part="surface"] { position: absolute; inset: 0; z-index: 1; touch-action: none; outline-offset: -4px; cursor: grab; }
+[data-slot="walk-pad"][data-part="surface"]:active { cursor: grabbing; }
+
+/* the circle under the left thumb, on a screen that is touched; it keeps to the corner so the door in front of the child is never under it */
+[data-slot="walk-pad"][data-part="stick"] {
+  display: none;
+  position: absolute;
+  z-index: 3;
+  left: 16px;
+  bottom: 16px;
+  width: 132px;
+  height: 132px;
+  touch-action: none;
+  border: var(--panel-border) solid var(--c-border);
+  border-radius: 50%;
+  background: color-mix(in oklab, var(--c-card) 55%, transparent);
+}
+@media (pointer: coarse) {
+  [data-slot="walk-pad"][data-part="stick"] { display: block; }
+}
+[data-slot="walk-pad"][data-part="stick"][data-state="shown"] { display: block; }
+[data-slot="walk-pad"][data-part="knob"] {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 56px;
+  height: 56px;
+  margin: -28px 0 0 -28px;
+  border-radius: 50%;
+  background: var(--c-primary);
+  border: var(--panel-border) solid var(--c-border);
+  pointer-events: none;
+}
+
+/* the thin light frame on a thing that can be touched, like the selection of a cell in the sandbox; it is placed and sized by the page, never takes a press, and its empty element stays */
+[data-slot="walk-pad"][data-part="mark"] {
+  display: block;
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  transform: translate(-50%, -50%);
+  border: 2px solid var(--c-card);
+  outline: 1px solid var(--c-border);
+  pointer-events: none;
+}
+
+/* the fog of a door: the screen goes to the colour of the fog in 0.3 of a second, and clears in 0.3; with less motion at once */
+[data-slot="walk-pad"][data-part="fog"] {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  background: var(--c-background);
+  opacity: 0;
+  transition: opacity 0.3s linear;
+}
+[data-slot="walk-pad"][data-part="fog"][data-state="thick"] { opacity: 1; }
+[data-slot="walk-pad"][data-part="fog"][data-still] { transition: none; }
+
+/* a line over the picture: the controls the first time, and "the door is sealed" */
+[data-slot="walk-pad"][data-part="say"], [data-slot="walk-pad"][data-part="hint"] {
+  position: absolute;
+  z-index: 3;
+  /* centred by the margins, not by left: 50% (which would give a line on a narrow screen only half the width) */
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: fit-content;
+  max-width: calc(100% - 2 * 12px);
+  padding: 8px 12px;
+  border: var(--panel-border) solid var(--c-border);
+  background: var(--c-card);
+  color: var(--c-card-foreground);
+  font-family: var(--font-body);
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+}
+[data-slot="walk-pad"][data-part="say"] { top: 16px; }
+[data-slot="walk-pad"][data-part="hint"] { bottom: 80px; }
+
+/* a narrow screen (390; the same width the camera's tools change their place at): the circle is in the left corner and the camera's tools are a column down the right edge, so the row of buttons
+   goes to the right edge above that column (not between, under the thumb, and not over the tools), the hint goes up under the line that is said, and the buttons keep a finger's width */
+@media (max-width: 899px) {
+  [data-slot="stage-world"] > [data-slot="walk-pad"][data-part="pad"] { left: auto; right: 12px; transform: none; bottom: 128px; max-width: calc(100% - 132px - 16px - 12px - 12px); }
+  [data-slot="walk-pad"][data-part="pad"] > [data-slot="button"] { min-width: 44px; min-height: 44px; padding-inline: 8px; }
+  [data-slot="walk-pad"][data-part="hint"] { bottom: auto; top: 64px; }
+}
+/* a wide screen that is touched (a tablet): the camera's tools are in the lower left corner, where the circle is, so the circle is above them */
+@media (pointer: coarse) and (min-width: 900px) {
+  [data-slot="walk-pad"][data-part="stick"] { bottom: 76px; }
+}

@@ -1,0 +1,10 @@
+{
+  "lines": {
+    "room.kitchen": "주방",
+    "set.kitchen": "식당",
+    "view.main": "전체",
+    "view.door": "입구에서",
+    "view.top": "위에서",
+    "view.kitchen": "화덕 옆"
+  }
+}

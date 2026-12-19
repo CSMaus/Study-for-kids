@@ -1,0 +1,66 @@
+import { ANNEX_IDS, CHEST_ROOMS, DOOR_IDS, LINKS, ROOM_STAGE, STAGE_IDS, type RoomId } from "../ids";
+import type { CastleState } from "../types";
+
+/**
+ * the state of the castle as a record that is kept: what it is called in the store, its number of version, the empty one, and the reading of a record that is not known to be right.
+ * the state is made of sets (a list of the ids that are built, open, found), always written in the one order of their lists of all, so that two records of the same set are the same text.
+ * it holds nothing of the child: no time of an opening, no count of tries (50-UNLOCK.md, section 5).
+ */
+
+/** the name under which the record is kept in the progress of the store, beside `lessons` and `tally` */
+export const CASTLE_NAME = "castle";
+export const CASTLE_VERSION = 1;
+
+/** where the dragon can be; it is `away` until its stage is built, and goes only forward from the nest to the meadow */
+export const DRAGON_PLACES = ["away", "nest", "meadow"] as const;
+
+const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+
+export function emptyCastle(): CastleState {
+  return { version: CASTLE_VERSION, built: [], annexes: [], unsealed: [], chests: [], finds: [], dragonAt: "away" };
+}
+
+/** nothing is built, open or found */
+export const isEmptyCastle = (state: CastleState): boolean =>
+  state.built.length === 0 && state.annexes.length === 0 && state.unsealed.length === 0 && state.chests.length === 0 && state.finds.length === 0 && state.dragonAt === "away";
+
+/**
+ * the state as a child can have made it, which is the only kind of state that is kept: a record that is read, or two that are joined, can say what the game never does, and this puts it right
+ * on both sides. a chest or the finds are of a room whose stage is built; a seal is off only on a door that has a seal and whose two sides are staged; the dragon is away until its stage is built
+ * and at the nest, not away, once it is. every condition grows with what is built, so the join of two such states is such a state, and settling one twice changes nothing. a state that is
+ * so already is given back as it is.
+ */
+export function settled(state: CastleState): CastleState {
+  const staged = (room: RoomId): boolean => state.built.includes(ROOM_STAGE[room]);
+  const unsealed = state.unsealed.filter((id) => LINKS[id].sealed && staged(LINKS[id].to) && (LINKS[id].from === "outside" || staged(LINKS[id].from as RoomId)));
+  const chests = state.chests.filter(staged);
+  const finds = state.finds.filter(staged);
+  const dragonAt = state.built.includes("dragon") ? (state.dragonAt === "away" ? "nest" : state.dragonAt) : "away";
+  const same = unsealed.length === state.unsealed.length && chests.length === state.chests.length && finds.length === state.finds.length && dragonAt === state.dragonAt;
+  return same ? state : { ...state, unsealed, chests, finds, dragonAt };
+}
+
+/** whether a record is of a version that a later app wrote: this app does not read it, and does not write over it */
+export const isNewerRecord = (raw: unknown): boolean => isRecord(raw) && typeof raw.version === "number" && raw.version > CASTLE_VERSION;
+
+/** the members of a list that stand in the list of all, in its order, once each; null when the record has no list there */
+const membersOf = <T extends string>(all: readonly T[], raw: unknown): T[] | null => (Array.isArray(raw) ? all.filter((id) => raw.includes(id)) : null);
+
+/**
+ * the state a record holds, or null when there is none to read: not a record, of another number of version, or with a list that is not a list. an id that this app does not know is dropped
+ * from its list and the rest is read; the dragon that the record puts anywhere but in its three places, or anywhere before its stage is built, is away. it never throws.
+ */
+export function parseCastle(raw: unknown): CastleState | null {
+  if (!isRecord(raw) || raw.version !== CASTLE_VERSION) return null;
+  const built = membersOf(STAGE_IDS, raw.built);
+  const annexes = membersOf(ANNEX_IDS, raw.annexes);
+  const unsealed = membersOf(DOOR_IDS, raw.unsealed);
+  const chests = membersOf(CHEST_ROOMS, raw.chests);
+  const finds = membersOf(CHEST_ROOMS, raw.finds);
+  if (!built || !annexes || !unsealed || !chests || !finds) return null;
+  const dragonAt = DRAGON_PLACES.find((place) => place === raw.dragonAt) ?? "away";
+  return settled({ version: CASTLE_VERSION, built, annexes, unsealed, chests, finds, dragonAt });
+}
+
+/** the state of a record, or the empty one when there is none to read */
+export const castleOf = (raw: unknown): CastleState => parseCastle(raw) ?? emptyCastle();

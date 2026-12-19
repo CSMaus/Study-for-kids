@@ -1,0 +1,10 @@
+{
+  "lines": {
+    "room.library": "Library",
+    "set.library": "Reading room",
+    "view.main": "Overview",
+    "view.door": "From the door",
+    "view.top": "From above",
+    "view.library": "By the fireplace"
+  }
+}

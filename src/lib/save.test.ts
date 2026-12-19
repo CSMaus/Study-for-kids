@@ -1,11 +1,17 @@
 import { deflateSync, strToU8 } from "fflate";
 import { describe, expect, it } from "vitest";
+import { PLAN } from "@/castle/plan/plan";
+import { apply, seriesOf } from "@/castle/plan/series";
+import { STAGE_IDS } from "@/castle/ids";
+import { emptyCastle, parseCastle } from "@/castle/state/shape";
+import type { CastleState } from "@/castle/types";
 import { buildLesson, emptyAccount, keep, learn, occasionKey, parseAccount, parseProgress, start } from "@/lessons/engine";
+import { CASTLE_NAME } from "@/lib/castle";
 import type { Account, Progress as Lessons, Run } from "@/lessons/engine";
 import { HOUSES, TOPICS, TOPIC_IDS } from "@/lessons/topics";
 import { ACCOUNT_NAME, PROGRESS_NAME } from "@/lib/lessons";
 import { QUIET, qrMatrix, readQr } from "@/lib/qr";
-import { CHUNK, NAMES_KS3, SANDBOX_NAME, SINGLE, binaryCode, binaryLength, exportCode, housesOf, packedLength, saveLink, SAVE_FORMAT, SAVE_VERSION, buildSave, checksum, countsOfSave, countsOfStore, mergeSave, readSave, replaceSave, saveFileName, saveText, toCodes } from "@/lib/save";
+import { CHUNK, NAMES_KS3, SANDBOX_NAME, SINGLE, binaryCode, binaryLength, exportCode, housesOf, packedLength, saveLink, SAVE_FORMAT, SAVE_VERSION, buildSave as buildFullSave, castleNewerIn, castleSummary, castleUnread, checksum, countsOfSave, countsOfStore, mergeSave, readSave, replaceSave, saveFileName, saveText, toCodes, withoutCastle } from "@/lib/save";
 import type { Read, Save } from "@/lib/save";
 import { STORE_VERSION, emptyStored } from "@/lib/store";
 import type { Stored } from "@/lib/store";
@@ -37,6 +43,13 @@ function playedStore(seeds: readonly number[], day = "2026-12-01", withSandbox =
   }
   return { version: STORE_VERSION, settings: { lang: "ru", reducedMotion: null, cameraTool: { build: "rotate" } }, progress };
 }
+
+/**
+ * the saves of the tests of the codes and of the loads are the ones that a code can carry: without the field of the castle. a code never carries it (a code that said "no castle" would take the
+ * castle off the device that reads it), so what comes back from a code is compared with this; the file with the castle, and the castle in a load, have their tests in "U1" below, which use
+ * `buildFullSave`.
+ */
+const buildSave = (...args: Parameters<typeof buildFullSave>): Save => withoutCastle(buildFullSave(...args));
 
 const SIMPLE = ["hello", "1 2 3", "", "[]", "null", "42", '"text"', "{", "{}", '{"format":"other"}', '{"version":1}', "KS1~", "KS1~00000000~1~1~", "\u0000\u0001"];
 
@@ -660,7 +673,7 @@ describe("S4: a big save is not divided into codes any more: it gives one code o
 });
 
 describe("S6: the file has no name, mail or other particulars of the child", () => {
-  const save = buildSave(playedStore([1, 2], "2026-12-01", true), "0123456789abcdef", "2026-12-17");
+  const save = buildFullSave(playedStore([1, 2], "2026-12-01", true), "0123456789abcdef", "2026-12-17");
   const walk = (value: unknown, found: string[] = []): string[] => {
     if (Array.isArray(value)) value.forEach((v) => walk(v, found));
     else if (typeof value === "object" && value !== null) {
@@ -676,7 +689,7 @@ describe("S6: the file has no name, mail or other particulars of the child", () 
     const raw = JSON.parse(saveText(save));
     expect(Object.keys(raw)).toEqual(["format", "version", "app", "exported", "device", "study", "world", "sum"]);
     expect(Object.keys(raw.study)).toEqual(["done", "tally"]);
-    expect(Object.keys(raw.world)).toEqual(["houses", "settings", "sandbox"]);
+    expect(Object.keys(raw.world)).toEqual(["houses", "settings", "sandbox", "castle"]);
     expect(raw.format).toBe(SAVE_FORMAT);
     expect(raw.device).toMatch(/^[0-9a-f]{16}$/);
     expect(raw.exported).toMatch(/^\d{4}-\d{2}-\d{2}$/);
@@ -695,8 +708,234 @@ describe("S6: the file has no name, mail or other particulars of the child", () 
   });
 
   it("builds the same field set for an empty device", () => {
-    const raw = JSON.parse(saveText(buildSave(emptyStored(), "0123456789abcdef", "2026-12-17")));
+    const raw = JSON.parse(saveText(buildFullSave(emptyStored(), "0123456789abcdef", "2026-12-17")));
     expect(Object.keys(raw)).toEqual(["format", "version", "app", "exported", "device", "study", "world", "sum"]);
-    expect(Object.keys(raw.world)).toEqual(["houses", "settings"]);
+    // the castle is written always, the empty one too (a file without the field is silent about the castle)
+    expect(Object.keys(raw.world)).toEqual(["houses", "settings", "castle"]);
+  });
+});
+
+describe("U1: the castle in the save", () => {
+  const DEVICE = "0123456789abcdef";
+  const DAY = "2026-12-17";
+  const stagesOf = (steps: number, did: number): CastleState => {
+    const items = seriesOf(PLAN, steps);
+    let state = emptyCastle();
+    for (const item of items.slice(0, did)) state = apply(state, item);
+    return state;
+  };
+  const withCastle = (stored: Stored, castle: unknown): Stored => ({ ...stored, progress: { ...stored.progress, [CASTLE_NAME]: castle } });
+  /** a file text of a save of the given world fields, with a checksum that stands for them as they are written (what an app that knows the field, or another that does not, would check) */
+  function fileOf(world: Record<string, unknown>): string {
+    const base = { format: SAVE_FORMAT, version: SAVE_VERSION, app: "9.9.9", exported: DAY, device: DEVICE, study: { done: {}, tally: parseAccount(null) }, world };
+    return JSON.stringify({ ...base, sum: checksum(JSON.stringify(base)) });
+  }
+  const castleOfStore = (progress: Stored["progress"]): CastleState | null => parseCastle(progress[CASTLE_NAME]);
+
+  it("is written always, the empty castle too, so that a file of a child who never built says there is no castle; a castle that cannot be said in this app's words is not written", () => {
+    const save = buildFullSave(emptyStored(), DEVICE, DAY);
+    expect(save.world.castle).toEqual(emptyCastle());
+    expect(Object.keys(save.world)).toEqual(["houses", "settings", "castle"]);
+    expect(buildFullSave(withCastle(emptyStored(), emptyCastle()), DEVICE, DAY)).toEqual(save);
+    expect(buildFullSave(withCastle(emptyStored(), "broken"), DEVICE, DAY)).toEqual(save);
+    // a record of a later version is not read, so the file is silent about it
+    const later = buildFullSave(withCastle(emptyStored(), { version: 2, built: [] }), DEVICE, DAY);
+    expect(later.world.castle).toBeUndefined();
+    expect(Object.keys(later.world)).toEqual(["houses", "settings"]);
+    expect(castleNewerIn({ [CASTLE_NAME]: { version: 2 } })).toBe(true);
+    expect(castleNewerIn({ [CASTLE_NAME]: emptyCastle() })).toBe(false);
+  });
+
+  it("changes nothing in the code of a save without a castle, to the byte: the code of the new file is the code that the save had before the field, the checksum of what is left included", () => {
+    const store = playedStore([1]);
+    const before = withoutCastle(buildFullSave(store, DEVICE, DAY));
+    expect(Object.keys(before.world)).toEqual(["houses", "settings"]);
+    // the checksum of the bare save is the one that the file had before the castle existed: the CRC of the same fields without the new one
+    const { format, version, app, exported, device, study, world } = before;
+    expect(before.sum).toBe(checksum(JSON.stringify({ format, version, app, exported, device, study, world })));
+    expect(exportCode(buildFullSave(store, DEVICE, DAY))).toEqual(exportCode(before));
+    expect(binaryCode(buildFullSave(store, DEVICE, DAY), false)).toBe(binaryCode(before, false));
+    expect(toCodes(buildFullSave(store, DEVICE, DAY))).toEqual(toCodes(before));
+    expect(packedLength(buildFullSave(store, DEVICE, DAY), true)).toBe(packedLength(before, true));
+  });
+
+  it("is told by its summary: a castle with so many parts built, none (the source is silent: the castle of the device stays), or one that cannot be read", () => {
+    const total = castleSummary(buildFullSave(withCastle(emptyStored(), stagesOf(20, 4)), DEVICE, DAY));
+    expect(total).toEqual({ kind: "has", built: stagesOf(20, 4).built.length, total: 20 });
+    expect(castleSummary(buildFullSave(emptyStored(), DEVICE, DAY))).toEqual({ kind: "has", built: 0, total: 20 });
+    expect(castleSummary(okOf(readSave(fileOf({ houses: {}, settings: { lang: null, reducedMotion: null } }))))).toEqual({ kind: "none" });
+    const code = exportCode(buildFullSave(withCastle(emptyStored(), stagesOf(20, 4)), DEVICE, DAY));
+    expect(castleSummary(okOf(readSave(code.kind === "none" ? "" : code.code)))).toEqual({ kind: "none" });
+    for (const castle of [{ ...emptyCastle(), version: 2, built: ["moat"] }, "broken", 7, null, { ...emptyCastle(), built: "moat" }]) {
+      const read = okOf(readSave(fileOf({ houses: {}, settings: { lang: null, reducedMotion: null }, castle })));
+      expect(castleSummary(read), JSON.stringify(castle)).toEqual({ kind: "unread" });
+      expect(castleUnread(read)).toBe(true);
+    }
+  });
+
+  it("is a field of the world with the fields of the state and nothing of the child, and the file is still of version 1", () => {
+    const castle = stagesOf(20, 9);
+    const save = buildFullSave(withCastle(playedStore([1]), castle), DEVICE, DAY);
+    const raw = JSON.parse(saveText(save));
+    expect(raw.version).toBe(1);
+    expect(Object.keys(raw.world)).toEqual(["houses", "settings", "castle"]);
+    expect(Object.keys(raw.world.castle)).toEqual(["version", "built", "annexes", "unsealed", "chests", "finds", "dragonAt"]);
+    expect(raw.world.castle).toEqual(castle);
+  });
+
+  it("goes out in a file and comes back whole: the state, the checksum and the text of the file", () => {
+    const state: CastleState = { ...stagesOf(20, 23), chests: ["library", "throne"], finds: ["kitchen"], unsealed: ["niche-east"] };
+    const save = buildFullSave(withCastle(playedStore([1, 2]), state), DEVICE, DAY);
+    const back = okOf(readSave(saveText(save)));
+    expect(back.world.castle).toEqual(parseCastle(state));
+    expect(saveText(back)).toBe(saveText(save));
+    expect(back.sum).toBe(save.sum);
+    // the codes made of the whole text (`KS2`, `KS1`) carry no castle either: what they read back is silent about it
+    expect(okOf(readSave(toCodes(save).join("\n"))).world.castle).toBeUndefined();
+    expect(okOf(readSave(toCodes(save).join("\n")))).toEqual(withoutCastle(save));
+  });
+
+  it("does not trouble an app that does not know the field: its checksum, made of the world as it stands, is right", () => {
+    const save = buildFullSave(withCastle(playedStore([1]), stagesOf(20, 5)), DEVICE, DAY);
+    const raw = JSON.parse(saveText(save));
+    const { format, version, app, exported, device, study, world, sum } = raw;
+    expect(checksum(JSON.stringify({ format, version, app, exported, device, study, world }))).toBe(sum);
+    // and a change of the castle in the file is caught as any other change
+    const changed = JSON.parse(saveText(save));
+    changed.world.castle.built.push("lights");
+    expect(readSave(JSON.stringify(changed)).kind).toBe("refused");
+  });
+
+  it("is read from a file that has none as before, and from a file whose castle is of another version or broken as no castle, the rest read", () => {
+    const plain = okOf(readSave(fileOf({ houses: {}, settings: { lang: null, reducedMotion: null } })));
+    expect(plain.world.castle).toBeUndefined();
+    for (const castle of [{ ...emptyCastle(), version: 2, built: ["moat"] }, "broken", 7, null, { ...emptyCastle(), built: "moat" }]) {
+      const read = readSave(fileOf({ houses: {}, settings: { lang: "fr", reducedMotion: null }, castle }));
+      expect(read.kind, JSON.stringify(castle)).toBe("ok");
+      expect(okOf(read).world.castle).toBeUndefined();
+      expect(okOf(read).world.settings.lang).toBe("fr");
+    }
+  });
+
+  it("is read, from the record the browser keeps of an older kind, if it has a castle", () => {
+    const state = stagesOf(20, 4);
+    const raw = JSON.stringify({ version: STORE_VERSION, settings: { lang: "ru", reducedMotion: null }, progress: { [CASTLE_NAME]: state } });
+    expect(okOf(readSave(raw)).world.castle).toEqual(state);
+  });
+
+  it("a code carries no castle: the code of a save with one is the code of the save without, and it reads back without", () => {
+    const small = buildFullSave(emptyStored(), DEVICE, DAY);
+    const withIt = buildFullSave(withCastle(emptyStored(), stagesOf(20, 12)), DEVICE, DAY);
+    expect(withIt.world.castle).toBeDefined();
+    const bare = exportCode(small);
+    const coded = exportCode(withIt);
+    expect(coded.kind).toBe("full");
+    expect(bare.kind).toBe("full");
+    // the same code but for the day and the checksum of the rest: the castle is not in it
+    expect(coded).toEqual(bare);
+    expect(binaryCode(withIt, false)).toBe(binaryCode(small, false));
+    const read = readSave(coded.kind === "none" ? "" : coded.code);
+    expect(okOf(read).world.castle).toBeUndefined();
+    // a big save does the same as it did: only the houses, with the castle or without
+    const crowded = playedStore([1, 2, 3, 4, 5, 6]);
+    expect(exportCode(buildFullSave(withCastle(crowded, stagesOf(20, 12)), DEVICE, DAY))).toEqual(exportCode(buildFullSave(crowded, DEVICE, DAY)));
+  });
+
+  describe("put with a device", () => {
+    const five = stagesOf(14, 5);
+    const twelve = stagesOf(14, 12);
+    const saveOf = (castle: CastleState | undefined) => buildFullSave(castle ? withCastle(playedStore([1]), castle) : playedStore([1]), DEVICE, DAY);
+
+    it("joins on Merge: the save at the fifth step on a device at the twelfth keeps the twelve, and the twelve on the five gives the twelve", () => {
+      const onTwelve = mergeSave(withCastle(emptyStored(), twelve), saveOf(five));
+      expect(castleOfStore(onTwelve.progress)).toEqual(twelve);
+      const onFive = mergeSave(withCastle(emptyStored(), five), saveOf(twelve));
+      expect(castleOfStore(onFive.progress)).toEqual(twelve);
+      // a device that has no castle takes the save's
+      expect(castleOfStore(mergeSave(emptyStored(), saveOf(five)).progress)).toEqual(five);
+    });
+
+    it("joins what each opened: nothing of either is closed", () => {
+      // each state is one that the game can make: what is opened stands in a room that is built
+      const mine: CastleState = { ...emptyCastle(), built: [...STAGE_IDS], dragonAt: "nest", chests: ["library"], unsealed: ["niche-west"] };
+      const theirs: CastleState = { ...emptyCastle(), built: ["moat", "vestibule", "hall-roof", "kitchen", "library"], chests: ["throne"], finds: ["kitchen"], unsealed: ["niche-east"] };
+      const merged = castleOfStore(mergeSave(withCastle(emptyStored(), mine), saveOf(theirs)).progress) as CastleState;
+      expect(merged.built).toEqual([...STAGE_IDS]);
+      expect(merged.chests).toEqual(["throne", "library"]);
+      expect(merged.finds).toEqual(["kitchen"]);
+      expect(merged.unsealed).toEqual(["niche-west", "niche-east"]);
+    });
+
+    it("gives the save's castle on Replace all, the five on the twelve and the twelve on the five", () => {
+      expect(castleOfStore(replaceSave(withCastle(emptyStored(), twelve), saveOf(five)).progress)).toEqual(five);
+      expect(castleOfStore(replaceSave(withCastle(emptyStored(), five), saveOf(twelve)).progress)).toEqual(twelve);
+    });
+
+    it("takes the castle off the device on Replace all when the file says the castle is empty (a file of a child who never built), and leaves it on Merge", () => {
+      const empty = saveOf(undefined);
+      expect(empty.world.castle).toEqual(emptyCastle());
+      expect(castleOfStore(replaceSave(withCastle(emptyStored(), twelve), empty).progress)).toBeNull();
+      expect(replaceSave(withCastle(emptyStored(), twelve), empty).progress[CASTLE_NAME]).toBeUndefined();
+      expect(castleOfStore(mergeSave(withCastle(emptyStored(), twelve), empty).progress)).toEqual(twelve);
+      // a device with none stays with none
+      expect(replaceSave(emptyStored(), empty).progress[CASTLE_NAME]).toBeUndefined();
+      // the castle of a later version on the device is not taken off, whatever the file says
+      const newer = { version: 2, built: ["moat"] };
+      expect(replaceSave(withCastle(emptyStored(), newer), empty).progress[CASTLE_NAME]).toBe(newer);
+    });
+
+    it("leaves the castle of the device as it is, on Merge and on Replace all, when the source is silent about the castle: an old file, a file with a castle that cannot be read, and any code", () => {
+      const old = okOf(readSave(fileOf({ houses: {}, settings: { lang: null, reducedMotion: null } })));
+      const unread = okOf(readSave(fileOf({ houses: {}, settings: { lang: null, reducedMotion: null }, castle: { ...emptyCastle(), version: 2 } })));
+      for (const save of [old, unread]) {
+        expect(save.world.castle).toBeUndefined();
+        expect(castleOfStore(mergeSave(withCastle(emptyStored(), twelve), save).progress)).toEqual(twelve);
+        expect(castleOfStore(replaceSave(withCastle(emptyStored(), twelve), save).progress)).toEqual(twelve);
+      }
+      // codes of every mark: of a save with a castle, of a save with an empty one, of the houses alone, and the codes of the whole text
+      const crowded = playedStore([1, 2, 3, 4, 5, 6]);
+      const codes = [exportCode(buildFullSave(withCastle(emptyStored(), five), DEVICE, DAY)), exportCode(buildFullSave(emptyStored(), DEVICE, DAY)), exportCode(buildFullSave(withCastle(crowded, five), DEVICE, DAY))];
+      const texts = [...codes.flatMap((code) => (code.kind === "none" ? [] : [code.code])), toCodes(buildFullSave(withCastle(emptyStored(), five), DEVICE, DAY)).join("\n")];
+      expect(codes.map((code) => code.kind)).toContain("full");
+      for (const text of texts) {
+        const byCode = okOf(readSave(text));
+        expect(byCode.world.castle, text.slice(0, 8)).toBeUndefined();
+        expect(castleOfStore(replaceSave(withCastle(emptyStored(), twelve), byCode).progress)).toEqual(twelve);
+        expect(castleOfStore(mergeSave(withCastle(emptyStored(), twelve), byCode).progress)).toEqual(twelve);
+      }
+      // a code that the older shape of a file put a castle in is read without it: a code never touches the castle
+      const withField = JSON.stringify(buildFullSave(withCastle(emptyStored(), five), DEVICE, DAY));
+      const bytes = deflateSync(strToU8(withField), { level: 9 });
+      const packed = btoa(String.fromCharCode(...bytes));
+      const asCode = ["KS1", checksum(packed), 1, 1, packed].join("~");
+      expect(okOf(readSave(asCode)).world.castle).toBeUndefined();
+    });
+
+    it("never loses the castle that was built in a device to a save, on Merge, however the save says its castle", () => {
+      for (const castle of [undefined, emptyCastle(), five, { ...emptyCastle(), version: 2 }]) {
+        const merged = castleOfStore(mergeSave(withCastle(emptyStored(), twelve), saveOf(castle as CastleState | undefined)).progress) as CastleState;
+        expect(merged.built).toEqual(expect.arrayContaining(twelve.built));
+      }
+    });
+
+    it("never writes over a castle of a later version that the device holds, on Merge or on Replace", () => {
+      const newer = { version: 2, built: ["moat", "something"] };
+      expect(mergeSave(withCastle(emptyStored(), newer), saveOf(five)).progress[CASTLE_NAME]).toBe(newer);
+      expect(replaceSave(withCastle(emptyStored(), newer), saveOf(five)).progress[CASTLE_NAME]).toBe(newer);
+    });
+
+    it("leaves the lessons, the account and the homework as they were: the castle has its own record", () => {
+      const device = withCastle(playedStore([2]), twelve);
+      const merged = mergeSave(device, saveOf(five));
+      expect(Object.keys(merged.progress).sort()).toEqual([ACCOUNT_NAME, CASTLE_NAME, PROGRESS_NAME].sort());
+      expect(merged.progress[PROGRESS_NAME]).not.toBeUndefined();
+    });
+
+    it("loads a save with a castle that is broken in the device without a fall, and the record of lessons is not spoiled", () => {
+      const device = withCastle(playedStore([2]), "broken");
+      const merged = mergeSave(device, saveOf(five));
+      expect(castleOfStore(merged.progress)).toEqual(five);
+      expect(parseProgress(merged.progress[PROGRESS_NAME]).done).toEqual(parseProgress(mergeSave(playedStore([2]), saveOf(undefined)).progress[PROGRESS_NAME]).done);
+    });
   });
 });

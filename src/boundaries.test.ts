@@ -3,7 +3,7 @@ import { boundaryProblems, importsOf, partOf, resolveImport } from "@/test/bound
 
 /** the source of every file of each part that has borders, by path from src/ (the folders may be empty for now) */
 const sources = {
-  ...import.meta.glob<string>(["./world/**/*.{ts,tsx}", "./lessons/**/*.{ts,tsx}"], { query: "?raw", import: "default", eager: true }),
+  ...import.meta.glob<string>(["./world/**/*.{ts,tsx}", "./lessons/**/*.{ts,tsx}", "./castle/**/*.{ts,tsx}"], { query: "?raw", import: "default", eager: true }),
 };
 
 describe("The parts of the app", () => {
@@ -65,6 +65,19 @@ describe("The borders between the parts", () => {
     expect(boundaryProblems("lessons/topics/addition/lesson.ts", source)).toEqual([]);
     expect(boundaryProblems("lessons/topics/addition/lesson.ts", 'import { x } from "@/components/WorldFrame";')).toHaveLength(1);
     expect(boundaryProblems("lessons/topics/addition/lesson.ts", 'import { x } from "@/routes/index";')).toHaveLength(1);
+  });
+
+  it("let the castle use the world, the texts and the story clock, and nothing of the pages, the store or the lessons", () => {
+    expect(partOf("castle/kit/builder.ts")).toBe("castle");
+    const source = 'import { a } from "@/world/guest"; import { b } from "@/world/palette"; import { lineText } from "@/explain/texts"; import { c } from "./c"; import * as THREE from "three";';
+    expect(boundaryProblems("castle/a.ts", source)).toEqual([]);
+    expect(boundaryProblems("castle/a.ts", 'import { x } from "@/routes/castle";')).toHaveLength(1);
+    expect(boundaryProblems("castle/a.ts", 'import { x } from "@/components/AppBar";')).toHaveLength(1);
+    expect(boundaryProblems("castle/a.ts", 'import { x } from "@/lib/store";')).toHaveLength(1);
+    expect(boundaryProblems("castle/a.ts", 'import { x } from "@/lessons/engine/hints";')).toHaveLength(1);
+    expect(boundaryProblems("castle/a.ts", 'import { useNavigate } from "@tanstack/react-router";')).toHaveLength(1);
+    expect(boundaryProblems("castle/rooms/r/a.ts", 'import { x } from "../../../routes/x";')).toHaveLength(1);
+    expect(boundaryProblems("world/a.ts", 'import { x } from "@/castle/outer/place";')).toHaveLength(1);
   });
 
   it("leave the shell free to import every part", () => {

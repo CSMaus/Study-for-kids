@@ -1,0 +1,38 @@
+{
+  "steps": 20,
+  "stages": [
+    "moat",
+    "wall-front",
+    "walls",
+    "towers-front",
+    "towers-back",
+    "gate-towers",
+    "hall-walls",
+    "hall-roof",
+    "vestibule",
+    "tower-bedroom",
+    "tower-music",
+    "passages",
+    "kitchen",
+    "library",
+    "dragon-shaft",
+    "dragon-top",
+    "yard",
+    "gates",
+    "lights",
+    "dragon"
+  ],
+  "merge": [
+    ["towers-front", "towers-back"],
+    ["tower-bedroom", "tower-music"],
+    ["kitchen", "library"],
+    ["hall-walls", "hall-roof"],
+    ["dragon-shaft", "dragon-top"],
+    ["wall-front", "walls"],
+    ["gates", "lights"],
+    ["vestibule", "tower-bedroom"],
+    ["yard", "gates"],
+    ["passages", "kitchen"]
+  ],
+  "tasks": {}
+}

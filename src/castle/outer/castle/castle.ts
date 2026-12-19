@@ -1,0 +1,295 @@
+import * as THREE from "three";
+import type { Guest, Rect, Tick } from "@/world/guest";
+import { GROUND_TOP } from "@/world/vocabulary";
+import { CASTLE_AT } from "../place";
+import * as P from "../palette";
+import { castleOf, type Castle } from "./assemble";
+import type { Blade } from "./build-court";
+import { FLAG, FOOTPRINTS, GRASS, GROW_SECONDS, GROW_SPREAD, NIGHT_LIGHTS, PART_IDS, SMOKE, growSeconds, type PartId } from "./data";
+import { focusOf, type Focus } from "./focus";
+import { FLAT, createMaterials, type Materials } from "./materials";
+import type { MatId, Piece } from "./plan";
+
+/**
+ * the castle seen from outside, as a guest of the world (src/world/guest.ts): a group of blocks that stands in the world's scene, drawn by the world's one loop. every material
+ * is one instanced mesh, so the whole castle is a few dozen calls to the screen however many blocks it has. a part (a stage or an annex) is built when it is told so: its blocks
+ * stand up from their feet, row by row, in three to five seconds, and at once when less motion is asked for. the flags sway, the smoke of the kitchen rises, the lamps shine by night.
+ */
+
+/** how a block rises: from nothing to its height, easing out */
+const ease = (a: number): number => 1 - (1 - a) * (1 - a);
+const HIDDEN = 0;
+/** the material that carries the batch of every flat colour: white, so the colour of a block is its own */
+const FLAT_BATCH: MatId = "white";
+const TRIANGLES_OF_A_BOX = 12;
+/** the grass is drawn while the camera is within this of the middle of the castle: the distance the camera sees blades at, and the half-width of the ground they cover */
+const GRASS_VISIBLE = GRASS.seen + GRASS.x / 2;
+/** the three torches and the greenhouse's lamp shine this much more than the prototype's intensities say: three.js now counts a light in its own units, and the prototype's wash of warm light on the front by night is the picture (sheet "night-front") */
+const NIGHT_LIGHT_GAIN = 12;
+const FLAG_POLE = { height: 3, thick: 0.14, flag: [2.2, 1.1, 0.1], rise: 2.4, reach: 1.15, small: [0.9, 0.6, 0.1], smallReach: 2.6 } as const;
+
+type Slot = { mesh: THREE.InstancedMesh; index: number; piece: Piece; f: number };
+type Built = { slots: Slot[]; progress: number; built: boolean; growing: boolean; seconds: number };
+
+export type OuterCastle = Guest & {
+  /** the parts that stand now; with `animate` the ones that are new grow from their feet, and without it they stand at once */
+  setBuilt(parts: readonly PartId[], animate?: boolean): void;
+  built(): readonly PartId[];
+  /** the part that is growing now, the first one, or null */
+  growing(): PartId | null;
+  /** where each part is and how large, in the world's blocks, for the camera to turn to */
+  focus(part: PartId): Focus | null;
+  /** how many calls to the screen and how many triangles the castle asks for now */
+  stats(): { draws: number; triangles: number };
+};
+
+export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
+  const { plan } = castle;
+  const materials: Materials = createMaterials();
+  const root = new THREE.Group();
+  root.position.set(CASTLE_AT.x, GROUND_TOP, CASTLE_AT.z);
+  const BOX = new THREE.BoxGeometry(1, 1, 1);
+  const owned: { dispose(): void }[] = [BOX];
+
+  /* ---------- the blocks: one instanced mesh for each material ---------- */
+  const parts = new Map<PartId, Built>(PART_IDS.map((id) => [id, { slots: [], progress: 0, built: false, growing: false, seconds: GROW_SECONDS.least }]));
+  const meshes: THREE.InstancedMesh[] = [];
+  // the flat colours are one batch (the white material, a colour on each block); every other material is a batch of its own
+  const byMaterial = new Map<MatId, Piece[]>();
+  for (const p of plan.pieces) {
+    const batch: MatId = FLAT[p.mat] === undefined ? p.mat : FLAT_BATCH;
+    byMaterial.set(batch, [...(byMaterial.get(batch) ?? []), p]);
+  }
+  const tint = new THREE.Color();
+  for (const [id, list] of byMaterial) {
+    const mesh = new THREE.InstancedMesh(BOX, materials.get(id), list.length);
+    mesh.frustumCulled = false;
+    if (materials.transparent.includes(id)) mesh.renderOrder = 2;
+    meshes.push(mesh);
+    root.add(mesh);
+    list.forEach((piece, index) => {
+      if (id === FLAT_BATCH) mesh.setColorAt(index, tint.set(FLAT[piece.mat] as number));
+      (parts.get(piece.part) as Built).slots.push({ mesh, index, piece, f: 0 });
+    });
+  }
+  for (const part of parts.values()) {
+    const bottoms = part.slots.map((s) => s.piece.at[1]);
+    const lo = Math.min(...bottoms);
+    const range = Math.max(...bottoms) - lo || 1;
+    part.slots.forEach((s) => (s.f = (s.piece.at[1] - lo) / range));
+    part.seconds = growSeconds(part.slots.length);
+  }
+  const m4 = new THREE.Matrix4();
+  const quat = new THREE.Quaternion();
+  const pos = new THREE.Vector3();
+  const scl = new THREE.Vector3();
+  const place = (s: Slot, t: number) => {
+    const [sx, sy, sz] = s.piece.size;
+    if (t <= HIDDEN) scl.set(0, 0, 0);
+    else scl.set(sx, sy * t, sz);
+    pos.set(s.piece.at[0], s.piece.at[1] + (sy * t) / 2, s.piece.at[2]);
+    m4.compose(pos, quat, scl);
+    s.mesh.setMatrixAt(s.index, m4);
+  };
+  /** the blocks of a part at the progress it has: a block begins to rise when the rise has reached its foot, and takes the rest of the time to rise */
+  const apply = (part: Built) => {
+    const touched = new Set<THREE.InstancedMesh>();
+    for (const s of part.slots) {
+      const t = !part.built ? 0 : part.progress >= 1 ? 1 : ease(Math.min(1, Math.max(0, (part.progress - s.f * GROW_SPREAD) / (1 - GROW_SPREAD))));
+      place(s, t);
+      touched.add(s.mesh);
+    }
+    touched.forEach((m) => (m.instanceMatrix.needsUpdate = true));
+  };
+  parts.forEach(apply);
+
+  /* ---------- what moves: the flags (a pole, a flag and its little tail, each flag with its own colour and its own turn) and the smoke of the kitchen (white blocks that rise slowly and melt away),
+   all of them one batch with a colour on each, so they are one call to the screen ---------- */
+  const flagMaterial = new THREE.MeshLambertMaterial({ color: new THREE.Color(P.WHITE) });
+  owned.push(flagMaterial);
+  const flagCount = plan.flags.length;
+  const puffCount = SMOKE.puffs * Math.max(1, plan.smoke.length);
+  const movers = new THREE.InstancedMesh(BOX, flagMaterial, flagCount * 3 + puffCount);
+  movers.frustumCulled = false;
+  root.add(movers);
+  const POLES = 0;
+  const CLOTHS = flagCount;
+  const TAILS = flagCount * 2;
+  const PUFFS = flagCount * 3;
+  plan.flags.forEach((f, i) => {
+    const colour = new THREE.Color(f.color === "pink" ? P.PINK : P.RED);
+    movers.setColorAt(POLES + i, tint.set(P.DARK));
+    movers.setColorAt(CLOTHS + i, colour);
+    movers.setColorAt(TAILS + i, colour);
+  });
+  for (let k = 0; k < puffCount; k++) movers.setColorAt(PUFFS + k, tint.set(P.WHITE));
+  const turn = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 1, 0);
+  const local = new THREE.Vector3();
+  const flagAt = (time: number) => {
+    plan.flags.forEach((f, i) => {
+      const shown = (parts.get(f.part) as Built).built;
+      turn.setFromAxisAngle(up, Math.sin(time * FLAG.rate + f.phase) * FLAG.turn);
+      const put = (slot: number, dx: number, dy: number, s: readonly [number, number, number]) => {
+        local.set(dx, dy, 0).applyQuaternion(turn);
+        pos.set(f.at[0] + local.x, f.at[1] + local.y, f.at[2] + local.z);
+        if (shown) scl.set(s[0], s[1], s[2]);
+        else scl.set(0, 0, 0);
+        m4.compose(pos, turn, scl);
+        movers.setMatrixAt(slot + i, m4);
+      };
+      put(POLES, 0, FLAG_POLE.height / 2, [FLAG_POLE.thick, FLAG_POLE.height, FLAG_POLE.thick]);
+      put(CLOTHS, FLAG_POLE.reach, FLAG_POLE.rise, FLAG_POLE.flag);
+      put(TAILS, FLAG_POLE.smallReach, FLAG_POLE.rise, FLAG_POLE.small);
+    });
+    movers.instanceMatrix.needsUpdate = true;
+  };
+  if (movers.instanceColor) movers.instanceColor.needsUpdate = true;
+
+  /* ---------- the smoke of the kitchen ---------- */
+  const smokeAt = (time: number) => {
+    let i = PUFFS;
+    for (const s of plan.smoke) {
+      const shown = (parts.get(s.part) as Built).built;
+      for (let k = 0; k < SMOKE.puffs; k++) {
+        const p = (time / SMOKE.life + k / SMOKE.puffs) % 1;
+        const melt = p > 0.7 ? (1 - p) / 0.3 : 1;
+        const size = s.size * (0.5 + p) * melt * (shown ? 1 : 0);
+        pos.set(s.at[0] + Math.sin(p * 5 + k) * 0.25, s.at[1] + p * SMOKE.rise, s.at[2] + Math.cos(p * 4 + k) * 0.15);
+        scl.set(size, size * 0.7, size);
+        m4.compose(pos, quat, scl);
+        movers.setMatrixAt(i++, m4);
+      }
+    }
+    movers.instanceMatrix.needsUpdate = true;
+  };
+
+  /* ---------- the grass: one batch of blades for the court and one for the ground round the castle, each drawn only when the camera is near ---------- */
+  const bladeMaterial = new THREE.MeshLambertMaterial({ color: new THREE.Color(P.WHITE) });
+  owned.push(bladeMaterial);
+  const grassOf = (list: readonly Blade[], part: PartId): { lod: THREE.LOD; part: PartId } => {
+    const mesh = new THREE.InstancedMesh(BOX, bladeMaterial, Math.max(1, list.length));
+    mesh.frustumCulled = false;
+    const euler = new THREE.Euler();
+    const colour = new THREE.Color();
+    list.forEach((b, i) => {
+      euler.set(b.lean[0], b.lean[1], b.lean[2]);
+      quat.setFromEuler(euler);
+      pos.set(b.at[0], b.at[1] + b.height / 2 - 0.03, b.at[2]);
+      scl.set(0.15, b.height, 0.06);
+      m4.compose(pos, quat, scl);
+      mesh.setMatrixAt(i, m4);
+      colour.setRGB(P.BLADE.low[0] + b.shade * P.BLADE.rise[0], P.BLADE.low[1] + b.shade * P.BLADE.rise[1], P.BLADE.low[2] + b.shade * P.BLADE.rise[2], THREE.SRGBColorSpace);
+      mesh.setColorAt(i, colour);
+    });
+    mesh.count = list.length;
+    quat.identity();
+    const lod = new THREE.LOD();
+    lod.addLevel(mesh, 0);
+    lod.addLevel(new THREE.Object3D(), GRASS_VISIBLE);
+    root.add(lod);
+    return { lod, part };
+  };
+  const grass = [grassOf(castle.blades.slice(0, GRASS.court), "yard"), grassOf(castle.blades.slice(GRASS.court), "moat")];
+
+  /* ---------- the lights of the night: the torches and the greenhouse's lamp, at most four ---------- */
+  const lamps = plan.lights.slice(0, NIGHT_LIGHTS).map((l) => {
+    const light = new THREE.PointLight(new THREE.Color(l.color), 0, l.reach, 1);
+    light.position.set(l.at[0], l.at[1], l.at[2]);
+    root.add(light);
+    return { light, spec: l };
+  });
+
+  /* ---------- the guest ---------- */
+  let night = 0;
+  let clock = 0;
+  let still = true;
+  const growingList = () => PART_IDS.filter((id) => (parts.get(id) as Built).growing);
+  const refresh = () => {
+    flagAt(still ? 0 : clock);
+    smokeAt(still ? 0 : clock);
+    for (const g of grass) g.lod.visible = (parts.get(g.part) as Built).built;
+  };
+  const shine = () => {
+    for (const s of materials.shining) s.material.emissiveIntensity = s.day + s.night * night;
+    for (const l of lamps) l.light.intensity = (parts.get(l.spec.part) as Built).built ? l.spec.weight * Math.PI * NIGHT_LIGHT_GAIN * night : 0;
+  };
+  refresh();
+  shine();
+
+  // the ground the castle stands on is named whether a part is built yet or not: the world reads it when the guest is handed to it, which a page does before it tells the castle what is built,
+  // and a castle that said none then let the clouds of the world pass through its gate, its court and its towers
+  const ground: readonly Rect[] = FOOTPRINTS.map((r) => ({ x0: CASTLE_AT.x + r.x0, x1: CASTLE_AT.x + r.x1, z0: CASTLE_AT.z + r.z0, z1: CASTLE_AT.z + r.z1 }));
+  const footprints = (): readonly Rect[] => ground;
+  const focus = focusOf(plan);
+
+  const guest: OuterCastle = {
+    id: "castle-outer",
+    object: root,
+    get footprints() {
+      return footprints();
+    },
+    setBuilt(list, animate = false) {
+      for (const id of PART_IDS) {
+        const part = parts.get(id) as Built;
+        const wanted = list.includes(id);
+        if (wanted && !part.built) {
+          part.built = true;
+          part.growing = animate;
+          part.progress = animate ? 0 : 1;
+          apply(part);
+        } else if (!wanted && part.built) {
+          part.built = false;
+          part.growing = false;
+          part.progress = 0;
+          apply(part);
+        }
+      }
+      refresh();
+      shine();
+    },
+    built: () => PART_IDS.filter((id) => (parts.get(id) as Built).built),
+    growing: () => growingList()[0] ?? null,
+    focus: (part) => focus.get(part) ?? null,
+    stats() {
+      let draws = 0;
+      let triangles = 0;
+      root.traverseVisible((o) => {
+        const mesh = o as THREE.InstancedMesh;
+        if (!mesh.isMesh) return;
+        draws++;
+        triangles += TRIANGLES_OF_A_BOX * (mesh.isInstancedMesh ? mesh.count : 1);
+      });
+      return { draws, triangles };
+    },
+    advance(tick: Tick) {
+      night = tick.night;
+      clock = tick.time;
+      still = tick.still;
+      let moving = false;
+      for (const id of growingList()) {
+        const part = parts.get(id) as Built;
+        part.progress = tick.still ? 1 : Math.min(1, part.progress + tick.dt / part.seconds);
+        if (part.progress >= 1) part.growing = false;
+        apply(part);
+        moving = true;
+      }
+      shine();
+      if (!tick.still) {
+        refresh();
+        moving = moving || plan.flags.length > 0;
+      }
+      return moving;
+    },
+    dispose() {
+      root.removeFromParent();
+      meshes.forEach((m) => m.dispose());
+      movers.dispose();
+      grass.forEach((g) => g.lod.levels.forEach((l) => (l.object as THREE.InstancedMesh).dispose?.()));
+      lamps.forEach((l) => l.light.dispose());
+      materials.dispose();
+      owned.forEach((o) => o.dispose());
+    },
+  };
+  return guest;
+}

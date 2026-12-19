@@ -4,6 +4,8 @@
  *   world    src/world/                      depends on nothing else of the app
  *   engine   src/lessons/engine/             depends on neither the world nor React
  *   topics   src/lessons/topics/<topic>/     depends on the engine, the world's words, the texts
+ *   castle   src/castle/                     depends on the world (its guest and stage types, its colours and random numbers), the texts, the story clock;
+ *                                            it has no page, no store and no lesson: the shell gives it what it shows (docs/KIDS-CASTLE-MAP.md)
  *   shell    everything else of src/         depends on all of the above
  *
  * a part may import itself, the packages it needs, the kit (not the engine) and the shared helpers of tests; what
@@ -11,13 +13,14 @@
  * the part counts the same as an alias.
  */
 
-export type Part = "world" | "engine" | "topics" | "shell";
+export type Part = "world" | "engine" | "topics" | "castle" | "shell";
 
 /** the parts that have borders and the folders they live in, from src/ */
 export const PART_FOLDERS: Record<Exclude<Part, "shell">, string> = {
   world: "world/",
   engine: "lessons/engine/",
   topics: "lessons/topics/",
+  castle: "castle/",
 };
 
 /** what each part may import of the app, as paths from src/ (a folder ends in a slash) */
@@ -25,11 +28,13 @@ export const ALLOWED: Record<Exclude<Part, "shell">, string[]> = {
   world: ["world/", "test/", "lib/storyClock"],
   engine: ["lessons/engine/", "test/"],
   topics: ["lessons/engine/", "lessons/topics/", "world/", "explain/", "test/", "lib/storyClock"],
+  castle: ["castle/", "world/", "explain/", "test/", "lib/storyClock"],
 };
 
 /** the packages a part may not import */
 export const FORBIDDEN_PACKAGES: Partial<Record<Part, string[]>> = {
   engine: ["react", "react-dom", "react-i18next", "i18next", "zustand", "three", "@tanstack/react-router", "@kit"],
+  castle: ["react-i18next", "i18next", "zustand", "@tanstack/react-router", "@kit"],
 };
 
 /** the part a file belongs to; the path is from src/, with slashes */

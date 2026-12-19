@@ -1,0 +1,10 @@
+{
+  "lines": {
+    "room.bedroom": "Chambre",
+    "set.bedroom": "Chambre douillette",
+    "view.main": "Vue d'ensemble",
+    "view.door": "Depuis l'entrée",
+    "view.top": "Vue du dessus",
+    "view.bedroom": "Près du lit"
+  }
+}

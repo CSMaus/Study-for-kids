@@ -2,6 +2,7 @@ import { useContext, useEffect, useRef } from "react";
 import { useStoryPlaying } from "@/lib/storyClock";
 import { CameraControlContext } from "./cameraContext";
 import type { CameraName } from "./cameras";
+import type { Driver, Guest, Stage } from "./guest";
 import type { Anchor, AnchorSpot, Highlight, Picture, Tap } from "./vocabulary";
 import { createWorldView, type AnimalMode, type WorldView } from "./view";
 
@@ -27,7 +28,15 @@ export type WorldProps = {
   /** points of the scene the page wants the place on the screen of, and the call that says where they are each time the camera moves */
   anchors?: readonly Anchor[];
   onAnchors?: (spots: AnchorSpot[]) => void;
+  /** parts of the scene that others make (the castle seen from outside): they stand in the world, their ground is kept clear of plants, animals and clouds (guest.ts) */
+  guests?: readonly Guest[];
+  /** whoever leads the camera for a time (a fly-round of the castle, a walk); the controls of the world stand while there is one */
+  driver?: Driver | null;
+  /** a scene of its own that the world's one loop draws in the place of the world's (a room of the castle) */
+  stage?: Stage | null;
 };
+
+const NO_GUESTS: readonly Guest[] = [];
 
 /**
  * the world as a canvas that fills its place. it draws in a frame loop of its own, one drawing to a frame of the screen
@@ -39,7 +48,7 @@ export type WorldProps = {
  * right button and two fingers move the world, the wheel and a pinch zoom. the number that brings the camera home comes
  * from the page through `CameraControlContext`; the canvas takes the focus, so its keys (arrows, Q and E, plus and minus) can be pressed.
  */
-export function World({ picture, camera, night, reducedMotion, resetCamera = 0, animals = "walk", label, onTap, onHover, highlight, anchors, onAnchors }: WorldProps) {
+export function World({ picture, camera, night, reducedMotion, resetCamera = 0, animals = "walk", label, onTap, onHover, highlight, anchors, onAnchors, guests = NO_GUESTS, driver = null, stage = null }: WorldProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<WorldView | null>(null);
   const { playing } = useStoryPlaying(canvas);
@@ -107,6 +116,19 @@ export function World({ picture, camera, night, reducedMotion, resetCamera = 0, 
   useEffect(() => {
     view.current?.setPicture(JSON.parse(signature) as Picture);
   }, [signature]);
+
+  // the guests, the driver and the stage are made by the page and handed over; they are put in the view once it is made
+  useEffect(() => {
+    view.current?.setGuests(guests);
+  }, [guests]);
+
+  useEffect(() => {
+    view.current?.setDriver(driver);
+  }, [driver]);
+
+  useEffect(() => {
+    view.current?.setStage(stage);
+  }, [stage]);
 
   // the canvas is reached by the Tab key, so its keys can be pressed; the text it points to tells a reader of the screen which they are
   return <canvas ref={canvas} role="img" aria-label={label} aria-describedby={describedBy} tabIndex={0} />;

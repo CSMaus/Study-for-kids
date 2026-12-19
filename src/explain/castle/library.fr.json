@@ -1,0 +1,10 @@
+{
+  "lines": {
+    "room.library": "Bibliothèque",
+    "set.library": "Salle de lecture",
+    "view.main": "Vue d'ensemble",
+    "view.door": "Depuis l'entrée",
+    "view.top": "Vue du dessus",
+    "view.library": "Près de la cheminée"
+  }
+}

@@ -1,0 +1,224 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import type { Driver, Stage, Tick } from "@/world/guest";
+import * as P from "../palette";
+import type { Layers, RoomModule, View, ViewName } from "../types";
+import { raw, type Library } from "./library";
+import { skyOutlook, type Outlook } from "./outlook";
+import { realizeRoom, type RoomScene } from "./realize";
+
+/**
+ * the scene of a room as a stage of the world's one frame loop (world/guest.ts): its lights, its camera and the controls of the fly-round. it holds one room
+ * at a time, made from a module and the library of the page; it flies the camera to the views the room's data names, turns it round the room, and gives
+ * the room the evening, as the number of the night the world's loop gives each frame. it starts no loop of its own.
+ */
+
+const FOV_WIDE = 45;
+const FOV_TALL = 62;
+const NEAR_PLANE = 0.2;
+const FAR_PLANE = 700;
+const FLY_TIME = 0.9;
+const SPIN_RATE = 0.2;
+const DAMPING = 0.12;
+const NEAREST = 3;
+const FARTHEST = 140;
+const POLAR_MOST = 1.5;
+const AMBIENT_DAY_LEVEL = 0.46;
+const AMBIENT_EVE_DROP = 0.14;
+const SUN_DAY_LEVEL = 0.42;
+const SUN_EVE_DROP = 0.36;
+const MOON_LEVEL = 0.3;
+const PIXEL_RATIO = 1.5;
+const SUN_AT: readonly [number, number, number] = [6, 20, 12];
+const MOON_AT: readonly [number, number, number] = [-4, 9, -14];
+
+export type RoomStage = Stage & {
+  /** the room that is shown now, or null */
+  readonly room: RoomScene | null;
+  /** shows a room in place of the one before; the camera goes to its main view. `using` is the library the room is made with (the walk gives each room its own, to let go of it when it is far), the stage's by default */
+  show(module: RoomModule, using?: Library): RoomScene;
+  /** the camera goes to a view of the room, flying or at once */
+  goTo(name: ViewName, fly: boolean): void;
+  /** the camera goes to a place, flying or at once (a walk, a seat) */
+  goToView(view: View, fly: boolean): void;
+  setSpin(on: boolean): void;
+  setLayers(layers: Layers, animate?: boolean): void;
+  /** walls hide when the camera passes them (the fly-round); a walk shows them all */
+  setCut(on: boolean): void;
+  /** a driver (the walk) leads the camera in place of the controls of the fly-round, with its own planes, and every wall is shown; null gives the camera back */
+  lead(driver: Driver | null): void;
+  dispose(): void;
+};
+
+export function createRoomStage(lib: Library, outlook: Outlook = skyOutlook(lib)): RoomStage {
+  const scene = new THREE.Scene();
+  const background = new THREE.Color();
+  const dayBackground = raw(P.BACKGROUND_DAY);
+  const eveBackground = raw(P.BACKGROUND_EVE);
+  scene.background = background;
+  const camera = new THREE.PerspectiveCamera(FOV_WIDE, 1, NEAR_PLANE, FAR_PLANE);
+  const ambient = new THREE.AmbientLight(raw(P.AMBIENT_DAY), AMBIENT_DAY_LEVEL * Math.PI);
+  const sun = new THREE.DirectionalLight(raw(P.SUN), SUN_DAY_LEVEL * Math.PI);
+  sun.position.set(...SUN_AT);
+  const moon = new THREE.DirectionalLight(raw(P.MOON), 0);
+  moon.position.set(...MOON_AT);
+  scene.add(ambient, sun, moon);
+  const ambientDay = raw(P.AMBIENT_DAY);
+  const ambientEve = raw(P.AMBIENT_EVE);
+
+  let controls: OrbitControls | null = null;
+  let redraw: () => void = () => {};
+  let room: RoomScene | null = null;
+  let spin = false;
+  let cut = true;
+  /** whoever leads the camera now (the walk), and whether the walls hid before it did */
+  let leader: Driver | null = null;
+  let cutBefore = true;
+  let fly: { from: View; to: View; t: number } | null = null;
+  /** where the camera looks, kept here when there are no controls yet */
+  const look = new THREE.Vector3();
+
+  const pose = (): View => ({ position: [camera.position.x, camera.position.y, camera.position.z], target: [(controls?.target ?? look).x, (controls?.target ?? look).y, (controls?.target ?? look).z] });
+  const place = (v: View) => {
+    camera.position.set(...v.position);
+    look.set(...v.target);
+    controls?.target.set(...v.target);
+    camera.lookAt(look);
+    controls?.update();
+    redraw();
+  };
+
+  const stage: RoomStage = {
+    scene,
+    camera,
+    pixelRatioMax: PIXEL_RATIO,
+    raw: true,
+    get room() {
+      return room;
+    },
+    attach(canvas, ask) {
+      redraw = ask;
+      controls = new OrbitControls(camera, canvas);
+      controls.enableDamping = true;
+      controls.dampingFactor = DAMPING;
+      controls.minDistance = NEAREST;
+      controls.maxDistance = FARTHEST;
+      controls.maxPolarAngle = POLAR_MOST;
+      controls.target.copy(look);
+      controls.enabled = leader === null;
+      controls.addEventListener("change", ask);
+      controls.update();
+    },
+    detach() {
+      controls?.dispose();
+      controls = null;
+      redraw = () => {};
+    },
+    resize(width, height) {
+      camera.aspect = width / height;
+      camera.fov = width < height ? FOV_TALL : FOV_WIDE;
+      camera.updateProjectionMatrix();
+    },
+    advance(tick: Tick) {
+      let led = false;
+      if (leader) {
+        const f = leader.frame(tick, camera.aspect);
+        camera.near = f.near;
+        camera.far = f.far;
+        if (f.fov !== undefined) camera.fov = f.fov;
+        camera.position.set(...f.position);
+        look.set(...f.target);
+        camera.lookAt(look);
+        camera.updateProjectionMatrix();
+        led = f.moving;
+      }
+      // the walk has the camera while it leads: no flight, no turning round the room, no controls
+      if (!leader && fly) {
+        fly.t = tick.still ? 1 : Math.min(1, fly.t + tick.dt / FLY_TIME);
+        const a = fly.t * fly.t * (3 - 2 * fly.t);
+        const p = fly.from.position.map((v, i) => v + (fly!.to.position[i] - v) * a);
+        const q = fly.from.target.map((v, i) => v + (fly!.to.target[i] - v) * a);
+        camera.position.set(p[0], p[1], p[2]);
+        (controls?.target ?? look).set(q[0], q[1], q[2]);
+        if (fly.t >= 1) fly = null;
+      }
+      const aim = controls?.target ?? look;
+      if (!leader && spin && !tick.still) {
+        const dx = camera.position.x - aim.x;
+        const dz = camera.position.z - aim.z;
+        const an = tick.dt * SPIN_RATE;
+        const c = Math.cos(an);
+        const s = Math.sin(an);
+        camera.position.x = aim.x + dx * c - dz * s;
+        camera.position.z = aim.z + dx * s + dz * c;
+      }
+      if (!leader && controls) {
+        // the controls coast only while the story is in motion, so a still picture is drawn once for each move
+        controls.enableDamping = !tick.still;
+        controls.update();
+      } else if (!leader) camera.lookAt(aim);
+      const eve = tick.night;
+      ambient.intensity = (AMBIENT_DAY_LEVEL - AMBIENT_EVE_DROP * eve) * Math.PI;
+      ambient.color.copy(ambientDay).lerp(ambientEve, eve);
+      sun.intensity = (SUN_DAY_LEVEL - SUN_EVE_DROP * eve) * Math.PI;
+      moon.intensity = MOON_LEVEL * eve * Math.PI;
+      background.copy(dayBackground).lerp(eveBackground, eve);
+      const moved = room?.update(tick, camera, { cut }) ?? false;
+      // the room breathes (fire, banners, fog) whenever the story is in motion; with less motion it stands, and is drawn when something asks
+      return !tick.still || moved || led;
+    },
+    lead(driver) {
+      if (driver === leader) return;
+      if (driver && !leader) cutBefore = cut;
+      leader = driver;
+      cut = driver ? false : cutBefore;
+      if (controls) controls.enabled = driver === null;
+      // the camera of the fly-round has its own planes and angle again
+      if (!driver) {
+        camera.near = NEAR_PLANE;
+        camera.far = FAR_PLANE;
+        camera.updateProjectionMatrix();
+      }
+      redraw();
+    },
+    show(module, using = lib) {
+      if (room) room.dispose();
+      room = realizeRoom(module, using, outlook);
+      scene.add(room.root);
+      place(module.data.views.main);
+      fly = null;
+      return room;
+    },
+    goTo(name, animate) {
+      if (room) stage.goToView(room.data.views[name], animate);
+    },
+    goToView(view, animate) {
+      spin = false;
+      if (animate) fly = { from: pose(), to: view, t: 0 };
+      else {
+        fly = null;
+        place(view);
+      }
+      redraw();
+    },
+    setSpin(on) {
+      spin = on;
+      redraw();
+    },
+    setLayers(layers, animate = false) {
+      room?.setLayers(layers, animate);
+      redraw();
+    },
+    setCut(on) {
+      cut = on;
+      redraw();
+    },
+    dispose() {
+      stage.detach();
+      room?.dispose();
+      room = null;
+      outlook.dispose();
+    },
+  };
+  return stage;
+}

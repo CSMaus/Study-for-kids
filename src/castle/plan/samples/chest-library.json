@@ -1,0 +1,8 @@
+{
+  "id": "chest-library",
+  "story": ["castle.chest-library.story.1"],
+  "asks": "castle.chest-library.ask",
+  "generator": "multiplication",
+  "hint": ["castle.chest-library.hint.1", "castle.chest-library.hint.2"],
+  "method": "mul"
+}

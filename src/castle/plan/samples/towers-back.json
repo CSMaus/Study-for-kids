@@ -1,0 +1,9 @@
+{
+  "id": "towers-back",
+  "story": ["castle.towers-back.story.1", "castle.towers-back.story.2"],
+  "asks": "castle.towers-back.ask",
+  "numbers": { "a": 7, "b": 8 },
+  "answer": 15,
+  "hint": ["castle.towers-back.hint.1"],
+  "method": "add"
+}

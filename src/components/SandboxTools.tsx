@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
-import { Actions, Button, Choices, Label, Text } from "@kit/index";
+import { Actions, Button, Label, Text } from "@kit/index";
+import { Choices } from "@kit/components/controls";
 import { MODES, SANDBOX_MATERIALS, SUPPLIES, blocksLeft, seedsLeft, wallsOf } from "@/lib/sandbox";
 import type { Mode, Sandbox, SandboxMaterial, Wall } from "@/lib/sandbox";
 

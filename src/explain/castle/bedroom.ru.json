@@ -1,0 +1,10 @@
+{
+  "lines": {
+    "room.bedroom": "Спальня",
+    "set.bedroom": "Уютная спальня",
+    "view.main": "Общий",
+    "view.door": "От входа",
+    "view.top": "Сверху",
+    "view.bedroom": "У кровати"
+  }
+}

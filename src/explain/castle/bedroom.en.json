@@ -1,0 +1,10 @@
+{
+  "lines": {
+    "room.bedroom": "Bedroom",
+    "set.bedroom": "Cosy bedroom",
+    "view.main": "Overview",
+    "view.door": "From the door",
+    "view.top": "From above",
+    "view.bedroom": "By the bed"
+  }
+}

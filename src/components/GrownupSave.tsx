@@ -3,10 +3,10 @@ import type { ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Actions, Button, Caption, FormLabel, Heading, Panel, Stack, Text, Textarea, Verdict } from "@kit/index";
 import { qrMatrix, qrPath, qrSpan, readQr, scanImage } from "@/lib/qr";
-import { buildSave, countsOfSave, countsOfStore, mergeSave, readSave, replaceSave, saveFileName, saveLink, saveText, exportCode } from "@/lib/save";
+import { buildSave, castleNewerIn, castleSummary, countsOfSave, countsOfStore, mergeSave, readSave, replaceSave, saveFileName, saveLink, saveText, exportCode } from "@/lib/save";
 import type { ExportCode, Read, Save } from "@/lib/save";
 import { STORE_VERSION, useStore } from "@/lib/store";
-import type { Stored } from "@/lib/store";
+import type { Progress, Stored } from "@/lib/store";
 
 /** the side of the drawing of a code, in pixels: it shrinks on a narrow screen and keeps its shape */
 const CODE_SIDE = 320;
@@ -56,6 +56,22 @@ export function GrownupSave({ incoming, onAnswered }: { incoming?: string; onAns
 }
 
 /**
+ * the line of the summary about the castle: whether the save has one and how much is built in it, or that it has none and the castle of this device stays, or that its castle cannot be read; and,
+ * when the castle of this device was written by a later app (a load leaves it as it is), that too. `device` is the progress of the device
+ */
+function CastleLine({ save, device }: { save: Save; device: Progress }) {
+  const { t } = useTranslation();
+  const summary = castleSummary(save);
+  const line = summary.kind === "has" ? t("grownup.save.castleHas", { n: summary.built, m: summary.total }) : t(summary.kind === "unread" ? "grownup.save.castleUnread" : "grownup.save.castleNone");
+  return (
+    <Text kind="body" as="p" data-part="castle-line">
+      {line}
+      {castleNewerIn(device) ? ` ${t("grownup.save.castleDeviceNewer")}` : ""}
+    </Text>
+  );
+}
+
+/**
  * a save that came in the address (a camera opened the page from a code of one piece): shown at once, with the question
  * whether to load it. "yes" replaces what the device holds, and is the confirmation itself; "no" changes nothing. a save
  * that is broken or of another app says so like any load. the address is cleared when the question is answered, or at
@@ -99,6 +115,7 @@ function Incoming({ text, onAnswered }: { text: string; onAnswered?: () => void 
           <Text kind="body" as="p">
             {t("grownup.save.summary", { a: counts.lessons, b: counts.houses, date: read.save.exported ?? t("grownup.save.noDate"), c: deviceCounts.lessons, d: deviceCounts.houses })}
           </Text>
+          <CastleLine save={read.save} device={device} />
           <Heading level={3}>{t("grownup.save.incomingQuestion")}</Heading>
           <Text kind="body" as="p">
             {t(read.partial ? "grownup.save.partialNote" : "grownup.save.replaceConfirm")}
@@ -468,6 +485,7 @@ function Import() {
           <Text kind="body" as="p">
             {t("grownup.save.summary", { a: counts.lessons, b: counts.houses, date: save.exported ?? t("grownup.save.noDate"), c: deviceCounts.lessons, d: deviceCounts.houses })}
           </Text>
+          <CastleLine save={save} device={device} />
           {read?.kind === "ok" && read.partial ? (
             <>
               <Text kind="body" as="p">

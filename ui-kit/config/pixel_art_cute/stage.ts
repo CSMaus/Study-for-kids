@@ -19,6 +19,13 @@ const DOTS_SIZE = 18;
 const DOTS_SPACING = 3;
 const ANSWER_WIDTH = 96;
 
+/**
+ * the most of the height of the world's page that the panel of the castle takes on a narrow screen, in percent, and its padding above and below there, in px. a third is the limit the
+ * acceptance sets; the panel is kept under it, so that it is not at the limit with a counter of three lines
+ */
+const CASTLE_PANEL = 30;
+const CASTLE_PANEL_PAD = 8;
+
 /** the gap between the lines of a condition set as paragraphs, and between the cells of a table that is only read, in px */
 const PARAGRAPH_GAP = 6;
 const CELLS_GAP = 4;
@@ -262,8 +269,24 @@ button[data-slot="stage-label"]:active { transform: translate(calc(-50% + ${SHAD
   background: var(--c-card);
   color: var(--c-card-foreground);
 }
+/* the panel of the castle: the counter, the buttons that walk the series, the controls of the view, and the places that other parts of the app fill; a place that is empty takes no room */
+[data-slot="castle"] { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+[data-slot="castle"] [data-part="row"] { display: flex; flex-wrap: nowrap; gap: 8px; }
+[data-slot="castle"] [data-part="row"] > [data-slot="button"] { flex: 1 1 0; min-width: ${TOUCH}px; }
+[data-slot="castle"] [data-part="counter"] { overflow-wrap: anywhere; }
+[data-slot="castle-place"]:empty, [data-slot="walk-pad"]:empty, [data-slot="castle-map"]:empty { display: none; }
+[data-slot="castle"] [data-part="details"] { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
+/* the number of steps is set with a thumb that a finger finds: the box of the thumb is the size of a finger, and the square that is seen is drawn in its middle, as large as the theme's thumb */
+[data-slot="castle"] [data-slot="slider-thumb"] { position: relative; width: ${TOUCH}px; height: ${TOUCH}px; background: transparent; }
+[data-slot="castle"] [data-slot="slider-thumb"]::before { content: ""; position: absolute; inset: calc((${TOUCH}px - var(--slider-thumb)) / 2); border-radius: 2px; background: var(--c-chart-4); }
+[data-slot="castle"] [data-slot="slider-thumb"]:focus-visible { outline: 2px solid var(--c-chart-4); outline-offset: -2px; }
+/* a button that looks like a link is in the colour a link has, which is read on the card; the colour of a filled button is not */
+[data-slot="button"][data-variant="link"], [data-slot="badge"][data-variant="link"] { color: var(--c-link); }
 @media (max-width: ${NARROW}px) {
   [data-slot="stage"] { flex-direction: column; }
+  /* the panel of the castle leaves the castle in sight: no more than a third of the height, and it scrolls inside when it holds more */
+  [data-slot="side"]:has([data-slot="castle"]) { max-height: ${CASTLE_PANEL}%; padding-block: ${CASTLE_PANEL_PAD}px; gap: 8px; }
+  [data-slot="castle"] { gap: 8px; }
   [data-slot="camera-tools"] { left: auto; right: ${SAY_GAP}px; flex-direction: column; }
   [data-slot="tool-tip"] {
     left: auto;

@@ -1,0 +1,10 @@
+{
+  "lines": {
+    "room.library": "Библиотека",
+    "set.library": "Читальня",
+    "view.main": "Общий",
+    "view.door": "От входа",
+    "view.top": "Сверху",
+    "view.library": "У камина"
+  }
+}

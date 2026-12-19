@@ -1,0 +1,10 @@
+{
+  "lines": {
+    "room.throne": "Тронный зал",
+    "set.throne": "Парадный зал",
+    "view.main": "Общий",
+    "view.door": "От входа",
+    "view.top": "Сверху",
+    "view.throne": "У трона"
+  }
+}

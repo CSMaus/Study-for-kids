@@ -8,6 +8,7 @@
     "menu": "Menu",
     "language": "Language",
     "grownup": "For grown-ups",
+    "castle": "Castle",
     "save": "Save",
     "village": "Back to the village",
     "topic": "Back to the topic"
@@ -204,6 +205,10 @@
       "pasteRead": "Read",
       "summary": "In the save: {{a}} lessons, {{b}} houses, from {{date}}. On this device: {{c}} lessons, {{d}} houses.",
       "noDate": "unknown",
+      "castleHas": "Castle in the save: {{n}} of {{m}} parts built.",
+      "castleNone": "This save has no castle. The castle on this device will stay.",
+      "castleUnread": "The castle in this save cannot be read. The castle on this device will stay.",
+      "castleDeviceNewer": "The castle on this device was saved by a newer app and will not change.",
       "merge": "Merge",
       "replace": "Replace all",
       "replaceConfirm": "Everything on this device will be replaced. Go on?",

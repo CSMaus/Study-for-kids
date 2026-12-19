@@ -1,7 +1,8 @@
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Actions, Button, Caption, Choices, Heading, Panel, Stack, Text, Textarea, Verdict } from "@kit/index";
+import { Actions, Button, Caption, Heading, Panel, Stack, Text, Textarea, Verdict } from "@kit/index";
+import { Choices } from "@kit/components/controls";
 import { lineText } from "@/explain/texts";
 import type { Account } from "@/lessons/engine";
 import { HOMEWORK_NAME, WHICH, absoluteLink, choose, handOut, homeworkLink, lessonOf, makeAssignment, parseHomework, registryHouses, sameAssignment, sourceOf, storeHomework, storedHomework, tasksOfLesson } from "@/lib/homework";

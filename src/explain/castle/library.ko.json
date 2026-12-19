@@ -1,0 +1,10 @@
+{
+  "lines": {
+    "room.library": "도서관",
+    "set.library": "책 읽는 방",
+    "view.main": "전체",
+    "view.door": "입구에서",
+    "view.top": "위에서",
+    "view.library": "벽난로 옆"
+  }
+}

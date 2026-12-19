@@ -1,0 +1,9 @@
+{
+  "lines": {
+    "room.vestibule": "Hall d'entrée",
+    "view.main": "Vue d'ensemble",
+    "view.door": "Depuis l'entrée",
+    "view.top": "Vue du dessus",
+    "view.vestibule": "Depuis la galerie"
+  }
+}

@@ -8,6 +8,7 @@
     "menu": "메뉴",
     "language": "언어",
     "grownup": "어른용",
+    "castle": "성",
     "save": "저장",
     "village": "마을로 돌아가기",
     "topic": "주제로 돌아가기"
@@ -204,6 +205,10 @@
       "pasteRead": "읽기",
       "summary": "저장한 것: 수업 {{a}}개, 집 {{b}}채, {{date}}. 이 기기: 수업 {{c}}개, 집 {{d}}채.",
       "noDate": "알 수 없음",
+      "castleHas": "저장 파일의 성: {{m}}개 중 {{n}}개 부분을 지었어요.",
+      "castleNone": "이 저장 파일에는 성이 없어요. 이 기기의 성은 그대로 남아요.",
+      "castleUnread": "이 저장 파일의 성은 읽을 수 없어요. 이 기기의 성은 그대로 남아요.",
+      "castleDeviceNewer": "이 기기의 성은 더 새로운 앱이 저장했고 바뀌지 않아요.",
       "merge": "합치기",
       "replace": "모두 바꾸기",
       "replaceConfirm": "이 기기에 있는 것이 모두 바뀌어요. 계속할까요?",

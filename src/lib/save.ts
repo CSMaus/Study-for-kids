@@ -1,6 +1,11 @@
 import { Inflate, deflateSync, strFromU8, strToU8 } from "fflate";
+import { joinRecords, replaceRecord } from "@/castle/state/join";
+import { STAGE_IDS } from "@/castle/ids";
+import { castleOf, isEmptyCastle, isNewerRecord, parseCastle } from "@/castle/state/shape";
+import type { CastleState } from "@/castle/types";
 import { mergeAccount, mergeProgress, parseAccount, parseProgress } from "@/lessons/engine";
 import type { Account, Done, Progress as Lessons } from "@/lessons/engine";
+import { CASTLE_NAME } from "@/lib/castle";
 import { ACCOUNT_NAME, PROGRESS_NAME, today } from "@/lib/lessons";
 import { STORE_VERSION, parseStored } from "@/lib/store";
 import type { Progress, Settings, Stored } from "@/lib/store";
@@ -61,8 +66,11 @@ const DICTIONARY_KS2 = strToU8(
 /** the study of the child: the lessons finished, with the examples and the marks of the hint, and the account of examples */
 export type Study = { readonly done: Readonly<Record<string, Done>>; readonly tally: Account };
 
-/** the world of the child: the houses built, the settings, and the sandbox when the app keeps one */
-export type World = { readonly houses: Readonly<Record<string, Done>>; readonly settings: Settings; readonly sandbox?: Readonly<Record<string, unknown>> };
+/**
+ * the world of the child: the houses built, the settings, the sandbox when the app keeps one, and the castle when anything of it is built. the castle is a field of its own with its own number of
+ * version, and the file's version stays 1: a file with no castle is read as before, and an older app that meets one reads the rest and lets it go (the checksum covers the field as it stands).
+ */
+export type World = { readonly houses: Readonly<Record<string, Done>>; readonly settings: Settings; readonly sandbox?: Readonly<Record<string, unknown>>; readonly castle?: CastleState };
 
 export type Save = {
   readonly format: typeof SAVE_FORMAT;
@@ -133,7 +141,45 @@ function splitDone(done: Readonly<Record<string, Done>>): { lessons: Record<stri
   return { lessons, houses };
 }
 
-/** the save of what a store holds: only what is finished (a lesson begun and left is not carried), and the settings */
+/**
+ * the castle that a save of this device carries: always, the empty one too (a file of a child who never built says "no castle", and Replace all then takes the castle off the device that
+ * loads it). a record of a later version cannot be said in this app's words, so then the file says nothing of the castle, as a file of an older kind does.
+ */
+const castleOfDevice = (raw: unknown): { castle?: CastleState } => (isNewerRecord(raw) ? {} : { castle: castleOf(raw) });
+
+/** the saves read from a source that has a castle field this app cannot read (another version, or broken): the field is not in the save, and the summary says it was there */
+const castleUnreadIn = new WeakSet<Save>();
+
+/** whether the source of the save had a castle that this app cannot read; its castle is then not in the save, and the castle of the device is left as it is */
+export const castleUnread = (save: Save): boolean => castleUnreadIn.has(save);
+
+/**
+ * the castle that a save carries from a source's field: none when the field is not there (the source says nothing: a file of an older kind), the state when it reads, even the empty one, and none
+ * with a mark when the field is there and cannot be read. "no field" only means that the source is silent about the castle
+ */
+function castleFrom(raw: unknown): { castle?: CastleState; unread?: true } {
+  if (raw === undefined) return {};
+  const castle = parseCastle(raw);
+  return castle ? { castle } : { unread: true };
+}
+
+function markUnread(save: Save, from: { unread?: true }): Save {
+  if (from.unread) castleUnreadIn.add(save);
+  return save;
+}
+
+/** what a save says of its castle, for the summary before a load: nothing, a castle that cannot be read, or one with so many stages of all built */
+export type CastleSummary = { readonly kind: "none" } | { readonly kind: "unread" } | { readonly kind: "has"; readonly built: number; readonly total: number };
+
+export function castleSummary(save: Save): CastleSummary {
+  if (save.world.castle) return { kind: "has", built: save.world.castle.built.length, total: STAGE_IDS.length };
+  return castleUnread(save) ? { kind: "unread" } : { kind: "none" };
+}
+
+/** whether the castle in a progress is of a later version than this app reads: a load does not touch it, and a save made of it has no castle */
+export const castleNewerIn = (progress: Progress): boolean => isNewerRecord(progress[CASTLE_NAME]);
+
+/** the save of what a store holds: only what is finished (a lesson begun and left is not carried), the settings, and the castle */
 export function buildSave(stored: Stored, device: string = deviceId(), day: string = today()): Save {
   const { lessons, houses } = splitDone(parseProgress(stored.progress[PROGRESS_NAME]).done);
   const sandbox = stored.progress[SANDBOX_NAME];
@@ -144,8 +190,19 @@ export function buildSave(stored: Stored, device: string = deviceId(), day: stri
     exported: day,
     device,
     study: { done: lessons, tally: parseAccount(stored.progress[ACCOUNT_NAME]) },
-    world: { houses, settings: stored.settings, ...(isRecord(sandbox) ? { sandbox } : {}) },
+    world: { houses, settings: stored.settings, ...(isRecord(sandbox) ? { sandbox } : {}), ...castleOfDevice(stored.progress[CASTLE_NAME]) },
   };
+  return { ...base, sum: checksum(body(base)) };
+}
+
+/**
+ * the same save without its castle, with the checksum of what is left. the codes (`KS3` and the others that are shown) carry no castle: `KS3` has no place for it and its table of names must not change,
+ * so the castle goes by the file alone. a code is made of this and reads back as this, which has no castle, so a load by a code never touches the castle of the device.
+ */
+export function withoutCastle(save: Save): Save {
+  if (!save.world.castle) return save;
+  const { houses, settings, sandbox } = save.world;
+  const base: Omit<Save, "sum"> = { ...save, world: { houses, settings, ...(sandbox ? { sandbox } : {}) } };
   return { ...base, sum: checksum(body(base)) };
 }
 
@@ -198,8 +255,9 @@ function codesOf(mark: string, packed: string): string[] {
  * what comes back is not the very text of the save, or the reading refuses, the codes are made the plain way (`KS1`),
  * which needs no dictionary, so that a code that is shown is always one that reads
  */
-export function toCodes(save: Save, read: (text: string) => Read = readSave): string[] {
-  const text = JSON.stringify(save);
+export function toCodes(given: Save, read: (text: string) => Read = readSave): string[] {
+  // no code carries a castle (`withoutCastle`): a code that said "no castle" would take the castle off the device that reads it
+  const text = JSON.stringify(withoutCastle(given));
   const dense = codesOf(CODE_MARK, toBase64(deflateSync(strToU8(text), { level: 9, dictionary: DICTIONARY_KS2 })));
   try {
     const back = read(dense.join("\n"));
@@ -212,7 +270,7 @@ export function toCodes(save: Save, read: (text: string) => Read = readSave): st
 
 /** the length of the packed text of a save, as a code of one piece or all the pieces would carry it: for a measure of the packing (`dictionary`: `KS2`, otherwise `KS1`) */
 export function packedLength(save: Save, dictionary: boolean): number {
-  const bytes = deflateSync(strToU8(JSON.stringify(save)), { level: 9, ...(dictionary ? { dictionary: DICTIONARY_KS2 } : {}) });
+  const bytes = deflateSync(strToU8(JSON.stringify(withoutCastle(save))), { level: 9, ...(dictionary ? { dictionary: DICTIONARY_KS2 } : {}) });
   return toBase64(bytes).length;
 }
 
@@ -496,7 +554,7 @@ function housesFrom(app: string, exported: string | null, device: string, houses
 
 /** the code of one piece of `KS3` for a save (`partial`: only its houses); the packed text is the part after the 4th `~` */
 export function binaryCode(save: Save, partial: boolean): string {
-  const raw = encodeBinary(save, partial);
+  const raw = encodeBinary(withoutCastle(save), partial);
   const squeezed = deflateSync(raw, { level: 9 });
   const use = squeezed.length < raw.length ? squeezed : raw;
   const bytes = new Uint8Array(use.length + 1);
@@ -558,7 +616,9 @@ export type ExportCode = { readonly kind: "full"; readonly code: string } | { re
  * read back to the very save), else the houses alone (`KS3` only, marked as partial in the code, and none at all when
  * there is no house or it does not read back), else none. every code is read back by `read` before it is given
  */
-export function exportCode(save: Save, read: (text: string) => Read = readSave): ExportCode {
+export function exportCode(given: Save, read: (text: string) => Read = readSave): ExportCode {
+  // a code carries no castle (`withoutCastle`): it is made of the save as it is without one, and read back against that
+  const save = withoutCastle(given);
   const fits = (code: string) => code.split(CODE_JOIN)[4].length <= SINGLE;
   const same = (code: string, want: Save, partial: boolean): boolean => {
     try {
@@ -596,16 +656,20 @@ function fromBrowserRecord(raw: Record<string, unknown>): Save | null {
   const stored = parseStored(JSON.stringify(raw));
   const { lessons, houses } = splitDone(parseProgress(stored.progress[PROGRESS_NAME]).done);
   const sandbox = stored.progress[SANDBOX_NAME];
-  return {
-    format: SAVE_FORMAT,
-    version: 0,
-    app: "",
-    exported: null,
-    device: "",
-    study: { done: lessons, tally: parseAccount(stored.progress[ACCOUNT_NAME]) },
-    world: { houses, settings: stored.settings, ...(isRecord(sandbox) ? { sandbox } : {}) },
-    sum: "",
-  };
+  const { unread, ...castle } = castleFrom(stored.progress[CASTLE_NAME]);
+  return markUnread(
+    {
+      format: SAVE_FORMAT,
+      version: 0,
+      app: "",
+      exported: null,
+      device: "",
+      study: { done: lessons, tally: parseAccount(stored.progress[ACCOUNT_NAME]) },
+      world: { houses, settings: stored.settings, ...(isRecord(sandbox) ? { sandbox } : {}), ...castle },
+      sum: "",
+    },
+    { unread },
+  );
 }
 
 /** a save of this format from a parsed value, checked by its checksum and put right field by field; null when it is not one */
@@ -623,16 +687,20 @@ function fromObject(raw: unknown): Save | null {
   const houses = parseProgress({ version: 1, open: {}, done: raw.world.houses }).done;
   const settings = parseStored(JSON.stringify({ version: STORE_VERSION, settings: raw.world.settings, progress: {} })).settings;
   const sandbox = raw.world.sandbox;
-  return {
-    format: SAVE_FORMAT,
-    version: raw.version,
-    app: raw.app,
-    exported: raw.exported,
-    device: raw.device,
-    study: { done: splitDone(done).lessons, tally: parseAccount(raw.study.tally) },
-    world: { houses: splitDone(houses).houses, settings, ...(isRecord(sandbox) ? { sandbox } : {}) },
-    sum: raw.sum,
-  };
+  const { unread, ...castle } = castleFrom(raw.world.castle);
+  return markUnread(
+    {
+      format: SAVE_FORMAT,
+      version: raw.version,
+      app: raw.app,
+      exported: raw.exported,
+      device: raw.device,
+      study: { done: splitDone(done).lessons, tally: parseAccount(raw.study.tally) },
+      world: { houses: splitDone(houses).houses, settings, ...(isRecord(sandbox) ? { sandbox } : {}), ...castle },
+      sum: raw.sum,
+    },
+    { unread },
+  );
 }
 
 function fromJson(text: string): Read {
@@ -698,11 +766,14 @@ function fromCodes(tokens: readonly string[]): Read {
   if (checksum(packed) !== first.id) return REFUSED;
   if (first.mark === CODE_MARK_BINARY) return first.m === 1 ? fromBinary(packed) : REFUSED;
   try {
-    return fromJson(unpack(packed, first.mark === CODE_MARK ? DICTIONARY_KS2 : undefined));
+    return withoutCastleRead(fromJson(unpack(packed, first.mark === CODE_MARK ? DICTIONARY_KS2 : undefined)));
   } catch {
     return REFUSED;
   }
 }
+
+/** a read that came from a code is silent about the castle, whatever the packed text held: a code never touches the castle of the device that loads it */
+const withoutCastleRead = (read: Read): Read => (read.kind === "ok" ? { ...read, save: withoutCastle(read.save) } : read);
 
 /**
  * a save from a text: the text of a file (one JSON document), or one or more codes in any order, separated by blanks.
@@ -733,6 +804,8 @@ export function mergeSave(stored: Stored, save: Save): Result {
     [ACCOUNT_NAME]: mergeAccount(parseAccount(stored.progress[ACCOUNT_NAME]), save.study.tally),
   };
   if (save.world.sandbox && !isRecord(stored.progress[SANDBOX_NAME])) progress[SANDBOX_NAME] = save.world.sandbox;
+  // what is built, open and found in either castle stays so; a save with no castle (silent, or empty) adds nothing and leaves the device's as it is
+  if (save.world.castle && !isEmptyCastle(save.world.castle)) progress[CASTLE_NAME] = joinRecords(stored.progress[CASTLE_NAME], save.world.castle);
   const mine = stored.settings;
   const theirs = save.world.settings;
   const cameraTool = { ...theirs.cameraTool, ...mine.cameraTool };
@@ -747,5 +820,12 @@ export function replaceSave(stored: Stored, save: Save): Result {
   const progress: Progress = { ...stored.progress, [PROGRESS_NAME]: lessonsOf(save), [ACCOUNT_NAME]: save.study.tally };
   delete progress[SANDBOX_NAME];
   if (save.world.sandbox) progress[SANDBOX_NAME] = save.world.sandbox;
+  // a save that has a castle gives it whole (so the castle of the device is the save's, less than it was or not; an empty one takes the castle off the device); a save that has no field, which is every
+  // old file and every code, is silent about it, and the device's stays. a castle of a later version on the device is not written over by either
+  if (save.world.castle) {
+    const record = replaceRecord(stored.progress[CASTLE_NAME], save.world.castle);
+    if (isEmptyCastle(save.world.castle) && !isNewerRecord(stored.progress[CASTLE_NAME])) delete progress[CASTLE_NAME];
+    else progress[CASTLE_NAME] = record;
+  }
   return { progress, settings: save.world.settings };
 }

@@ -9,7 +9,7 @@ OUT=${2:?log file}
 : > "$OUT"
 BASE=${3:-http://localhost:1273}
 TOPICS=(addition subtraction multiplication)
-for r in / /sandbox /grownup /save /kit; do
+for r in / /sandbox /grownup /save /kit /castle; do
   MODE=$MODE node scripts/browser/a11y.mjs "$BASE$r" >> "$OUT" 2>&1
 done
 for t in $TOPICS; do

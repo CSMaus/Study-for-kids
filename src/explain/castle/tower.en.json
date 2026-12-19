@@ -1,0 +1,10 @@
+{
+  "lines": {
+    "room.tower": "Stargazer's tower",
+    "set.tower": "Observatory",
+    "view.main": "Overview",
+    "view.door": "From the door",
+    "view.top": "From above",
+    "view.tower": "By the telescope"
+  }
+}

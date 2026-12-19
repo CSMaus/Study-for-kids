@@ -6,6 +6,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { applyMode, applyPalette, KIT_CASE, kitTheme } from "@kit/index";
 import { createAppRouter } from "@/router";
+import "@/lib/castle"; // puts the join of the record `castle` in the store of every tab, whichever page it shows (the pure join only: no plan, no rooms, no three)
 
 // the one case of the kit, which the sheet follows. the page is always light: the dark palette stays in the kit
 // and nothing in the app switches to it
