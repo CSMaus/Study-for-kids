@@ -61,7 +61,8 @@ const textured = (spec: TextureSpec) => {
   return { map, normal };
 };
 
-export function createMaterials(): Materials {
+/** `water` is the material of a block of water that stands above the ground: the one water of the world outside (outer/water.ts), let go of by whoever made it */
+export function createMaterials(water: THREE.MeshLambertMaterial): Materials {
   const owned: { dispose(): void }[] = [];
   const shining: Shining[] = [];
   const made = new Map<MatId, THREE.MeshLambertMaterial>();
@@ -110,7 +111,7 @@ export function createMaterials(): Materials {
     stem: () => plain(P.STEM),
     navy: () => plain(P.NAVY),
     lawn: () => plain(P.LAWN),
-    water: () => plain(P.WATER, { transparent: true, opacity: 0.8 }),
+    water: () => water,
     glow: () => lamp(P.GLOW),
     glowPink: () => lamp(P.GLOW_PINK),
     glowBlue: () => lamp(P.GLOW_BLUE),
@@ -121,7 +122,7 @@ export function createMaterials(): Materials {
       if (!m) {
         m = table[id]();
         made.set(id, m);
-        owned.push(m);
+        if (m !== water) owned.push(m);
       }
       return m;
     },

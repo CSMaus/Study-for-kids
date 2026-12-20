@@ -5,6 +5,7 @@
     "walk.sealed": "La porte est scellée",
     "walk.sit": "S'asseoir",
     "walk.stand": "Se lever",
-    "walk.open": "Ouvrir"
+    "walk.open": "Ouvrir",
+    "walk.to.dragon": "Vers le dragon"
   }
 }

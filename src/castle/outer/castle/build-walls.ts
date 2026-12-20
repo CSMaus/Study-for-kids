@@ -1,4 +1,5 @@
-import { GATE, TERRACE, TY, WH, WX, WZ } from "./data";
+import { WATER_DEPTH, WATER_DROP } from "../place";
+import { GATE, MOAT_WATER, TERRACE, TY, WH, WX, WZ } from "./data";
 import { isLawn } from "./court";
 import { doorLeaf, lantern } from "./fittings";
 import { GLOWS, tower } from "./shapes";
@@ -24,7 +25,8 @@ const STEP_HIGH = 0.5;
 /** stage 1: the water of the moat, the terrace with its lawn and its pavement, the bridge and its posts */
 export function buildMoat(plan: Plan): void {
   plan.into("moat").as("water");
-  for (const w of [[0, -19.5, 58, 5], [0, 19.5, 58, 5], [-26.5, 0, 5, 34], [26.5, 0, 5, 34]]) plan.P("water", w[0], -0.85, w[1], w[2], 1, w[3]);
+  // the water lies in a channel cut a block into the ground, its top a little under the ground (outer/water.ts draws it so; the prototype's stood on the ground)
+  for (const w of MOAT_WATER) plan.P("water", (w.x0 + w.x1) / 2, -WATER_DEPTH, (w.z0 + w.z1) / 2, w.x1 - w.x0, WATER_DEPTH - WATER_DROP, w.z1 - w.z0);
   plan.as("terrace");
   for (let x = -TERRACE.x; x <= TERRACE.x; x++) {
     for (let z = -TERRACE.z; z <= TERRACE.z; z++) {

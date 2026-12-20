@@ -19,14 +19,14 @@ vi.mock("@/castle/plan/plan", async (original) => {
   return { ...real, PLAN: loaded.plan, PLAN_PROBLEMS: loaded.problems, PLAN_BROKEN: loaded.broken };
 });
 
-async function open(path: string) {
+async function open(path: string, { above = true } = {}) {
   const router = createAppRouter({ history: createMemoryHistory({ initialEntries: [path] }) });
   await act(async () => {
     render(<RouterProvider router={router} />);
     await router.load();
   });
-  // the child's page opens on the start screen of the game: the panel is one press from it
-  await toOverview();
+  // the child's page opens on the start screen of the game: the view from above is one press from it (the owner's view, with its panel, opens at once)
+  if (above) await toOverview();
   return router;
 }
 
@@ -46,14 +46,21 @@ afterEach(async () => {
 });
 
 describe("A plan.json that cannot be read", () => {
-  it("does not stop the page of the castle: it stands with the default plan of twenty steps, and the grown-up is told, in the child's page too", async () => {
+  it("does not stop the page of the castle: it stands with the default plan of twenty steps, and the grown-up is told in the view of a grown-up; the child's view from above says nothing of it", async () => {
     await open("/castle");
+    // the child's view from above stands: the bar of the view over the picture, with no panel, so no word about the plan and no list of what is wrong
+    expect(document.querySelector('[data-castle="leave"]')).not.toBeNull();
+    expect(panel()).toBeNull();
+    expect(document.querySelector('[data-part="adult-notice"]')).toBeNull();
+    expect(document.querySelector('[data-part="details"]')).toBeNull();
+    expect(document.body.textContent).not.toContain("не прочитан");
+    cleanup();
+    // the panel of the view of a grown-up has the default plan, and tells the grown-up
+    await open("/castle?view=1");
     expect(panel().dataset.count).toBe(String(20 + 19));
     const notice = document.querySelector('[data-part="adult-notice"]') as HTMLElement;
     expect(notice.textContent).toContain("файл плана замка не прочитан");
     expect(notice.textContent).toContain("20 шагов");
-    // the child sees no list of what is wrong
-    expect(document.querySelector('[data-part="details"]')).toBeNull();
   });
 
   it("says in the owner's view what is wrong, and has no field of the number of steps, since the default plan has one number", async () => {
@@ -76,7 +83,8 @@ describe("A plan.json that cannot be read", () => {
     expect(window.localStorage.getItem(STORE_KEY) ?? "").not.toContain("castle");
     cleanup();
     for (const path of ["/", "/topics/addition", "/topics/addition/lesson"]) {
-      await open(path);
+      // each address as it opens (the front page on its start screen, which has the one heading of the page)
+      await open(path, { above: false });
       expect(screen.getAllByRole("heading", { level: 1 }), path).toHaveLength(1);
       expect(document.querySelector('[data-slot="notice"][role="alert"]'), path).toBeNull();
       cleanup();

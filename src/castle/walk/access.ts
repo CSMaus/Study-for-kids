@@ -30,6 +30,15 @@ export function doorState(door: Door, state: CastleState): DoorState {
 }
 
 /**
+ * whether the seal of a door is what is drawn and stood against in a state (the parts `seal.<door>` of its room, and not the parts `open.<door>`): a door that begins sealed while its seal
+ * is on (`sealed` is what the setting of the room says of it), and a door that begins open while the room it leads to is not there: its hole in the wall is shut by wall blocks until
+ * then (the door of the nest on the gallery of the vestibule). the class this closes: a doorway that leads on drawn as a wall, and a wall drawn as a doorway
+ */
+export function sealDrawn(door: Door, state: CastleState, sealed: boolean | undefined): boolean {
+  return door.sealed ? (sealed ?? true) : doorState(door, state) === "absent";
+}
+
+/**
  * a state with the first `stages` stages built, the annexes that are given, and (when `done`) every seal off and every chest and find done: the castle at a point of its building,
  * for the checks that hold for every point of it
  */

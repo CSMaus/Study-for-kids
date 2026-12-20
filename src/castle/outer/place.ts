@@ -13,6 +13,13 @@ export const SITE_MARGIN = 8;
 /** the strip of the little wood between the village and the site, z from and to */
 export const WOOD_Z = { from: -12, to: -24 } as const;
 
+/**
+ * the water of the world outside (the river of the site, the moat of the castle) lies in a channel cut this deep into the ground, and its top is this far under the ground:
+ * fourteen sixteenths of a block of water, as a game of blocks has it (outer/water.ts draws it)
+ */
+export const WATER_DEPTH = 1;
+export const WATER_DROP = 0.125;
+
 /** a point of the prototype's castle as a point of the world */
 export function toWorld(x: number, z: number): readonly [number, number] {
   return [CASTLE_AT.x + x, CASTLE_AT.z + z];

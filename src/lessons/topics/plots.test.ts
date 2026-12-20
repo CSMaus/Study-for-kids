@@ -49,7 +49,8 @@ function kinds(picture: Picture): Record<string, number> {
 }
 
 /** the house of the village on a site: the words of the village that are not the plots' own */
-const houseWords = (picture: Picture): Picture => picture.filter((word) => word.word !== "plot");
+// the words of the houses alone: the plots are the village's own, and so is the cat of the reward, which the village seats by a built house by day and by night
+const houseWords = (picture: Picture): Picture => picture.filter((word) => word.word !== "plot" && word.word !== "finale");
 
 describe("The plots of the village", () => {
   it("are the two themes of the pack, with the lessons and the houses the orchestrator named", () => {
@@ -325,7 +326,10 @@ describe("The night of the village", () => {
     const record = built(["addition", "a", 3], ["addition", "b", 4], ["multiplication", "a", 5]);
     const day = villagePicture(record);
     const night = villagePicture(record, housePartsOf, true);
-    expect(sceneOf(day).items.filter((i) => i.kind === "reward")).toHaveLength(0);
+    // the cat sits by its house by day as well, each in a coat of its own, and the day stays a day
+    expect(sceneOf(day).items.filter((i) => i.kind === "reward")).toHaveLength(3);
+    expect(sceneOf(day).night).toBe(false);
+    expect(new Set(sceneOf(day).items.flatMap((i) => (i.kind === "reward" ? [i.coat ?? 0] : []))).size).toBe(3);
     expect(sceneOf(night).items.filter((i) => i.kind === "reward")).toHaveLength(3);
     expect(sceneOf(night).night).toBe(true);
     expect(blocksOf(night).map((b) => key(b)).sort()).toEqual(blocksOf(day).map((b) => key(b)).sort());
@@ -345,11 +349,11 @@ describe("The night of the village", () => {
     expect(cat.at[2]).toBeLessThan(area.z1);
   });
 
-  it("has no night of its own by day: the finale of a house is left out, so the village is a day until the child asks for the night", () => {
+  it("has no night of its own by day: the cat of a house sits by it and brings no night, so the village is a day until the child asks for the night", () => {
     const finale: PartsOf = () => [{ word: "build", parts: [{ kind: "block", material: "stone", at: [0, 1, 0] }], placed: 1, building: 0 }, { word: "finale", cat: [0, 3] }];
     const scene = sceneOf(villagePicture(built(["addition", "a", 1]), finale));
     expect(scene.night).toBe(false);
-    expect(scene.items.some((i) => i.kind === "reward")).toBe(false);
+    expect(scene.items.filter((i) => i.kind === "reward")).toHaveLength(1);
     expect(scene.items.filter((i) => i.kind === "block")).toHaveLength(1);
   });
 

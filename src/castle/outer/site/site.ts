@@ -9,7 +9,9 @@ import { Library } from "../../kit/library";
 import * as C from "../../palette";
 import type { PartId } from "../castle/data";
 import { CASTLE_AT } from "../place";
-import { BLADES, FOOTPRINT, LANTERN, LAWN, LEAVE_SECONDS, LIFTED_BY, LOZENGE, SHINE, SIGN, SIGN_GOES, TERRACE_TOP, type Vec3 } from "./data";
+import { createWater } from "../water";
+import { BLADES, FOOTPRINT, LANTERN, LAWN, LEAVE_SECONDS, LIFTED_BY, LOZENGE, RIVER, SHINE, SIGN, SIGN_GOES, TERRACE_TOP, type Vec3 } from "./data";
+import { cut, moatInWorld, riverGround } from "./river";
 import { createMaterials, sidedBox, type SiteMaterials } from "./materials";
 import { diamondAt, marksOf, type Mark, type MarkMat } from "./marks";
 import * as P from "./palette";
@@ -33,7 +35,34 @@ export type Site = Guest & {
 };
 
 const TRIANGLES_OF_A_BOX = 12;
-const TRIANGLES_OF_A_PLANE = 2;
+const CORNERS_OF_A_TRIANGLE = 3;
+const HALF_A_BLOCK = 0.5;
+
+/**
+ * the lawns with the water cut out of them: flat pieces that lie side by side, as one shape and one call to the screen. the picture of the grass lies once on each whole block (the edges
+ * of the lawns are between whole numbers, as the platform's tiles are), so its pattern goes on across the pieces and on from the platform's
+ */
+function lawnGeometry(lawns: readonly Rect[], holes: readonly Rect[]): THREE.BufferGeometry {
+  const position: number[] = [];
+  const normal: number[] = [];
+  const uv: number[] = [];
+  const index: number[] = [];
+  for (const p of lawns.flatMap((whole) => cut(whole, holes))) {
+    const first = position.length / CORNERS_OF_A_TRIANGLE;
+    for (const [x, z] of [[p.x0, p.z0], [p.x0, p.z1], [p.x1, p.z1], [p.x1, p.z0]]) {
+      position.push(x, 0, z);
+      normal.push(0, 1, 0);
+      uv.push(x + HALF_A_BLOCK, HALF_A_BLOCK - z);
+    }
+    index.push(first, first + 1, first + 2, first, first + 2, first + 3);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, CORNERS_OF_A_TRIANGLE));
+  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normal, CORNERS_OF_A_TRIANGLE));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(index);
+  return geometry;
+}
 const HIDDEN = 0.0001;
 /** a mark shrinks away as it goes: it eases in */
 const ease = (a: number): number => a * a;
@@ -70,15 +99,18 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
   };
 
   /* ---------- the lawn beyond the platform, and the tiles of the path ---------- */
-  for (const r of LAWN) {
-    const [w, h] = [r.x1 - r.x0, r.z1 - r.z0];
-    const geometry = new THREE.PlaneGeometry(w, h);
-    geometry.rotateX(-Math.PI / 2);
-    const lawn = new THREE.Mesh(geometry, materials.lawn(w, h));
-    lawn.position.set((r.x0 + r.x1) / 2, GROUND_TOP, (r.z0 + r.z1) / 2);
-    root.add(lawn);
-    owned.push(geometry);
-  }
+  // the lawn is laid round the water: the channel of the river is cut out of it, and the channel of the moat too once the moat is laid (the two shapes are made once, and the one that fits is shown)
+  const lawns = { dry: lawnGeometry(LAWN, RIVER), moated: lawnGeometry(LAWN, [...RIVER, ...moatInWorld()]) };
+  const lawn = new THREE.Mesh(lawns.dry, materials.lawn(1, 1));
+  lawn.position.y = GROUND_TOP;
+  lawn.frustumCulled = false;
+  root.add(lawn);
+  owned.push(lawns.dry, lawns.moated);
+  /* the river: the one water of the world outside (outer/water.ts), in its channel */
+  const water = createWater();
+  const river = water.channel(RIVER);
+  river.object.position.y = GROUND_TOP;
+  root.add(river.object);
   const plate = sidedBox(...PLATE_SIZE);
   owned.push(plate);
   boxes(root, plate, materials.faces("pathTile"), plan.cells.map(([x, z]) => ({ at: [x, PLATE_MIDDLE, z], size: [1, 1, 1] })));
@@ -108,6 +140,10 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
     for (const p of b.pieces) (p.mat === "plank" ? planks : wood).push({ at: [p.at[0], GROUND_TOP + p.at[1] + p.size[1] / 2, p.at[2]], size: p.size });
   }
   for (const l of plan.lanterns) wood.push({ at: [l.at[0], GROUND_TOP + LANTERN.post[1] / 2, l.at[1]], size: LANTERN.post });
+  // the bridges over the river are of the benches' wood: their boards and posts go into the same two batches
+  for (const b of plan.bridges) {
+    for (const p of b.pieces) (p.mat === "plank" ? planks : wood).push({ at: [p.at[0], GROUND_TOP + p.at[1] + p.size[1] / 2, p.at[2]], size: p.size });
+  }
   if (wood.length > 0) boxes(root, BOX, materials.plain(W.LOG), wood);
   if (planks.length > 0) boxes(root, BOX, materials.plain(W.PLANKS), planks);
   const bulbs = plan.lanterns.map((l): Placed => ({ at: [l.at[0], GROUND_TOP + LANTERN.post[1] + LANTERN.bulb / 2, l.at[1]], size: [LANTERN.bulb, LANTERN.bulb, LANTERN.bulb] }));
@@ -222,6 +258,8 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
     diamond.visible = f > 0.02;
     lozenge.scale.setScalar(ease(f));
     markRoot.position.y = GROUND_TOP + (built.includes(LIFTED_BY) ? TERRACE_TOP : 0);
+    // the stage that lays the terrace digs the moat: the lawn has its channel from then on
+    lawn.geometry = built.includes(LIFTED_BY) ? lawns.moated : lawns.dry;
   };
   const shine = () => {
     materials.bulb.emissiveIntensity = SHINE.day + SHINE.night * night;
@@ -241,7 +279,7 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
   const guest: Site = {
     id: "castle-site",
     object: root,
-    footprints: [FOOTPRINT] as readonly Rect[],
+    footprints: [FOOTPRINT, ...riverGround()] as readonly Rect[],
     plan,
     setBuilt(list, animate = false) {
       built = list;
@@ -270,8 +308,9 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
         const mesh = o as THREE.InstancedMesh;
         if (!mesh.isMesh) return;
         draws += Array.isArray(mesh.material) ? mesh.material.length : 1;
-        const count = mesh.isInstancedMesh ? mesh.count : 1;
-        triangles += (mesh.geometry.type === "PlaneGeometry" ? TRIANGLES_OF_A_PLANE : TRIANGLES_OF_A_BOX) * count;
+        // a batch of blocks is twelve triangles a block; a flat shape made here (the lawn, the water) is as many as it has
+        const flat = mesh.isInstancedMesh ? null : mesh.geometry.getIndex();
+        triangles += flat ? flat.count / CORNERS_OF_A_TRIANGLE : TRIANGLES_OF_A_BOX * (mesh.isInstancedMesh ? mesh.count : 1);
       });
       return { draws, triangles };
     },
@@ -289,7 +328,9 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
       if (moving) applyMarks();
       shine();
       sway();
-      return moving || (!tick.still && diamond.visible);
+      // the water shimmers by the time of the loop, and stands when nothing is to move
+      const flowed = water.advance(tick);
+      return moving || flowed || (!tick.still && diamond.visible);
     },
     dispose() {
       root.removeFromParent();
@@ -298,6 +339,8 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
         if (mesh.isInstancedMesh) mesh.dispose();
       });
       materials.dispose();
+      river.dispose();
+      water.dispose();
       library.dispose();
       owned.forEach((o) => o.dispose());
     },

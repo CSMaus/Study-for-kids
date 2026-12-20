@@ -5,6 +5,7 @@
     "walk.sealed": "Дверь запечатана",
     "walk.sit": "Сесть",
     "walk.stand": "Встать",
-    "walk.open": "Открыть"
+    "walk.open": "Открыть",
+    "walk.to.dragon": "К дракону"
   }
 }

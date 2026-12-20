@@ -25,6 +25,8 @@ const IDS = [
   "castle.plan.broken",
   "castle.plan.problems",
   "castle.task.unread",
+  "castle.task.build",
+  "castle.task.answer",
   "reveal.door",
   "reveal.chest",
   "reveal.finds",

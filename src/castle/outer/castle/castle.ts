@@ -5,7 +5,8 @@ import { CASTLE_AT } from "../place";
 import * as P from "../palette";
 import { castleOf, type Castle } from "./assemble";
 import type { Blade } from "./build-court";
-import { FLAG, FOOTPRINTS, GRASS, GROW_SECONDS, GROW_SPREAD, NIGHT_LIGHTS, PART_IDS, SMOKE, growSeconds, type PartId } from "./data";
+import { createWater } from "../water";
+import { FLAG, FOOTPRINTS, GRASS, GROW_SECONDS, GROW_SPREAD, MOAT_WATER, NIGHT_LIGHTS, PART_IDS, SMOKE, growSeconds, type PartId } from "./data";
 import { focusOf, type Focus } from "./focus";
 import { FLAT, createMaterials, type Materials } from "./materials";
 import type { MatId, Piece } from "./plan";
@@ -22,6 +23,8 @@ const HIDDEN = 0;
 /** the material that carries the batch of every flat colour: white, so the colour of a block is its own */
 const FLAT_BATCH: MatId = "white";
 const TRIANGLES_OF_A_BOX = 12;
+/** the stage that lays the moat */
+const MOAT_PART: PartId = "moat";
 /** the grass is drawn while the camera is within this of the middle of the castle: the distance the camera sees blades at, and the half-width of the ground they cover */
 const GRASS_VISIBLE = GRASS.seen + GRASS.x / 2;
 /** the three torches and the greenhouse's lamp shine this much more than the prototype's intensities say: three.js now counts a light in its own units, and the prototype's wash of warm light on the front by night is the picture (sheet "night-front") */
@@ -45,9 +48,15 @@ export type OuterCastle = Guest & {
 
 export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
   const { plan } = castle;
-  const materials: Materials = createMaterials();
+  // the water of the world outside is one (outer/water.ts): the moat lies in a channel cut into the ground, the fountains' stands in their basins
+  const water = createWater();
+  const materials: Materials = createMaterials(water.block);
   const root = new THREE.Group();
   root.position.set(CASTLE_AT.x, GROUND_TOP, CASTLE_AT.z);
+  const moat = water.channel(MOAT_WATER);
+  root.add(moat.object);
+  /** a piece of water that lies under the ground is the moat's: the channel draws it, and no block does */
+  const inChannel = (p: Piece): boolean => p.mat === "water" && p.at[1] < 0;
   const BOX = new THREE.BoxGeometry(1, 1, 1);
   const owned: { dispose(): void }[] = [BOX];
 
@@ -57,6 +66,7 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
   // the flat colours are one batch (the white material, a colour on each block); every other material is a batch of its own
   const byMaterial = new Map<MatId, Piece[]>();
   for (const p of plan.pieces) {
+    if (inChannel(p)) continue;
     const batch: MatId = FLAT[p.mat] === undefined ? p.mat : FLAT_BATCH;
     byMaterial.set(batch, [...(byMaterial.get(batch) ?? []), p]);
   }
@@ -210,6 +220,11 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
     smokeAt(still ? 0 : clock);
     for (const g of grass) g.lod.visible = (parts.get(g.part) as Built).built;
   };
+  /** the moat is there when its stage is built: the channel is cut and filled at once, as the ground is laid */
+  const flood = () => {
+    moat.object.visible = (parts.get(MOAT_PART) as Built).built;
+  };
+  flood();
   const shine = () => {
     for (const s of materials.shining) s.material.emissiveIntensity = s.day + s.night * night;
     for (const l of lamps) l.light.intensity = (parts.get(l.spec.part) as Built).built ? l.spec.weight * Math.PI * NIGHT_LIGHT_GAIN * night : 0;
@@ -246,6 +261,7 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
         }
       }
       refresh();
+      flood();
       shine();
     },
     built: () => PART_IDS.filter((id) => (parts.get(id) as Built).built),
@@ -257,9 +273,14 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
       root.traverseVisible((o) => {
         const mesh = o as THREE.InstancedMesh;
         if (!mesh.isMesh) return;
+        if (mesh.parent === moat.object) return;
         draws++;
         triangles += TRIANGLES_OF_A_BOX * (mesh.isInstancedMesh ? mesh.count : 1);
       });
+      if (moat.object.visible) {
+        draws += moat.draws;
+        triangles += moat.triangles;
+      }
       return { draws, triangles };
     },
     advance(tick: Tick) {
@@ -279,6 +300,8 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
         refresh();
         moving = moving || plan.flags.length > 0;
       }
+      // the water shimmers by the time of the loop, and stands when nothing is to move; there is none before the moat is laid (the fountains stand on its terrace)
+      if (moat.object.visible && water.advance(tick)) moving = true;
       return moving;
     },
     dispose() {
@@ -288,6 +311,8 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
       grass.forEach((g) => g.lod.levels.forEach((l) => (l.object as THREE.InstancedMesh).dispose?.()));
       lamps.forEach((l) => l.light.dispose());
       materials.dispose();
+      moat.dispose();
+      water.dispose();
       owned.forEach((o) => o.dispose());
     },
   };

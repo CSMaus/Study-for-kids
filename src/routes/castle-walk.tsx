@@ -10,7 +10,7 @@ import { stateAt } from "@/castle/walk/access";
 import { walkSearch, WALK_PAGE } from "@/castle/walk/search";
 import type { RoomId } from "@/castle/ids";
 import { useReducedMotion } from "@/lib/motion";
-import { villagePicture } from "@/lessons/topics/plots";
+import { walkVillage } from "@/lib/sandboxYard";
 
 // the page of the walk exists only in development, like the world's and the castle's galleries: the walk from any place, at any point of the building, by day and by evening, for the sheets that are looked
 // at and the bot that walks. a build sends the reader home.
@@ -30,7 +30,7 @@ function CastleWalk() {
   const search = useMemo(() => walkSearch(raw), [raw]);
   const appStill = useReducedMotion();
   const progress = useProgress();
-  const picture = useMemo(() => (search.empty ? [] : villagePicture(progress, undefined, search.evening)), [progress, search.empty, search.evening]);
+  const picture = useMemo(() => (search.empty ? [] : walkVillage(progress, search.evening)), [progress, search.empty, search.evening]);
   const [opened, setOpened] = useState<readonly RoomId[]>([]);
   const state = useMemo(() => {
     const made = stateAt(search.stages, search.annexes, search.done);

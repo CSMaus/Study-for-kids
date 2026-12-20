@@ -79,6 +79,7 @@ const SEED = 12;
 const built = buildLesson(TOPICS.multiplication.lesson, SEED);
 const firstOf = (level: string) => built.steps.findIndex((s) => s.level === level);
 
+// here
 /** open the lesson and answer every step before `index` rightly */
 async function goTo(index: number, seed = SEED) {
   await open(`/topics/multiplication/lesson?seed=${seed}`);

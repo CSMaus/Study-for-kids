@@ -5,9 +5,9 @@ import { TX } from "../../kit/textures";
 import type { MaterialSpec, Wall } from "../../types";
 import { MAT } from "../throne/pictures";
 import { archWindow } from "../../kit/window";
-import { GALLERY, NEST_X, data } from "./data";
+import { EMBLEM, GALLERY, NEST_X, data } from "./data";
 import * as C from "./palette";
-import { KINGDOM_SIZE, NICHE_SIZE, paintBooks, paintKingdom, paintShare } from "./pictures";
+import { EMBLEM_SIZE, KINGDOM_SIZE, NICHE_SIZE, paintBooks, paintEmblem, paintKingdom, paintShare } from "./pictures";
 
 /**
  * the shell of the vestibule, placed with the builder: the floor of two colours of marble, the walls (stone at the foot, a white panelled wainscot, a gold
@@ -215,4 +215,6 @@ export function buildShell(b: Builder): void {
   for (const sg of [-1, 1]) P(M.stone, NEST_X + sg * (NEST_DOOR.across + NEST_DOOR.jamb) / 2, GALLERY, frameZ, NEST_DOOR.jamb, NEST_DOOR.height, 0.3);
   P(M.goldPlain, NEST_X, GALLERY + NEST_DOOR.height - 0.1, zn + 0.2, NEST_DOOR.across + 0.4, 0.06, 0.06);
   b.fog(NEST_X, GALLERY + NEST_DOOR.height / 2, zn - 0.44, NEST_DOOR.across, NEST_DOOR.height, 0, C.FOG_PORTAL);
+  // the emblem of the dragon, on the same wall west of the big picture: it is there with the door, and the one who touches it is taken to the nest (data.ts, `signs`)
+  hangPictureAcross(b, { id: "vestibule.emblem", zi: zn, d: 1, xc: EMBLEM.x, y: EMBLEM.y, paint: paintEmblem, canvas: EMBLEM_SIZE, size: [EMBLEM.side, EMBLEM.side], hanging: OVER_DOOR });
 }

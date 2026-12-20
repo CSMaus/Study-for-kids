@@ -43,7 +43,7 @@ describe("The library", () => {
     const always = partsOf("always");
     for (const part of ["shelf.0", "shelf.1", "shelf.2", "ladder", "table", "chair.3", "globe", "window-seat", "chest", "door-leaves", "fog"]) expect(always.has(part), part).toBe(true);
     const set = partsOf("set");
-    for (const part of ["fireplace", "sofa", "armchair", "floor-lamp", "table-lamp", "owl", "rug"]) expect(set.has(part), part).toBe(true);
+    for (const part of ["fireplace", "sofa", "armchair", "table-lamp", "owl", "rug"]) expect(set.has(part), part).toBe(true);
     expect([...partsOf("finds")].filter((p) => p !== "lights").sort()).toEqual(["lectern", "sphere"]);
   });
 

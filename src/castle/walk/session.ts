@@ -180,6 +180,19 @@ export function advance(s: Session, intent: Intent, dt: number, still: boolean):
   return changed;
 }
 
+/**
+ * the child touched a sign that takes one through a door of the place (the dragon's emblem): it goes by that door as if it had walked into its doorway, with the same fog; the answer is
+ * whether it went (the door is there and open, and the child walks and is not on its way through another)
+ */
+export function goBy(s: Session, door: string, still: boolean): boolean {
+  const spot = s.place.doors.find((d) => d.id === door);
+  if (!spot || spot.state !== "open" || s.phase !== "walk" || s.going !== null || s.walker.sitting) return false;
+  s.going = { to: spot.to, door: spot.id };
+  s.phase = "in";
+  s.fog = still ? 1 : s.fog;
+  return true;
+}
+
 /** the next place is brought: the child is put at the door it comes out of there, and the fog clears (at once with less motion) */
 export function arrive(s: Session, place: Place, by: string, still: boolean): void {
   s.place = place;

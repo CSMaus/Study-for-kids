@@ -3,6 +3,7 @@ import { useStoryPlaying } from "@/lib/storyClock";
 import { CameraControlContext } from "./cameraContext";
 import type { CameraName } from "./cameras";
 import type { Driver, Guest, Stage } from "./guest";
+import type { Lens } from "./lens";
 import type { Anchor, AnchorSpot, Highlight, Picture, Tap } from "./vocabulary";
 import { createWorldView, type AnimalMode, type WorldView } from "./view";
 
@@ -34,6 +35,8 @@ export type WorldProps = {
   driver?: Driver | null;
   /** a scene of its own that the world's one loop draws in the place of the world's (a room of the castle) */
   stage?: Stage | null;
+  /** the lens the picture is drawn through (lens.ts): one point sharp, the rest blurred by its depth. only a picture that is looked at and not played in asks for one; left out, none */
+  lens?: Lens | null;
 };
 
 const NO_GUESTS: readonly Guest[] = [];
@@ -48,7 +51,7 @@ const NO_GUESTS: readonly Guest[] = [];
  * right button and two fingers move the world, the wheel and a pinch zoom. the number that brings the camera home comes
  * from the page through `CameraControlContext`; the canvas takes the focus, so its keys (arrows, Q and E, plus and minus) can be pressed.
  */
-export function World({ picture, camera, night, reducedMotion, resetCamera = 0, animals = "walk", label, onTap, onHover, highlight, anchors, onAnchors, guests = NO_GUESTS, driver = null, stage = null }: WorldProps) {
+export function World({ picture, camera, night, reducedMotion, resetCamera = 0, animals = "walk", label, onTap, onHover, highlight, anchors, onAnchors, guests = NO_GUESTS, driver = null, stage = null, lens = null }: WorldProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<WorldView | null>(null);
   const { playing } = useStoryPlaying(canvas);
@@ -129,6 +132,12 @@ export function World({ picture, camera, night, reducedMotion, resetCamera = 0, 
   useEffect(() => {
     view.current?.setStage(stage);
   }, [stage]);
+
+  // the lens is told as its numbers, so a page that writes the same lens anew each time does not ask for a drawing
+  const lensSignature = JSON.stringify(lens);
+  useEffect(() => {
+    view.current?.setLens(JSON.parse(lensSignature) as Lens | null);
+  }, [lensSignature]);
 
   // the canvas is reached by the Tab key, so its keys can be pressed; the text it points to tells a reader of the screen which they are
   return <canvas ref={canvas} role="img" aria-label={label} aria-describedby={describedBy} tabIndex={0} />;

@@ -81,6 +81,30 @@
       "touch": "button.pause"
     },
     {
+      "id": "wheel",
+      "enabled": true,
+      "keys": [{ "code": "KeyC", "label": "C" }],
+      "pointer": null,
+      "touch": "button.wheel"
+    },
+    {
+      "id": "free",
+      "enabled": true,
+      "keys": [
+        { "code": "AltLeft", "label": "Alt" },
+        { "code": "AltRight", "label": "Alt" }
+      ],
+      "pointer": null,
+      "touch": null
+    },
+    {
+      "id": "map",
+      "enabled": true,
+      "keys": [{ "code": "KeyM", "label": "M" }],
+      "pointer": null,
+      "touch": "button.map"
+    },
+    {
       "id": "fullscreen",
       "enabled": true,
       "keys": [{ "code": "KeyG", "label": "G" }],

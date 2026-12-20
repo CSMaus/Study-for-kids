@@ -12,12 +12,21 @@
  *             plan of the rooms open or shut, in the view of a grown-up or not. Escape leaves the room for the outside before anything else
  */
 
-/** the page the pause opens on */
-export const PAUSE_HOME = "settings";
+/** the page the menu over the game opens on: the menu alone, with no sheet beside it */
+export const PAUSE_HOME = "menu";
+
+/** the sheets the menu has on the start screen: how the game is played, the settings, the controls, the saves */
+export const START_PAGES: readonly string[] = ["how", "settings", "controls", "saves"];
+/** the sheets the menu has over the game: the same, and the map of where the hero is */
+export const PAUSE_PAGES: readonly string[] = ["map", "how", "settings", "controls", "saves"];
+/** the page of the pause that is the quick menu, a circle round the hero: it lies over the walk alone, opened and shut by its own key */
+export const WHEEL = "wheel";
+/** the page of the pause that is a task of a sign in the world: the hero stands at the sign and the task is read and answered at the foot of the screen */
+export const TASK = "task";
 
 export type GameState =
   | { id: "loading"; to: "start" | "walk" | "pause" }
-  | { id: "start"; page: "settings" | null }
+  | { id: "start"; page: string | null }
   | { id: "walk" }
   | { id: "action" }
   | { id: "pause"; page: string; over: "walk" | "action" }
@@ -37,6 +46,12 @@ export type GameInput =
   /** the pause is asked for: by its button, by a mouse let go, by a tab that is hidden */
   | { type: "pause" }
   | { type: "resume" }
+  /** the quick menu (the circle round the hero) is asked for by its key or its button: it opens over the walk, and the same press shuts it */
+  | { type: "wheel" }
+  /** "to the main menu": from the pause to the start screen (the place of the hero is kept, "continue" brings it back) */
+  | { type: "menu" }
+  /** the hero stands at a sign and its task is opened */
+  | { type: "task" }
   /** the hero began or ended an action (it sat down, it stood up) */
   | { type: "act"; on: boolean }
   /** the hero is taken to another place from the map: the walk is brought again */
@@ -71,12 +86,10 @@ function back(s: GameState): Step {
     case "action":
       return to({ id: "walk" }, "stand");
     case "pause":
-      return s.page === PAUSE_HOME ? to({ id: s.over }) : to({ ...s, page: PAUSE_HOME });
+      // the menu alone has the walk behind it, a task of a sign too; a sheet has the menu behind it
+      return s.page === PAUSE_HOME || s.page === TASK || s.page === WHEEL ? to({ id: s.over }) : to({ ...s, page: PAUSE_HOME });
     case "overview":
-      if (s.room) return to({ ...s, room: null });
-      if (s.plan) return to({ ...s, plan: false });
-      if (s.owner) return to({ ...s, owner: false });
-      // the fly-round has the start screen behind it, wherever it was entered from: "continue" there brings the walk back where it was left
+      // Escape opens the menu at once, from the outside and from a room alike: the view from above has the menu of the start screen behind it
       return to({ id: "start", page: null });
   }
 }
@@ -91,10 +104,12 @@ export function step(s: GameState, input: GameInput): Step {
       if (s.to === "start") return to({ id: "start", page: null });
       return to(s.to === "walk" ? { id: "walk" } : { id: "pause", page: PAUSE_HOME, over: "walk" });
     case "play":
+      // over the game the first item of the menu is "continue"
+      if (s.id === "pause") return to({ id: s.over });
       return s.id === "start" || s.id === "overview" ? to({ id: "loading", to: "walk" }) : to(s);
     case "open":
-      if (s.id === "start") return to({ id: "start", page: input.page === "settings" ? "settings" : null });
-      if (s.id === "pause") return to({ ...s, page: input.page });
+      if (s.id === "start") return to({ id: "start", page: START_PAGES.includes(input.page) ? input.page : null });
+      if (s.id === "pause") return PAUSE_PAGES.includes(input.page) ? to({ ...s, page: input.page }) : to(s);
       return to(s);
     case "overview":
       return s.id === "start" || s.id === "pause" ? to({ id: "overview", owner: input.owner === true, plan: false, room: null }) : to(s);
@@ -105,6 +120,13 @@ export function step(s: GameState, input: GameInput): Step {
       return to(s);
     case "resume":
       return s.id === "pause" ? to({ id: s.over }) : to(s);
+    case "wheel":
+      if (s.id === "walk" || s.id === "action") return to({ id: "pause", page: WHEEL, over: s.id });
+      return s.id === "pause" && s.page === WHEEL ? to({ id: s.over }) : to(s);
+    case "menu":
+      return s.id === "pause" ? to({ id: "start", page: null }) : to(s);
+    case "task":
+      return s.id === "walk" ? to({ id: "pause", page: TASK, over: "walk" }) : to(s);
     case "act":
       if (s.id === "walk" && input.on) return to({ id: "action" });
       if (s.id === "action" && !input.on) return to({ id: "walk" });

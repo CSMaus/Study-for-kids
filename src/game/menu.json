@@ -1,18 +1,21 @@
 {
-  "version": 1,
-  "note": "Пункты стартового экрана и паузы (docs/story-pack-k2-cas-fix/20-MENU.md). Меню рисует то, что здесь написано, по порядку. do: что делает пункт. play: в игру (на стартовом экране при сохранении подпись start.continue вместо start.play). resume: продолжить. page: открыть страницу справа (page: settings, controls, map). overview: обзор замка. exit: в деревню. main: true значит крупную главную кнопку. Подписи: <id> в src/explain/castle/game.<язык>.json.",
-  "start": [
+  "version": 3,
+  "note": "Одно меню игры: на стартовом экране и поверх игры (по Esc) рисуется один и тот же список `menu`, по порядку. do: что делает пункт. play: в игру (на стартовом экране при сохранении подпись start.continue вместо start.play; поверх игры это «продолжить»). overview: обзор мира сверху. page: открыть лист справа (settings, how, saves, controls, map). in: где пункт показан: start (только на стартовом экране), game (только поверх игры); без in — везде. main: true значит яркую главную кнопку. icon: значок перед подписью (у главной кнопки значка нет; open — пункт открывает отдельный экран). Подписи: <id> в src/explain/castle/game.<язык>.json. Списки start и pause собраны из menu и оставлены для чтения.",
+  "menu": [
     { "id": "start.play", "do": "play", "main": true },
-    { "id": "start.settings", "do": "page", "page": "settings" },
-    { "id": "start.overview", "do": "overview" },
-    { "id": "start.exit", "do": "exit" }
+    { "id": "start.overview", "do": "overview", "icon": "open" },
+    { "id": "pause.map", "do": "page", "page": "map", "in": "game", "icon": "map" },
+    { "id": "start.how", "do": "page", "page": "how", "icon": "how" },
+    { "id": "start.settings", "do": "page", "page": "settings", "icon": "settings" },
+    { "id": "pause.controls", "do": "page", "page": "controls", "icon": "controls" },
+    { "id": "start.saves", "do": "page", "page": "saves", "icon": "save" }
   ],
-  "pause": [
-    { "id": "pause.resume", "do": "resume", "main": true },
-    { "id": "pause.map", "do": "page", "page": "map" },
-    { "id": "pause.settings", "do": "page", "page": "settings" },
-    { "id": "pause.controls", "do": "page", "page": "controls" },
-    { "id": "pause.overview", "do": "overview" },
-    { "id": "pause.exit", "do": "exit" }
+  "wheel": [
+    { "id": "pause.map", "do": "page", "page": "map", "icon": "map" },
+    { "id": "action.view", "do": "toggle", "setting": "camera", "icon": "view" },
+    { "id": "wheel.time", "do": "toggle", "setting": "time", "icon": "day" },
+    { "id": "start.settings", "do": "page", "page": "settings", "icon": "settings" },
+    { "id": "pause.controls", "do": "page", "page": "controls", "icon": "controls" },
+    { "id": "pause.menu", "do": "menu", "icon": "menu" }
   ]
 }

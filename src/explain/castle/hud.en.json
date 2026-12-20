@@ -1,0 +1,14 @@
+{
+  "lines": {
+    "map.open": "Open the map",
+    "map.north": "N",
+    "place.world": "By the castle",
+    "place.village": "The village",
+    "place.sandbox": "The sandbox",
+    "place.river": "By the river",
+    "time.day": "Day",
+    "time.night": "Night",
+    "goal.chest.here": "Open the chest",
+    "goal.chest.room": "A chest waits: {{name}}"
+  }
+}

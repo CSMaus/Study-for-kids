@@ -13,6 +13,8 @@
     "castle.plan.broken": "Pour un adulte : le fichier du plan du château n'a pas pu être lu, le plan par défaut (20 étapes) est utilisé. Les leçons et le village fonctionnent comme d'habitude.",
     "castle.plan.problems": "Ce qui ne va pas dans le plan :",
     "castle.task.unread": "Le fichier de la tâche de cette étape n'a pas pu être lu, le bouton est affiché.",
+    "castle.task.build": "Construire",
+    "castle.task.answer": "Réponse : {{n}}",
     "reveal.door": "Porte : {{name}}",
     "reveal.chest": "Coffre : {{name}}",
     "reveal.finds": "Trouvailles : {{name}}",

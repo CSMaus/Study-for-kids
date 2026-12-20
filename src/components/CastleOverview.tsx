@@ -1,8 +1,10 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kit/index";
-import { CastleRooms, CastleSides } from "@kit/components/castle-view";
-import { GameBar } from "@kit/components/game-menu";
+import { CastleFoot, CastleRooms, CastleSides } from "@kit/components/castle-view";
+import { GameBar, GameRound, GameToast } from "@kit/components/game-menu";
+import { keyLabel } from "@/game/actions";
+import { isTouch } from "@/lib/castleGame";
 import type { RoomId } from "@/castle/ids";
 import { mapOf, openRooms, roomBeside } from "@/castle/state/map";
 import { roomName } from "@/castle/state/notice";
@@ -24,7 +26,9 @@ export type CastleOverviewProps = {
   inside: RoomId | null;
   /** the view of a grown-up: it has the way back to the child's own */
   owner: boolean;
-  /** one step back, as Escape goes */
+  /** the line that says a press builds is shown (no task is open) */
+  hint?: boolean;
+  /** to the menu, as Escape goes */
   onBack: () => void;
   /** the side that was pressed */
   onSide: (side: "outside" | "inside") => void;
@@ -33,7 +37,7 @@ export type CastleOverviewProps = {
   onChild: () => void;
 };
 
-export function CastleOverview({ state, inside, owner, onBack, onSide, onRoom, onPlay, onChild }: CastleOverviewProps) {
+export function CastleOverview({ state, inside, owner, hint = false, onBack, onSide, onRoom, onPlay, onChild }: CastleOverviewProps) {
   // the words are read when it is drawn, so a change of the language draws it again
   useTranslation();
   const rooms = useMemo(() => mapOf(state, inside, isHard), [state, inside]);
@@ -43,9 +47,8 @@ export function CastleOverview({ state, inside, owner, onBack, onSide, onRoom, o
   return (
     <>
       <GameBar>
-        <Button variant="outline" data-castle="leave" onClick={onBack}>
-          {say("menu.back")}
-        </Button>
+        {/* the way to the menu is the same round button with the icon as in the walk */}
+        <GameRound data-castle="leave" icon="menu" keyLabel={isTouch() ? null : keyLabel("pause")} aria-label={say("overview.menu")} onClick={onBack} />
         <CastleSides
           label={say("start.overview")}
           value={inside ? "inside" : "outside"}
@@ -64,7 +67,11 @@ export function CastleOverview({ state, inside, owner, onBack, onSide, onRoom, o
           </Button>
         ) : null}
       </GameBar>
+      {/* what the view from above is for besides looking: a press on a site or on the castle builds it */}
+      {!inside && !owner && hint ? <GameToast data-game="overview.hint">{say("overview.hint")}</GameToast> : null}
       {inside ? (
+        // the strip stands in the foot of the picture, along its lower edge: with no foot round it it has no place of its own and is not seen
+        <CastleFoot>
         <CastleRooms
           label={say("overview.rooms")}
           rooms={rooms.map((room) => ({ id: room.room, label: roomName(room.room), spoken: spokenOf(room), locked: room.status === "locked", current: room.here }))}
@@ -72,6 +79,7 @@ export function CastleOverview({ state, inside, owner, onBack, onSide, onRoom, o
           next={{ label: say("overview.next"), disabled: after === null, onClick: () => after && onRoom(after) }}
           onGo={(id) => onRoom(id as RoomId)}
         />
+        </CastleFoot>
       ) : null}
     </>
   );

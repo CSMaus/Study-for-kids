@@ -13,6 +13,8 @@
     "castle.plan.broken": "For a grown-up: the castle plan file could not be read, so the default plan (20 steps) is used. The lessons and the village work as usual.",
     "castle.plan.problems": "What is wrong with the plan:",
     "castle.task.unread": "The task file of this step could not be read, so the button is shown.",
+    "castle.task.build": "Build",
+    "castle.task.answer": "Answer: {{n}}",
     "reveal.door": "Door: {{name}}",
     "reveal.chest": "Chest: {{name}}",
     "reveal.finds": "Finds: {{name}}",

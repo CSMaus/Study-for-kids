@@ -3,7 +3,8 @@ import { mountains } from "@/world/sky";
 import { blocked as castleBlocked } from "../castle/court";
 import { DRAGON_PERCH } from "../castle/data";
 import { CASTLE_AT } from "../place";
-import { BENCH, BENCHES, BLADES, CROWN, GAPS, LANTERN, LAWN, REACH, RING, SEEDS, TREES_APART, WOOD, WOOD_BLOOMS, WOOD_BUSHES, WOOD_TREES, WORLD_SEED, type Kind, type Vec2, type Vec3 } from "./data";
+import { BENCH, BENCHES, BLADES, CROWN, GAPS, LANTERN, LAWN, REACH, RING, RIVER, SEEDS, TREES_APART, WOOD, WOOD_BLOOMS, WOOD_BUSHES, WOOD_TREES, WORLD_SEED, type Kind, type Vec2, type Vec3 } from "./data";
+import { bridgesOf, type Bridge } from "./river";
 import { gapBetween, pathAt, pathCells, pathLength, type Box, type Cell } from "./route";
 
 /**
@@ -22,7 +23,8 @@ export type BenchPiece = { name: string; mat: "plank" | "log"; at: Vec3; size: V
 export type Bench = { box: Box; pieces: BenchPiece[]; seat: { at: Vec3; facing: Vec2 } };
 export type Lantern = { at: Vec2 };
 export type Blade = { at: Vec3; height: number; lean: Vec3; shade: number };
-export type SitePlan = { cells: Cell[]; trees: Tree[]; bushes: Bush[]; blooms: Bloom[]; benches: Bench[]; lanterns: Lantern[]; blades: Blade[]; things: Thing[] };
+/** `cells` are the tiles of the path that are laid: where a bridge carries the path, its deck is the way and no tile lies under it */
+export type SitePlan = { cells: Cell[]; trees: Tree[]; bushes: Bush[]; blooms: Bloom[]; benches: Bench[]; lanterns: Lantern[]; blades: Blade[]; bridges: Bridge[]; things: Thing[] };
 
 const GRID = 4;
 const NEAR = 3;
@@ -96,7 +98,12 @@ export const castleAt = (x: number, z: number, r: number): boolean => castleBloc
 /** a bench by the path at a fraction of its length: set off to the side far enough that it keeps its gap from the tiles, its seat toward the path, its back away from it */
 function benchAt(fraction: number, side: -1 | 1, ground: Ground): Bench | null {
   const { at, along } = pathAt(fraction);
-  const alongZ = Math.abs(along[1]) >= Math.abs(along[0]);
+  // the bench lies along the way the path goes there (north or west); where the path goes aslant and that side has no place (the river, the meadow), it is tried the other way
+  const first = Math.abs(along[1]) >= Math.abs(along[0]);
+  return benchAlong(at, first, side, ground) ?? benchAlong(at, !first, side, ground);
+}
+
+function benchAlong(at: Vec2, alongZ: boolean, side: -1 | 1, ground: Ground): Bench | null {
   const facing: Vec2 = alongZ ? [-side, 0] : [0, -side];
   const [long, short] = [BENCH.length, BENCH.depth];
   for (let off = 1.5; off < 6; off += 0.25) {
@@ -238,8 +245,13 @@ function bladesOf(ground: Ground, rng: () => number): Blade[] {
 /** the whole ground of the site for a seed: the path's tiles first, then the benches and lanterns, then the wood, then the ring round the castle, then the grass */
 export function sitePlan(seed: number = SEEDS.wood): SitePlan {
   const ground = new Ground();
-  const cells = pathCells();
-  for (const [x, z] of cells) ground.add("path", { x0: x - 0.5, x1: x + 0.5, z0: z - 0.5, z1: z + 0.5 });
+  // the river and its bridges are on the ground before anything is put: every kind keeps its gap from the water (its bank) and from a bridge
+  const bridges = bridgesOf();
+  for (const r of RIVER) ground.add("water", r);
+  for (const b of bridges) ground.add("bridge", b.deck);
+  const path = pathCells();
+  for (const [x, z] of path) ground.add("path", { x0: x - 0.5, x1: x + 0.5, z0: z - 0.5, z1: z + 0.5 });
+  const cells = path.filter(([x, z]) => !bridges.some((b) => x > b.deck.x0 && x < b.deck.x1 && z > b.deck.z0 && z < b.deck.z1));
   const benches: Bench[] = [];
   for (const b of BENCHES) {
     const bench = benchAt(b.at, b.side, ground);
@@ -251,5 +263,5 @@ export function sitePlan(seed: number = SEEDS.wood): SitePlan {
   const wood = woodOf(ground, makeRng(seed));
   const ring = ringOf(ground, makeRng(seed + SEEDS.ring));
   const blades = bladesOf(ground, makeRng(seed + SEEDS.ring + SEEDS.wood));
-  return { cells, trees: [...wood.trees, ...ring.trees], bushes: wood.bushes, blooms: [...wood.blooms, ...ring.blooms], benches, lanterns, blades, things: ground.things };
+  return { cells, trees: [...wood.trees, ...ring.trees], bushes: wood.bushes, blooms: [...wood.blooms, ...ring.blooms], benches, lanterns, blades, bridges, things: ground.things };
 }

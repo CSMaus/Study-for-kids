@@ -5,6 +5,7 @@
     "walk.sealed": "The door is sealed",
     "walk.sit": "Sit",
     "walk.stand": "Stand up",
-    "walk.open": "Open"
+    "walk.open": "Open",
+    "walk.to.dragon": "To the dragon"
   }
 }

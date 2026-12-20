@@ -12,7 +12,7 @@ import { makeRng, seedOf } from "./rng";
 export const TILE = 16;
 export type Pixels = Uint8Array;
 
-export const MATERIALS = ["grass", "earth", "stone", "planks", "log", "leaves", "roofPink", "roofBlue", "door", "window", "slab", "lid", "chest", "plaster", "doorLeaf", "pathTile", "brick", "flowerBox", "porch", "blossom"] as const;
+export const MATERIALS = ["grass", "earth", "stone", "planks", "log", "leaves", "roofPink", "roofBlue", "door", "window", "slab", "lid", "chest", "plaster", "doorLeaf", "pathTile", "brick", "flowerBox", "porch", "blossom", "sand"] as const;
 export type MaterialId = (typeof MATERIALS)[number];
 export type Face = "top" | "side" | "bottom";
 
@@ -42,6 +42,7 @@ export const BORDER_STRENGTH: Record<string, number> = {
   "flowerBox.top": 0.6,
   porch: 0.65,
   blossom: 0.3,
+  sand: 0.35,
 };
 
 const OPAQUE = 255;
@@ -324,6 +325,15 @@ function porch(): Pixels {
   return px;
 }
 
+function sand(): Pixels {
+  // the sand of a sandbox: fine grains, a few darker ones in pairs and a few light ones alone, and a faint border, so a bed of sand reads block by block and is still one bed
+  const px = speckled(c(P.SAND), 8, "sand");
+  marks(px, c(P.SAND_DARK), [[2, 3], [3, 3], [9, 2], [13, 6], [14, 6], [5, 8], [10, 10], [11, 10], [3, 12], [7, 13], [12, 13]], 0.6);
+  marks(px, c(P.SAND_LIGHT), [[6, 4], [11, 5], [3, 7], [8, 9], [13, 11], [5, 13]], 0.9);
+  border(px, BORDER_STRENGTH.sand);
+  return px;
+}
+
 const PAINTERS: Record<string, () => Pixels> = {
   "grass.top": grassTop,
   "grass.cap": grassCap,
@@ -349,6 +359,7 @@ const PAINTERS: Record<string, () => Pixels> = {
   "flowerBox.top": flowerBoxTop,
   porch,
   blossom,
+  sand,
 };
 
 /** the names of every texture the world draws */

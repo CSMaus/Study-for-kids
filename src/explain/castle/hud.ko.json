@@ -1,0 +1,14 @@
+{
+  "lines": {
+    "map.open": "지도 열기",
+    "map.north": "북",
+    "place.world": "성 근처",
+    "place.village": "마을",
+    "place.sandbox": "모래 놀이터",
+    "place.river": "강가",
+    "time.day": "낮",
+    "time.night": "밤",
+    "goal.chest.here": "상자 열기",
+    "goal.chest.room": "상자가 기다려요: {{name}}"
+  }
+}

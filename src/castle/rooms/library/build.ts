@@ -21,7 +21,7 @@ export function build(b: Builder): void {
   buildSet(b);
   buildFinds(b);
 
-  /* ---------- the lights of the room: two at once (over the table, in the bay), three with the set (the fire, the table lamp, the floor lamp) ---------- */
+  /* ---------- the lights of the room: two at once (over the table, in the bay), two more with the set (the fire, the table lamp; the floor lamp with its shade was taken away, as no thing of a fairy tale) ---------- */
   const lamp = (layer: Layer, x: number, y: number, z: number, color: number, reach: number, weight: number) => {
     b.into(layer).as("lights");
     b.light(x, y, z, color, reach, weight);
@@ -30,7 +30,6 @@ export function build(b: Builder): void {
   lamp("always", 0, 4.4, -6.6, C.LAMP_CEILING, 12, 0.4);
   lamp("set", -9.8, 1.6, 4.6, C.LAMP_FIRE, 14, 0.8);
   lamp("set", 0, 2.8, 0.6, C.LAMP_WARM, 9, 0.5);
-  lamp("set", -6.4, 4, 7.3, C.LAMP_WARM, 9, 0.4);
 }
 
 /** the ladder against the north-west shelf: two rails and eight gold rungs; it is a solid as the box it leans in (its foot to its top) */

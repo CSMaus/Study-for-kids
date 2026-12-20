@@ -1,0 +1,72 @@
+import { CASTLE_AT, CASTLE_HALF, GATE_OFFSET_Z, toWorld } from "@/castle/outer/place";
+import { SIGN } from "@/castle/outer/site/data";
+import type { Progress } from "@/lessons/engine";
+import { HOUSE_WHICH, PLOTS, layoutOf, siteSizeOf, type HouseWhich } from "@/lessons/topics/plots";
+import { SIGN_OUT } from "@/world/vocabulary";
+
+/**
+ * the signs of the world the hero can come up to in the walk (the signs on posts): the sign in front of each site of the village, whose task builds the house of that site, and the sign of
+ * the castle, whose task builds the next step of the castle. the places are the ones the pictures are drawn at: a site's sign stands in front of its plot (world/vocabulary.ts), the castle's
+ * in the middle of the future hall (castle/outer/site/data.ts). the castle's sign goes when the hall is built, so the castle is also asked for on the road in front of its gate.
+ */
+export type WorldSign = { kind: "castle"; id: string; x: number; z: number; reach: number } | { kind: "house"; id: string; plot: string; which: HouseWhich; x: number; z: number; reach: number };
+
+/** how near the hero stands to a sign to read it, in blocks: by a sign of a site, by the sign of the castle (it is large), on the road at the gate */
+export const SIGN_REACH = { house: 2.6, castle: 4.5, gate: 5 } as const;
+/** how far south of the gate the place on the road is where the castle is asked for (past the moat) */
+const GATE_ROAD = 13;
+
+export function signsOf(progress: Progress): WorldSign[] {
+  const layout = layoutOf(siteSizeOf(progress));
+  const signs: WorldSign[] = [];
+  PLOTS.forEach((plot, row) => {
+    for (const which of HOUSE_WHICH) {
+      const [x, z] = layout.site(row, which);
+      signs.push({ kind: "house", id: `house.${plot.id}.${which}`, plot: plot.id, which, x, z: z + layout.size[1] / 2 + SIGN_OUT, reach: SIGN_REACH.house });
+    }
+  });
+  const [sx, sz] = toWorld(SIGN.at[0], SIGN.at[1]);
+  signs.push({ kind: "castle", id: "castle.sign", x: sx, z: sz, reach: SIGN_REACH.castle });
+  const [gx, gz] = toWorld(0, GATE_OFFSET_Z + GATE_ROAD);
+  signs.push({ kind: "castle", id: "castle.gate", x: gx, z: gz, reach: SIGN_REACH.gate });
+  return signs;
+}
+
+/** how far round a site of the village a press in the view from above still means that site, in blocks */
+const SITE_ROUND = 1.5;
+
+/**
+ * what a press on the ground means in the view from above: the site of the village the point lies on (its house is built there, or stands there already), or the castle when the point
+ * lies on the ground of the castle; null for any other ground
+ */
+export function spotAt(progress: Progress, x: number, z: number): WorldSign | null {
+  const signs = signsOf(progress);
+  const layout = layoutOf(siteSizeOf(progress));
+  let row = 0;
+  for (const plot of PLOTS) {
+    for (const which of HOUSE_WHICH) {
+      const [sx, sz] = layout.site(row, which);
+      if (Math.abs(x - sx) <= layout.size[0] / 2 + SITE_ROUND && Math.abs(z - sz) <= layout.size[1] / 2 + SITE_ROUND) return signs.find((sign) => sign.id === `house.${plot.id}.${which}`) ?? null;
+    }
+    row += 1;
+  }
+  if (Math.abs(x - CASTLE_AT.x) <= CASTLE_HALF.x && Math.abs(z - CASTLE_AT.z) <= CASTLE_HALF.z) return castleSpot(signs);
+  return null;
+}
+
+/** the castle as a thing to build: the sign of the castle */
+export const castleSpot = (signs: readonly WorldSign[]): WorldSign | null => signs.find((sign) => sign.id === "castle.sign") ?? null;
+
+/** the sign the hero stands at: the nearest one within its reach, or none */
+export function signNear(signs: readonly WorldSign[], x: number, z: number): WorldSign | null {
+  let best: WorldSign | null = null;
+  let least = Infinity;
+  for (const sign of signs) {
+    const far = Math.hypot(sign.x - x, sign.z - z);
+    if (far <= sign.reach && far < least) {
+      best = sign;
+      least = far;
+    }
+  }
+  return best;
+}

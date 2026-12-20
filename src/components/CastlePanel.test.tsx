@@ -135,6 +135,40 @@ describe("The panel of the castle", () => {
     expect(document.querySelector('[data-castle="next"]')).not.toBeNull();
   });
 
+  it("shows the child the story of a step and no button to build until the story is answered right", () => {
+    const open = vi.fn();
+    const task = { key: "moat", method: "add", numbers: { a: 8, b: 7 }, answer: 15 } as const;
+    render(<CastlePanel {...props({ mode: "play", offer: { kind: "story", task }, onNext: open })} />);
+    const story = () => document.querySelector('[data-slot="castle-task"]') as HTMLElement;
+    expect(story().querySelector('[data-part="story"]')?.textContent).toBe("Строители кладут террасу у рва. Привезли 8 серых камней и 7 белых.");
+    expect(story().querySelector('[data-part="question"]')?.textContent).toBe("Сколько всего камней привезли?");
+    expect(document.querySelector('[data-castle="next"]')).toBeNull();
+    // a wrong number: the child is told, and nothing is built; the hint is asked for
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "14" } });
+    fireEvent.click(story().querySelector('[data-task="submit"]') as HTMLElement);
+    expect(story().textContent).toContain("Почти");
+    expect(document.querySelector('[data-castle="next"]')).toBeNull();
+    fireEvent.click(story().querySelector('[data-task="hint"]') as HTMLElement);
+    expect(story().querySelector('[data-part="hint"]')?.textContent).toContain("Сложи 8 и 7");
+    // the right number: the button that builds comes, and the press of it opens the step
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "15" } });
+    fireEvent.click(story().querySelector('[data-task="submit"]') as HTMLElement);
+    expect(story().textContent).toContain("Верно");
+    expect(open).not.toHaveBeenCalled();
+    fireEvent.click(document.querySelector('[data-castle="next"]') as HTMLElement);
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets the owner read the story with its hint and its answer, and walk on by the buttons", () => {
+    const task = { key: "moat", method: "add", numbers: { a: 8, b: 7 }, answer: 15 } as const;
+    render(<CastlePanel {...props({ offer: { kind: "story", task } })} />);
+    const story = document.querySelector('[data-slot="castle-task"]') as HTMLElement;
+    expect(story.dataset.phase).toBe("proof");
+    expect(story.querySelector('[data-part="answer"]')?.textContent).toBe("Ответ: 15");
+    expect(story.querySelector("input")).toBeNull();
+    expect(document.querySelector('[data-castle="next"]')?.textContent).toBe("Далее");
+  });
+
   it("is a region of the page with the name of the castle, so that all its content is in a landmark", () => {
     render(<CastlePanel {...props()} />);
     const region = screen.getByRole("region", { name: "Замок" });

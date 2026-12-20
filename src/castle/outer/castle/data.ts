@@ -80,6 +80,14 @@ export const FOOTPRINTS: readonly { x0: number; x1: number; z0: number; z1: numb
   { x0: 27, x1: 38, z0: -12, z1: 0 },
 ];
 
+/** the water of the moat: four stretches round the terrace, five blocks wide, that lie side by side and do not cover one another */
+export const MOAT_WATER: readonly { x0: number; x1: number; z0: number; z1: number }[] = [
+  { x0: -29, x1: 29, z0: -22, z1: -17 },
+  { x0: -29, x1: 29, z0: 17, z1: 22 },
+  { x0: -29, x1: -24, z0: -17, z1: 17 },
+  { x0: 24, x1: 29, z0: -17, z1: 17 },
+];
+
 /* ---------- how a part grows ---------- */
 /** the seconds a part takes to stand: more for a large one, never less than the first and never more than the last (11-EXTERIOR.md: three to five seconds at any size) */
 export const GROW_SECONDS = { least: 3, most: 5, pieces: 4000 } as const;

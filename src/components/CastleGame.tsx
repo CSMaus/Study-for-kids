@@ -1,21 +1,25 @@
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useId, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { GameBook, GameChoice, GameCorner, GameCover, GameHelp, GameItem, GameKey, GameKeys, GameOption, GamePage, GamePet, GameRow, GameScrim, GameSlider, GameSwitch, GameText, GameTitle, GameToast, GameTouch } from "@kit/components/game-menu";
+import { GameWheel, type GameIconName } from "@kit/components/game-menu";
+import { GameAim, GameBook, GameChoice, GameClose, GameCover, GameHelp, GameHud, GameIcon, GameItem, GameKey, GameKeys, GameOption, GameMain, GamePage, GameRound, GameRow, GameScrim, GameSlider, GameSwitch, GameText, GameTitle, GameToast, GameTouch } from "@kit/components/game-menu";
 import { noticeOf } from "@/castle/state/notice";
 import type { CastleState } from "@/castle/types";
 import { lineText } from "@/explain/texts";
-import { labelsOf, shownActions } from "@/game/actions";
+import { keyLabel, labelsOf, shownActions, type ActionId } from "@/game/actions";
 import type { Game } from "@/game/game";
-import { isPlaying, type GameInput } from "@/game/machine";
-import { PAUSE_MENU, START_MENU, type MenuItem } from "@/game/menu";
+import { PAUSE_HOME, TASK, WHEEL, isPlaying, type GameInput } from "@/game/machine";
+import { PAUSE_MENU, START_MENU, WHEEL_MENU, type MenuItem } from "@/game/menu";
 import { optionTitle, shownSettings, titleOf, type SettingDef, type SettingValues } from "@/game/settings";
 import { canFullscreen, changeSetting, isTouch } from "@/lib/castleGame";
+import { startOver, type StartOver } from "@/lib/gameReset";
+import { LANGUAGES } from "@/lib/site";
 import type { CastleGame } from "@/lib/useCastleGame";
 
 /**
  * the screens the game of the castle has of its own (docs/story-pack-k2-cas-fix/20-MENU.md): the loading screen, the start screen, the pause as a book of two pages, the settings, the list of
- * the controls, the button of the pause in the corner. what a screen holds comes from the lists of data (src/game/menu.json, settings.json, actions.json) and its words from the approved file
+ * the controls, and in the walk the buttons in the corners (the menu, the map, the settings; 30-GAME-SCREEN.md, section 4). what a screen holds comes from the lists of data (src/game/menu.json, settings.json, actions.json) and its words from the approved file
  * `castle/game`; the look is the kit's (`game-menu`). the game itself is held by the page (src/lib/useCastleGame.ts), and the rules of what comes after what are the machine's
  * (src/game/machine.ts): nothing here decides a state.
  */
@@ -27,7 +31,7 @@ type ItemsProps = { items: readonly MenuItem[]; game: Game; press: (input: GameI
 /** the items of a menu, from its list: each says on the bus that the pointer came over it and that it was pressed, and sends the game what its line of data says */
 function Items({ items, game, press, page, owner, labelOf, idOf }: ItemsProps) {
   const inputOf = (item: MenuItem): GameInput =>
-    item.do === "play" ? { type: "play" } : item.do === "resume" ? { type: "resume" } : item.do === "overview" ? { type: "overview", owner } : item.do === "exit" ? { type: "exit" } : { type: "open", page: item.page ?? "" };
+    item.do === "play" ? { type: "play" } : item.do === "overview" ? { type: "overview", owner } : { type: "open", page: item.page ?? "" };
   return (
     <>
       {items.map((item) => {
@@ -44,7 +48,8 @@ function Items({ items, game, press, page, owner, labelOf, idOf }: ItemsProps) {
               press(inputOf(item));
             }}
           >
-            {labelOf?.(item) ?? say(item.id)}
+            {item.icon && !item.main ? <GameIcon name={item.icon as GameIconName} /> : null}
+            <span>{labelOf?.(item) ?? say(item.id)}</span>
           </GameItem>
         );
       })}
@@ -53,6 +58,23 @@ function Items({ items, game, press, page, owner, labelOf, idOf }: ItemsProps) {
 }
 
 /** the settings: what the list of data shows on this device, each with the control of its kind; a change acts at once and is kept */
+/** the language of the whole game: the one setting that is the app's own (it is kept with the app's settings and not with the game's), so it is the first row of the settings */
+function LanguageRow() {
+  const { i18n } = useTranslation();
+  const labelId = useId();
+  return (
+    <GameRow label={say("settings.language")} labelId={labelId} stacked>
+      <GameChoice aria-labelledby={labelId}>
+        {LANGUAGES.map((language) => (
+          <GameOption key={language.code} data-setting={`language.${language.code}`} lang={language.code} chosen={i18n.language === language.code} onClick={() => void i18n.changeLanguage(language.code)}>
+            {language.name}
+          </GameOption>
+        ))}
+      </GameChoice>
+    </GameRow>
+  );
+}
+
 function SettingsPage({ game, settings }: { game: Game; settings: SettingValues }) {
   const base = useId();
   const [helped, setHelped] = useState<string | null>(null);
@@ -65,6 +87,7 @@ function SettingsPage({ game, settings }: { game: Game; settings: SettingValues 
   return (
     <>
       <GameTitle>{say("settings.title")}</GameTitle>
+      <LanguageRow />
       {shown.map((def) => {
         const labelId = `${base}-${def.id}`;
         const title = say(titleOf(def, touch));
@@ -104,6 +127,21 @@ function SettingsPage({ game, settings }: { game: Game; settings: SettingValues 
   );
 }
 
+/** the actions that have a button of their own on the screen of the walk, with the icon of that button: the list of the controls draws the same icon by them */
+const HUD_ICONS: Partial<Record<string, GameIconName>> = { pause: "menu", map: "map", wheel: "wheel" };
+/** on a touch screen each gesture has its picture: the stick, a finger drawn across, two fingers pinched, and the buttons of the screen with their own icons */
+const TOUCH_ICONS: Partial<Record<string, GameIconName>> = {
+  stick: "stick",
+  "stick.far": "stick",
+  drag: "drag",
+  pinch: "pinch",
+  "button.jump": "jump",
+  "button.act": "act",
+  "button.pause": "menu",
+  "button.wheel": "wheel",
+  "button.map": "map",
+};
+
 /** the list of the controls, from the list of actions: on a screen with keys the keys of each action, on a screen that is touched the picture of how a finger does it */
 function ControlsPage() {
   const touch = isTouch();
@@ -114,9 +152,12 @@ function ControlsPage() {
         {shownActions(touch).map((action) => (
           <GameKeys key={action.id} data-action={action.id} label={say(`action.${action.id}`)}>
             {touch ? (
-              <GameTouch kind={action.touch ?? ""}>{say(`how.${action.touch}`)}</GameTouch>
+              <GameTouch kind={action.touch ?? ""} icon={TOUCH_ICONS[action.touch ?? ""]}>
+                {say(`how.${action.touch}`)}
+              </GameTouch>
             ) : (
               <>
+                {HUD_ICONS[action.id] ? <GameIcon name={HUD_ICONS[action.id]!} /> : null}
                 {labelsOf(action).map((label) => (
                   <GameKey key={label}>{label}</GameKey>
                 ))}
@@ -126,6 +167,73 @@ function ControlsPage() {
           </GameKeys>
         ))}
       </div>
+    </>
+  );
+}
+
+/** how the game is played, in four short lines (what it is, where to begin, the view from above, the menu), and under them the list of the controls */
+function HowPage() {
+  return (
+    <>
+      <GameTitle>{say("how.title")}</GameTitle>
+      {["how.what", "how.start", "how.build", "how.menu"].map((id) => (
+        <GameText key={id} data-how={id}>
+          {say(id)}
+        </GameText>
+      ))}
+      <ControlsPage />
+    </>
+  );
+}
+
+const STARTS: readonly StartOver[] = ["all", "houses", "castle"];
+
+/**
+ * the saves: the game keeps itself, and here it is begun again, the whole of it, the houses of the village alone or the castle alone. a start over is asked twice (the button, then "yes"),
+ * and when it is done the page is loaded again, so every part of it reads the new record from the beginning.
+ */
+function SavesPage({ game }: { game: Game }) {
+  const [asked, setAsked] = useState<StartOver | null>(null);
+  const navigate = useNavigate();
+  const done = (what: StartOver) => {
+    game.bus.emit({ type: "menu.press", id: `saves.${what}.sure` });
+    if (startOver(what)) window.location.reload();
+  };
+  return (
+    <>
+      <GameTitle>{say("saves.title")}</GameTitle>
+      <GameText>{say("saves.note")}</GameText>
+      {STARTS.map((what) => (
+        <GameRow key={what} label={say(`saves.${what}.note`)} stacked>
+          {asked === what ? (
+            <GameChoice>
+              <GameOption data-game={`saves.${what}.sure`} chosen onClick={() => done(what)}>
+                {say("saves.sure")}
+              </GameOption>
+              <GameOption data-game="saves.cancel" chosen={false} onClick={() => setAsked(null)}>
+                {say("saves.cancel")}
+              </GameOption>
+            </GameChoice>
+          ) : (
+            <GameChoice>
+              <GameOption data-game={`saves.${what}`} chosen={false} onClick={() => setAsked(what)}>
+                {say(`saves.${what}`)}
+              </GameOption>
+            </GameChoice>
+          )}
+        </GameRow>
+      ))}
+      {/* the two pages that are for a grown-up: the file of the save (to carry it to another device) and the page for grown-ups */}
+      <GameRow label={say("saves.more")} stacked>
+        <GameChoice>
+          <GameOption data-game="saves.file" chosen={false} onClick={() => void navigate({ to: "/save" })}>
+            {say("saves.file")}
+          </GameOption>
+          <GameOption data-game="saves.grownup" chosen={false} onClick={() => void navigate({ to: "/grownup" })}>
+            {say("saves.grownup")}
+          </GameOption>
+        </GameChoice>
+      </GameRow>
     </>
   );
 }
@@ -160,10 +268,12 @@ export type CastleGameMenusProps = {
   owner: boolean;
   /** the page "map" of the pause: the plan of the rooms, made by the page of the castle */
   map: ReactNode;
+  /** the hero stands outside the castle: the map of the menu is the world's, not the plan of the rooms */
+  world: boolean;
 };
 
 /** the game's own screens for the state it is in: the loading screen, the start screen, the pause; and in the walk the button of the pause in the corner */
-export function CastleGameMenus({ castle, owner, map }: CastleGameMenusProps) {
+export function CastleGameMenus({ castle, owner, map, world }: CastleGameMenusProps) {
   // the words are read when the screen is drawn, so a change of the language draws it again
   useTranslation();
   const { state, settings, press, hold, hasSave } = castle;
@@ -186,74 +296,116 @@ export function CastleGameMenus({ castle, owner, map }: CastleGameMenusProps) {
     );
   }
 
-  if (state.id === "start") {
+  // the task of a sign is shown by the signs of the walk (CastleSigns), at the foot of the screen, with no menu over the picture
+  if (state.id === "pause" && state.page === TASK) return null;
+
+  if (state.id === "pause" && state.page === WHEEL) {
+    // the quick menu: a circle round the hero, "continue" in its middle; what an item opens is a sheet of the menu
+    const night = settings.time === "night";
     return (
-      <>
-        <GameCover kind="start" />
-        <GameBook data-game="start" role="group" aria-label={say("game.title")}>
-          <GamePage side="left">
-            <GameTitle size="large">{say("game.title")}</GameTitle>
-            <Items
-              items={START_MENU}
-              game={game}
-              press={press}
-              page={state.page}
-              owner={owner}
-              idOf={(item) => (item.do === "play" && hasSave ? "start.continue" : item.id)}
-              labelOf={(item) => say(item.do === "play" && hasSave ? "start.continue" : item.id)}
-            />
-          </GamePage>
-          {state.page === "settings" ? (
-            <GamePage side="right" data-game="settings">
-              <SettingsPage game={game} settings={settings} />
-              {back}
-            </GamePage>
-          ) : (
-            <GamePage side="right" wide>
-              <div>
-                <GamePet kind="rabbit" data-size="large" />
-                <GamePet kind="cat" data-size="large" />
-              </div>
-              <GameText>{say("start.line")}</GameText>
-            </GamePage>
-          )}
-        </GameBook>
-      </>
+      <GameWheel
+        data-game="wheel"
+        aria-label={say("wheel.title")}
+        things={WHEEL_MENU.map((item) => ({ id: item.id, label: say(item.id), icon: item.setting === "time" ? (night ? "night" : "day") : ((item.icon ?? "menu") as GameIconName) }))}
+        onClose={() => press({ type: "wheel" })}
+        onPick={(id) => {
+          const item = WHEEL_MENU.find((one) => one.id === id);
+          if (!item) return;
+          game.bus.emit({ type: "menu.press", id: `wheel.${id}` });
+          if (item.do === "toggle") {
+            // a thing that turns a setting to its other value does it and the wheel goes: the change is seen in the game at once
+            if (item.setting === "camera") changeSetting(game, "camera", settings.camera === "first" ? "third" : "first");
+            else changeSetting(game, "time", night ? "day" : "night");
+            press({ type: "wheel" });
+          } else if (item.do === "overview") press({ type: "overview", owner });
+          else if (item.do === "menu") press({ type: "menu" });
+          else press({ type: "open", page: item.page ?? "" });
+        }}
+      />
     );
   }
 
-  if (state.id === "pause") {
+  if (state.id === "start" || state.id === "pause") {
+    // one menu: on the start screen it stands over the picture of the castle, and over the game (Escape) over the walk as it was left. the first item goes on with the game there
+    const over = state.id === "pause";
+    const page = over ? (state.page === PAUSE_HOME ? null : state.page) : state.page;
+    const going = over || hasSave;
     return (
       <>
-        <GameScrim />
-        <GameBook data-game="pause" role="dialog" aria-label={say("pause.title")}>
-          <GamePage side="left">
-            <GameTitle>{say("pause.title")}</GameTitle>
-            <Items items={PAUSE_MENU} game={game} press={press} page={state.page} owner={owner} />
-          </GamePage>
-          <GamePage side="right" data-page={state.page} data-game={state.page === "controls" || state.page === "map" ? undefined : "settings"}>
-            {state.page === "controls" ? (
-              <ControlsPage />
-            ) : state.page === "map" ? (
-              <>
-                <GameTitle>{say("map.title")}</GameTitle>
-                {/* the way back stands over the map, so a low screen shows it without scrolling */}
-                {back}
-                {map}
-              </>
-            ) : (
-              <SettingsPage game={game} settings={settings} />
-            )}
-          </GamePage>
-          <GamePet kind="rabbit" />
-          <GamePet kind="cat" />
-        </GameBook>
+        {over ? <GameScrim /> : <GameCover kind="start" />}
+        {/* the name of the game and the items in a column over the picture; what an item opens is a sheet of glass beside it */}
+        {/* data-open: a section is open; on a narrow screen it takes the place of the menu, as one goes into a section of a menu, and the cross goes back out */}
+        <GameMain data-game={over ? "pause" : "start"} data-beside={page === "map" && world ? "map" : undefined} data-open={page ? "" : undefined} role="group" aria-label={say("game.title")}>
+          <GameTitle size="large">{say("game.title")}</GameTitle>
+          <GameText>{say("start.line")}</GameText>
+          <Items
+            items={over ? PAUSE_MENU : START_MENU}
+            game={game}
+            press={press}
+            page={page}
+            owner={owner}
+            idOf={(item) => (item.do === "play" && going ? "start.continue" : item.id)}
+            labelOf={(item) => say(item.do === "play" && going ? "start.continue" : item.id)}
+          />
+        </GameMain>
+        {page === "map" && world ? (
+          // outside the castle the map is the world's: a sheet of its own over the whole window, made by the page of the castle
+          map
+        ) : page ? (
+          <GameBook kind="sheet" data-game={over ? "pause.page" : "start.page"} role="dialog" aria-label={say(page === "map" ? "map.title" : page === "controls" ? "controls.title" : `start.${page}`)}>
+            <GameClose data-game="menu.back" aria-label={say("menu.back")} onClick={() => press({ type: "back" })} />
+            <GamePage side="right" data-page={page} data-game={page}>
+              {page === "settings" ? (
+                <SettingsPage game={game} settings={settings} />
+              ) : page === "how" ? (
+                <HowPage />
+              ) : page === "controls" ? (
+                <ControlsPage />
+              ) : page === "map" ? (
+                <>
+                  <GameTitle>{say("map.title")}</GameTitle>
+                  {map}
+                </>
+              ) : (
+                <SavesPage game={game} />
+              )}
+            </GamePage>
+          </GameBook>
+        ) : null}
       </>
     );
   }
 
   if (isPlaying(state)) {
-    return <GameCorner data-game="pause.button" aria-label={say("pause.button")} onClick={() => press({ type: "pause" })} />;
+    // a button with a key says the key only where there are keys
+    const key = (id: ActionId) => (isTouch() ? null : keyLabel(id));
+    return (
+      <>
+        <GameHud corner="top-left">
+          <GameRound data-game="pause.button" icon="menu" keyLabel={key("pause")} aria-label={say("pause.button")} onClick={() => press({ type: "pause" })} />
+        </GameHud>
+        <GameHud corner="top-right">
+          <GameRound
+            data-game="hud.map"
+            icon="map"
+            keyLabel={key("map")}
+            aria-label={say("action.map")}
+            onClick={() => {
+              press({ type: "pause" });
+              press({ type: "open", page: "map" });
+            }}
+          />
+          <GameRound
+            data-game="hud.wheel"
+            icon="wheel"
+            keyLabel={key("wheel")}
+            aria-label={say("action.wheel")}
+            onClick={() => press({ type: "wheel" })}
+          />
+        </GameHud>
+        <GameAim />
+      </>
+    );
   }
   return null;
 }

@@ -2,14 +2,22 @@ import { RouterProvider, createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
+import { storedCastle } from "@/lib/castle";
 import { emptyStored, useStore } from "@/lib/store";
 import { createAppRouter } from "@/router";
-import { toOverview } from "@/test/castleGame";
+import { pressCastle, toOverview } from "@/test/castleGame";
+import type { WorldProps } from "@/world/World";
 
-// the world is drawn by WebGL, which a test has not got
+// the world is drawn by WebGL, which a test has not got: what the page hands to it is kept, so a test presses the picture where the camera shows the castle
+const world = vi.hoisted(() => ({ props: null as WorldProps | null }));
 vi.mock("@/world/World", async () => {
   const { createElement } = await import("react");
-  return { World: (props: { label?: string }) => createElement("canvas", { role: "img", "aria-label": props.label }) };
+  return {
+    World: (props: WorldProps) => {
+      world.props = props;
+      return createElement("canvas", { role: "img", "aria-label": props.label });
+    },
+  };
 });
 
 // the plan puts a task to the moat, whose file is not there
@@ -24,7 +32,7 @@ async function open(path: string) {
     render(<RouterProvider router={router} />);
     await router.load();
   });
-  // the child's page opens on the start screen of the game: the panel is one press from it
+  // the child's page opens on the start screen of the game: the view from above is one press from it (the owner's view, with its panel, opens at once)
   await toOverview();
   return router;
 }
@@ -37,6 +45,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   cleanup();
+  world.props = null;
   await act(() => i18n.changeLanguage("ru"));
   window.localStorage.clear();
   useStore.setState(emptyStored());
@@ -57,11 +66,23 @@ describe("A step whose file of the task is not read", () => {
     expect(document.querySelector('[data-part="details"]')).toBeNull();
   });
 
-  it("shows the child the button and nothing else", async () => {
+  it("shows the child the button and nothing else, when the castle is pressed in the view from above", async () => {
     await open("/castle");
-    expect(document.querySelector('[data-castle="next"]')).not.toBeNull();
+    await vi.waitFor(() => expect(world.props?.driver).toBeTruthy(), { timeout: 8000 });
+    await pressCastle(world.props?.driver);
+    // the task of the step is the button that builds, with no story to answer and no word about the file
+    const dialog = document.querySelector('[data-game="sign.dialog"]') as HTMLElement;
+    expect(dialog.querySelector('[data-castle="next"]')).not.toBeNull();
+    expect(dialog.querySelector('[data-slot="castle-task"]')).toBeNull();
     expect(document.querySelector('[data-part="details"]')).toBeNull();
     expect(document.querySelector('[data-part="adult-notice"]')).toBeNull();
-    expect(document.querySelector('[data-slot="castle"]')?.textContent).not.toContain("не прочитан");
+    expect(document.body.textContent).not.toContain("не прочитан");
+    // and the button builds the step
+    await act(async () => {
+      (dialog.querySelector('[data-castle="next"]') as HTMLButtonElement).click();
+    });
+    expect(storedCastle().built.length).toBeGreaterThan(0);
+    // the dialogue stays with the next step's task, with no "build" before it
+    expect(document.querySelector('[data-game="sign.dialog"] [data-castle="aim"]')).toBeNull();
   });
 });

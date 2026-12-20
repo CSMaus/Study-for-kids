@@ -86,7 +86,7 @@ const press = (name: string) => act(() => void fireEvent.click(screen.getByRole(
 
 describe("The village", () => {
   it("is the world with the plots of the themes beside a list of the same themes, and a way to the sandbox", async () => {
-    await open("/");
+    await open("/village");
     expect(world.props?.camera).toBe("village");
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(ru.site.name);
     const list = screen.getByRole("navigation", { name: ru.village.plots });
@@ -97,7 +97,7 @@ describe("The village", () => {
   });
 
   it("hangs the number and the name of each theme over its plots, where the world says the point lands, and opens the theme on a press, by touch or by keyboard", async () => {
-    const router = await open("/");
+    const router = await open("/village");
     expect(world.props?.anchors?.map((a) => a.id)).toEqual(["addition", "multiplication"]);
     // nothing hangs until the world has said where the points land on the screen
     expect(document.querySelectorAll('[data-slot="stage-label"]')).toHaveLength(0);
@@ -119,7 +119,7 @@ describe("The village", () => {
   });
 
   it("names the themes over the plots in every language, and every label is a button with a name", async () => {
-    await open("/");
+    await open("/village");
     await act(async () =>
       world.props?.onAnchors?.([
         { id: "addition", x: 10, y: 10, visible: true },
@@ -134,32 +134,32 @@ describe("The village", () => {
   });
 
   it("shows every plot marked and empty, and two lawns for the next themes, before anything is built", async () => {
-    await open("/");
+    await open("/village");
     const plots = (shown() as { word: string; id: string; state: string }[]).filter((w) => w.word === "plot");
     expect(plots.map((p) => `${p.id}:${p.state}`)).toEqual(["addition:empty", "addition:empty", "multiplication:empty", "multiplication:empty", "lawn-3:lawn", "lawn-4:lawn"]);
     expect(shownScene().items.some((i) => i.kind === "block")).toBe(false);
   });
 
   it("has no night button, no lock, no count of days, no score, while nothing is built", async () => {
-    await open("/");
+    await open("/village");
     expect(screen.queryByRole("button", { name: ru.village.night })).toBeNull();
     expect(document.querySelector('[data-slot="side"]')?.textContent).not.toMatch(/\d+ (дн|очк|балл)/);
     expect(document.querySelectorAll("[disabled], [aria-disabled='true']")).toHaveLength(0);
   });
 
   it("opens the page of a theme on a touch of its plot, on either of its sites, and nothing on a lawn, the ground or a thing", async () => {
-    const router = await open("/");
+    const router = await open("/village");
     await tap({ kind: "plot", id: "lawn-3" });
     await tap({ kind: "ground", cell: [0, 0] });
     await tap({ kind: "item", key: "block:stone:0,1,0", cell: [0, 0], normal: [0, 1, 0] });
-    expect(router.state.location.pathname).toBe("/");
+    expect(router.state.location.pathname).toBe("/village");
     await tap({ kind: "plot", id: "multiplication" });
     expect(router.state.location.pathname).toBe("/topics/multiplication");
   });
 
   it("shows the house of the topic the child built, from the record, on the site of its house, and the other site and the other plot empty", async () => {
     keepProgress(finished(["addition/house/a?5", "house", 5]));
-    await open("/");
+    await open("/village");
     const scene = shownScene();
     const blocks = scene.items.filter((i) => i.kind === "block");
     expect(blocks.length).toBeGreaterThan(0);
@@ -173,25 +173,26 @@ describe("The village", () => {
 
   it("shows a house whose record holds the list of examples it was made of, and reads that list with it", async () => {
     keepProgress({ ...emptyProgress(), done: { "addition/house/a?5": { form: "house", seed: 5, examples: [{ key: "x:1", hinted: false }] } } });
-    await open("/");
+    await open("/village");
     expect(builtOf(useStore.getState().progress[PROGRESS_NAME] as Progress, PLOTS[0])).toEqual([{ which: "a", seed: 5, examples: ["x:1"] }]);
     expect(shownScene().items.some((i) => i.kind === "block")).toBe(true);
   });
 
-  it("brings the cats of the reward by night, one to a house built, and takes them away by day", async () => {
+  it("seats the cats of the reward by the houses built, one to a house, by day and by night", async () => {
     keepProgress(finished(["addition/house/a?5", "house", 5], ["multiplication/house/b?8", "house", 8]));
-    await open("/");
-    expect(shownScene().items.filter((i) => i.kind === "reward")).toHaveLength(0);
+    await open("/village");
+    expect(shownScene().items.filter((i) => i.kind === "reward")).toHaveLength(2);
+    expect(shownScene().night).toBe(false);
     await press(ru.village.night);
     expect(shownScene().items.filter((i) => i.kind === "reward")).toHaveLength(2);
     expect(shownScene().night).toBe(true);
     await press(ru.village.day);
-    expect(shownScene().items.filter((i) => i.kind === "reward")).toHaveLength(0);
+    expect(shownScene().items.filter((i) => i.kind === "reward")).toHaveLength(2);
   });
 
   it("shows the same village the next day: the record is all it is made of", async () => {
     keepProgress(finished(["addition/house/a?5", "house", 5], ["multiplication/house/b?8", "house", 8]));
-    await open("/");
+    await open("/village");
     const today = JSON.stringify(shown());
     cleanup();
     world.props = null;
@@ -199,16 +200,16 @@ describe("The village", () => {
     useStore.setState(emptyStored());
     expect(useStore.getState().progress).toEqual({});
     useStore.setState(loadStored());
-    await open("/");
+    await open("/village");
     expect(JSON.stringify(shown())).toBe(today);
   });
 
   it("offers the night once a house is built, shows the village by night on a press and by day on the next, and no night is asked of the world before", async () => {
-    await open("/");
+    await open("/village");
     expect(world.props?.night).toBe(false);
     cleanup();
     keepProgress(finished(["multiplication/house/a?2", "house", 2]));
-    await open("/");
+    await open("/village");
     expect(world.props?.night).toBe(false);
     await press(ru.village.night);
     expect(world.props?.night).toBe(true);
@@ -220,7 +221,7 @@ describe("The village", () => {
 
   it("passes the reader's wish for less motion to the world", async () => {
     await act(async () => useStore.getState().setReducedMotion(true));
-    await open("/");
+    await open("/village");
     expect(world.props?.reducedMotion).toBe(true);
   });
 
@@ -228,7 +229,7 @@ describe("The village", () => {
     const drawing = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = (() => null) as typeof drawing;
     try {
-      const router = await open("/");
+      const router = await open("/village");
       expect(screen.getByRole("region", { name: ru.world.label }).textContent).toContain(ru.world.unavailable.title);
       const hrefs: string[] = [];
       for (const plot of PLOTS) {
@@ -237,7 +238,7 @@ describe("The village", () => {
         await router.load();
         expect(router.state.location.pathname).toBe(`/topics/${plot.id}`);
         for (const a of document.querySelectorAll('[data-slot="page"] a')) hrefs.push(a.getAttribute("href") as string);
-        await act(async () => void (await router.navigate({ to: "/" })));
+        await act(async () => void (await router.navigate({ to: "/village" })));
       }
       for (const wanted of ["/topics/addition/lesson", "/topics/subtraction/lesson", "/topics/multiplication/lesson", "/topics/addition/house/a", "/topics/addition/house/b", "/topics/multiplication/house/a", "/topics/multiplication/house/b"]) {
         expect(hrefs, wanted).toContain(wanted);
@@ -249,7 +250,7 @@ describe("The village", () => {
 
   it("is named in every language, with no key of the catalogue showing", async () => {
     keepProgress(finished(["addition/house/a?5", "house", 5]));
-    await open("/");
+    await open("/village");
     for (const { code } of LANGUAGES) {
       await act(() => i18n.changeLanguage(code));
       const text = document.querySelector('[data-slot="side"]')?.textContent ?? "";
@@ -547,11 +548,11 @@ describe("The pages for keyboards and readers", () => {
   };
 
   it("have no violation of accessibility: the village empty and built, a theme with its marks, the sandbox with a wall", async () => {
-    await open("/");
+    await open("/village");
     await check("village");
     cleanup();
     keepProgress(finished(["addition/lesson", "lesson", 1], ["addition/house/a?5", "house", 5]));
-    await open("/");
+    await open("/village");
     await check("village built");
     cleanup();
     await open("/topics/addition");
@@ -563,7 +564,7 @@ describe("The pages for keyboards and readers", () => {
   });
 
   it("reach every control of the sandbox and the way to every theme with the keyboard: each is a button or a link with a name, none is left out of the tab order", async () => {
-    for (const path of ["/", "/sandbox", "/topics/addition"]) {
+    for (const path of ["/village", "/sandbox", "/topics/addition"]) {
       await open(path);
       const controls = document.querySelectorAll('[data-slot="side"] a, [data-slot="side"] button, [data-slot="page"] a, [data-slot="page"] button');
       expect(controls.length, path).toBeGreaterThan(0);

@@ -4,7 +4,7 @@ import { bloom, bush, tree } from "./shapes";
 import type { MatId, Piece, Plan, Put } from "./plan";
 
 /**
- * the court (stage 17): the fountain, the two pink trees, the bushes and the blooms; and the ivy of stage 18 and the grass. the places that are chosen by chance
+ * the court (stage 17): the two pink trees, the bushes and the blooms; and the ivy of stage 18 and the grass. the places that are chosen by chance
  * (the blooms, the ivy, the blades) are chosen from a generator with a seed, one that is given, so a test can make a thousand courts and look at each. nothing
  * is put where a block stands, where another thing stands, or where a garden will be.
  */
@@ -18,18 +18,9 @@ export type Taken = { kind: "tree" | "bush" | "bloom"; x: number; z: number; rad
 /** stage 17: the court */
 export function buildYard(plan: Plan, rng: () => number): void {
   const put: Put = (m, x, y, z, sx, sy, sz, body) => plan.P(m, x, y, z, sx, sy, sz, body);
-  plan.into("yard").as("fountain");
-  // the prototype's ring (r 2.4, five blocks across and deep, the middle at z 8) fills the way from the gate to the vestibule's door, and leaves no room before the door for a child to come out on.
-  // this rim has the same middle and is three blocks across and two and a half deep, a rim of three quarters of a block round a basin: a way of 0.9 goes round it on both sides, and a place to stand
-  // lies between it and the porch
-  const fz = FOUNTAIN_Z;
-  const { x: rx, z: rz, rim } = FOUNTAIN_RIM;
-  plan.P("trim", 0, TY, fz + rz / 2 - rim / 2, rx, 1, rim);
-  plan.P("trim", 0, TY, fz - rz / 2 + rim / 2, rx, 1, rim);
-  for (const s of [-1, 1]) plan.P("trim", s * (rx / 2 - rim / 2), TY, fz, rim, 1, rz - 2 * rim);
-  plan.P("water", 0, TY - 0.4, fz, rx - 2 * rim, 1, rz - 2 * rim);
-  plan.P("trim", 0, TY, fz, 0.7, 2.4, 0.7);
-  plan.P("water", 0, TY + 2.4, fz, 1.3, 0.3, 1.3, false);
+  // the way from the gate to the vestibule's door is clear: the fountain that stood in the middle of it (the prototype's, at z 8) is taken away by the owner's word, so nothing stands
+  // before the door. the fountains of the castle are those of the two little gardens (build-annex.ts) and of the greenhouse
+  plan.into("yard");
   for (const t of TREES) {
     plan.as(`tree.${t[0]}`);
     tree(put, t[0], t[1], t[2], "leafPink", TY);
@@ -50,8 +41,6 @@ export function buildYard(plan: Plan, rng: () => number): void {
   }
 }
 
-const FOUNTAIN_Z = 8;
-const FOUNTAIN_RIM = { x: 3, z: 2.5, rim: 0.75 } as const;
 const BLOOM_TAKES = 0.25;
 /** the round of a garden, with its hedge and its lamps at the corners, which nothing of the court's is scattered in (the prototype kept 4.8 for blooms and 3.1 for blades, and its lamps stand 5.4 out) */
 const GARDEN_KEPT = 6.2;

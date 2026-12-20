@@ -1,0 +1,27 @@
+/* the picture behind the start screen of the game (game-backdrop.tsx): it lies over the ground of the cover and under the book of the menu (game-menu.css: the cover is layer 4, the book 6),
+   takes no press, and comes in softly when it is there. the colours are the game screen's ([data-slot="game"] gives --g-*); each has here the value it falls back to. */
+
+[data-slot="game-backdrop"] {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.4s ease-out;
+}
+[data-slot="game-backdrop"][data-ready] { opacity: 1; }
+
+/* the picture fills the window */
+[data-slot="game-backdrop"] > canvas { display: block; width: 100%; height: 100%; outline: none; }
+
+/* the dusk over the picture: the night's indigo rises from the bottom edge and closes in a little from the corners, so the book and its words are read against it; the top, where the
+   picture has what is to be seen, is left clear */
+[data-slot="game-backdrop"] > [data-part="shade"] {
+  position: absolute;
+  inset: 0;
+  /* the night's colour of the game screen (--g-night, #282360) at several strengths, written out so that every browser reads it */
+  background:
+    linear-gradient(to top, rgba(40, 35, 96, 0.78) 0, rgba(40, 35, 96, 0.34) 20%, rgba(40, 35, 96, 0) 46%),
+    radial-gradient(ellipse 85% 80% at 50% 38%, rgba(40, 35, 96, 0) 55%, rgba(40, 35, 96, 0.36) 100%);
+}

@@ -9,7 +9,7 @@ import { aheadOf, rightOf, type Walker } from "./walker";
  */
 
 export type Ray = { origin: Vec3; dir: Vec3 };
-export type Target = { kind: "seat" | "chest"; id: string; at: Vec3; radius: number };
+export type Target = { kind: "seat" | "chest" | "sign"; id: string; at: Vec3; radius: number };
 
 /** how high above the floor under it the middle of a seat, and of a chest, is for the ray */
 const SEAT_MIDDLE = 0.35;
@@ -68,6 +68,8 @@ export function targetsOf(place: Place): Target[] {
   return [
     ...place.seats.map((s): Target => ({ kind: "seat", id: s.id, at: [s.at[0], s.at[1] + SEAT_MIDDLE + s.height / 2, s.at[2]], radius: PICK_RADIUS })),
     ...place.chests.map((c): Target => ({ kind: "chest", id: c.id, at: [c.at[0], c.at[1] + CHEST_MIDDLE, c.at[2]], radius: CHEST_RADIUS })),
+    // a sign hangs on a wall: its own middle is what the ray is held against
+    ...(place.signs ?? []).map((s): Target => ({ kind: "sign", id: s.id, at: s.at, radius: PICK_RADIUS })),
   ];
 }
 

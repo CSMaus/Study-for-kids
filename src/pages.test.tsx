@@ -46,11 +46,15 @@ afterEach(async () => {
 });
 
 describe("The front page", () => {
-  it("is the village: the name of the site is its one heading, and the world has its place", async () => {
+  it("is the game: it opens on its start screen, with one heading, no bar of a site and no panel at the side", async () => {
     await open("/");
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(catalogue.site.name);
-    expect(document.querySelector('[data-slot="stage"] [data-slot="stage-world"]')).not.toBeNull();
-    expect(document.querySelector('[data-slot="stage"] [data-slot="side"]')).not.toBeNull();
+    await vi.waitFor(() => expect((document.querySelector('[data-slot="game"]') as HTMLElement | null)?.dataset.gameState).toBe("start"), { timeout: 20000 });
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(document.querySelector('[data-game="start.play"]')).not.toBeNull();
+    expect(document.querySelector('[data-slot="topbar"]')).toBeNull();
+    expect(document.querySelector('[data-slot="side"], [data-slot="task"]')).toBeNull();
+    // every page wears the look of the game
+    expect(document.documentElement.dataset.theme).toBe("game");
   });
 
   it("has the skip link to the content and the content to skip to", async () => {
@@ -64,7 +68,7 @@ describe("The front page", () => {
     await open("/");
     for (const { code } of LANGUAGES) {
       await act(() => i18n.changeLanguage(code));
-      expect(screen.getByRole("heading", { level: 1 }).textContent, code).toBe(i18n.t("site.name"));
+      expect(screen.getByRole("heading", { level: 1 }).textContent, code).toBe(i18n.t("nav.castle"));
       expect(screen.getByRole("link", { name: i18n.t("nav.skip") }), code).toBeTruthy();
       expect(document.documentElement.lang).toBe(code);
       expect(useStore.getState().settings.lang).toBe(code);
@@ -81,50 +85,54 @@ describe("The front page", () => {
   });
 });
 
-describe("The top bar", () => {
-  it("has the name of the site as a way home, the way in to the page for grown-ups, and the language", async () => {
-    await open("/");
-    const bar = document.querySelector('[data-slot="topbar"]') as HTMLElement;
-    expect(bar).not.toBeNull();
-    expect(bar.querySelector('[data-slot="topbar-brand"]')?.getAttribute("href")).toBe("/");
-    expect(bar.querySelector('[data-slot="topbar-brand"]')?.textContent).toBe(catalogue.site.name);
-    expect(screen.getByRole("link", { name: catalogue.nav.grownup }).getAttribute("href")).toBe("/grownup");
-    // the save has its own item beside it, and opens the page of the save
-    expect(screen.getByRole("link", { name: catalogue.nav.save }).getAttribute("href")).toBe("/save");
-    expect(screen.getByRole("combobox", { name: catalogue.nav.language })).toBeTruthy();
-    expect(screen.getByRole("navigation", { name: catalogue.nav.label })).toBeTruthy();
+describe("The game in place of the bar of a site", () => {
+  const game = () => document.querySelector('[data-slot="game"]') as HTMLElement | null;
+  const pressGame = async (id: string) => {
+    await act(async () => void fireEvent.click(document.querySelector(`[data-game="${id}"], [data-setting="${id}"]`) as HTMLElement));
+  };
+
+  it("has no bar of a site on any page, and on a page that is not the game's own screen one round button that leads to the main menu", async () => {
+    for (const path of ["/", "/grownup", "/save", "/topics/addition", "/sandbox"]) {
+      const router = await open(path);
+      expect(document.querySelector('[data-slot="topbar"]'), path).toBeNull();
+      const home = document.querySelector('[data-game="home"]') as HTMLElement | null;
+      expect(Boolean(home), path).toBe(path !== "/");
+      if (home) {
+        await act(async () => void fireEvent.click(home));
+        await vi.waitFor(() => expect(router.state.location.pathname).toBe("/"));
+      }
+      cleanup();
+    }
   });
 
-  it("changes the language of the whole page from its select, and keeps the choice", async () => {
+  it("changes the language of the whole game in its settings, and keeps the choice", async () => {
     await open("/");
-    const select = screen.getByRole("combobox", { name: catalogue.nav.language });
-    expect(Array.from((select as HTMLSelectElement).options).map((o) => o.value)).toEqual(LANGUAGES.map((l) => l.code));
-    await act(async () => {
-      fireEvent.change(select, { target: { value: "fr" } });
-    });
+    await vi.waitFor(() => expect(game()?.dataset.gameState).toBe("start"), { timeout: 20000 });
+    await pressGame("start.settings");
+    expect(LANGUAGES.map((l) => Boolean(document.querySelector(`[data-setting="language.${l.code}"]`)))).toEqual(LANGUAGES.map(() => true));
+    await pressGame("language.fr");
     expect(i18n.language).toBe("fr");
     expect(document.documentElement.lang).toBe("fr");
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(i18n.t("site.name"));
-    expect(screen.getByRole("link", { name: i18n.t("nav.grownup") })).toBeTruthy();
     expect(useStore.getState().settings.lang).toBe("fr");
   });
 
-  it("marks the page for grown-ups as the current one while the reader is on it", async () => {
-    await open("/grownup");
-    expect(screen.getByRole("link", { name: catalogue.nav.grownup }).getAttribute("aria-current")).toBe("page");
-  });
-
-  it("marks the page of the save as the current one while the reader is on it", async () => {
-    await open("/save");
-    expect(screen.getByRole("link", { name: catalogue.nav.save }).getAttribute("aria-current")).toBe("page");
-    expect(screen.getByRole("link", { name: catalogue.nav.grownup }).getAttribute("aria-current")).toBeNull();
+  it("leads from the saves of the main menu to the page of the save and to the page for grown-ups", async () => {
+    for (const [id, path] of [["saves.file", "/save"], ["saves.grownup", "/grownup"]]) {
+      const router = await open("/");
+      await vi.waitFor(() => expect(game()?.dataset.gameState).toBe("start"), { timeout: 20000 });
+      await pressGame("start.saves");
+      await pressGame(id);
+      await vi.waitFor(() => expect(router.state.location.pathname).toBe(path));
+      cleanup();
+    }
   });
 });
 
 describe("The addresses of the app", () => {
   /** each address, with the kind of page it shows: a world with a task, a world with a panel, a page of text, or the game of the castle, which has the whole window and opens on its start screen */
   const pages: [string, string][] = [
-    ["/", "side"],
+    ["/", "game"],
+    ["/village", "side"],
     ["/sandbox", "side"],
     ["/castle", "game"],
     ["/topics/addition", "page"],
@@ -218,7 +226,7 @@ describe("The states of a page", () => {
     await open("/nowhere/at/all");
     expect(screen.getByRole("heading", { name: catalogue.state.notFound.title })).toBeTruthy();
     expect(screen.getByRole("link", { name: catalogue.nav.village })).toBeTruthy();
-    expect(document.querySelector('[data-slot="topbar"]')).not.toBeNull();
+    expect(document.querySelector('[data-game="home"]')).not.toBeNull();
   });
 
   it("say that a page failed, keep the bar, and offer to try again and to go home", async () => {
@@ -252,7 +260,7 @@ describe("The states of a page", () => {
     const drawing = HTMLCanvasElement.prototype.getContext;
     HTMLCanvasElement.prototype.getContext = (() => null) as typeof drawing;
     try {
-      await open("/");
+      await open("/village");
       const world = screen.getByRole("region", { name: catalogue.world.label });
       expect(world.textContent).toContain(catalogue.world.unavailable.title);
       expect(world.textContent).toContain(catalogue.world.unavailable.text);

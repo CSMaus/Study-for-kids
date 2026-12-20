@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { CameraMode } from "@/castle/walk/camera";
 import { WalkView, type WalkOverlay, type WalkViewProps } from "@/castle/walk/WalkView";
 import type { WalkEvent } from "@/castle/walk/walker";
 import { isPlaying } from "@/game/machine";
 import { changeSetting, isTouch, useGameHold, useGameSnapshot } from "@/lib/castleGame";
+import { CastleMiniMap } from "./CastleMiniMap";
 import { CastleWalkFog, CastleWalkJump, CastleWalkMark, CastleWalkPad, CastleWalkSay, CastleWalkStick, CastleWalkSurface } from "./CastleWalkPad";
 
 /**
@@ -15,6 +16,9 @@ import { CastleWalkFog, CastleWalkJump, CastleWalkMark, CastleWalkPad, CastleWal
  * sensitivity, the view (behind the hero or in its head) is the setting "camera", which the key of the view changes too, and the walk tells the game what it needs of it: where the child is, how
  * to stand it up, that it sat down or stood up, and each step, jump and landing of the hero (on the bus, for the sound). a page with no game (a page of development) walks as before.
  */
+
+/** whether it is night in the walk, for the mark of the time on the small map (the controls are made by the walk, which hands them only its own things) */
+const NightContext = createContext(false);
 
 const viewOf = (value: unknown): CameraMode => (value === "first" ? "first" : "third");
 
@@ -39,6 +43,14 @@ function Overlay(o: WalkOverlay) {
     else setOwn(next);
   }, [hold, view]);
 
+  /* a press on the small map opens the large one: the pause, on its page of the map. a page with no game has no large map */
+  const night = useContext(NightContext);
+  const onMap = useCallback(() => {
+    if (!hold) return;
+    hold.game.send({ type: "pause" });
+    hold.game.send({ type: "open", page: "map" });
+  }, [hold]);
+
   /* the game is given the ways into the walk it needs, and they are taken back when the walk goes */
   useEffect(() => {
     if (!hold) return;
@@ -60,6 +72,8 @@ function Overlay(o: WalkOverlay) {
     <>
       <CastleWalkSurface control={o.controls} onTap={o.onTap} label={o.label} onPointer={o.onPointer} active={playing} sensitivity={sensitivity} inGame={hold !== null} onAct={o.onAct} onView={onView} />
       <CastleWalkMark mark={o.mark} />
+      {/* under the menu's page of the map the same map is shown large, when the hero is outside the castle: the map of the world */}
+      <CastleMiniMap map={o.map} night={night} shown={playing} onPress={onMap} />
       {/* while the hero sits it does not walk and does not jump: the circle and the button of the jump are away (X10) */}
       {sitting ? null : <CastleWalkStick control={o.controls} />}
       {sitting ? null : <CastleWalkJump control={o.controls} />}
@@ -81,5 +95,9 @@ export function CastleWalkScreen(props: Omit<WalkViewProps, "overlay" | "onEvent
     },
     [hold],
   );
-  return <WalkView overlay={Overlay} onEvent={onEvent} {...props} />;
+  return (
+    <NightContext.Provider value={props.night}>
+      <WalkView overlay={Overlay} onEvent={onEvent} {...props} />
+    </NightContext.Provider>
+  );
 }

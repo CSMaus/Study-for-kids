@@ -355,6 +355,12 @@ export function* realizeRoomSteps(module: RoomModule, first: Library, outlook: O
   const growing: Record<Layer, boolean> = { always: false, set: false, finds: false };
   const sealed = new Map<DoorId, boolean>();
   const doorGroups = (id: DoorId, prefix: string): THREE.Group[] => [...buckets.values()].filter((b) => b.slot.part === `${prefix}.${id}`).map((b) => b.group);
+  /** the doors that have a seal among the groups, counted once (the groups are all made by now) */
+  let sealable: Set<string> | null = null;
+  const hasSeal = (id: DoorId): boolean => {
+    sealable ??= new Set([...buckets.values()].filter((b) => b.slot.part.startsWith("seal.")).map((b) => b.slot.part.slice(b.slot.part.indexOf(".") + 1)));
+    return sealable.has(id);
+  };
   const wallShown: Record<Wall, boolean> = { n: true, s: true, w: true, e: true };
   /** the time of the story at the last frame, for the chests that are told to open between two frames */
   let pulseNow = 0;
@@ -404,7 +410,9 @@ export function* realizeRoomSteps(module: RoomModule, first: Library, outlook: O
         // the seal or the doorway of a door keeps the state `setSealed` gave it
         if (own3) {
           const id = b.slot.part.slice(b.slot.part.indexOf(".") + 1) as DoorId;
-          const isSealed = sealed.get(id) ?? b.slot.part.startsWith("seal.");
+          // a door that was never told anything is sealed when it has a seal, as `isSealed` says of it: its seal is shown and what stands in its open doorway is not (the two were
+          // shown together: the frame of the nest's door and the emblem beside it on a wall that is still whole)
+          const isSealed = sealed.get(id) ?? hasSeal(id);
           b.group.visible = !hidden && (b.slot.part.startsWith("seal.") ? isSealed : !isSealed);
         } else b.group.visible = !hidden;
       }

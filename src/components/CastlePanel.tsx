@@ -10,6 +10,7 @@ import { STEPS } from "@/castle/plan/plan";
 import { cursorOf, type Item } from "@/castle/plan/series";
 import type { Task } from "@/castle/plan/task";
 import type { CastleState } from "@/castle/types";
+import { CastleTask } from "@/components/CastleTask";
 import { GrownupGate } from "@/components/GrownupGate";
 import { VillageNight } from "@/components/VillageNight";
 import type { Offer } from "@/lib/castleTasks";
@@ -60,6 +61,7 @@ export function CastlePanel({ mode, items, state, offer, night, steps, onNext, o
   const { text, at } = counterOf(items, state, steps);
   const finished = cursorOf(items, state) >= items.length;
   const viewing = mode === "view";
+  const story = offer.kind === "story" ? offer.task : null;
   return (
     // a section with a name is a region of the page: the panel is the landmark that holds all its content
     <CastleSide aria-label={t("nav.castle")}>
@@ -69,13 +71,15 @@ export function CastlePanel({ mode, items, state, offer, night, steps, onNext, o
           {text}
         </Caption>
         {finished ? <Caption data-part="done">{say("castle.done")}</Caption> : null}
+        {/* a step that is opened by a story of the castle: the child answers it, and the right answer brings the button that builds; the owner reads it, and walks on by the buttons */}
+        {story && !finished ? <CastleTask key={story.key} task={story} onOpen={onNext} proof={viewing} /> : null}
         <CastleRow>
           {viewing ? (
             <Button variant="outline" data-castle="back" disabled={at === 0} onClick={onBack}>
               {say("castle.back")}
             </Button>
           ) : null}
-          {offer.kind === "task" && slots.task ? (
+          {story && !viewing && !finished ? null : offer.kind === "task" && slots.task ? (
             slots.task(offer.task, onNext)
           ) : (
             <Button data-castle="next" disabled={finished} onClick={onNext}>

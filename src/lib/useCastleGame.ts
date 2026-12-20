@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { actionOfKey } from "@/game/actions";
 import { createGame } from "@/game/game";
-import { initialState, isPlaying, nameOf, takesPointer, type GameInput, type GameState } from "@/game/machine";
+import { WHEEL, initialState, isPlaying, nameOf, takesPointer, type GameInput, type GameState } from "@/game/machine";
 import { SAVE_VERSION, type HeroSave } from "@/game/save";
 import { cleanValues, storedValues, type SettingValues } from "@/game/settings";
 import { changeSetting, createWalkPort, gameSaves, isFullscreen, isLocked, lockPointer, unlockPointer, useGameSnapshot, type GameHold } from "@/lib/castleGame";
@@ -17,6 +17,15 @@ import { changeSetting, createWalkPort, gameSaves, isFullscreen, isLocked, lockP
 const KEEP_EVERY = 1500;
 /** a browser lets the mouse go on Escape and may give the page the key as well: an Escape that comes this soon after the mouse was let go is the same press, and is not taken twice */
 const SAME_PRESS = 300;
+
+/** development only: the last things that the keys and the mouse lock did, in order, to see what a browser really sends (`__game.trace()` in the console) */
+const TRACE_KEEP = 40;
+const traced: string[] = [];
+const note = (line: string): void => {
+  if (!import.meta.env.DEV) return;
+  traced.push(`${Math.round(performance.now())} ${line}`);
+  if (traced.length > TRACE_KEEP) traced.shift();
+};
 
 /** whether a key was pressed in a field where text is typed: the game leaves it alone (a slider is not such a field) */
 const typing = (target: EventTarget | null): boolean =>
@@ -34,6 +43,8 @@ export type CastleGame = {
   hasSave: boolean;
   /** the mouse is taken for the look now */
   locked: boolean;
+  /** the key that frees the mouse is held: the pointer is seen over the walk and presses what is on the screen */
+  free: boolean;
 };
 
 /**
@@ -55,6 +66,13 @@ export function useCastleGame({ owner, kept, onExit }: { owner: boolean; kept: b
   const written = useRef(JSON.stringify({ hero: made.saved.hero, settings: storedValues(made.saved.settings) }));
   const live = useRef({ kept, onExit });
   const lostAt = useRef(-Infinity);
+  /** the browser let the mouse go (Escape) and the menu opened: the same Escape, if the page is given it too, is not taken as a second press */
+  const escapeUsed = useRef(false);
+  /** the mouse was taken when its lock last changed */
+  const held = useRef(false);
+  /** the key that frees the mouse is held */
+  const freed = useRef(false);
+  const [free, setFree] = useState(false);
 
   useEffect(() => {
     live.current = { kept, onExit };
@@ -104,25 +122,131 @@ export function useCastleGame({ owner, kept, onExit }: { owner: boolean; kept: b
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
       const found = actionOfKey(e.code);
       if (found?.action.id === "pause") {
+        // the Escape that let the mouse go has opened the menu already; the browser may hand the page that same press later, at any delay: it is not a second press until the key was let up
+        note(`keydown Escape locked=${isLocked()} used=${escapeUsed.current} state=${nameOf(game.get().state)}`);
+        if (escapeUsed.current) return;
         if (performance.now() - lostAt.current < SAME_PRESS) return;
         e.preventDefault();
+        // Safari gives the page the Escape first, while the mouse is still taken, and may give it again: this press has opened the menu, and nothing more of it is taken until the key comes up
+        const taken = isLocked();
         press({ type: "back" });
+        if (taken) escapeUsed.current = true;
+        note(`  -> ${nameOf(game.get().state)}`);
+      } else if (found?.action.id === "wheel") {
+        // the key of the quick menu opens the circle round the hero over the walk, and shuts it
+        const now = game.get().state;
+        if (isPlaying(now) || (now.id === "pause" && now.page === WHEEL)) {
+          e.preventDefault();
+          press({ type: "wheel" });
+        }
+      } else if (found?.action.id === "map") {
+        // the key of the map: from the walk it opens the pause on the map, and on the map it goes back to the walk
+        const now = game.get().state;
+        if (isPlaying(now)) {
+          e.preventDefault();
+          press({ type: "pause" });
+          press({ type: "open", page: "map" });
+        } else if (now.id === "pause" && now.page === "map") {
+          e.preventDefault();
+          press({ type: "resume" });
+        }
       } else if (found?.action.id === "fullscreen") {
         e.preventDefault();
         changeSetting(game, "fullscreen", !isFullscreen());
       }
     };
+    // the press that let the mouse go ends when its key comes up (or when the mouse is pressed, or the window goes): a later Escape is a press of its own
+    const up = (e: KeyboardEvent) => {
+      if (actionOfKey(e.code)?.action.id !== "pause") return;
+      note(`keyup Escape state=${nameOf(game.get().state)}`);
+      escapeUsed.current = false;
+    };
+    const clear = () => {
+      escapeUsed.current = false;
+    };
     window.addEventListener("keydown", down);
-    return () => window.removeEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("pointerdown", clear);
+    window.addEventListener("blur", clear);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("pointerdown", clear);
+      window.removeEventListener("blur", clear);
+    };
   }, [game, press]);
+
+  /* the key that frees the mouse (Alt, Option on a Mac): while it is held in the walk the mouse is let go and the pointer is seen, so a button on the screen can be pressed; when it is
+     let go the mouse is taken again. the walk goes on under it: this is no pause */
+  useEffect(() => {
+    const isFree = (e: KeyboardEvent) => actionOfKey(e.code)?.action.id === "free";
+    const down = (e: KeyboardEvent) => {
+      if (!isFree(e) || !isPlaying(game.get().state)) return;
+      // a browser on Windows gives Alt to its own menu
+      e.preventDefault();
+      if (e.repeat || freed.current) return;
+      freed.current = true;
+      setFree(true);
+      unlockPointer();
+    };
+    const up = (e: KeyboardEvent) => {
+      if (!isFree(e) || !freed.current) return;
+      e.preventDefault();
+      freed.current = false;
+      setFree(false);
+      if (isPlaying(game.get().state)) lockPointer();
+    };
+    const lost = () => {
+      freed.current = false;
+      setFree(false);
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", lost);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", lost);
+    };
+  }, [game]);
+
+  /* the walk is on and the mouse is not taken (the browser refused the asking of the press that led here, as it may on the very first "play"): the next key that is pressed, and the next
+     button of the mouse that is let go, ask again, so the look never has to be dragged with a button held. a browser gives the mouse to either */
+  useEffect(() => {
+    const again = (e: Event) => {
+      if (freed.current || isLocked() || !isPlaying(game.get().state)) return;
+      if (e instanceof KeyboardEvent && (["pause", "free", "wheel", "map"].includes(actionOfKey(e.code)?.action.id ?? "") || typing(e.target))) return;
+      if (e instanceof PointerEvent && (e.pointerType !== "mouse" || e.altKey)) return;
+      // a press on a button of the screen is that button's own
+      if (e instanceof PointerEvent && e.target instanceof Element && e.target.closest("button, a, input, [role='dialog']")) return;
+      lockPointer();
+    };
+    window.addEventListener("keydown", again);
+    window.addEventListener("pointerup", again);
+    return () => {
+      window.removeEventListener("keydown", again);
+      window.removeEventListener("pointerup", again);
+    };
+  }, [game]);
 
   /* the mouse that was taken is let go (by Escape, by another window): the pause; the tab is hidden or the window loses the focus: the pause; the page is left: the place is kept */
   useEffect(() => {
     const lock = () => {
       const now = isLocked();
+      note(`pointerlockchange locked=${now} state=${nameOf(game.get().state)}`);
       setLocked(now);
+      // an asking that the browser refused may tell of a change with nothing taken: that is no letting go, and no pause
+      const had = held.current;
+      held.current = now;
+      if (!now && !had) return;
+      if (now) escapeUsed.current = false;
+      // let go by the key that frees it: the walk goes on
+      if (!now && freed.current) return;
       if (!now) {
         lostAt.current = performance.now();
+        // only the walk is paused by this: the menu was opened by our own letting go (a menu, the quick menu) and Escape was not what did it
+        // and a mark set by the key itself (Safari gives the key first, then lets the mouse go) is kept, never taken away here
+        escapeUsed.current = escapeUsed.current || isPlaying(game.get().state);
         press({ type: "pause" });
       }
     };
@@ -160,13 +284,16 @@ export function useCastleGame({ owner, kept, onExit }: { owner: boolean; kept: b
   /* a setting was changed: it is kept at once */
   useEffect(() => game.bus.on("setting", () => persist()), [game, persist]);
 
-  /* development only: what the game is in, for the crawler (scripts/browser/castle-crawl.mjs). it only reads; a built page has no such hook */
+  /* development only: what the game is in, for the crawler (scripts/browser/castle-crawl.mjs). it reads, and sets a setting (`set`); a built page has no such hook */
   useEffect(() => {
     if (!import.meta.env.DEV) return;
     const hook = window as unknown as { __game?: unknown };
     hook.__game = {
       state: () => nameOf(game.get().state),
+      trace: () => traced.join("\n"),
       settings: () => game.get().settings,
+      // the one thing the hook changes: a setting, as the menu does it, so the check of the layout sees every look of the buttons and every set of icons in every state
+      set: (id: string, value: string | number | boolean) => changeSetting(game, id, value),
       events: () => game.bus.counts(),
       eventCount: () => game.bus.count(),
       locked: () => isLocked(),
@@ -179,5 +306,5 @@ export function useCastleGame({ owner, kept, onExit }: { owner: boolean; kept: b
 
   const hold = useMemo<GameHold>(() => ({ game, port, kept }), [game, port, kept]);
   const hero = useCallback(() => (live.current.kept ? heroes.current.play : heroes.current.view), []);
-  return { hold, state: snap.state, settings: snap.settings, press, hero, hasSave, locked };
+  return { hold, state: snap.state, settings: snap.settings, press, hero, hasSave, locked, free };
 }

@@ -1,5 +1,8 @@
-import type { Source } from "@/castle/plan/source";
+import type { Plan } from "@/castle/plan/plan";
+import { keysOf, type Item } from "@/castle/plan/series";
+import { sourceOf, type Source } from "@/castle/plan/source";
 import { readTask, type Task } from "@/castle/plan/task";
+import { CASTLE_TASKS, taskFor, type CastleTask } from "@/lessons/topics/castle";
 
 /**
  * the one place where the castle touches the engine of the lessons (12-BUILD.md, section 5). a step that the plan puts a task to asks for it here: the file of the task is read, checked
@@ -11,7 +14,19 @@ import { readTask, type Task } from "@/castle/plan/task";
  * what a step is opened by: the button, or a task that is shown with the call that opens the step. a button that stands where the plan put a task whose file is missing or wrong says why in
  * `unread` (for the grown-up's view; the child sees the button and nothing else)
  */
-export type Offer = { kind: "button"; unread?: readonly string[] } | { kind: "task"; task: Task };
+export type Offer = { kind: "button"; unread?: readonly string[] } | { kind: "task"; task: Task } | { kind: "story"; task: CastleTask };
+
+/**
+ * what opens an item of the series. the plan may name a file of a task for it (`tasks` of plan.json: the way of 12-BUILD.md, which no page can show yet, so it is a button); when it
+ * names none, the item is opened by the task the topic of the castle has for it (src/lessons/topics/castle/tasks.ts), a story with its answer written by hand, and by the button when
+ * the topic has none
+ */
+export function offerOf(plan: Plan, item: Item, tasks: readonly CastleTask[] = CASTLE_TASKS): Offer {
+  const source = sourceOf(plan, item);
+  if (source.kind === "task") return offerFor(source);
+  const story = taskFor(keysOf(item), tasks);
+  return story ? { kind: "story", task: story } : { kind: "button" };
+}
 
 /** the files of tasks, by the name the plan gives them (the folder of the tasks is src/castle/plan/tasks/) */
 const files = import.meta.glob<unknown>("../castle/plan/tasks/**/*.json", { eager: true, import: "default" });

@@ -7,7 +7,7 @@ import data from "./actions.json";
  * heard and not shown, and the task that makes it sets it true. nothing here reads the page.
  */
 
-export type ActionId = "move" | "run" | "jump" | "look" | "turn" | "interact" | "view" | "zoom" | "pause" | "fullscreen";
+export type ActionId = "move" | "run" | "jump" | "look" | "turn" | "interact" | "view" | "zoom" | "pause" | "wheel" | "free" | "map" | "fullscreen";
 export type Axis = "forward" | "right" | "turn";
 export type KeyBinding = { code: string; label: string; axis?: Axis; sign?: number };
 export type GameAction = {

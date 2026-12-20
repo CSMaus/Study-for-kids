@@ -1,0 +1,14 @@
+{
+  "lines": {
+    "map.open": "Открыть карту",
+    "map.north": "С",
+    "place.world": "У замка",
+    "place.village": "Деревня",
+    "place.sandbox": "Песочница",
+    "place.river": "У реки",
+    "time.day": "День",
+    "time.night": "Ночь",
+    "goal.chest.here": "Открыть сундук",
+    "goal.chest.room": "Сундук ждёт: {{name}}"
+  }
+}

@@ -40,7 +40,7 @@ export type RewardRig = { group: THREE.Group; head: THREE.Group; tail: THREE.Gro
 
 export type Creatures = {
   makeCat(): CatRig;
-  makeReward(): RewardRig;
+  makeReward(coat?: number): RewardRig;
   poseCat(rig: CatRig, pose: CatPose, time: number, still: boolean): void;
   moveReward(rig: RewardRig, time: number, still: boolean): void;
   dispose(): void;
@@ -131,8 +131,13 @@ export function createCreatures(): Creatures {
     return { group, head, tail, legs, eyesOpen, eyesShut, zzz };
   }
 
-  function makeReward(): RewardRig {
-    const fur = P.REWARD_FUR;
+  function makeReward(coat = 0): RewardRig {
+    // the coats: white, black, ginger, and white with ginger patches (a patch on the head, one on the back, and the tail)
+    const kind = ((coat % 4) + 4) % 4;
+    const fur = kind === 1 ? P.REWARD_FUR_BLACK : kind === 2 ? P.REWARD_FUR_GINGER : P.REWARD_FUR;
+    const tailFur = kind === 3 ? P.REWARD_FUR_GINGER : fur;
+    // dark eyes are not seen on black fur: a black cat has bright ones
+    const eye = kind === 1 ? P.REWARD_EYE_BRIGHT : P.INK;
     const group = new THREE.Group();
     const head = new THREE.Group();
     const tail = new THREE.Group();
@@ -153,17 +158,22 @@ export function createCreatures(): Creatures {
     head.add(box(0.78, 0.62, 0.6, fur, 0, 0, 0));
     for (const s of [-1, 1]) {
       head.add(box(0.16, 0.22, 0.3, fur, s * 0.44, -0.12, 0.05), box(0.22, 0.22, 0.12, fur, s * 0.26, 0.4, 0), box(0.14, 0.12, 0.12, fur, s * 0.26, 0.56, 0), box(0.12, 0.16, 0.02, P.PINK, s * 0.26, 0.4, 0.065));
-      head.add(box(0.13, 0.17, 0.03, P.INK, s * 0.19, 0.02, 0.305), box(0.05, 0.06, 0.01, P.WHITE, s * 0.19 - 0.03, 0.07, 0.325), box(0.03, 0.03, 0.01, P.WHITE, s * 0.19 + 0.03, -0.03, 0.325));
+      head.add(box(0.13, 0.17, 0.03, eye, s * 0.19, 0.02, 0.305), box(0.05, 0.06, 0.01, P.WHITE, s * 0.19 - 0.03, 0.07, 0.325), box(0.03, 0.03, 0.01, P.WHITE, s * 0.19 + 0.03, -0.03, 0.325));
       head.add(box(0.13, 0.07, 0.02, P.REWARD_BLUSH, s * 0.31, -0.12, 0.305), box(0.06, 0.02, 0.02, P.INK, s * 0.04, -0.15, 0.305));
     }
     head.add(box(0.07, 0.05, 0.04, P.PINK_DEEP, 0, -0.07, 0.31), box(0.02, 0.05, 0.02, P.INK, 0, -0.12, 0.305));
     head.add(box(0.34, 0.08, 0.34, P.YELLOW, 0, 0.35, 0), box(0.07, 0.07, 0.03, P.PINK_DEEP, 0, 0.36, 0.175));
     for (const [x, z] of [[-0.12, 0.12], [0, 0.12], [0.12, 0.12], [-0.12, -0.12], [0.12, -0.12]]) head.add(box(0.08, 0.13, 0.08, P.YELLOW, x, 0.45, z));
+    if (kind === 3) {
+      // the patches stand a little out of the fur they lie on, so that no face of a patch lies in a plane of the head or of the body
+      head.add(box(0.32, 0.24, 0.62, P.REWARD_FUR_GINGER, -0.24, 0.2, 0));
+      group.add(box(0.3, 0.2, 0.3, P.REWARD_FUR_GINGER, 0.19, 0.29, -0.18));
+    }
     group.add(head);
     // a fluffy tail with a pink tip, wholly behind the body: it stood inside the body and the neck before, and as it swung its
     // faces crossed theirs and flickered. it rises behind the back and leans away from it, and swings from side to side only
     tail.position.set(0, 0.08, -0.42);
-    tail.add(box(0.14, 0.44, 0.14, fur, 0, 0.22, 0), box(0.14, 0.14, 0.2, fur, 0, 0.5, -0.05), box(0.16, 0.16, 0.16, P.PINK, 0, 0.6, -0.14));
+    tail.add(box(0.14, 0.44, 0.14, tailFur, 0, 0.22, 0), box(0.14, 0.14, 0.2, tailFur, 0, 0.5, -0.05), box(0.16, 0.16, 0.16, P.PINK, 0, 0.6, -0.14));
     group.add(tail);
     // a heart of small boxes over the head
     for (const [x, y] of [[-0.12, 0.36], [0.12, 0.36], [-0.24, 0.24], [-0.12, 0.24], [0, 0.24], [0.12, 0.24], [0.24, 0.24], [-0.12, 0.12], [0, 0.12], [0.12, 0.12], [0, 0]]) heart.add(box(0.12, 0.12, 0.12, P.PINK_DEEP, x, y, 0));

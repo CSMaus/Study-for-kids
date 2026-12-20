@@ -346,11 +346,10 @@ describe("The page of the save, opened from the menu", () => {
     expect(document.querySelector('[data-part="codes"]')).not.toBeNull();
   });
 
-  it("has its item in the menu of the app, beside the one for grown-ups", async () => {
-    await openPage("/");
-    const link = screen.getByRole("link", { name: ru.nav.save });
-    expect(link.getAttribute("href")).toBe("/save");
-    expect(link.parentElement).toBe(screen.getByRole("link", { name: ru.nav.grownup }).parentElement);
+  it("has no item in a bar of a site: the app is a game, and the page is reached from the saves of its main menu (src/pages.test.tsx)", async () => {
+    await openPage("/save");
+    expect(document.querySelector('[data-slot="topbar"]')).toBeNull();
+    expect(document.querySelector('[data-game="home"]')).not.toBeNull();
   });
 
   it("is not on the page of the grown-up any more, before the question at the door or after it", async () => {

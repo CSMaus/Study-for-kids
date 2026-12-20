@@ -1,31 +1,143 @@
-/* the game's own screens (docs/story-pack-k2-cas-fix/20-MENU.md): soft round panels on a warm light ground, large buttons like cushions, a pink accent, thin golden lines.
-   the colours are the game's own and are named once here; the face is the one the site has already. */
+/* the game's own screens (docs/story-pack-k2-cas-fix/30-GAME-SCREEN.md, section 3; the sketch is prototypes/game-screen.html): dark indigo glass, thin beige lines, a soft pink glow,
+   buttons shaped as a leaf (a blunt end on the left, a sharp one on the right) or as a frame with stepped corners, icons as silhouettes or as squares, a serif face that is on the device.
+   the colours, the shapes and the sizes of the game are named once here; a screen of the game writes none of its own. the player's two choices come as data-icons and data-buttons
+   on the root (the settings "icons" and "buttons"). the root is the game's own screen, and, for the pages of the castle that are not the game's screen (the view of the castle
+   with its panel), the whole page: html[data-theme="game"]. */
+html[data-theme="game"][data-theme],
+[data-slot="game"][data-slot] {
+  --g-glass: rgba(30, 27, 72, 0.72);
+  --g-glass-2: rgba(40, 35, 96, 0.9);
+  --g-deep: rgba(18, 14, 52, 0.5);
+  --g-dark: rgba(14, 10, 40, 0.6);
+  --g-line: #ecd3b0;
+  --g-line-soft: rgba(236, 211, 176, 0.45);
+  --g-ink: #f3dfc0;
+  --g-text: #f8efe6;
+  --g-soft: #d9cfe6;
+  --g-glow: #f6c1dc;
+  --g-glow-soft: rgba(246, 193, 220, 0.6);
+  --g-main-1: #7a68dc;
+  --g-main-2: #4d45ad;
+  --g-night: #282360;
+  --g-rose: #ee9fc6;
+  --g-font: "Cormorant Garamond", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+
+  /* where the controls of the walk stand: the gap to the edge, the width of a button with an icon, the side of the small map */
+  --hud-x: 18px;
+  --hud-y: 16px;
+  --hud-button-w: 82px;
+  --hud-map: 184px;
+
+  /* the four pictures of a button, each 140 by 46: its ends keep their size and its middle stretches, so the height never changes with the words */
+  --g-leaf: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='46' viewBox='0 0 140 46'><path d='M3 23C8 9 20 2 34 2H96C114 2 128 12 138 23C128 34 114 44 96 44H34C20 44 8 37 3 23Z' fill='rgba(40,35,96,.9)' stroke='%23ecd3b0' stroke-width='1.5'/><path d='M112 23H132' stroke='%23ecd3b0' stroke-width='1' opacity='.55'/><path d='M9 23H22' stroke='%23ecd3b0' stroke-width='1' opacity='.35'/></svg>");
+  --g-leaf-on: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='46' viewBox='0 0 140 46'><defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='%237a68dc'/><stop offset='1' stop-color='%234d45ad'/></linearGradient></defs><path d='M3 23C8 9 20 2 34 2H96C114 2 128 12 138 23C128 34 114 44 96 44H34C20 44 8 37 3 23Z' fill='url(%23g)' stroke='%23ffffff' stroke-width='1.5'/><path d='M112 23H132' stroke='%23ffffff' stroke-width='1' opacity='.55'/><path d='M9 23H22' stroke='%23ffffff' stroke-width='1' opacity='.35'/></svg>");
+  --g-frame: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='46' viewBox='0 0 140 46'><path d='M8 1H132V4H135V7H139V39H135V42H132V45H8V42H5V39H1V7H5V4H8Z' fill='rgba(40,35,96,.9)' stroke='%23ecd3b0' stroke-width='1.5'/></svg>");
+  --g-frame-on: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='46' viewBox='0 0 140 46'><defs><linearGradient id='g' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='%237a68dc'/><stop offset='1' stop-color='%234d45ad'/></linearGradient></defs><path d='M8 1H132V4H135V7H139V39H135V42H132V45H8V42H5V39H1V7H5V4H8Z' fill='url(%23g)' stroke='%23ffffff' stroke-width='1.5'/></svg>");
+
+  /* the look of a button that is chosen now: the leaf */
+  --g-shape: var(--g-leaf);
+  --g-shape-on: var(--g-leaf-on);
+  --g-cut: 0 44 0 34;
+  --g-ends: 0 44px 0 34px;
+  --g-ends-small: 0 24px 0 18px;
+  --g-ends-round: 0 44px 0 34px;
+  --g-pad: 0px;
+  /* where the words of an item with no shape begin, so they stand under the words of an item with one */
+  --g-indent: 34px;
+
+  /* the colours and the faces every part of the kit is drawn by (the theme's own names), in the game's: so a panel, a field, a map or a button of the site that stands in the game,
+     or on the page of the castle, has the game's look with no rule of its own */
+  color-scheme: dark;
+  --c-background: #1e1b48;
+  --c-card: #2a2566;
+  --c-foreground: #f8efe6;
+  --c-card-foreground: #f8efe6;
+  --c-muted-foreground: #d9cfe6;
+  --c-border: #ecd3b0;
+  --c-primary: #7a68dc;
+  --c-primary-foreground: #f8efe6;
+  --c-secondary: #4d45ad;
+  --c-destructive: #f7a8bd;
+  --c-selected: #f6c1dc;
+  --c-glow: #f6c1dc;
+  --c-value: #f6c1dc;
+  --c-link: #f6c1dc;
+  --c-success: #a9e0b8;
+  --c-ring: #f6c1dc;
+  --font-body: var(--g-font);
+  --font-heading: var(--g-font);
+  --font-label: var(--g-font);
+  --panel-border: 1.5px;
+  --panel-corner: 18px;
+}
 [data-slot="game"] {
-  --gm-paper: #fff8ec;
-  --gm-edge: #e3c9a8;
-  --gm-ink: #33293a;
-  --gm-soft: #6a5a70;
-  --gm-pink: #b8496e;
-  --gm-pink-deep: #8f3553;
-  --gm-blush: #f3d7e0;
-  --gm-gold: #d9c38a;
-  --gm-line: #d5ccc0;
-  --gm-track: #e2d9cd;
-  --gm-white: #ffffff;
-  --gm-sky: #cfe6f5;
-  --gm-grass: #a9d392;
-  --gm-grass-edge: #8fc078;
   position: fixed;
   inset: 0;
   z-index: 80;
   overflow: hidden;
-  background: var(--gm-sky);
-  color: var(--gm-ink);
-  font-family: var(--font-body);
+  background: var(--g-night);
+  color: var(--g-text);
+  font-family: var(--g-font);
   overscroll-behavior: none;
   -webkit-user-select: none;
   user-select: none;
 }
+/* the other look of a button: the frame with stepped corners */
+html[data-theme="game"][data-buttons="frame"],
+[data-slot="game"][data-slot][data-buttons="frame"] {
+  --g-shape: var(--g-frame);
+  --g-shape-on: var(--g-frame-on);
+  --g-cut: 0 14 0 14;
+  --g-ends: 0 14px;
+  --g-ends-small: 0 14px;
+  --g-ends-round: 0 14px;
+  --g-pad: 14px;
+  --g-indent: 28px;
+  --hud-button-w: 58px;
+}
+@media (max-width: 760px) {
+  [data-slot="game"][data-slot] { --hud-button-w: 70px; --hud-x: 10px; --hud-y: 10px; }
+  [data-slot="game"][data-slot]:not([data-buttons="frame"]) { --g-ends-round: 0 38px 0 30px; }
+  [data-slot="game"][data-slot][data-buttons="frame"] { --hud-button-w: 58px; }
+}
+/* the place and the size of the small map: --hud-map is its size, --hud-map-gap the room between the button of the menu and the map; --hud-x and --hud-y the distance of the corner
+   buttons and the map from the left and the top edge (mini-map.css puts the map by these) */
+@media (max-height: 520px) {
+  /* a phone on its side */
+  [data-slot="game"][data-slot] { --hud-map: 142px; --hud-map-gap: 6px; --hud-x: 10px; --hud-y: 10px; }
+}
+@media (max-width: 720px) {
+  /* a phone upright */
+  [data-slot="game"][data-slot] { --hud-map: 114px; --hud-map-gap: 6px; --hud-x: 10px; --hud-y: 10px; }
+}
+
+/* ---- the parts of the site's kit, where they stand in the game or on the page of the castle: the same buttons, the same glass ---- */
+html[data-theme="game"] body { background: var(--c-background); color: var(--c-foreground); }
+:is(html[data-theme="game"], [data-slot="game"]) [data-slot="button"]:not([data-size^="icon"]) {
+  height: 46px;
+  min-height: 46px;
+  padding: 0 calc(var(--g-pad) + 6px);
+  border-style: solid;
+  border-color: transparent;
+  border-width: var(--g-ends-small);
+  border-image: var(--g-shape) var(--g-cut) fill / var(--g-ends-small) stretch;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  filter: drop-shadow(0 4px 6px rgba(10, 6, 34, 0.5));
+  color: var(--g-text);
+  font-family: var(--g-font);
+  font-size: 18px;
+  font-weight: 700;
+  text-transform: none;
+  white-space: nowrap;
+}
+:is(html[data-theme="game"], [data-slot="game"]) [data-slot="button"][data-variant="default"]:not([data-size^="icon"]) { border-image-source: var(--g-shape-on); filter: drop-shadow(0 0 8px rgba(246, 193, 220, 0.7)); }
+:is(html[data-theme="game"], [data-slot="game"]) [data-slot="button"]:not([data-size^="icon"]):hover { filter: brightness(1.14) drop-shadow(0 0 6px var(--g-glow-soft)); }
+:is(html[data-theme="game"], [data-slot="game"]) [data-slot="button"]:disabled { opacity: 0.5; }
+:is(html[data-theme="game"], [data-slot="game"]) :is([data-slot="panel"], [data-slot="card"], [data-slot="side"]) { box-shadow: 0 0 0 1px var(--g-dark); }
+:is(html[data-theme="game"], [data-slot="game"]) :is([data-slot="toggle-group-item"], [data-slot="tabs-trigger"], button, input, select) { font-family: var(--g-font); text-transform: none; }
+
 /* the picture of the walk takes the whole window; the buttons of the site's camera are not the game's */
 [data-slot="game"] > [data-slot="stage-world"] { position: absolute; inset: 0; }
 [data-slot="game"] [data-slot="camera-tools"] { display: none; }
@@ -35,7 +147,47 @@
 [data-slot="game-menu"] { box-sizing: border-box; }
 [data-slot="game-menu"] [data-part] { box-sizing: border-box; }
 
-/* the ground of the start screen and the loading screen: the sky and the grass */
+/* ---- a button with a shape: the main item, the item whose page is open, an option of a setting, a button with an icon, a button of the walk ---- */
+[data-slot="game-menu"]:is([data-part="item"][data-main], [data-part="item"][data-active], [data-part="option"], [data-part="round"]),
+[data-slot="game"] [data-slot="walk-pad"][data-part="pad"] > [data-slot="button"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 46px;
+  min-height: 46px;
+  padding: 0 var(--g-pad);
+  border-style: solid;
+  border-color: transparent;
+  border-width: var(--g-ends);
+  border-image: var(--g-shape) var(--g-cut) fill / var(--g-ends) stretch;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  filter: drop-shadow(0 4px 6px rgba(10, 6, 34, 0.5));
+  color: var(--g-text);
+  font-family: var(--g-font);
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+[data-slot="game-menu"]:is([data-part="item"][data-main], [data-part="item"][data-active], [data-part="option"][aria-pressed="true"]) {
+  border-image-source: var(--g-shape-on);
+  filter: drop-shadow(0 0 8px rgba(246, 193, 220, 0.7));
+}
+[data-slot="game-menu"]:is([data-part="item"], [data-part="option"], [data-part="round"]):hover { filter: brightness(1.14) drop-shadow(0 0 6px var(--g-glow-soft)); }
+[data-slot="game-menu"]:is([data-part="item"], [data-part="option"], [data-part="round"]):active { transform: translateY(1px); }
+[data-slot="game-menu"]:is([data-part="item"], [data-part="option"], [data-part="switch"], [data-part="help"], [data-part="slider"], [data-part="round"]):focus-visible { outline: 2px solid var(--g-glow); outline-offset: 3px; }
+
+/* ---- the icons: one of the two drawings is shown ---- */
+[data-slot="game-menu"][data-part="icon"] { display: inline-grid; place-items: center; line-height: 0; }
+[data-slot="game-menu"][data-part="icon"] > svg { width: 26px; height: 26px; }
+[data-slot="game-menu"][data-part="icon"] > svg[data-set="silhouette"] { fill: var(--g-ink, #f3dfc0); filter: drop-shadow(0 0 3px var(--g-glow, #f6c1dc)) drop-shadow(0 0 7px var(--g-glow-soft, rgba(246, 193, 220, 0.6))); }
+[data-slot="game-menu"][data-part="icon"] > svg[data-set="pixel"] { display: none; fill: var(--g-ink, #f3dfc0); }
+[data-slot="game-menu"][data-part="icon"] > svg[data-set="pixel"] > rect[data-ink="glow"] { fill: var(--g-glow, #f6c1dc); }
+[data-slot="game"][data-icons="pixel"] [data-slot="game-menu"][data-part="icon"] > svg[data-set="silhouette"] { display: none; }
+[data-slot="game"][data-icons="pixel"] [data-slot="game-menu"][data-part="icon"] > svg[data-set="pixel"] { display: block; }
+
+/* ---- the ground of the start screen and the loading screen: the dusk ---- */
 [data-slot="game-menu"][data-part="cover"] {
   position: absolute;
   inset: 0;
@@ -44,224 +196,464 @@
   place-items: center;
   align-content: center;
   gap: 8px;
-  background: linear-gradient(to top, var(--gm-grass) 0 34%, var(--gm-grass-edge) 34% 36.5%, var(--gm-sky) 36.5%);
+  background: radial-gradient(ellipse 120% 90% at 50% 112%, var(--g-rose) 0, var(--g-main-1) 34%, var(--g-main-2) 52%, var(--g-night) 82%);
 }
 [data-slot="game-menu"][data-part="cover"][data-kind="loading"] { z-index: 8; }
 [data-slot="game-menu"][data-part="cover"][data-kind="loading"] > [data-part="plate"] {
   display: grid;
   justify-items: center;
-  gap: 6px;
-  padding: 22px 40px;
-  border-radius: 30px;
-  background: var(--gm-paper);
-  box-shadow: 0 8px 0 var(--gm-edge);
+  gap: 10px;
+  max-width: calc(100% - 24px);
+  padding: 24px 44px;
+  border: 1.5px solid var(--g-line);
+  border-radius: 34px;
+  background: var(--g-glass-2);
+  box-shadow: 0 0 0 1px var(--g-dark), 0 0 0 7px rgba(30, 27, 72, 0.5), 0 18px 40px rgba(8, 4, 30, 0.6);
 }
 
 /* the world under a menu stands and is dimmed */
-[data-slot="game-menu"][data-part="scrim"] { position: absolute; inset: 0; z-index: 5; background: rgba(51, 41, 58, 0.45); }
+[data-slot="game-menu"][data-part="scrim"] { position: absolute; inset: 0; z-index: 5; background: rgba(20, 14, 56, 0.42); -webkit-backdrop-filter: blur(10px) saturate(1.08); backdrop-filter: blur(10px) saturate(1.08); }
 
-/* the book: two pages, the items on the left and what the chosen item holds on the right */
+/* ---- the book: two pages, the items on the left and what the chosen item holds on the right ---- */
 [data-slot="game-menu"][data-part="book"] {
   position: absolute;
   z-index: 6;
   left: 50%;
-  top: calc(50% - 5px);
+  top: 50%;
   transform: translate(-50%, -50%);
-  width: min(760px, calc(100% - 24px));
-  height: min(510px, calc(100% - 34px));
+  width: min(820px, 94%);
+  height: min(540px, 94%);
   display: flex;
-  background: var(--gm-paper);
-  border-radius: 36px;
-  box-shadow: 0 10px 0 var(--gm-edge);
+  overflow: hidden;
+  border: 1.5px solid var(--g-line);
+  border-radius: 34px;
+  background: linear-gradient(rgba(52, 46, 120, 0.8), rgba(30, 26, 78, 0.86));
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 0 0 1px rgba(14, 10, 40, 0.7), 0 0 0 7px rgba(30, 27, 72, 0.5), 0 18px 40px rgba(8, 4, 30, 0.6);
+  color: var(--g-text);
   -webkit-user-select: none;
   user-select: none;
 }
-[data-slot="game-menu"][data-part="page"] { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-[data-slot="game-menu"][data-part="page"][data-side="left"] { flex: 0 0 min(330px, 42%); padding: 34px 30px; gap: 10px; border-right: 2px solid var(--gm-gold); }
-[data-slot="game-menu"][data-part="page"][data-side="right"] { flex: 1 1 0; padding: 30px 34px; gap: 16px; }
-/* the cover of the book on the start screen: the name of the game in the middle of the page */
+[data-slot="game-menu"][data-part="page"] { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--g-line-soft) transparent; }
+[data-slot="game-menu"][data-part="page"][data-side="left"] { flex: 0 0 max(36%, 286px); padding: 22px 14px; gap: 6px; border-right: 1.5px solid rgba(236, 211, 176, 0.55); }
+[data-slot="game-menu"][data-part="page"][data-side="right"] { flex: 1 1 0; padding: 22px 22px; gap: 12px; }
+/* the cover of the book on the start screen: the animals and the line in the middle of the page */
 [data-slot="game-menu"][data-part="page"][data-wide] { align-items: center; justify-content: center; text-align: center; gap: 14px; }
 
-[data-slot="game-menu"][data-part="title"] { margin: 0; font-family: var(--font-body); font-size: 24px; line-height: 1.2; font-weight: 800; color: var(--gm-ink); }
-[data-slot="game-menu"][data-part="title"][data-size="large"] { font-size: 44px; color: var(--gm-pink); }
-[data-slot="game-menu"][data-part="text"] { margin: 0; font-size: 16px; font-weight: 700; color: var(--gm-soft); }
+[data-slot="game-menu"][data-part="title"] { margin: 0 0 4px; font-family: var(--g-font); font-size: 25px; line-height: 1.15; font-weight: 700; color: var(--g-text); }
+[data-slot="game-menu"][data-part="page"][data-side="left"] > [data-part="title"] { font-size: 28px; padding-left: var(--g-indent); }
+[data-slot="game-menu"][data-part="title"][data-size="large"] { font-size: 40px; text-shadow: 0 0 14px var(--g-glow-soft); }
+[data-slot="game-menu"][data-part="text"] { margin: 0; font-size: 18px; font-weight: 600; color: var(--g-soft); }
 
-/* an item of a menu; the main one is the large pink cushion */
+/* an item of a menu: words alone; the main one and the one whose page is open have the shape of a button */
 [data-slot="game-menu"][data-part="item"] {
   flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  height: 46px;
   min-height: 46px;
-  padding: 0 18px;
+  padding: 0 0 0 var(--g-indent);
   border: 0;
-  border-radius: 22px;
   background: transparent;
-  color: var(--gm-ink);
+  color: var(--g-text);
   font: inherit;
-  font-size: 18px;
-  font-weight: 700;
+  font-size: 19px;
+  font-weight: 600;
   text-align: left;
+  white-space: nowrap;
   cursor: pointer;
 }
-[data-slot="game-menu"][data-part="item"]:hover { background: color-mix(in oklab, var(--gm-blush) 55%, transparent); }
-[data-slot="game-menu"][data-part="item"][data-active] { background: var(--gm-blush); font-weight: 800; }
-[data-slot="game-menu"][data-part="item"][data-main] {
-  min-height: 54px;
-  margin-bottom: 5px;
-  background: var(--gm-pink);
-  color: var(--gm-white);
-  font-size: 20px;
-  font-weight: 800;
-  text-align: center;
-  box-shadow: 0 5px 0 var(--gm-pink-deep);
-}
-[data-slot="game-menu"][data-part="item"][data-main]:hover { background: color-mix(in oklab, var(--gm-pink) 90%, var(--gm-white)); }
-[data-slot="game-menu"][data-part="item"][data-main]:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--gm-pink-deep); }
-[data-slot="game-menu"]:is([data-part="item"], [data-part="option"], [data-part="switch"], [data-part="help"], [data-part="slider"], [data-part="corner"]):focus-visible { outline: 3px solid var(--gm-pink-deep); outline-offset: 2px; }
+[data-slot="game-menu"][data-part="item"][data-active] { justify-content: flex-start; }
+[data-slot="game-menu"][data-part="item"][data-main] { margin-bottom: 4px; font-size: 20px; }
+/* the way back at the foot of a page is as wide as its words */
+[data-slot="game-menu"][data-part="page"][data-side="right"] > [data-part="item"] { align-self: flex-start; padding-left: 0; text-decoration: underline; text-decoration-color: var(--g-line-soft); text-underline-offset: 5px; }
 
-/* a setting: its name and its control */
-[data-slot="game-menu"][data-part="row"] { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
-[data-slot="game-menu"][data-part="row"] > [data-part="label"] { flex: 0 0 170px; font-size: 15px; font-weight: 700; }
-[data-slot="game-menu"][data-part="row"][data-stacked] { flex-direction: column; align-items: stretch; gap: 8px; }
-[data-slot="game-menu"][data-part="row"][data-stacked] > [data-part="label"] { flex: 0 0 auto; color: var(--gm-soft); }
-[data-slot="game-menu"][data-part="choice"] { display: flex; gap: 8px; }
-[data-slot="game-menu"][data-part="option"] {
-  flex: 1 1 0;
+/* ---- a setting: its name and its control ---- */
+[data-slot="game-menu"][data-part="row"] { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+[data-slot="game-menu"][data-part="row"] > [data-part="label"] { flex: 0 0 46%; min-width: 0; font-size: 17px; font-weight: 600; }
+[data-slot="game-menu"][data-part="row"][data-stacked] { flex-direction: column; align-items: stretch; gap: 6px; }
+[data-slot="game-menu"][data-part="row"][data-stacked] > [data-part="label"] { flex: 0 0 auto; font-size: 16px; color: var(--g-soft); }
+[data-slot="game-menu"][data-part="choice"] { display: flex; flex-wrap: wrap; gap: 8px; }
+[data-slot="game-menu"][data-part="option"][aria-pressed] {
+  flex: 1 1 auto;
+  height: 44px;
   min-height: 44px;
-  padding: 0 12px;
-  border: 2px solid var(--gm-line);
-  border-radius: 22px;
-  background: var(--gm-white);
-  color: var(--gm-ink);
-  font: inherit;
+  border-width: var(--g-ends-small);
+  border-image-width: var(--g-ends-small);
   font-size: 16px;
-  font-weight: 700;
-  cursor: pointer;
 }
-[data-slot="game-menu"][data-part="option"][aria-pressed="true"] { border-color: var(--gm-pink); background: var(--gm-blush); font-weight: 800; }
 
-/* a switch: the place to press is a finger high, the track in it is the size of the sketch */
+/* a switch: the place to press is a finger high, the track in it is small */
 [data-slot="game-menu"][data-part="switch"] { position: relative; flex: 0 0 64px; width: 64px; height: 44px; margin-left: auto; padding: 0; border: 0; background: transparent; cursor: pointer; }
-[data-slot="game-menu"][data-part="switch"]::before { content: ""; position: absolute; left: 4px; top: 7px; width: 56px; height: 30px; border-radius: 15px; background: var(--gm-track); }
-[data-slot="game-menu"][data-part="switch"][aria-checked="true"]::before { background: var(--gm-pink); }
-[data-slot="game-menu"][data-part="switch"] > [data-part="thumb"] { position: absolute; left: 7px; top: 10px; width: 24px; height: 24px; border-radius: 50%; background: var(--gm-white); transition: transform 0.12s ease-out; }
-[data-slot="game-menu"][data-part="switch"][aria-checked="true"] > [data-part="thumb"] { transform: translateX(26px); }
+[data-slot="game-menu"][data-part="switch"]::before { content: ""; box-sizing: border-box; position: absolute; left: 4px; top: 8px; width: 56px; height: 28px; border: 1.5px solid var(--g-line-soft); border-radius: 14px; background: var(--g-deep); }
+[data-slot="game-menu"][data-part="switch"][aria-checked="true"]::before { border-color: var(--g-line); background: rgba(243, 184, 216, 0.24); box-shadow: 0 0 12px rgba(246, 193, 220, 0.35); }
+[data-slot="game-menu"][data-part="switch"] > [data-part="thumb"] { position: absolute; left: 13px; top: 15px; width: 14px; height: 14px; border: 1.5px solid var(--g-line); border-radius: 1px; background: var(--g-soft); transform: rotate(45deg); transition: left 0.12s ease-out; }
+[data-slot="game-menu"][data-part="switch"][aria-checked="true"] > [data-part="thumb"] { left: 37px; background: var(--g-glow); box-shadow: 0 0 8px var(--g-glow-soft); }
 
-/* a slider: the track is thin, the place to press is a finger high */
-[data-slot="game-menu"][data-part="slider"] { flex: 1 1 140px; min-width: 0; height: 44px; margin: 0; padding: 0; border: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; touch-action: pan-y; }
-[data-slot="game-menu"][data-part="slider"]::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: linear-gradient(to right, var(--gm-pink) var(--fill), var(--gm-track) var(--fill)); }
-[data-slot="game-menu"][data-part="slider"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 26px; height: 26px; margin-top: -8px; border: 2px solid var(--gm-pink); border-radius: 50%; background: var(--gm-white); }
-[data-slot="game-menu"][data-part="slider"]::-moz-range-track { height: 10px; border-radius: 5px; background: linear-gradient(to right, var(--gm-pink) var(--fill), var(--gm-track) var(--fill)); }
-[data-slot="game-menu"][data-part="slider"]::-moz-range-thumb { width: 22px; height: 22px; border: 2px solid var(--gm-pink); border-radius: 50%; background: var(--gm-white); }
+/* a slider: the track is a thin line, the handle a small diamond, the place to press a finger high */
+[data-slot="game-menu"][data-part="slider"] { flex: 1 1 120px; min-width: 40px; height: 44px; margin: 0; padding: 0; border: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; touch-action: pan-y; }
+[data-slot="game-menu"][data-part="slider"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--g-line) var(--fill), rgba(236, 211, 176, 0.25) var(--fill)); }
+[data-slot="game-menu"][data-part="slider"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; box-sizing: border-box; width: 15px; height: 15px; margin-top: -5.5px; border: 1.5px solid var(--g-line); border-radius: 1px; background: var(--g-glow); transform: rotate(45deg); }
+[data-slot="game-menu"][data-part="slider"]::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--g-line) var(--fill), rgba(236, 211, 176, 0.25) var(--fill)); }
+[data-slot="game-menu"][data-part="slider"]::-moz-range-thumb { box-sizing: border-box; width: 15px; height: 15px; border: 1.5px solid var(--g-line); border-radius: 1px; background: var(--g-glow); transform: rotate(45deg); }
 
-[data-slot="game-menu"][data-part="help"] { flex: 0 0 auto; width: 32px; height: 32px; padding: 0; border: 2px solid var(--gm-soft); border-radius: 50%; background: var(--gm-white); color: var(--gm-soft); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
-[data-slot="game-menu"][data-part="note"] { flex: 1 0 100%; font-size: 15px; font-weight: 700; color: var(--gm-soft); }
+[data-slot="game-menu"][data-part="help"] { flex: 0 0 auto; width: 32px; height: 32px; padding: 0; border: 1.5px solid var(--g-line-soft); border-radius: 50%; background: var(--g-deep); color: var(--g-text); font: inherit; font-size: 17px; font-weight: 700; cursor: pointer; }
+[data-slot="game-menu"][data-part="help"][aria-expanded="true"] { border-color: var(--g-line); }
+[data-slot="game-menu"][data-part="note"] { flex: 1 0 100%; font-size: 16px; font-weight: 600; color: var(--g-soft); }
 [data-slot="game-menu"][data-part="note"][hidden] { display: none; }
 
-/* the list of the controls: the action, and the keys or the finger that do it */
+/* ---- the list of the controls: the action, and the keys or the finger that do it ---- */
 [data-slot="game-menu"][data-part="keys"] { display: flex; align-items: center; gap: 12px; min-height: 40px; }
-[data-slot="game-menu"][data-part="keys"] > [data-part="label"] { flex: 0 0 42%; font-size: 15px; font-weight: 700; }
-[data-slot="game-menu"][data-part="keys"] > [data-part="how"] { flex: 1 1 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 15px; font-weight: 700; color: var(--gm-soft); }
+[data-slot="game-menu"][data-part="keys"] > [data-part="label"] { flex: 0 0 42%; font-size: 17px; font-weight: 600; }
+[data-slot="game-menu"][data-part="keys"] > [data-part="how"] { flex: 1 1 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 16px; font-weight: 600; color: var(--g-soft); }
 [data-slot="game-menu"][data-part="key"] {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   min-width: 34px;
-  height: 32px;
+  height: 30px;
   padding: 0 8px;
-  border: 2px solid var(--gm-line);
+  border: 1.5px solid var(--g-line);
   border-radius: 10px;
-  background: var(--gm-white);
-  box-shadow: 0 3px 0 var(--gm-line);
-  color: var(--gm-ink);
-  font-family: var(--font-body);
-  font-size: 15px;
-  font-weight: 800;
+  background: none;
+  color: var(--g-text);
+  font-family: var(--g-font);
+  font-size: 16px;
+  font-weight: 700;
 }
 [data-slot="game-menu"][data-part="touch"] { display: inline-flex; align-items: center; gap: 8px; }
-[data-slot="game-menu"][data-part="touch"] > [data-part="glyph"] { flex: 0 0 28px; width: 28px; height: 28px; border: 2px solid var(--gm-soft); border-radius: 50%; background: var(--gm-white); }
-[data-slot="game-menu"][data-part="touch"][data-kind^="stick"] > [data-part="glyph"] { background: radial-gradient(circle, var(--gm-pink) 0 38%, var(--gm-white) 40%); }
-[data-slot="game-menu"][data-part="touch"][data-kind="drag"] > [data-part="glyph"], [data-slot="game-menu"][data-part="touch"][data-kind="pinch"] > [data-part="glyph"] { flex-basis: 40px; width: 40px; border-radius: 14px; background: linear-gradient(to right, var(--gm-white) 0 30%, var(--gm-blush) 30% 70%, var(--gm-white) 70%); }
-[data-slot="game-menu"][data-part="touch"][data-kind^="button"] > [data-part="glyph"] { border-color: var(--gm-pink-deep); background: var(--gm-pink); }
+[data-slot="game-menu"][data-part="touch"] > [data-part="glyph"] { flex: 0 0 28px; width: 28px; height: 28px; border: 1.5px solid var(--g-line); border-radius: 50%; background: var(--g-deep); }
+[data-slot="game-menu"][data-part="touch"][data-kind^="stick"] > [data-part="glyph"] { background: radial-gradient(circle, var(--g-glow) 0 34%, var(--g-deep) 38%); }
+[data-slot="game-menu"][data-part="touch"][data-kind="drag"] > [data-part="glyph"], [data-slot="game-menu"][data-part="touch"][data-kind="pinch"] > [data-part="glyph"] { flex-basis: 40px; width: 40px; border-radius: 14px; background: linear-gradient(to right, var(--g-deep) 0 30%, var(--g-glow-soft) 30% 70%, var(--g-deep) 70%); }
+[data-slot="game-menu"][data-part="touch"][data-kind^="button"] > [data-part="glyph"] { background: linear-gradient(var(--g-main-1), var(--g-main-2)); }
+/* the icon of the button of the screen that does the action, as it is drawn on that button: in the circle of a touch, and before the keys */
+[data-slot="game-menu"][data-part="touch"] > [data-part="glyph"] { display: inline-grid; place-items: center; }
+/* a gesture with its picture: a round dark button like those of the walk, with the picture in it */
+[data-slot="game-menu"][data-part="touch"] > [data-part="glyph"]:has(> [data-part="icon"]) { flex: 0 0 34px; width: 34px; height: 34px; border-radius: 50%; background: var(--g-deep); }
+[data-slot="game-menu"][data-part="touch"] > [data-part="glyph"] > [data-part="icon"] > svg { width: 22px; height: 22px; }
+[data-slot="game-menu"][data-part="keys"] > [data-part="how"] > [data-part="icon"] { margin-right: 4px; }
+[data-slot="game-menu"][data-part="keys"] > [data-part="how"] > [data-part="icon"] > svg { width: 22px; height: 22px; }
 
-/* the button of the pause in the corner of the walk: small for a mouse, a finger wide on a screen that is touched */
-[data-slot="game-menu"][data-part="corner"] {
-  position: absolute;
-  z-index: 3;
-  top: 10px;
-  right: 10px;
-  width: 36px;
-  height: 36px;
-  padding: 0;
-  display: grid;
-  place-items: center;
-  border: 2px solid var(--gm-gold);
-  border-radius: 12px;
-  background: color-mix(in oklab, var(--gm-paper) 88%, transparent);
-  cursor: pointer;
+/* ---- the controls of the walk (section 4): the button of the menu at the top on the left, the map and the settings at the top on the right, the diamond in the middle ---- */
+[data-slot="game-menu"][data-part="hud"] { position: absolute; z-index: 3; display: flex; align-items: flex-start; gap: 10px; }
+[data-slot="game-menu"][data-part="hud"][data-corner="top-left"] { left: max(var(--hud-x), env(safe-area-inset-left)); top: max(var(--hud-y), env(safe-area-inset-top)); }
+[data-slot="game-menu"][data-part="hud"][data-corner="top-right"] { right: max(var(--hud-x), env(safe-area-inset-right)); top: max(var(--hud-y), env(safe-area-inset-top)); }
+[data-slot="game-menu"][data-part="round-box"] { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; }
+[data-slot="game-menu"][data-part="round"][data-ui] { position: relative; flex: none; width: var(--hud-button-w); padding: 0; border-width: var(--g-ends-round); border-image-width: var(--g-ends-round); }
+[data-slot="game-menu"][data-part="round"] > [data-part="icon"] { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+[data-slot="game-menu"][data-part="round-key"] { font-family: var(--g-font); font-size: 13px; font-weight: 700; color: var(--g-text); text-shadow: 0 1px 3px #000; }
+@media (max-width: 760px), (pointer: coarse) {
+  [data-slot="game-menu"][data-part="round-key"] { display: none; }
+  [data-slot="game-menu"][data-part="hud"] { gap: 6px; }
 }
-[data-slot="game-menu"][data-part="corner"] > [data-part="bars"] { width: 14px; height: 16px; border-inline: 5px solid var(--gm-pink); }
-@media (pointer: coarse) {
-  [data-slot="game-menu"][data-part="corner"] { width: 48px; height: 48px; border-radius: 16px; }
-  [data-slot="game-menu"][data-part="corner"] > [data-part="bars"] { width: 18px; height: 20px; border-inline-width: 6px; }
-  [data-slot="game-menu"][data-part="help"] { width: 44px; height: 44px; }
-}
+[data-slot="game-menu"][data-part="aim"] { display: none; position: absolute; z-index: 2; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 1px; background: var(--g-glow); box-shadow: 0 0 6px 2px rgba(246, 193, 220, 0.7), 0 0 0 1.5px var(--g-dark); transform: rotate(45deg); pointer-events: none; }
+[data-slot="game"][data-locked] [data-slot="game-menu"][data-part="aim"] { display: block; }
 
-/* a short message over the picture of the walk: in the middle at the top, clear of the button of the pause; it takes no press */
+/* a button of the walk (sit, stand, open) has the shape of the game's buttons; its key stands before its words */
+[data-slot="game"] [data-slot="walk-pad"][data-part="pad"] > [data-slot="button"] { flex: 0 0 auto; font-size: 19px; }
+[data-slot="walk-pad"] [data-slot="game-menu"][data-part="key"] { margin-right: 8px; min-width: 28px; height: 26px; }
+
+/* a short message over the picture of the walk: low in the middle, over the buttons of the walk and clear of the controls in the corners; it takes no press */
 [data-slot="game-menu"][data-part="toast"] {
   position: absolute;
   z-index: 3;
-  top: 14px;
+  bottom: 84px;
   left: 0;
   right: 0;
   margin-inline: auto;
   width: fit-content;
-  max-width: calc(100% - 2 * 72px);
-  padding: 10px 20px;
-  border: 2px solid var(--gm-gold);
-  border-radius: 22px;
-  background: var(--gm-paper);
-  color: var(--gm-ink);
-  font-size: 17px;
-  font-weight: 800;
+  max-width: calc(100% - 32px);
+  padding: 9px 22px;
+  border: 1.5px solid var(--g-line);
+  border-radius: 999px;
+  background: var(--g-glass-2);
+  box-shadow: 0 0 0 1px var(--g-dark), 0 8px 22px rgba(10, 6, 34, 0.5);
+  color: var(--g-text);
+  font-size: 19px;
+  font-weight: 700;
   text-align: center;
   pointer-events: none;
+}
+/* the lines the walk writes over its picture (the controls the first time, "the door is sealed") are the game's too: they stand low in the middle, one over the other, under the message */
+[data-slot="game"] [data-slot="walk-pad"]:is([data-part="say"], [data-part="hint"]) {
+  top: auto;
+  bottom: 80px;
+  max-width: calc(100% - 32px);
+  padding: 8px 20px;
+  border: 1.5px solid var(--g-line);
+  border-radius: 999px;
+  background: var(--g-glass-2);
+  box-shadow: 0 0 0 1px var(--g-dark), 0 8px 22px rgba(10, 6, 34, 0.5);
+  color: var(--g-text);
+  font-family: var(--g-font);
+  font-size: 18px;
+}
+[data-slot="game"] [data-slot="walk-pad"][data-part="say"] { bottom: 132px; }
+[data-slot="game-menu"][data-part="toast"] { bottom: 184px; }
+/* a narrow window: the buttons of the walk stand higher, at the right edge, and the lines go up with them */
+@media (max-width: 899px) {
+  [data-slot="game"] [data-slot="walk-pad"][data-part="hint"] { top: auto; bottom: 188px; }
+  [data-slot="game"] [data-slot="walk-pad"][data-part="say"] { top: auto; bottom: 240px; }
+  [data-slot="game-menu"][data-part="toast"] { bottom: 292px; }
+}
+@media (pointer: coarse) {
+  [data-slot="game-menu"][data-part="help"] { width: 44px; height: 44px; }
 }
 
 /* the row of buttons over a picture that is not the game's own screen (the fly-round of the castle) */
 [data-slot="game-menu"][data-part="bar"] { position: absolute; z-index: 3; top: 12px; left: 12px; display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(100% - 24px); }
 [data-slot="game-menu"][data-part="bar"] > [data-slot="button"] { min-width: 44px; min-height: 44px; }
 
-/* the ornament: a rabbit and a cat on the top edge of the book, and three bookmarks at its side, where the window has room for them */
-[data-slot="game-menu"][data-part="pet"] { display: none; position: absolute; }
-[data-slot="game-menu"][data-part="book"]::after { content: none; }
-@media (min-height: 680px) and (min-width: 820px) {
-  [data-slot="game-menu"][data-part="pet"] { display: block; }
-  [data-slot="game-menu"][data-part="pet"][data-kind="rabbit"] { left: 33%; top: -66px; width: 54px; height: 66px; }
-  [data-slot="game-menu"][data-part="pet"][data-kind="cat"] { left: 79%; top: -60px; width: 48px; height: 60px; }
-  [data-slot="game-menu"][data-part="book"]::after { content: ""; position: absolute; right: -16px; top: 40px; width: 16px; height: 54px; border-radius: 0 6px 6px 0; background: #e7a3b8; box-shadow: 0 64px 0 var(--gm-gold), 0 128px 0 #9fa1d8; }
-}
-
 /* the two animals on the cover of the book of the start screen stand in the page, side by side */
-[data-slot="game-menu"][data-part="pet"][data-size="large"] { display: inline-block; position: static; width: 81px; height: 99px; margin: 0 12px; vertical-align: bottom; }
+[data-slot="game-menu"][data-part="pet"] { display: none; }
+[data-slot="game-menu"][data-part="pet"][data-size="large"] { display: inline-block; width: 81px; height: 99px; margin: 0 12px; vertical-align: bottom; filter: drop-shadow(0 0 10px var(--g-glow-soft)); }
 [data-slot="game-menu"][data-part="pet"][data-size="large"][data-kind="cat"] { width: 72px; height: 90px; }
-/* the key of action on a button of the walk */
-[data-slot="walk-pad"] [data-slot="game-menu"][data-part="key"] { margin-right: 8px; min-width: 28px; height: 26px; }
 
 /* a low window (a phone held sideways, 844 by 390): the book keeps its two pages and takes less room for the edges; every button stays a finger high */
 @media (max-height: 520px) {
-  [data-slot="game-menu"][data-part="book"] { border-radius: 24px; box-shadow: 0 6px 0 var(--gm-edge); top: calc(50% - 3px); height: calc(100% - 22px); }
-  [data-slot="game-menu"][data-part="page"][data-side="left"] { padding: 10px 14px; gap: 2px; flex-basis: min(280px, 38%); }
-  [data-slot="game-menu"][data-part="page"][data-side="right"] { padding: 12px 18px; gap: 8px; }
-  [data-slot="game-menu"][data-part="title"] { font-size: 20px; }
-  [data-slot="game-menu"][data-part="title"][data-size="large"] { font-size: 34px; }
-  [data-slot="game-menu"][data-part="item"] { min-height: 44px; font-size: 17px; }
-  [data-slot="game-menu"][data-part="item"][data-main] { min-height: 46px; margin-bottom: 4px; box-shadow: 0 4px 0 var(--gm-pink-deep); }
+  [data-slot="game-menu"][data-part="book"] { border-radius: 24px; height: calc(100% - 20px); }
+  [data-slot="game-menu"][data-part="page"][data-side="left"] { padding: 10px 12px; gap: 2px; }
+  [data-slot="game-menu"][data-part="page"][data-side="right"] { padding: 12px 16px; gap: 8px; }
+  [data-slot="game-menu"][data-part="title"] { font-size: 21px; }
+  [data-slot="game-menu"][data-part="page"][data-side="left"] > [data-part="title"] { font-size: 22px; }
+  [data-slot="game-menu"][data-part="title"][data-size="large"] { font-size: 30px; }
+  [data-slot="game-menu"][data-part="item"] { height: 44px; min-height: 44px; font-size: 18px; }
 }
-/* a narrow window: the name of a setting stands over its control */
-@media (max-width: 560px) {
+/* a narrow window: the pages of the book stand one under the other and the book scrolls as one; the name of a setting stands over its control */
+@media (max-width: 620px) {
+  [data-slot="game-menu"][data-part="book"] { flex-direction: column; overflow-y: auto; overscroll-behavior: contain; height: auto; max-height: 94%; }
+  [data-slot="game-menu"][data-part="page"] { overflow-y: visible; }
+  [data-slot="game-menu"][data-part="page"][data-side="left"] { flex: 0 0 auto; padding: 16px 14px 12px; border-right: 0; border-bottom: 1.5px solid rgba(236, 211, 176, 0.55); }
+  [data-slot="game-menu"][data-part="page"][data-side="right"] { flex: 0 0 auto; padding: 14px 14px 18px; }
   [data-slot="game-menu"][data-part="row"] > [data-part="label"] { flex-basis: 100%; }
-  [data-slot="game-menu"][data-part="page"][data-side="left"] { padding-inline: 10px; }
-  [data-slot="game-menu"][data-part="page"][data-side="right"] { padding-inline: 12px; }
+}
+/* ---- the game is the whole app: there is no bar of a site over a page and no panel at its side, anywhere. a page with a world fills the window; what stood in a panel at the side (a
+   task of a lesson, the panel of the castle, the panel of the sandbox) is the dialogue at the foot of the screen, of the same glass as the book ---- */
+html[data-theme="game"] { --topbar-height: 0px; }
+html[data-theme="game"] [data-slot="stage"] { inset: 0; }
+html[data-theme="game"] [data-slot="stage"] > :is([data-slot="task"], [data-slot="side"]) {
+  position: absolute; z-index: 5; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  box-sizing: border-box; flex: none; width: min(880px, calc(100% - 24px)); max-height: min(46%, 400px); gap: 10px; padding: 14px 20px 16px;
+  border: 1.5px solid var(--g-line); border-radius: 22px; background: var(--g-glass-2); color: var(--g-text, var(--g-ink)); font-family: var(--font-body);
+  box-shadow: 0 0 0 4px rgba(20, 14, 56, 0.35), 0 14px 40px rgba(10, 6, 40, 0.55); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  scrollbar-width: thin; scrollbar-color: var(--g-line-soft) transparent;
+}
+html[data-theme="game"] [data-slot="stage"] > :is([data-slot="task"], [data-slot="side"]) :is(h1, h2, h3) { color: var(--g-ink); }
+/* the small window of the answer */
+html[data-theme="game"] [data-slot="stage"] > :is([data-slot="task"], [data-slot="side"]) [data-slot="verdict"]:empty { display: none; }
+html[data-theme="game"] [data-slot="stage"] > :is([data-slot="task"], [data-slot="side"]) [data-slot="input"] { width: 132px; height: 46px; border: 1.5px solid var(--g-line); border-radius: 12px; background: var(--g-deep); color: var(--g-ink); font-size: 22px; font-weight: 700; text-align: center; }
+/* the way to the main menu from a page that is not the game's own screen: the round button in the corner */
+[data-slot="game-menu"][data-part="hud"][data-home] { position: fixed; z-index: 30; top: 12px; left: 12px; }
+@media (max-width: 899px) {
+  html[data-theme="game"] [data-slot="stage"] > :is([data-slot="task"], [data-slot="side"]) { max-height: 52%; padding: 10px 14px 14px; border-radius: 18px; }
+}
+
+/* ---- the main menu (the start screen): the name of the game and its items in a column at the left of the picture, each item a button; a page that an item opens is a sheet of glass at the right ---- */
+[data-slot="game-menu"][data-part="main"] {
+  position: absolute; z-index: 6; left: clamp(16px, 6vw, 96px); bottom: clamp(16px, 8vh, 80px); width: min(360px, calc(100% - 32px));
+  display: flex; flex-direction: column; align-items: stretch; gap: 8px; color: var(--g-text); -webkit-user-select: none; user-select: none;
+}
+[data-slot="game-menu"][data-part="main"]::before { content: ""; position: absolute; z-index: -1; inset: -70px -110px -90px -120px; background: radial-gradient(ellipse at 42% 55%, rgba(20, 14, 56, 0.78) 0, rgba(20, 14, 56, 0.5) 45%, transparent 72%); pointer-events: none; }
+[data-slot="game-menu"][data-part="main"] > [data-part="title"] { margin: 0; font-size: clamp(44px, 7vw, 76px); line-height: 1; text-shadow: 0 0 18px var(--g-glow-soft), 0 3px 0 rgba(20, 14, 56, 0.6); }
+[data-slot="game-menu"][data-part="main"] > [data-part="text"] { margin: 0 0 10px; font-size: 19px; color: var(--g-ink); text-shadow: 0 1px 6px rgba(10, 6, 40, 0.9); }
+[data-slot="game-menu"][data-part="main"] > [data-part="item"] {
+  display: flex; align-items: center; justify-content: center; height: 50px; min-height: 50px; padding: 0 var(--g-pad);
+  border-style: solid; border-color: transparent; border-width: var(--g-ends); border-image: var(--g-shape) var(--g-cut) fill / var(--g-ends) stretch;
+  background: none; filter: drop-shadow(0 4px 6px rgba(10, 6, 34, 0.5)); font-family: var(--g-font); font-size: 20px; font-weight: 700; text-align: center;
+}
+[data-slot="game-menu"][data-part="main"] > [data-part="item"]:is([data-main], [data-active]) { height: 58px; min-height: 58px; font-size: 23px; border-image-source: var(--g-shape-on); filter: drop-shadow(0 0 8px rgba(246, 193, 220, 0.7)); }
+[data-slot="game-menu"][data-part="main"] > [data-part="item"][data-active]:not([data-main]) { height: 50px; min-height: 50px; font-size: 20px; }
+[data-slot="game-menu"][data-part="book"][data-kind="sheet"] { left: auto; right: clamp(16px, 5vw, 80px); transform: translateY(-50%); width: min(540px, calc(100% - 32px)); height: min(580px, 90%); }
+[data-slot="game-menu"][data-part="book"][data-kind="sheet"] > [data-part="page"] { flex: 1 1 auto; }
+/* the icon of an item of the menu stands before its words (the main item, play, has none) */
+[data-slot="game-menu"][data-part="main"] > [data-part="item"] > [data-part="icon"] { flex: none; margin-right: 10px; }
+[data-slot="game-menu"][data-part="main"] > [data-part="item"] > [data-part="icon"] > svg { width: 22px; height: 22px; }
+@media (max-width: 980px), (max-height: 560px) {
+  /* a narrow window or a phone: a section of the menu is gone into, as in a game: the column of the items goes, and the section takes the window, with the cross to go back */
+  [data-slot="game-menu"][data-part="main"][data-open] { display: none; }
+  [data-slot="game-menu"][data-part="book"][data-kind="sheet"] {
+    z-index: 7; right: 50%; transform: translate(50%, -50%); width: calc(100% - 24px); max-width: 640px; height: calc(100% - 24px);
+  }
+}
+@media (max-height: 560px) {
+  [data-slot="game-menu"][data-part="main"] { bottom: 10px; gap: 4px; }
+  [data-slot="game-menu"][data-part="main"] > [data-part="title"] { font-size: 34px; }
+  [data-slot="game-menu"][data-part="main"] > [data-part="text"] { display: none; }
+  [data-slot="game-menu"][data-part="main"] > [data-part="item"], [data-slot="game-menu"][data-part="main"] > [data-part="item"]:is([data-main], [data-active]) { height: 44px; min-height: 44px; font-size: 18px; }
+}
+
+/* the dialogue at the foot of the screen (a task of a sign): a strip of the same glass as the book, the name of who speaks on its upper edge, the words on the left and the small window of
+   the answer with its buttons under them; the picture of the walk stays in sight above it */
+[data-slot="game-menu"][data-part="dialog"] {
+  position: absolute; z-index: 6; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+  box-sizing: border-box; width: min(880px, calc(100% - 24px)); max-height: min(62%, 460px); display: flex; flex-direction: column;
+  border: 1.5px solid var(--g-line); border-radius: 22px; background: var(--g-glass-2); color: var(--g-text, var(--g-ink)); font-family: var(--font-body);
+  box-shadow: 0 0 0 4px rgba(20, 14, 56, 0.35), 0 14px 40px rgba(10, 6, 40, 0.55); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+}
+[data-slot="game-menu"][data-part="dialog-head"] { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px 8px 20px; border-bottom: 1.5px solid var(--g-line-soft); }
+[data-slot="game-menu"][data-part="dialog-name"] { font-size: 20px; font-weight: 700; color: var(--g-ink); text-shadow: 0 0 10px var(--g-glow-soft); }
+[data-slot="game-menu"][data-part="dialog-close"] { flex: 0 0 auto; width: 44px; height: 44px; padding: 0; border: 1.5px solid var(--g-line-soft); border-radius: 50%; background: var(--g-deep); color: var(--g-ink); font: inherit; font-size: 24px; line-height: 1; cursor: pointer; }
+/* the cross of a sheet of the menu and of the map of the world: in the top right corner, over what the sheet holds; the sheet keeps room for it on the right of its first line */
+[data-slot="game-menu"][data-part="dialog-close"][data-corner] { position: absolute; z-index: 2; top: 12px; right: 12px; }
+[data-slot="game-menu"][data-part="book"][data-kind="sheet"] > [data-part="page"] > :first-child { padding-right: 52px; }
+[data-slot="game-menu"][data-part="world-map"] > [data-part="world-title"] { padding-right: 52px; }
+[data-slot="game-menu"][data-part="dialog-close"]:hover { border-color: var(--g-line); filter: brightness(1.14); }
+[data-slot="game-menu"][data-part="dialog-close"]:focus-visible { outline: 2px solid var(--g-glow); outline-offset: 3px; }
+[data-slot="game-menu"][data-part="dialog-body"] { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--g-line-soft) transparent; padding: 12px 20px 16px; display: flex; flex-direction: column; gap: 8px; font-size: 18px; line-height: 1.4; }
+[data-slot="game-menu"][data-part="dialog-body"] :is(p, h2, h3, ul) { margin: 0; color: inherit; }
+[data-slot="game-menu"][data-part="dialog-body"] :is(h2, h3) { font-size: 20px; color: var(--g-ink); }
+[data-slot="game-menu"][data-part="dialog-body"] > [data-slot="castle-task"], [data-slot="game-menu"][data-part="dialog-body"] > [data-slot="game-lesson"] { display: flex; flex-direction: column; gap: 8px; }
+/* the small window of the answer: a short field, the buttons beside it */
+[data-slot="game-menu"][data-part="dialog-body"] [data-slot="input"] { box-sizing: border-box; width: 132px; max-width: 100%; height: 46px; padding: 0 14px; border: 1.5px solid var(--g-line); border-radius: 12px; background: var(--g-deep); color: var(--g-ink); font: inherit; font-size: 22px; font-weight: 700; text-align: center; }
+[data-slot="game-menu"][data-part="dialog-body"] [data-slot="input"]:focus-visible { outline: 2px solid var(--g-glow); outline-offset: 2px; }
+[data-slot="game-menu"][data-part="dialog-body"] [data-part="answer-row"] { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+/* the quick menu as a circle round the hero: a dashed ring, the large button of the middle, and the things round it */
+[data-slot="game-menu"][data-part="wheel"] {
+  --r: min(210px, 34vw, 32vh);
+  position: absolute; z-index: 8; left: 50%; top: 50%; width: 0; height: 0; font-family: var(--g-font, var(--font-display));
+}
+[data-slot="game-menu"][data-part="wheel-ring"] {
+  position: absolute; left: calc(-1 * var(--r)); top: calc(-1 * var(--r)); width: calc(2 * var(--r)); height: calc(2 * var(--r));
+  border: 2px dashed var(--g-glow); border-radius: 50%; opacity: 0.8; box-sizing: border-box; pointer-events: none;
+}
+[data-slot="game-menu"][data-part="wheel-centre"],
+[data-slot="game-menu"][data-part="wheel-spot"] { position: absolute; left: 0; top: 0; }
+[data-slot="game-menu"][data-part="wheel-centre"] { transform: translate(-50%, -50%); }
+[data-slot="game-menu"][data-part="wheel-spot"] { transform: translate(-50%, -50%) rotate(var(--a)) translateY(calc(-1 * var(--r))) rotate(calc(-1 * var(--a))); }
+[data-slot="game-menu"][data-part="wheel-item"] {
+  --d: clamp(78px, calc(var(--r) * 0.5), 104px);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; box-sizing: border-box; width: var(--d); height: var(--d); padding: 6px;
+  border: 2px solid var(--g-line); border-radius: 50%; background: var(--g-glass-2); color: var(--g-text, var(--g-ink)); font: 700 13px/1.1 var(--g-font, var(--font-display));
+  text-align: center; cursor: pointer; box-shadow: 0 4px 14px rgba(16, 10, 44, 0.45); -webkit-tap-highlight-color: transparent;
+}
+[data-slot="game-menu"][data-part="wheel-item"] [data-part="icon"] { width: 24px; height: 24px; flex: none; }
+[data-slot="game-menu"][data-part="wheel-item"]:hover,
+[data-slot="game-menu"][data-part="wheel-item"]:focus-visible { outline: none; border-color: var(--g-glow); box-shadow: 0 0 0 3px var(--g-glow), 0 4px 14px rgba(16, 10, 44, 0.45); }
+[data-slot="game-menu"][data-part="wheel-item"][data-main] {
+  --d: clamp(120px, calc(var(--r) * 0.8), 168px);
+  background: var(--g-main, #6a5acd); border-color: var(--g-glow); font-size: 21px; gap: 6px;
+}
+[data-slot="game-menu"][data-part="wheel-item"][data-main] [data-part="icon"] { width: 30px; height: 30px; }
+
+/* the wheel as the prototype draws it (prototypes/game-screen.html, "the wheel"); these rules stand after the first sketch of it above and take its place: a square in the middle of the
+   window, the ring a snowflake, the things leaves round it, the name of the chosen thing in the middle. the game stays in sight: a light veil with no blur, and nothing else is covered */
+[data-slot="game-menu"][data-part="wheel-veil"] { position: absolute; inset: 0; z-index: 7; background: rgba(40, 28, 48, 0.35); }
+[data-slot="game-menu"][data-part="wheel"] {
+  position: absolute; z-index: 8; left: 50%; top: 52%; width: min(540px, 94vw, calc(82vh - 20px)); height: auto; aspect-ratio: 1; transform: translate(-50%, -50%);
+  container-type: inline-size; font-family: var(--g-font, var(--font-display)); pointer-events: none;
+}
+[data-slot="game-menu"][data-part="wheel-ring"] {
+  position: absolute; left: -4%; top: -4%; width: 108%; height: 108%; border: 0; border-radius: 0; opacity: 1; overflow: visible; pointer-events: none;
+  fill: rgba(30, 27, 72, 0.5); stroke: var(--g-line); stroke-width: 0.12; stroke-linejoin: round;
+}
+[data-slot="game-menu"][data-part="wheel-item"] {
+  position: absolute; width: 27%; height: auto; aspect-ratio: 1; transform: translate(-50%, -50%); padding: 0 2%; gap: 4px; overflow: hidden; pointer-events: auto;
+  border: 1.5px solid var(--g-line); border-radius: 58% 4px 58% 4px; background: var(--g-glass-2); color: var(--g-text, var(--g-ink));
+  font: 700 clamp(11px, 3.5cqw, 18px) / 1.05 var(--g-font, var(--font-display)); box-shadow: 0 0 0 1px rgba(14, 10, 40, 0.6), 0 6px 16px rgba(10, 6, 34, 0.5);
+}
+[data-slot="game-menu"][data-part="wheel-item"] [data-part="icon"] { width: 7.2cqw; height: 7.2cqw; flex: none; }
+/* both drawings of an icon (silhouette and squares) fill the place of the icon, so neither reaches into the name under it */
+[data-slot="game-menu"][data-part="wheel-item"] [data-part="icon"] > svg { width: 100%; height: 100%; }
+[data-slot="game-menu"][data-part="wheel-item"]:hover,
+[data-slot="game-menu"][data-part="wheel-item"]:focus-visible,
+[data-slot="game-menu"][data-part="wheel-item"][data-on] {
+  outline: none; background: linear-gradient(#7a68dc, #4d45ad); border-color: #fff; box-shadow: 0 0 0 1px rgba(14, 10, 40, 0.6), 0 0 22px rgba(246, 193, 220, 0.8);
+  transform: translate(-50%, -50%) scale(1.08);
+}
+[data-slot="game-menu"][data-part="wheel-centre"] {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); white-space: nowrap; text-align: center; color: #fff; font-size: clamp(15px, 5.6cqw, 28px);
+  text-shadow: 0 2px 0 rgba(30, 18, 34, 0.85); pointer-events: none;
+}
+
+/* the map of the world: a drawn sheet with the places as labels, the ways between them dashed, the river as a band */
+[data-slot="game-menu"][data-part="world-map"] {
+  position: absolute; z-index: 30; inset: max(14px, 3vh) max(14px, 4vw); display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; padding: 16px 20px;
+  border: 1.5px solid var(--g-line); border-radius: 22px; background: var(--g-rim, #1d1a48); color: var(--g-text, var(--g-ink)); font-family: var(--g-font, var(--font-display));
+}
+[data-slot="game-menu"][data-part="world-title"] { font-size: 26px; color: var(--g-line); }
+[data-slot="game-menu"][data-part="world-sheet"] { position: relative; flex: 1 1 auto; align-self: stretch; width: 100%; min-height: 120px; border-radius: 16px; overflow: hidden; background: #cfe6b8; }
+[data-slot="game-menu"][data-part="world-ways"] { position: absolute; inset: 0; width: 100%; height: 100%; }
+[data-slot="game-menu"][data-part="world-ways"] [data-part="river"] { fill: none; stroke: #a9d3ee; stroke-width: 5; vector-effect: non-scaling-stroke; stroke-width: 22px; stroke-linejoin: round; }
+[data-slot="game-menu"][data-part="world-ways"] [data-part="way"] { fill: none; stroke: #b89a6a; stroke-width: 3px; stroke-dasharray: 10 9; vector-effect: non-scaling-stroke; }
+[data-slot="game-menu"][data-part="world-place"] {
+  --c: #9a8fd8;
+  position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 8px; padding: 8px 16px 8px 10px; border: 3px solid var(--c); border-radius: 999px;
+  background: #fffdf8; color: #2a2440; font: 700 17px/1.1 var(--g-font, var(--font-display)); white-space: nowrap; cursor: pointer; box-shadow: 0 3px 10px rgba(16, 10, 44, 0.25);
+}
+[data-slot="game-menu"][data-part="world-place"] > i { width: 18px; height: 18px; border-radius: 4px; background: var(--c); }
+[data-slot="game-menu"][data-part="world-place"][data-kind="village"] { --c: #e7a3bd; }
+[data-slot="game-menu"][data-part="world-place"][data-kind="sandbox"] { --c: #d9a04a; }
+[data-slot="game-menu"][data-part="world-place"][data-kind="river"] { --c: #6aaedb; }
+[data-slot="game-menu"][data-part="world-place"][data-kind="castle"] { --c: #9a8fd8; }
+[data-slot="game-menu"][data-part="world-place"][data-kind="nest"] { --c: #c8453f; }
+[data-slot="game-menu"][data-part="world-place"]:hover,
+[data-slot="game-menu"][data-part="world-place"]:focus-visible { outline: 3px solid var(--g-glow); outline-offset: 2px; }
+[data-slot="game-menu"][data-part="world-place"] [data-part="world-here"] {
+  position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); padding: 3px 10px; border-radius: 8px; background: #2a2440; color: #fff; font: 700 13px/1.2 var(--g-font, var(--font-display)); font-style: normal;
+}
+[data-slot="game-menu"][data-part="world-foot"] { display: flex; flex-wrap: wrap; gap: 10px; }
+@media (max-width: 720px) {
+  [data-slot="game-menu"][data-part="world-place"] { font-size: 14px; padding: 6px 10px 6px 8px; }
+}
+
+/* the name of the map of the world and the way back from it: over the dimmed walk, beside the large map */
+[data-slot="game-menu"][data-game="map.world"] { z-index: 41; align-items: center; }
+/* on a narrow window the large map takes the place of the menu's column */
+@media (max-width: 720px) {
+  [data-slot="game-menu"][data-part="main"][data-beside="map"] { display: none; }
+}
+
+/* the picture of a building over the walk and under the dialogue: the whole window; the line of the example hangs at its top */
+[data-slot="game-menu"][data-part="scene"] { position: absolute; inset: 0; z-index: 5; }
+[data-slot="game-menu"][data-part="scene"] > [data-slot="stage-world"] { position: absolute; inset: 0; }
+
+/* a dialogue at the side of the window: a card of glass on the right, as high as what it holds (never stretched from top to bottom) and in the middle of the height, as it is on a phone
+   on its side; the picture beside it keeps to the rest of the window, so the house that is built is seen whole. a tablet, upright or not, has it at the side too; only a phone held
+   upright has no room at the side: there the dialogue is at the foot, and the picture keeps to the part over it */
+[data-slot="game-menu"][data-part="dialog"][data-side] {
+  --g-side: min(410px, max(36%, 340px));
+  left: auto; right: 14px; top: 50%; bottom: auto; transform: translateY(-50%); width: var(--g-side); max-height: calc(100% - 28px);
+}
+[data-slot="game-menu"][data-part="dialog"][data-side] [data-part="dialog-body"] { overflow-y: auto; }
+/* the picture beside the dialogue (the house that is built, and the castle from above while its task is asked) fills the whole window, with no empty band behind the dialogue; the
+   canvas tells the world how much of it the dialogue covers by its scroll-margin on that side (in units of the window, since the world reads it as pixels), and the camera frames for
+   the part left free (world/view.ts, followFree) */
+:is([data-slot="game-menu"][data-part="scene"], [data-slot="stage"])[data-beside] > [data-slot="stage-world"] canvas { scroll-margin-right: calc(min(410px, max(36vw, 340px)) + 28px); }
+/* a phone turned on its side: little height and enough width, so the dialogue stays at the side (as on a wide window) and is made a little wider and closer to the edges, and its body
+   scrolls; the building place keeps the left part of the screen */
+@media (max-height: 520px) and (orientation: landscape) {
+  [data-slot="game-menu"][data-part="dialog"][data-side] {
+    --g-side: min(400px, 44%);
+    right: max(8px, env(safe-area-inset-right)); max-height: calc(100% - 16px); border-radius: 16px;
+  }
+  [data-slot="game-menu"][data-part="dialog"][data-side] [data-part="dialog-body"] { overflow-y: auto; padding: 8px 12px 10px; font-size: 15px; }
+  :is([data-slot="game-menu"][data-part="scene"], [data-slot="stage"])[data-beside] > [data-slot="stage-world"] canvas { scroll-margin-right: calc(min(400px, 44vw) + 16px); }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  [data-slot="game-menu"][data-part="dialog"][data-side] { left: 50%; right: auto; top: auto; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: calc(100% - 24px); max-height: 46%; }
+  :is([data-slot="game-menu"][data-part="scene"], [data-slot="stage"])[data-beside] > [data-slot="stage-world"] canvas { scroll-margin-right: 0; scroll-margin-bottom: calc(46dvh + 14px); }
+}
+
+/* the line that says what the key of action does at a sign: over the foot of the walk, in the middle */
+[data-slot="game-menu"][data-part="prompt"] {
+  position: absolute; z-index: 4; left: 50%; bottom: max(96px, calc(env(safe-area-inset-bottom) + 96px)); transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 10px; min-height: 48px; max-width: calc(100% - 24px); padding: 6px 20px 6px 12px;
+  border: 1.5px solid var(--g-line); border-radius: 26px; background: var(--g-glass-2); color: var(--g-ink); font: inherit; font-family: var(--font-body); font-size: 18px; font-weight: 700; cursor: pointer;
+  box-shadow: 0 0 14px var(--g-glow-soft); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+[data-slot="game-menu"][data-part="prompt"]:hover { filter: brightness(1.14); }
+[data-slot="game-menu"][data-part="prompt"]:focus-visible { outline: 2px solid var(--g-glow); outline-offset: 3px; }
+[data-slot="game-menu"][data-part="prompt-key"] { display: inline-grid; place-items: center; min-width: 32px; height: 32px; padding: 0 6px; border: 1.5px solid var(--g-line); border-radius: 8px; background: var(--g-deep); font: inherit; font-size: 16px; }
+@media (max-width: 899px) {
+  [data-slot="game-menu"][data-part="prompt"] { bottom: max(250px, calc(env(safe-area-inset-bottom) + 250px)); }
+}
+@media (max-width: 620px) {
+  [data-slot="game-menu"][data-part="dialog"] { max-height: 70%; border-radius: 18px; }
+  [data-slot="game-menu"][data-part="dialog-body"] { padding: 10px 14px 14px; font-size: 17px; }
 }
 @media (prefers-reduced-motion: reduce) {
   [data-slot="game-menu"][data-part="switch"] > [data-part="thumb"] { transition: none; }
+  [data-slot="game-menu"]:is([data-part="item"], [data-part="option"], [data-part="round"]):active { transform: none; }
 }

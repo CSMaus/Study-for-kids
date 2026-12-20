@@ -13,6 +13,8 @@
     "castle.plan.broken": "Для взрослого: файл плана замка не прочитан, взят план по умолчанию (20 шагов). Уроки и деревня работают как обычно.",
     "castle.plan.problems": "Что не так с планом:",
     "castle.task.unread": "Файл задачи этого шага не прочитан, показана кнопка.",
+    "castle.task.build": "Строить",
+    "castle.task.answer": "Ответ: {{n}}",
     "reveal.door": "Дверь: {{name}}",
     "reveal.chest": "Сундук: {{name}}",
     "reveal.finds": "Находки: {{name}}",

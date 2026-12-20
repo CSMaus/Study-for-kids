@@ -1,8 +1,10 @@
-import { Outlet, createRootRoute } from "@tanstack/react-router";
+import { Outlet, createRootRoute, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { SkipLink } from "@kit/index";
-import { AppBar } from "@/components/AppBar";
+import { GameHud, GameRound } from "@kit/components/game-menu";
+import { lineText } from "@/explain/texts";
+import { useGameLook } from "@/lib/gameTheme";
 import { ErrorNotice, NotFoundNotice } from "@/components/Notices";
 import { useMotionAttribute } from "@/lib/motion";
 
@@ -15,14 +17,22 @@ export const Route = createRootRoute({
 
 function Shell() {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   useMotionAttribute();
   useEffect(() => {
     document.title = t("site.name");
   }, [t]);
+  // the app is a game: every page wears its look, and no page has the bar of a site. a page that is not the game's own screen has one round button in its corner, the way to the main menu
+  useGameLook();
+  const inGame = useRouterState({ select: (s) => ["/", "/castle"].includes(s.location.pathname.replace(/(.)\/$/, "$1")) });
   return (
     <>
       <SkipLink>{t("nav.skip")}</SkipLink>
-      <AppBar />
+      {inGame ? null : (
+        <GameHud corner="top-left" data-home="">
+          <GameRound icon="menu" data-game="home" aria-label={lineText("castle/game", "pause.menu")} onClick={() => void navigate({ to: "/" })} />
+        </GameHud>
+      )}
       <div id="content" tabIndex={-1}>
         <Outlet />
       </div>

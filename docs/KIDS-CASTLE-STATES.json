@@ -116,7 +116,7 @@
     "pause.settings": "[data-game=\"pause.settings\"]",
     "pause.controls": "[data-game=\"pause.controls\"]",
     "pause.overview": "[data-game=\"pause.overview\"]",
-    "pause.exit": "[data-game=\"pause.exit\"]",
+    "pause.menu": "[data-game=\"pause.menu\"]",
     "pause.button": "[data-game=\"pause.button\"]",
     "settings": "[data-game=\"settings\"]",
     "settings.camera.third": "[data-setting=\"camera.third\"]",
@@ -166,10 +166,10 @@
     "lang": "document.documentElement.lang",
     "setLang": "(() => { const s = document.querySelector('[data-slot=\"language\"] select, [data-part=\"language\"] select'); if (!s) return false; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, a[0]); s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()",
     "ignore": ["a[data-slot=\"skip\"]", "a[data-part=\"skip\"]"],
-    "views": null,
-    "setView": null,
-    "icons": null,
-    "setIcons": null,
+    "views": [{ "id": "leaf", "title": "лист" }, { "id": "frame", "title": "пиксельная рамка" }],
+    "setView": "(window.__game.set('buttons', a[0]), true)",
+    "icons": [{ "id": "silhouette", "title": "силуэт" }, { "id": "pixel", "title": "пиксель" }],
+    "setIcons": "(window.__game.set('icons', a[0]), true)",
     "safe": { "top": 0, "left": 47, "right": 47, "bottom": 21 },
     "skip": { "mode.owner": "взрослый вид страницы замка, детям не показывается; открывается только адресом в разработке" }
   },
@@ -232,9 +232,7 @@
       "reach": "адрес /; «Выйти в деревню» на стартовом экране и в паузе; название сайта в верхней полосе обзора замка",
       "is": "location.pathname === '/' && !!document.querySelector('[data-slot=\"stage-world\"]')",
       "enter": [
-        { "from": "screen.start", "how": "пункт «Выйти в деревню»", "do": [{ "click": "start.exit" }] },
-        { "from": "menu.pause", "how": "пункт «Выйти в деревню»", "do": [{ "click": "pause.exit" }] },
-        { "from": "mode.orbit", "how": "название сайта в верхней полосе", "do": [{ "click": "nav.home" }] }
+        { "from": "screen.start", "how": "пункт «Выйти в деревню»", "do": [{ "click": "start.exit" }] },        { "from": "mode.orbit", "how": "название сайта в верхней полосе", "do": [{ "click": "nav.home" }] }
       ],
       "exit": [{ "to": "screen.start", "how": "ссылка «Замок» в верхней полосе (на узком экране в меню полосы)", "do": [{ "click": "nav.menu", "unless": "nav.castle" }, { "click": "nav.castle" }] }],
       "controls": [], "objects": [], "locked_until": null
@@ -330,7 +328,7 @@
         { "to": "menu.controls", "how": "пункт «Управление»", "do": [{ "click": "pause.controls" }] },
         { "to": "menu.map", "how": "пункт «Карта»", "do": [{ "click": "pause.map" }] },
         { "to": "mode.orbit", "how": "пункт «Посмотреть замок»", "do": [{ "click": "pause.overview" }] },
-        { "to": "screen.village", "how": "пункт «Выйти в деревню»", "do": [{ "click": "pause.exit" }] }
+        { "to": "screen.start", "how": "пункт «В главное меню»", "do": [{ "click": "pause.menu" }] }
       ],
       "controls": ["menu"], "objects": [], "locked_until": null
     },

@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { PLAN, readPlan, type Plan } from "@/castle/plan/plan";
+import { STAGE_IDS } from "@/castle/ids";
+import { PLAN, TASK_KEYS, readPlan, type Plan } from "@/castle/plan/plan";
+import { BUILDING, CASTLE_TASKS, PLACES } from "@/lessons/topics/castle";
 import plan from "@/castle/plan/plan.json";
 import towersBack from "@/castle/plan/samples/towers-back.json";
 import { seriesOf } from "@/castle/plan/series";
 import { sourceOf } from "@/castle/plan/source";
 import { readTask } from "@/castle/plan/task";
-import { offerFor, present, taskFile, type Offer } from "./castleTasks";
+import { offerFor, offerOf, present, taskFile, type Offer } from "./castleTasks";
 
 /**
  * the question of the task `B1`: the owner has decided that the tests have 14 tasks and wants the fifth stage opened by a task from a file. what does the owner change? the one number
@@ -60,6 +62,25 @@ describe("The place for tasks", () => {
   it("says nothing of a file that is read, and nothing for a step with no task, even when the task cannot be shown yet", () => {
     expect(offerFor({ kind: "button" })).toEqual({ kind: "button" });
     expect(offerFor({ kind: "task", key: "towers-back", file: "castle/towers-back.json" }, () => towersBack)).toEqual({ kind: "button" });
+  });
+
+  it("gives a step the story the topic of the castle has for it, when the plan names no file for the step, and the button to a step with no story", () => {
+    const items = seriesOf(PLAN);
+    const offers = items.map((item) => offerOf(PLAN, item));
+    // every stage, annex, sealed door and chest has a story; what is found in a chest is opened by the button
+    expect(offers.filter((o) => o.kind === "story")).toHaveLength(CASTLE_TASKS.length);
+    expect(items.filter((_, i) => offers[i].kind === "button").every((item) => item.kind === "finds")).toBe(true);
+    expect(offerOf(PLAN, items[0])).toEqual({ kind: "story", task: CASTLE_TASKS[0] });
+    // with no stories every step is a button, and a file the plan names comes before a story
+    expect(items.every((item) => offerOf(PLAN, item, []).kind === "button")).toBe(true);
+    const moat = seriesOf(planned).find((item) => item.kind === "step" && item.stages.includes("towers-back"));
+    expect(moat && offerOf(planned, moat).kind).toBe("button");
+  });
+
+  it("has the places of the topic's tasks named as the castle names them: every place is a key the plan may put a task to", () => {
+    expect(PLACES.filter((place) => !TASK_KEYS.includes(place))).toEqual([]);
+    expect(TASK_KEYS.filter((key) => !PLACES.includes(key)).every((key) => key.startsWith("finds:") || key.startsWith("door:"))).toBe(true);
+    expect([...BUILDING]).toEqual([...STAGE_IDS]);
   });
 
   it("says that no task of any kind can be shown yet", () => {

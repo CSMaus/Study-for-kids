@@ -172,7 +172,9 @@ export type DecorWord = {
 export type BushWord = { word: "bush"; at: Vec2; tall?: boolean; pink?: boolean };
 
 /** the reward cat, and the night; `night: false` brings the cat by day (a gallery shows it so) */
-export type FinaleWord = { word: "finale"; cat: Vec2; at?: Vec2; night?: boolean };
+export type FinaleWord = { word: "finale"; cat: Vec2; at?: Vec2; night?: boolean; /** the coat of the cat: 0 white, 1 black, 2 ginger, 3 white with ginger patches (see COATS) */ coat?: number };
+/** how many coats a reward cat may wear */
+export const COATS = 4;
 
 /** a piece of ground of a theme: marked and empty, or a lawn with flowers that waits for a theme. `at` is its middle, `size` is its width (x) and depth (z) */
 export type PlotState = "empty" | "lawn";
@@ -199,7 +201,7 @@ export type Item =
   | { kind: "rail"; key: string; at: Vec3; size: Vec3; order?: number }
   | { kind: "lamp"; key: string; at: Vec3; order?: number }
   | { kind: "bush"; key: string; at: Vec3; tall: boolean; pink: boolean }
-  | { kind: "reward"; key: string; at: Vec3 }
+  | { kind: "reward"; key: string; at: Vec3; coat?: number }
   /** the low edge of a marked plot: a piece of its rim or of its corner */
   | { kind: "kerb"; key: string; at: Vec3; size: Vec3; plot: string }
   /** the post with a blank board by a marked plot; the name of the theme is put over it by the page */
@@ -592,7 +594,7 @@ export function describe(picture: Picture): Scene {
       case "finale": {
         if (word.night !== false) night = true;
         const at: Vec3 = [word.cat[0] + (word.at?.[0] ?? 0), GROUND_TOP, word.cat[1] + (word.at?.[1] ?? 0)];
-        items.push({ kind: "reward", key: blockKey("reward", "", at), at });
+        items.push({ kind: "reward", key: blockKey("reward", "", at), at, ...(word.coat ? { coat: word.coat } : {}) });
         break;
       }
       case "plot":

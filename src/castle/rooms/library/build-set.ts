@@ -1,9 +1,10 @@
 import type { Builder } from "../../kit/builder";
 import { M } from "../../kit/materials";
+import { makeHearthFire } from "./hearth";
 import { MAT, TEXTURES } from "./pictures";
 
 /**
- * the set of the chest, "Читальня", placed with the builder: the fireplace with its fire and candles, a sofa facing it, an armchair, a floor lamp, a lamp on
+ * the set of the chest, "Читальня", placed with the builder: the fireplace with its fire and candles, a sofa facing it, an armchair, a lamp on
  * the table, a perch with a white owl, and the red rug. what the prototype's group "из сундука" held, with the numbers it has.
  */
 
@@ -26,13 +27,17 @@ export function buildSet(b: Builder): void {
   P(M.ivoryPlain, fx + 0.5, 3.61, fz, 1.05, 0.12, 4.1);
   P(M.dark, fx + 0.12, 0, fz, 0.2, 3, 2.4);
   P(M.stone, fx + 0.5, 0, fz, 1.1, 0.12, 2.5);
-  [-0.36, 0.36].forEach((o, i) => P(M.wood, fx + 0.5 + i * 0.04, 0.12, fz + o, 0.3, 0.26, 0.66));
-  P(M.wood, fx + 0.56, 0.38, fz - 0.05, 0.26, 0.24, 0.9);
-  P(M.fire, fx + 0.5, 0.62, fz, 0.5, 0.4, 1.04);
-  P(M.fire2, fx + 0.5, 0.8, fz + 0.1, 0.36, 0.46, 0.7);
-  P(M.fire2, fx + 0.5, 1.1, fz - 0.2, 0.24, 0.36, 0.36);
-  P(M.fire3, fx + 0.5, 0.62, fz, 0.26, 0.6, 0.4);
-  P(M.fire3, fx + 0.5, 1.2, fz + 0.14, 0.14, 0.3, 0.16);
+  // the wood: two iron fire-dogs, a bed of embers, two logs along the hearth and one across them, each log with the light wood of its cut ends
+  for (const o of [-0.7, 0.7]) P(M.dark, fx + 0.55, 0.12, fz + o, 0.5, 0.16, 0.08);
+  P(M.fire3, fx + 0.5, 0.12, fz, 0.7, 0.05, 1.3);
+  for (const o of [-0.2, 0.2]) {
+    P(M.wood, fx + 0.5 + o, 0.17, fz, 0.2, 0.2, 1.3);
+    for (const end of [-0.66, 0.66]) P(M.carved, fx + 0.5 + o, 0.17, fz + end, 0.16, 0.16, 0.02);
+  }
+  P(M.wood, fx + 0.52, 0.37, fz, 0.9, 0.2, 0.2);
+  for (const end of [-0.46, 0.46]) P(M.carved, fx + 0.52 + end, 0.37, fz, 0.02, 0.16, 0.16);
+  // the fire itself: the dragon's flame, small, rising from the logs (hearth.ts)
+  b.custom((three) => makeHearthFire(three, fx + 0.52, 0.36, fz), "none");
   b.halo(fx + 0.7, 1.1, fz);
   b.halo(fx + 0.7, 1.1, fz);
   for (const o of [-1.5, 1.5]) {
@@ -63,7 +68,7 @@ export function buildSet(b: Builder): void {
   }
   for (const [o, mat] of [[-1.1, MAT.cream], [1.1, MAT.cream], [0, MAT.curtain]] as const) P(mat, sx + 0.12, 0.83, sz + o, 0.22, 0.5, 0.6);
 
-  /* ---------- the armchair and the floor lamp ---------- */
+  /* ---------- the armchair ---------- */
   b.as("armchair");
   const ax = -8.2;
   const az = 7;
@@ -78,15 +83,6 @@ export function buildSet(b: Builder): void {
     P(GOLD, ax + e * 0.62, 1.15, az, 0.24, 0.04, 1.24);
   }
   P(MAT.cream, ax, 0.82, az + 0.14, 0.56, 0.46, 0.2);
-  b.as("floor-lamp");
-  const lx = -6.4;
-  const lz = 7.3;
-  P(GOLD, lx, 0, lz, 0.6, 0.08, 0.6);
-  P(GOLD, lx, 0.08, lz, 0.1, 3.6, 0.1);
-  P(GOLD, lx, 3.68, lz, 0.3, 0.06, 0.3);
-  P(MAT.shade, lx, 3.74, lz, 0.8, 0.7, 0.8);
-  P(GOLD, lx, 4.44, lz, 0.84, 0.04, 0.84);
-  b.halo(lx, 4, lz);
 
   /* ---------- the lamp on the reading table ---------- */
   b.as("table-lamp");

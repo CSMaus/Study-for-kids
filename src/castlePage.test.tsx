@@ -4,18 +4,34 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import i18n from "@/i18n";
 import { ACTIONS } from "@/game/actions";
 import { SETTINGS } from "@/game/settings";
-import { CASTLE_NAME } from "@/lib/castle";
+import { MENU, PAUSE_MENU, WHEEL_MENU } from "@/game/menu";
+import { counterOf } from "@/castle/plan/counter";
+import { PLAN } from "@/castle/plan/plan";
+import { seriesOf, startOf } from "@/castle/plan/series";
+import { doorInto } from "@/castle/state/rules";
+import { CASTLE_NAME, storeCastle, storedCastle } from "@/lib/castle";
+import { GAME_NAME } from "@/lib/castleGame";
 import { STORE_KEY, emptyStored, useStore } from "@/lib/store";
 import { createAppRouter } from "@/router";
-import { inState, pressItem, pressKey, toOverview } from "@/test/castleGame";
+import { buildNext, inState, pressItem, pressKey, toOverview } from "@/test/castleGame";
+import type { WorldProps } from "@/world/World";
 
-// the world is drawn by WebGL, which a test has not got
+// the world is drawn by WebGL, which a test has not got: what the page hands to it is kept, so a test presses the picture where the camera shows the castle
+const world = vi.hoisted(() => ({ props: null as WorldProps | null }));
 vi.mock("@/world/World", async () => {
   const { createElement } = await import("react");
-  return { World: (props: { label?: string }) => createElement("canvas", { role: "img", "aria-label": props.label }) };
+  return {
+    World: (props: WorldProps) => {
+      world.props = props;
+      return createElement("canvas", { role: "img", "aria-label": props.label });
+    },
+  };
 });
 
-// the child's page opens on the start screen of the game: the fly-round with its panel, which these tests are about, is one press from it (the owner's view opens on the fly-round at once)
+const items = seriesOf(PLAN);
+
+// the child's page opens on the start screen of the game: the view from above is one press from it. it has no panel: the child builds by a press on the castle in the picture. the panel
+// with the steps one by one, which most of these tests are about, is the owner's view, and that opens on the fly-round at once
 async function open(path: string) {
   const router = createAppRouter({ history: createMemoryHistory({ initialEntries: [path] }) });
   await act(async () => {
@@ -27,11 +43,19 @@ async function open(path: string) {
 }
 
 const panel = () => document.querySelector('[data-slot="castle"]') as HTMLElement;
+/** a button of the panel of the owner's view */
 const press = async (what: string) => {
   await act(async () => {
     fireEvent.click(document.querySelector(`[data-castle="${what}"]`) as HTMLElement);
   });
 };
+/** the child builds the next item in its own view from above: the castle is pressed in the picture, the task is answered, "build" is pressed */
+const build = async () => {
+  await vi.waitFor(() => expect(world.props?.driver).toBeTruthy(), { timeout: 8000 });
+  await buildNext(world.props?.driver);
+};
+/** what the picture of the view is named: the counter of the series, which the child's page has nowhere else */
+const pictured = () => document.querySelector('[role="img"]')?.getAttribute("aria-label") ?? "";
 /** whether the child's record of the castle is anywhere: in the store of the app, and in the browser */
 const recorded = (): boolean => useStore.getState().progress[CASTLE_NAME] !== undefined || (window.localStorage.getItem(STORE_KEY) ?? "").includes(`"${CASTLE_NAME}"`);
 
@@ -43,6 +67,7 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   cleanup();
+  world.props = null;
   vi.unstubAllEnvs();
   await act(() => i18n.changeLanguage("ru"));
   window.localStorage.clear();
@@ -72,33 +97,43 @@ describe("The addresses of development on the page of the castle", () => {
     expect(panel().dataset.step).toBe("4");
     expect(recorded()).toBe(false);
     cleanup();
-    // the child's page is not the view: its own press is its own record
+    world.props = null;
+    // the child's page is not the view: it has no panel, and its own press on the castle is its own record
     await open("/castle");
-    expect(panel().dataset.mode).toBe("play");
-    await press("next");
-    expect(panel().dataset.step).toBe("1");
+    expect(panel()).toBeNull();
+    await build();
+    expect(storedCastle()).toEqual(startOf(items, 1));
     expect(recorded()).toBe(true);
   });
 
   it("are not read in a built app: the page is the child's, with the number of steps of the plan", async () => {
     vi.stubEnv("DEV", false);
     await open("/castle?view=1&at=7&steps=12&night=1&dragon=meadow");
-    expect(panel().dataset.mode).toBe("play");
-    expect(panel().dataset.step).toBe("0");
-    expect(panel().dataset.count).toBe(String(20 + 19));
+    // the child's page stands on the start screen and its view from above has no panel and no way out of a view of a grown-up
+    expect(panel()).toBeNull();
+    expect(document.querySelector('[data-castle="child"]')).toBeNull();
+    expect(storedCastle()).toEqual(startOf(items, 0));
     expect(recorded()).toBe(false);
+    // the first item the child builds is the first of the plan's own series, counted in the plan's number of steps and not in the address's
+    await build();
+    expect(storedCastle()).toEqual(startOf(items, 1));
+    expect(pictured()).toBe(counterOf(items, startOf(items, 1), PLAN.steps).text);
+    expect(pictured()).toContain(String(PLAN.steps));
   });
 
   it("do not set what a child has kept: the view that `at` opens starts from nothing, and the child's own page keeps its record", async () => {
     await open("/castle");
-    await press("next");
-    await press("next");
+    await build();
+    await build();
     cleanup();
+    world.props = null;
     await open("/castle?at=5");
     expect(panel().dataset.step).toBe("5");
     cleanup();
+    world.props = null;
     await open("/castle");
-    expect(panel().dataset.step).toBe("2");
+    expect(storedCastle()).toEqual(startOf(items, 2));
+    await vi.waitFor(() => expect(pictured()).toBe(counterOf(items, startOf(items, 2), PLAN.steps).text), { timeout: 8000 });
   });
 });
 
@@ -163,12 +198,15 @@ describe("The place in the series, kept in the address of the view in developmen
 
   it("is not written by the child's own page, nor in a built app", async () => {
     const play = await open("/castle");
-    await press("next");
+    await build();
+    expect(storedCastle()).toEqual(startOf(items, 1));
     expect(where(play).at).toBeUndefined();
     cleanup();
+    world.props = null;
     vi.stubEnv("DEV", false);
     const built = await open("/castle?view=1");
-    await press("next");
+    await build();
+    expect(storedCastle()).toEqual(startOf(items, 2));
     expect(where(built).at).toBeUndefined();
   });
 });
@@ -204,20 +242,27 @@ describe("The small map on the page of the castle", () => {
     expect(picture()).toBe((document.querySelector('[data-part="counter"]') as HTMLElement).textContent);
   });
 
-  it("brings the child to the door of a room inside when the room is chosen in the walk, on the map of the pause", async () => {
-    await open("/castle?view=1&at=14");
-    await settle();
+  it("brings the child to the door of a room inside when the room is chosen in the walk, on the map of the menu, when the menu is opened in a room of the castle", async () => {
+    // the child left the walk in the bedroom of a castle of fourteen steps: the walk is continued there
+    storeCastle(startOf(items, 14));
+    useStore.getState().setProgress(GAME_NAME, { version: 1, hero: { place: "bedroom", by: doorInto("bedroom"), x: 0, z: 0, floor: 0, yaw: 0, pitch: 0 }, settings: {} });
+    const router = createAppRouter({ history: createMemoryHistory({ initialEntries: ["/castle"] }) });
     await act(async () => {
-      fireEvent.click(document.querySelector('[data-castle="walk"]') as HTMLElement);
+      render(<RouterProvider router={router} />);
+      await router.load();
     });
-    // the walk has the whole window: the panel of the page is not there, and its map is a page of the pause
+    await pressItem("start.continue");
+    // the walk has the whole window: the page has no panel, and the map is a sheet of the menu
     await inState("walk");
     await settle();
     expect(panel()).toBeNull();
     await pressKey("Escape");
-    await inState("pause.settings");
+    await inState("pause.menu");
     await pressItem("pause.map");
     await inState("pause.map");
+    // in the castle the map is the plan of its rooms, in the sheet beside the menu, and not the map of the world
+    expect(document.querySelector('[data-game="pause.page"] [data-page="map"] [data-slot="castle-map"]')).not.toBeNull();
+    expect(document.querySelector('[data-game="map.world"]')).toBeNull();
     expect(room("throne")).not.toBeNull();
     expect(room("kitchen")).toBeNull();
     // the choice goes through `onGo` in the walk too: the walk stays and begins again at the room's door (what the walk does with where it begins is the walk's own test)
@@ -227,6 +272,44 @@ describe("The small map on the page of the castle", () => {
     await inState("walk");
     await settle();
     expect(document.querySelector('[data-game="pause"]')).toBeNull();
+  });
+
+  it("shows the map of the world, and not the plan of the rooms, when the menu is opened outside the castle: the places of the world, the one the child is in, and a press on a place takes the child there", async () => {
+    const router = createAppRouter({ history: createMemoryHistory({ initialEntries: ["/castle"] }) });
+    await act(async () => {
+      render(<RouterProvider router={router} />);
+      await router.load();
+    });
+    await pressItem("start.play");
+    await inState("walk");
+    await settle();
+    const place = (id: string) => document.querySelector(`[data-game="map.world"] [data-place="${id}"]`) as HTMLElement | null;
+    // by the item of the menu, by the button in the corner and by the key of the map alike
+    for (const way of ["menu", "button", "key"] as const) {
+      if (way === "menu") {
+        await pressKey("Escape");
+        await pressItem("pause.map");
+      } else if (way === "button") await pressItem("hud.map");
+      else await pressKey("KeyM");
+      await inState("pause.map");
+      expect(document.querySelector('[data-slot="castle-map"]'), way).toBeNull();
+      expect(document.querySelector('[data-game="pause.page"]'), way).toBeNull();
+      for (const id of ["village", "sandbox", "river", "castle", "meadow"]) expect(place(id), `${way}: ${id}`).not.toBeNull();
+      // the walk begins in the village: that is the place marked as the child's
+      expect([...document.querySelectorAll('[data-game="map.world"] [data-here]')].map((el) => el.getAttribute("data-place")), way).toEqual(["village"]);
+      // the way back to the game is on the map itself
+      await pressItem("map.return");
+      await inState("walk");
+    }
+    await pressKey("KeyM");
+    await inState("pause.map");
+    await act(async () => {
+      fireEvent.click(place("castle") as HTMLElement);
+    });
+    // the walk is brought again at the place that was pressed
+    await inState("walk");
+    await settle();
+    expect(document.querySelector('[data-game="map.world"]')).toBeNull();
   });
 });
 
@@ -246,7 +329,9 @@ describe("The game on the page of the castle", () => {
     await inState("start");
     expect(item("start.play")?.textContent).toBe("Играть");
     expect(item("start.continue")).toBeNull();
-    for (const id of ["start.settings", "start.overview", "start.exit"]) expect(item(id), id).not.toBeNull();
+    for (const id of ["start.settings", "start.overview", "start.how", "start.saves"]) expect(item(id), id).not.toBeNull();
+    // the game is the whole app: there is no way out of it to a site
+    expect(item("start.exit")).toBeNull();
     expect(panel()).toBeNull();
     await pressItem("start.play");
     await inState("walk");
@@ -260,15 +345,93 @@ describe("The game on the page of the castle", () => {
     for (let n = 0; n < 10; n++) {
       if (n % 2) await pressItem("pause.button");
       else await pressKey("Escape");
-      await inState("pause.settings");
-      if (n === 0) for (const id of ["pause.resume", "pause.map", "pause.settings", "pause.controls", "pause.overview", "pause.exit"]) expect(item(id), id).not.toBeNull();
-      if (n % 3) await pressItem("pause.resume");
+      await inState("pause.menu");
+      if (n === 0) {
+        // the menu over the game is the column of the start screen, with no sheet open: the first item goes on with the game, and the rest are the items of the one list
+        expect(item("pause")?.getAttribute("data-part")).toBe("main");
+        expect(item("pause.page")).toBeNull();
+        expect([...(item("pause")?.querySelectorAll("[data-game]") ?? [])].map((el) => el.getAttribute("data-game"))).toEqual(PAUSE_MENU.map((i) => (i.do === "play" ? "start.continue" : i.id)));
+        expect(item("start.continue")?.textContent).toBe("Продолжить");
+        for (const id of ["start.play", "pause.resume", "pause.settings", "pause.overview", "pause.menu"]) expect(item(id), id).toBeNull();
+      }
+      if (n % 3) await pressItem("start.continue");
       else await pressKey("Escape");
       await inState("walk");
     }
+    // in the walk the corners hold the button of the menu, of the map and of the quick menu
+    for (const id of ["pause.button", "hud.map", "hud.wheel"]) expect(item(id), id).not.toBeNull();
+    expect(item("hud.settings")).toBeNull();
   });
 
-  it("goes a step back by Escape on every screen: from a page of the pause to its first page, from the settings of the start screen to the start screen, from the start screen to the village", async () => {
+  it("opens every sheet of the menu beside it, on the start screen and over the game, each with the cross that shuts it in its corner", async () => {
+    await openGame("/castle");
+    await inState("start");
+    for (const where of ["start", "pause"] as const) {
+      if (where === "pause") {
+        await pressItem("start.play");
+        await inState("walk");
+        await pressKey("Escape");
+        await inState("pause.menu");
+      }
+      for (const one of MENU.filter((i) => i.do === "page" && i.page !== "map" && i.in !== (where === "start" ? "game" : "start"))) {
+        await pressItem(one.id);
+        await inState(`${where}.${one.page}`);
+        const sheet = item(`${where}.page`);
+        expect(sheet?.querySelector(`[data-page="${one.page}"]`), `${where}: ${one.page}`).not.toBeNull();
+        // the menu stays beside the sheet, and the sheet has its cross (a button in the corner, no button with words)
+        expect(item(where), `${where}: ${one.page}`).not.toBeNull();
+        expect(sheet?.querySelector(':scope > [data-game="menu.back"][data-corner]'), `${where}: ${one.page}`).not.toBeNull();
+        await pressItem("menu.back");
+        await inState(where === "start" ? "start" : "pause.menu");
+        expect(item(`${where}.page`)).toBeNull();
+      }
+    }
+  });
+
+  it("opens the quick menu round the hero by its key and by its button in the corner, shuts it by the same key and by Escape, and does what its things say", async () => {
+    await openGame("/castle");
+    await pressItem("start.play");
+    await inState("walk");
+    const thing = (id: string) => document.querySelector(`[data-game="wheel"] [data-wheel="${id}"]`) as HTMLElement | null;
+    await pressKey("KeyC");
+    await inState("pause.wheel");
+    // the things of the circle are those of its list of data, in their order, and the menu of the pause is not under it
+    expect([...document.querySelectorAll('[data-game="wheel"] [data-wheel]')].map((el) => el.getAttribute("data-wheel"))).toEqual(WHEEL_MENU.map((i) => i.id));
+    expect(item("pause")).toBeNull();
+    await pressKey("KeyC");
+    await inState("walk");
+    await pressItem("hud.wheel");
+    await inState("pause.wheel");
+    await pressKey("Escape");
+    await inState("walk");
+    // the key means nothing in a menu: it opens the circle over the walk alone
+    await pressKey("Escape");
+    await inState("pause.menu");
+    await pressKey("KeyC");
+    await inState("pause.menu");
+    await pressKey("Escape");
+    await inState("walk");
+    // a thing that opens a sheet opens it in the menu over the game, and Escape there comes to the menu
+    await pressKey("KeyC");
+    await act(async () => {
+      fireEvent.click(thing("pause.controls") as HTMLElement);
+    });
+    await inState("pause.controls");
+    expect(item("pause.page")?.querySelector('[data-page="controls"]')).not.toBeNull();
+    await pressKey("Escape");
+    await inState("pause.menu");
+    await pressKey("Escape");
+    await inState("walk");
+    // "to the main menu" leaves the walk for the start screen, where it is continued from
+    await pressKey("KeyC");
+    await act(async () => {
+      fireEvent.click(thing("pause.menu") as HTMLElement);
+    });
+    await inState("start");
+    expect(item("start.continue")).not.toBeNull();
+  });
+
+  it("goes a step back by Escape on every screen: from a sheet of the menu over the game to the menu, from the settings of the start screen to the start screen, from the view from above to the start screen, and stays on the start screen", async () => {
     const router = await openGame("/castle");
     await pressItem("start.settings");
     await inState("start.settings");
@@ -280,15 +443,19 @@ describe("The game on the page of the castle", () => {
     await pressItem("pause.controls");
     await inState("pause.controls");
     await pressKey("Escape");
-    await inState("pause.settings");
-    await pressItem("pause.overview");
-    await vi.waitFor(() => expect(panel()).not.toBeNull());
-    // the fly-round has the start screen behind it, and the walk that was left is continued from there
+    await inState("pause.menu");
+    await pressItem("start.overview");
+    // the child's view from above: the bar of the view over the picture, and no panel
+    await vi.waitFor(() => expect(document.querySelector('[data-castle="leave"]')).not.toBeNull());
+    expect(panel()).toBeNull();
+    // the view from above has the start screen behind it, one Escape away, and the walk that was left is continued from there
     await pressKey("Escape");
     await inState("start");
     expect(item("start.continue")).not.toBeNull();
-    await pressItem("start.exit");
-    await vi.waitFor(() => expect(router.state.location.pathname).toBe("/"));
+    // Escape on the start screen stays on it: the game has nowhere to leave for
+    await pressKey("Escape");
+    await inState("start");
+    expect(router.state.location.pathname).toBe("/castle");
   });
 
   it("shows on the screen of the controls the keys of the actions that are in the game, by their Latin letters, and no action that is not in the game yet", async () => {
@@ -346,20 +513,20 @@ describe("The game on the page of the castle", () => {
       await act(async () => lock(true));
       expect(document.querySelector('[data-slot="game"]')?.hasAttribute("data-locked")).toBe(true);
       await act(async () => lock(false));
-      await inState("pause.settings");
+      await inState("pause.menu");
       expect(document.querySelector('[data-slot="game"]')?.hasAttribute("data-locked")).toBe(false);
       // a browser may give the page the Escape that let the mouse go as well: it is the same press, and the pause stays
       await pressKey("Escape");
-      await inState("pause.settings");
+      await inState("pause.menu");
       // "continue" asks for the mouse again
-      await pressItem("pause.resume");
+      await pressItem("start.continue");
       await inState("walk");
       expect(asked).toHaveBeenCalledTimes(2);
       Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
       await act(async () => {
         document.dispatchEvent(new Event("visibilitychange"));
       });
-      await inState("pause.settings");
+      await inState("pause.menu");
     } finally {
       Reflect.deleteProperty(document, "hidden");
       Reflect.deleteProperty(document, "pointerLockElement");
@@ -372,8 +539,8 @@ describe("The game on the page of the castle", () => {
     await pressItem("start.play");
     await inState("walk");
     await pressKey("Escape");
-    await inState("pause.settings");
-    const saved = (useStore.getState().progress.game ?? {}) as { version?: number; hero?: { place?: string; by?: string } };
+    await inState("pause.menu");
+    const saved =(useStore.getState().progress.game ?? {}) as { version?: number; hero?: { place?: string; by?: string } };
     expect(saved.version).toBe(1);
     expect(saved.hero).toMatchObject({ place: "world", by: "village" });
     // the record of the castle itself is another record, and is as it was
@@ -392,22 +559,26 @@ describe("The game on the page of the castle", () => {
     });
     await inState("walk");
     await pressKey("Escape");
-    await inState("pause.settings");
+    await inState("pause.menu");
     expect(useStore.getState().progress.game).toBeUndefined();
     expect(recorded()).toBe(false);
   });
 
-  it("leaves the view of a grown-up by Escape and by its button, back to the child's own page", async () => {
+  it("leaves the view of a grown-up for the menu by Escape, and for the child's own view, which has no panel, by its button", async () => {
     await openGame("/castle?view=1");
     expect(panel().dataset.mode).toBe("view");
+    // Escape opens the menu from the view of a grown-up as from the child's, and the view that is come back to from there is the one that was left
     await pressKey("Escape");
-    expect(panel().dataset.mode).toBe("play");
-    cleanup();
-    await openGame("/castle?view=1");
+    await inState("start");
+    expect(panel()).toBeNull();
+    await pressItem("start.overview");
+    await vi.waitFor(() => expect(panel()?.dataset.mode).toBe("view"));
     await act(async () => {
       fireEvent.click(document.querySelector('[data-castle="child"]') as HTMLElement);
     });
-    expect(panel().dataset.mode).toBe("play");
+    // the child's own view: the bar of the view stays, and the panel and the way out of the view of a grown-up go
+    expect(panel()).toBeNull();
     expect(document.querySelector('[data-castle="child"]')).toBeNull();
+    expect(document.querySelector('[data-castle="leave"]')).not.toBeNull();
   });
 });

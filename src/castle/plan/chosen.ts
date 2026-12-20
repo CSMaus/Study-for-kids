@@ -125,13 +125,29 @@ const OUTER = { near: 12, far: 320, low: 0.06, high: 1.5, round: 45, top: 45, ov
 /** in a room, as the preview of the rooms has it: how near and how far, how low and how high, how far past the walls its point may go, and the least height of the camera over the floor */
 const ROOM = { near: 3, far: 140, low: 0.07, high: 1.5, past: 4, over: 0.4 } as const;
 
+/** how far south of the castle the point of the camera may go: over the river and the whole village, past its last row */
+const VILLAGE_SOUTH = 60;
+
+/** the whole world from above, the village in front and the castle behind it: what the view from above opens on */
+export const WORLD_AIM: Aim = { at: [CASTLE_AT.x / 2, GROUND_TOP, -12], radius: 26, dir: [0.1, 0.88, 0.46] };
+
+/** how little a ray may go down and still be taken as meeting the ground: less than this, it looks along it */
+const ALONG = 1e-6;
+
+/** where a ray meets the ground, as a point of the world; null when it looks up or along it */
+export function groundAt(ray: Ray): [number, number] | null {
+  if (ray.dir[1] >= -ALONG) return null;
+  const far = (GROUND_TOP - ray.from[1]) / ray.dir[1];
+  return far > 0 ? [ray.from[0] + ray.dir[0] * far, ray.from[2] + ray.dir[2] * far] : null;
+}
+
 /** the limits of the camera outside; `blocked` says whether a point is inside a block that stands */
 export function outerLimits(blocked?: (point: Vec3) => boolean): OrbitLimits {
   return {
     distance: [OUTER.near, OUTER.far],
     pitch: [OUTER.low, OUTER.high],
     low: [CASTLE_AT.x - CASTLE_HALF.x - OUTER.round, GROUND_TOP, CASTLE_AT.z - CASTLE_HALF.z - OUTER.round],
-    high: [CASTLE_AT.x + CASTLE_HALF.x + OUTER.round, GROUND_TOP + OUTER.top, CASTLE_AT.z + CASTLE_HALF.z + OUTER.round],
+    high: [CASTLE_AT.x + CASTLE_HALF.x + OUTER.round, GROUND_TOP + OUTER.top, Math.max(CASTLE_AT.z + CASTLE_HALF.z + OUTER.round, VILLAGE_SOUTH)],
     floor: GROUND_TOP + OUTER.over,
     blocked,
   };

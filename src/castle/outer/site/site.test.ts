@@ -18,6 +18,8 @@ import { CASTLE_AT } from "../place";
 import { BLADES, FOOTPRINT, LANTERN, LEAVE_SECONDS, LIFTED_BY, SIGN, SIGN_GOES, TERRACE_TOP, WOOD, WORLD_SEED, type Vec3 } from "./data";
 import { frameOf } from "./driver";
 import { diamondAt, marksOf, standing } from "./marks";
+import { WATER_RATE } from "../water";
+import { riverGround } from "./river";
 import { pathCells } from "./route";
 import { SITE_CAMERAS, siteSearch } from "./search";
 import { sitePlan } from "./scatter";
@@ -35,13 +37,14 @@ const built = (n: number): PartId[] => partsOf(n, []);
 const tick = (over: Partial<{ time: number; dt: number; still: boolean; night: number }> = {}) => ({ time: 0, dt: 0.05, still: false, night: 0, ...over });
 
 describe("The site as a guest of the world", () => {
-  it("gives the world the ground to keep clear: the wood, the path and the site, whatever is built", () => {
+  it("gives the world the ground to keep clear: the wood, the path and the site, and the two ends of the river that run on beyond the site, whatever is built", () => {
     const site = createSite(plan);
-    expect(site.footprints).toEqual([FOOTPRINT]);
-    expect(site.footprints.length).toBe(1);
+    // the site's own ground, and the river with its banks where it runs on to the west and to the east edge of the lawn (river.test.ts holds that these cover it)
+    expect(site.footprints).toEqual([FOOTPRINT, ...riverGround()]);
+    expect(site.footprints.length).toBe(3);
     for (const [x, z] of pathCells()) expect(x > FOOTPRINT.x0 && x < FOOTPRINT.x1 && z > FOOTPRINT.z0 && z < FOOTPRINT.z1, `${x},${z}`).toBe(true);
     site.setBuilt(built(20));
-    expect(site.footprints).toEqual([FOOTPRINT]);
+    expect(site.footprints).toEqual([FOOTPRINT, ...riverGround()]);
     site.dispose();
   });
 
@@ -143,12 +146,20 @@ describe("The site as a guest of the world", () => {
     quiet.dispose();
   });
 
-  it("moves only the diamond over the sign: it turns while the sign stands, and the frame is not asked for once it is gone or when less motion is asked", () => {
+  it("moves only the diamond over the sign and the water of the river: the diamond turns while the sign stands, the water is painted anew a few times a second, and the frame is not asked for between two pictures of the water once the sign is gone, or when less motion is asked", () => {
     const site = createSite(plan);
     expect(site.advance(tick({ time: 1 }))).toBe(true);
+    // less motion: the water goes back to its first picture (one frame), and then nothing moves
+    site.advance(tick({ time: 1, still: true }));
     expect(site.advance(tick({ time: 1, still: true }))).toBe(false);
+    expect(site.advance(tick({ time: 9, still: true }))).toBe(false);
     site.setBuilt(built(STAGE_IDS.indexOf(SIGN_GOES as never) + 1));
+    // the sign is gone: the frame is asked for when the water has another picture, and not again until the next
+    const step = 1 / WATER_RATE;
+    expect(site.advance(tick({ time: 2 }))).toBe(true);
     expect(site.advance(tick({ time: 2 }))).toBe(false);
+    expect(site.advance(tick({ time: 2 + step / 2 }))).toBe(false);
+    expect(site.advance(tick({ time: 2 + step }))).toBe(true);
     site.dispose();
   });
 
@@ -242,6 +253,7 @@ function siteBoxes(): Box[] {
   const out: Box[] = [];
   plan.cells.forEach(([x, z], i) => out.push({ name: `tile.${i}`, at: [x, PLATE_MIDDLE - PLATE_SIZE[1] / 2, z], size: PLATE_SIZE }));
   plan.benches.forEach((b, i) => b.pieces.forEach((p) => out.push({ name: `bench.${i}.${p.name}`, at: [p.at[0], GROUND_TOP + p.at[1], p.at[2]], size: p.size })));
+  plan.bridges.forEach((b) => b.pieces.forEach((p) => out.push({ name: `bridge.${b.name}.${p.name}`, at: [p.at[0], GROUND_TOP + p.at[1], p.at[2]], size: p.size })));
   plan.lanterns.forEach((l, i) => {
     out.push({ name: `lantern.${i}.post`, at: [l.at[0], GROUND_TOP, l.at[1]], size: LANTERN.post });
     out.push({ name: `lantern.${i}.bulb`, at: [l.at[0], GROUND_TOP + LANTERN.post[1], l.at[1]], size: [LANTERN.bulb, LANTERN.bulb, LANTERN.bulb] });

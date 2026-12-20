@@ -1,7 +1,7 @@
 import { builtHouses, occasionKey } from "@/lessons/engine";
 import type { Progress } from "@/lessons/engine";
 import { topicOf } from "@/lessons/topics";
-import { KERB_WIDTH, PLOT_LEAST, PLOT_MOST, PILE_START, extentOf, plotAnchor } from "@/world/vocabulary";
+import { COATS, KERB_WIDTH, PLOT_LEAST, PLOT_MOST, PILE_START, extentOf, plotAnchor } from "@/world/vocabulary";
 import type { Anchor, Picture, Vec2, Vec3, Word } from "@/world/vocabulary";
 import { houseFinale as addsubFinale, houseParts as addsubParts, houseSize as addsubSize } from "./house-addsub";
 import { houseFinale as multFinale, houseParts as multParts, houseSize as multSize } from "./house-mult";
@@ -237,7 +237,9 @@ export function villagePicture(progress: Progress, partsOf: PartsOf = houseParts
       words.push({ word: "plot", at, size: layout.size, id: plot.id, state: "empty" });
       const mine = built.find((b) => b.which === which);
       const house = mine ? partsOf(plot, which, mine.seed, mine.examples) : null;
-      if (house) words.push(...onSite(house, at).filter((word) => night || word.word !== "finale"));
+      // the cat of the reward sits by its house by day as well as by night (by day its word does not bring the night), and each site has a cat of its own coat
+      const coat = (row * HOUSE_WHICH.length + HOUSE_WHICH.indexOf(which)) % COATS;
+      if (house) words.push(...onSite(house, at).map((word): Word => (word.word === "finale" ? { ...word, coat, ...(night ? {} : { night: false }) } : word)));
     }
   });
   PLOTS.forEach((_, row) => words.push({ word: "plot", at: layout.lawn(row), size: layout.lawnSize, id: lawnId(row), state: "lawn" }));

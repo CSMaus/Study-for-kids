@@ -3,6 +3,7 @@ import { edgeOf } from "../../kit/furnish";
 import { hs } from "../../kit/hash";
 import { pack, type Raster } from "../../kit/raster";
 import { FRAME_LINE } from "../../palette";
+import * as D from "../../dragon/palette";
 import * as C from "./palette";
 
 /**
@@ -92,6 +93,54 @@ export function paintKingdom(g: Raster): void {
   g.rect(63, 10, 2, 1, K.dark);
   g.rect(64, 10, 1, 1, K.dragonEye);
   g.frame(0, 0, KINGDOM_SIZE[0], KINGDOM_SIZE[1], FRAME_LINE);
+}
+
+export const EMBLEM_SIZE: readonly [number, number] = [32, 32];
+
+/**
+ * the emblem of the dragon, in the dragon's own colours (dragon/palette.ts) on the night of the kingdom: its head from the side, looking east to the door of its nest, two horns, an amber
+ * eye, a sandy jaw with teeth and a breath of fire; the one who touches it on the gallery is taken to the nest
+ */
+export function paintEmblem(g: Raster): void {
+  const K = C.KINGDOM;
+  const [side, back, belly] = [D.SIDE[0], D.BACK[0], D.BELLY[0]];
+  const amber = D.GLOW_PARTS[0][0];
+  const ember = D.GLOW_PARTS[1][0];
+  const top = ch(K.skyTop);
+  const low = ch(K.skyLow);
+  for (let y = 0; y < 32; y++) for (let x = 0; x < 32; x++) put(g, x, y, mix(top, low, Math.pow(y / 31, 2) * 0.7));
+  const stars: readonly (readonly [number, number])[] = [[22, 5], [27, 9], [17, 3], [28, 26], [4, 12]];
+  stars.forEach(([x, y], i) => g.rect(x, y, 1, 1, i % 2 ? K.starPale : K.starGold));
+  // the neck, with the sandy belly along its front and the spikes of the crest along its back
+  g.rect(6, 18, 9, 12, side);
+  g.rect(12, 21, 3, 9, belly);
+  for (const y of [23, 26]) g.rect(12, y, 3, 1, D.BELLY_LINE);
+  for (const [x, y] of [[5, 17], [4, 21], [4, 25]] as const) g.rect(x, y, 2, 2, D.SPIKE_TIP);
+  // the skull and the snout, darker along the top
+  g.rect(8, 9, 12, 10, side);
+  g.rect(20, 12, 7, 6, side);
+  g.rect(27, 13, 1, 4, side);
+  g.rect(8, 9, 12, 2, back);
+  g.rect(20, 12, 7, 1, back);
+  g.rect(8, 11, 1, 8, back);
+  // the lower jaw and the teeth
+  g.rect(14, 19, 11, 2, belly);
+  for (const x of [21, 23, 25]) g.rect(x, 18, 1, 1, D.TOOTH);
+  // the eye and the nostril
+  g.rect(15, 12, 3, 3, amber);
+  g.rect(17, 12, 1, 3, D.DARK_EYE);
+  g.rect(25, 14, 1, 1, D.DARK_EYE);
+  // two horns, swept back, with amber tips
+  g.rect(8, 6, 2, 3, D.BONE[0]);
+  g.rect(6, 4, 2, 3, D.BONE[0]);
+  g.rect(5, 3, 1, 1, D.BONE[2]);
+  g.rect(12, 6, 2, 3, D.BONE[1]);
+  g.rect(11, 5, 1, 1, D.BONE[2]);
+  // a breath of fire
+  g.rect(27, 18, 2, 2, ember);
+  g.rect(29, 17, 1, 2, amber);
+  g.rect(29, 20, 1, 1, amber);
+  g.frame(0, 0, EMBLEM_SIZE[0], EMBLEM_SIZE[1], FRAME_LINE);
 }
 
 /** the rabbits: three sit in a row on a meadow, and a wooden tray lies apart with carrots on it */

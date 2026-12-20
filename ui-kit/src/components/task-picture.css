@@ -1,0 +1,8 @@
+/* the picture of a hint (task-picture.tsx): squares in the colours of the game, the first number in its violet, the second in its rose, what is taken away crossed out and dim,
+   the boxes to share into as empty frames. it is drawn under the words of the hint, as wide as it needs and never wider than the hint */
+[data-slot="task-picture"] { display: block; width: 100%; max-width: 260px; height: auto; max-height: 170px; margin: 10px auto 2px; }
+[data-slot="task-picture"] [data-kind="first"] > rect { fill: var(--g-main-1, #7a68dc); stroke: var(--g-line, #ecd3b0); stroke-width: 1; }
+[data-slot="task-picture"] [data-kind="second"] > rect { fill: var(--g-rose, #ee9fc6); stroke: var(--g-line, #ecd3b0); stroke-width: 1; }
+[data-slot="task-picture"] [data-kind="gone"] > rect { fill: none; stroke: var(--g-line-soft, rgba(236, 211, 176, 0.45)); stroke-width: 1; stroke-dasharray: 2 2; }
+[data-slot="task-picture"] [data-kind="gone"] > path { stroke: var(--g-rose, #ee9fc6); stroke-width: 2; stroke-linecap: round; }
+[data-slot="task-picture"] rect[data-kind="box"] { fill: none; stroke: var(--g-line, #ecd3b0); stroke-width: 1.5; stroke-dasharray: 4 3; }

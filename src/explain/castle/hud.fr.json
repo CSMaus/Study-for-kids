@@ -1,0 +1,14 @@
+{
+  "lines": {
+    "map.open": "Ouvrir la carte",
+    "map.north": "N",
+    "place.world": "Près du château",
+    "place.village": "Le village",
+    "place.sandbox": "Le bac à sable",
+    "place.river": "Au bord de la rivière",
+    "time.day": "Jour",
+    "time.night": "Nuit",
+    "goal.chest.here": "Ouvrir le coffre",
+    "goal.chest.room": "Un coffre attend : {{name}}"
+  }
+}

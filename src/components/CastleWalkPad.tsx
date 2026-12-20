@@ -170,7 +170,8 @@ export function CastleWalkSurface({ control, onTap, active = true, sensitivity =
     }
     press.current = { id: e.pointerId, x: e.clientX, y: e.clientY, from: { x: e.clientX, y: e.clientY }, far: false };
     // a press on the picture takes the mouse again when it was let go (a browser gives it only to a press)
-    if (inGame && active && e.pointerType === "mouse") lockPointer();
+    // with the key that frees the mouse held (Alt, Option) the pointer stays free: it presses what is on the screen
+    if (inGame && active && e.pointerType === "mouse" && !e.altKey) lockPointer();
     used();
   };
   const where = (e: PointerEvent<HTMLDivElement>) => {

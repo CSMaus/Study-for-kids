@@ -58,6 +58,11 @@ export type Seat = {
 
 export type FindSpot = { id: string; at: Vec3; layer: "finds" };
 export type SpawnSpot = { at: Vec3; look: Vec3 };
+/**
+ * a sign on a wall that takes the one who touches it through a door of the room, to the place the door leads to (the dragon's emblem on the gallery of the vestibule): the middle of the
+ * sign, the door, and the id of the line that says where it takes one. it is there, and can be touched, only while that door is open
+ */
+export type SignSpot = { id: string; door: DoorId; at: Vec3; say: string };
 
 /** a window: the wall it is in, where, how large, and the side of the world it looks to (40-WALK.md, section 5) */
 export type WindowSpot = {
@@ -85,6 +90,8 @@ export type RoomData = {
   chests: readonly ChestSpot[];
   seats: readonly Seat[];
   finds: readonly FindSpot[];
+  /** the signs that take one through a door when they are touched; a room that has none leaves this out */
+  signs?: readonly SignSpot[];
   spawn: Readonly<Record<string, SpawnSpot>>;
   views: Readonly<Record<ViewName, View>>;
   windows: readonly WindowSpot[];

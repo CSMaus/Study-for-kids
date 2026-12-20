@@ -1,12 +1,13 @@
 import { bushShape } from "@/world/bush";
 import { touchesRects } from "@/world/guest";
-import { plantFootprints, plants, treeBlocks, visiblePlants } from "@/world/layout";
+import { PLATFORM_HALF, plantFootprints, plants, treeBlocks, visiblePlants } from "@/world/layout";
 import { boxesOf } from "@/world/solids";
 import { GROUND_TOP, describe, yardOf, type Picture } from "@/world/vocabulary";
 import { YARD_MARGIN } from "@/world/wander";
 import { castleOf } from "../outer/castle/assemble";
 import { TY, type PartId } from "../outer/castle/data";
-import { BENCH, FOOTPRINT, LANTERN, WORLD_SEED } from "../outer/site/data";
+import { BANK, BENCH, FOOTPRINT, LANTERN, RIVER, WORLD_SEED } from "../outer/site/data";
+import { riverGround } from "../outer/site/river";
 import { lifted, standing } from "../outer/site/marks";
 import { sitePlan } from "../outer/site/scatter";
 import { CASTLE_AT } from "../outer/place";
@@ -14,14 +15,14 @@ import { cellsOf, takenNear, CELL, type Cells } from "../kit/reach";
 import type { CastleState, Seat, Solid } from "../types";
 import { roomOpen } from "./access";
 import { cellOfNode, centreX, centreZ, reach, settle, surfaceOfNode, type Stand } from "./grid";
-import { closeLow, heightsOf, outOfDoorways, type DoorSpot, type Place, type Zone } from "./place";
+import { closeLow, heightsOf, outOfDoorways, type DoorSpot, type Ground, type Place, type Zone } from "./place";
 import { RADIUS } from "./tuning";
 
 /**
  * the walking place of the world outside (40-WALK.md, sections 3 and 4): the village, the little wood with the path, the site, and the castle's court, as one grid. what is on it is what the
  * world and the castle made: the items of the village's picture, the trees and bushes of the world that stand where the site leaves them, the trees, bushes, benches, lanterns and marks of
  * the site, and the blocks of the castle for the parts that are built. a block that is a floor (the terrace, the bridge, the platforms) is climbed, a low block on a floor is a step, any
- * other solid block stops the walker, and the water of the moat is no ground. the bridge is a block higher than the ground and a block lower than the terrace, and the castle
+ * other solid block stops the walker, and the water of the moat and of the river is no ground: the river is crossed by its bridges, whose decks are floors. the castle's bridge is a block higher than the ground and a block lower than the terrace, and the castle
  * draws a step of half a block at each end of it, so the way from the path to the terrace has no rise of more than a step.
  */
 
@@ -38,6 +39,7 @@ const SPAWN_CLEAR = 0.6;
 
 /** the least a block must rise above the floor it stands on to be a thing and not a mark, and the most it may rise to be climbed */
 const STEP_BLOCK = 0.5;
+const HALF_BLOCK = 0.5;
 const FLOOR_TOP = TY;
 const NEAR_FLOOR = 0.01;
 
@@ -73,7 +75,7 @@ function villageSolids(picture: Picture): Solid[] {
     for (const b of boxesOf(item)) out.push(solid([b.min[0], b.min[1] - GROUND_TOP, b.min[2]], [b.max[0], b.max[1] - GROUND_TOP, b.max[2]], `village.${item.kind}`));
   }
   const set = visiblePlants(plants(WORLD_SEED), yardOf(picture, YARD_MARGIN));
-  const ground = [FOOTPRINT];
+  const ground = [FOOTPRINT, ...riverGround()];
   const clear = (feet: ReturnType<typeof plantFootprints>) => !feet.some((f) => touchesRects(ground, f));
   for (const t of set.trees.filter((p) => clear(plantFootprints(p)))) {
     for (const b of treeBlocks(t)) out.push(boxAt(b.at[0], b.at[1] - 1, b.at[2], 1, 1, 1, "plant.tree"));
@@ -94,6 +96,11 @@ function siteSolids(built: readonly PartId[]): Solid[] {
   }
   for (const bench of plan.benches) for (const p of bench.pieces) out.push(boxAt(p.at[0], p.at[1], p.at[2], p.size[0], p.size[1], p.size[2], `site.bench`));
   for (const l of plan.lanterns) out.push(boxAt(l.at[0], 0, l.at[1], LANTERN.post[0], LANTERN.post[1], LANTERN.post[2], "site.lantern"));
+  // a bridge over the river: its deck is a floor a step above the ground, from bank to bank, and its rails stop the walker over the water
+  for (const b of plan.bridges) {
+    out.push(solid([b.deck.x0, 0, b.deck.z0], [b.deck.x1, b.top, b.deck.z1], `site.bridge.${b.name}`, true));
+    for (const r of b.rails) out.push(solid([r.box.x0, r.foot, r.box.z0], [r.box.x1, r.top, r.box.z1], `site.bridge.${b.name}.rail`));
+  }
   const lift = lifted(built) ? TY : 0;
   for (const m of standing(built)) {
     if (!m.body) continue;
@@ -181,6 +188,24 @@ function clearSpot(cells: Cells, seen: ReadonlySet<number>, x: number, z: number
   return best;
 }
 
+/** the platform of the village, in the blocks of the world: its blocks stand a half to the north-west of its middle */
+const PLATFORM_ZONE: Zone = { x0: -PLATFORM_HALF - HALF_BLOCK, x1: PLATFORM_HALF - HALF_BLOCK, z0: -PLATFORM_HALF - HALF_BLOCK, z1: PLATFORM_HALF - HALF_BLOCK };
+/** how far round its sand the yard of the sandbox is still the sandbox: its rim, its flowers and the cats that sit by it */
+const SAND_ROUND = 2.5;
+
+/** the grounds of the world that have a name on the small map: the yard of the sandbox (where the village's picture has sand), the river with its banks and bridges, the village's platform */
+function groundsOf(picture: Picture): Ground[] {
+  const out: Ground[] = [];
+  const sand = describe(picture).items.flatMap((item) => (item.kind === "box" && item.material === "sand" ? [item] : []));
+  if (sand.length > 0) {
+    const edge = (axis: 0 | 2, side: -1 | 1): number => side * Math.max(...sand.map((b) => side * b.at[axis] + b.size[axis] / 2)) + side * SAND_ROUND;
+    out.push({ name: "sandbox", zone: { x0: edge(0, -1), x1: edge(0, 1), z0: edge(2, -1), z1: edge(2, 1) } });
+  }
+  for (const r of RIVER) out.push({ name: "river", zone: { x0: r.x0 - BANK, x1: r.x1 + BANK, z0: r.z0 - BANK, z1: r.z1 + BANK } });
+  out.push({ name: "village", zone: PLATFORM_ZONE });
+  return out;
+}
+
 /** the walking place of the world for a village and the progress of the castle */
 export function worldPlace(input: WorldInput, radius: number = RADIUS): Place {
   const built = [...input.state.built, ...input.state.annexes];
@@ -191,7 +216,7 @@ export function worldPlace(input: WorldInput, radius: number = RADIUS): Place {
   const inBounds = (x: number, z: number): boolean => x > BOUNDS.x0 && x < BOUNDS.x1 && z > BOUNDS.z0 && z < BOUNDS.z1;
   const cells = cellsOf(half, solids, radius, inBounds, middle);
   closeLow(cells, solids, radius);
-  closeWater(cells, castle.water, radius);
+  closeWater(cells, [...castle.water, ...RIVER], radius);
   const doors: DoorSpot[] = DOORS.map((d) => {
     const [x, z] = world((d.zone.x0 + d.zone.x1) / 2, (d.zone.z0 + d.zone.z1) / 2);
     return { id: d.id, to: d.to, at: [x, d.floor, z], zone: moved(d.zone), floor: d.floor, state: roomOpen(d.to, input.state) ? "open" : "absent" };
@@ -215,5 +240,6 @@ export function worldPlace(input: WorldInput, radius: number = RADIUS): Place {
     chests: [],
     finds: [],
     solids,
+    grounds: groundsOf(input.picture),
   };
 }

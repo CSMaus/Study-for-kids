@@ -47,6 +47,14 @@ export const STEM = 0x4f9a3f;
 export const NAVY = 0x3b4a9a;
 export const LAWN = 0x86cf68;
 export const WATER = 0x4aa6e0;
+/**
+ * the water of the world outside (the river, the moat, the fountain): whole blocks of blue, painted in points sixteen to a block, from the deep of a wave to its glint, and how much of what
+ * is under it is seen through each; and the bed and the banks of the channel it lies in: sand with its specks, and the earth of the banks, which is the same sand made darker
+ */
+export const WATER_SHADES = [0x2f62c4, 0x3f76e4, 0x5c93ee, 0x9cc6ff] as const;
+export const WATER_THROUGH = [0.7, 0.72, 0.76, 0.86] as const;
+export const WATER_BED = { base: 0xd8c48e, speck: 0xb39a62, stone: 0x8f8a80 } as const;
+export const WATER_BANK = 0xa9825c;
 
 /* ---------- the little lamps: the colour of the body and the colour it shines with (gold, pink, blue) ---------- */
 export const GLOW = { body: 0xffe9a0, shine: 0xffb347 } as const;

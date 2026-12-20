@@ -13,6 +13,8 @@
     "castle.plan.broken": "어른께: 성 계획 파일을 읽지 못해서 기본 계획(20단계)을 써요. 수업과 마을은 평소처럼 작동해요.",
     "castle.plan.problems": "계획에서 맞지 않는 부분:",
     "castle.task.unread": "이 단계의 과제 파일을 읽지 못해서 버튼을 보여 줘요.",
+    "castle.task.build": "짓기",
+    "castle.task.answer": "답: {{n}}",
     "reveal.door": "문: {{name}}",
     "reveal.chest": "상자: {{name}}",
     "reveal.finds": "찾은 물건: {{name}}",

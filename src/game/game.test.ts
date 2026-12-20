@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { ACTIONS, actionOfKey, axesOf, keyLabel, labelsOf, shownActions } from "./actions";
 import { createBus } from "./bus";
 import { createGame } from "./game";
-import { PAUSE_HOME, fillsWindow, hasWalk, initialState, isPlaying, nameOf, step, type GameInput, type GameState } from "./machine";
-import { PAUSE_MENU, START_MENU, pagesOf } from "./menu";
+import { PAUSE_HOME, PAUSE_PAGES, START_PAGES, WHEEL, fillsWindow, hasWalk, initialState, isPlaying, nameOf, step, type GameInput, type GameState } from "./machine";
+import { MENU, PAUSE_MENU, START_MENU, WHEEL_MENU, pagesOf } from "./menu";
 import { SAVE_VERSION, createSaves, emptySave, parseSave, type SaveDoc } from "./save";
 import { SETTINGS, cleanValue, cleanValues, defaultValues, settingTextIds, shownSettings, storedValues, withValue } from "./settings";
 import { textsOf } from "@/explain/texts";
@@ -18,6 +18,10 @@ function everyState(): GameState[] {
     { type: "back" },
     { type: "play" },
     ...pagesOf().map((page): GameInput => ({ type: "open", page })),
+    ...START_PAGES.map((page): GameInput => ({ type: "open", page })),
+    { type: "task" },
+    { type: "wheel" },
+    { type: "menu" },
     { type: "overview" },
     { type: "pause" },
     { type: "resume" },
@@ -63,7 +67,7 @@ describe("The states of the game", () => {
     expect(all.length).toBeLessThan(80);
     for (const s of all) expect(nameOf(s)).toMatch(/^[a-z]+(\.[a-z]+)?$/);
     expect(new Set(all.map(nameOf))).toEqual(
-      new Set(["loading", "start", "start.settings", "walk", "action", ...pagesOf().map((p) => `pause.${p}`), "overview", "overview.plan", "overview.room", "owner", "owner.plan", "owner.room"]),
+      new Set(["loading", "start", ...START_PAGES.map((p) => `start.${p}`), "walk", "action", ...pagesOf().map((p) => `pause.${p}`), `pause.${PAUSE_HOME}`, "pause.task", `pause.${WHEEL}`, "overview", "overview.plan", "overview.room", "owner", "owner.plan", "owner.room"]),
     );
   });
 
@@ -131,20 +135,40 @@ describe("The states of the game", () => {
     expect(nameOf(step(s, { type: "back" }).state)).toBe("walk");
   });
 
+  it("open the quick menu over the walk and over an action by its own input, and shut it by the same input and by Escape; a sheet opened from it has the menu behind it", () => {
+    for (const over of ["walk", "action"] as const) {
+      const s = step({ id: over }, { type: "wheel" }).state;
+      expect(s).toEqual({ id: "pause", page: WHEEL, over });
+      expect(nameOf(s)).toBe(`pause.${WHEEL}`);
+      expect(step(s, { type: "wheel" }).state).toEqual({ id: over });
+      expect(step(s, { type: "resume" }).state).toEqual({ id: over });
+    }
+    const wheel: GameState = { id: "pause", page: WHEEL, over: "walk" };
+    expect(step(wheel, { type: "back" })).toEqual({ state: { id: "walk" }, effects: [] });
+    // every page an item of the circle opens is a sheet of the menu over the game, and Escape on it comes to the menu
+    for (const page of pagesOf(WHEEL_MENU)) {
+      const sheet = step(wheel, { type: "open", page }).state;
+      expect(nameOf(sheet), page).toBe(`pause.${page}`);
+      expect(nameOf(step(sheet, { type: "back" }).state), page).toBe(`pause.${PAUSE_HOME}`);
+    }
+    // the input means nothing anywhere else: on the start screen, in the menu over the game, on a sheet of it, in the view from above
+    for (const s of [{ id: "start", page: null }, { id: "pause", page: PAUSE_HOME, over: "walk" }, { id: "pause", page: "map", over: "walk" }, { id: "overview", owner: false, plan: false, room: null }] as GameState[]) {
+      expect(step(s, { type: "wheel" }).state, JSON.stringify(s)).toEqual(s);
+    }
+  });
+
   it("open the walk with the pause on when the mouse was let go while the walk was brought", () => {
     const s = step({ id: "loading", to: "walk" }, { type: "pause" }).state;
     expect(s).toEqual({ id: "loading", to: "pause" });
     expect(nameOf(step(s, { type: "ready" }).state)).toBe(`pause.${PAUSE_HOME}`);
   });
 
-  it("leave the fly-round a step at a time: the room, the plan, the view of a grown-up, then the start screen", () => {
-    let s: GameState = { id: "overview", owner: true, plan: true, room: "throne" };
-    const names: string[] = [];
-    for (let n = 0; n < 4; n++) {
-      s = step(s, { type: "back" }).state;
-      names.push(nameOf(s));
+  it("open the menu by one Escape from the view from above, wherever it stands: outside, in a room, with the plan open", () => {
+    for (const s of [{ id: "overview", owner: false, plan: false, room: null }, { id: "overview", owner: false, plan: false, room: "throne" }, { id: "overview", owner: true, plan: true, room: "throne" }] as GameState[]) {
+      expect(nameOf(step(s, { type: "back" }).state), JSON.stringify(s)).toBe("start");
     }
-    expect(names).toEqual(["owner.plan", "owner", "overview", "start"]);
+    // over the game the first item of the menu goes on with the game
+    expect(step({ id: "pause", page: PAUSE_HOME, over: "walk" }, { type: "play" }).state).toEqual({ id: "walk" });
     // the view of a grown-up that a walk was entered from is come back to from the pause of that walk
     expect(step({ id: "pause", page: PAUSE_HOME, over: "walk" }, { type: "overview", owner: true }).state).toEqual({ id: "overview", owner: true, plan: false, room: null });
   });
@@ -195,11 +219,11 @@ describe("The game as one thing", () => {
 
 describe("The actions and their keys", () => {
   it("are the actions of the description, each once, with the keys named by their place and shown in Latin letters", () => {
-    expect(ACTIONS.map((a) => a.id).sort()).toEqual(["fullscreen", "interact", "jump", "look", "move", "pause", "run", "turn", "view", "zoom"]);
+    expect(ACTIONS.map((a) => a.id).sort()).toEqual(["free", "fullscreen", "interact", "jump", "look", "map", "move", "pause", "run", "turn", "view", "wheel", "zoom"]);
     for (const action of ACTIONS) {
       for (const key of action.keys) {
-        expect(key.code, action.id).toMatch(/^(Key[A-Z]|Arrow(Up|Down|Left|Right)|Shift(Left|Right)|Space|Escape)$/);
-        expect(key.label, action.id).toMatch(/^([A-Z]|[↑↓←→]|Shift|Space|Esc)$/);
+        expect(key.code, action.id).toMatch(/^(Key[A-Z]|Arrow(Up|Down|Left|Right)|Shift(Left|Right)|Alt(Left|Right)|Space|Escape)$/);
+        expect(key.label, action.id).toMatch(/^([A-Z]|[↑↓←→]|Shift|Alt|Space|Esc)$/);
       }
     }
     expect(labelsOf(ACTIONS.find((a) => a.id === "move")!)).toEqual(["W", "A", "S", "D", "↑", "←", "↓", "→"]);
@@ -230,7 +254,7 @@ describe("The actions and their keys", () => {
 
 describe("The settings", () => {
   it("are the settings of the description, each with a value to begin with that it can hold", () => {
-    expect(SETTINGS.map((s) => s.id)).toEqual(["camera", "time", "cycle", "sensitivity", "music", "effects", "quality", "fullscreen"]);
+    expect(SETTINGS.map((s) => s.id)).toEqual(["camera", "time", "cycle", "sensitivity", "music", "effects", "quality", "fullscreen", "icons", "buttons"]);
     for (const s of SETTINGS) expect(cleanValue(s, s.default), s.id).toBe(s.default);
   });
 
@@ -252,21 +276,37 @@ describe("The settings", () => {
 });
 
 describe("The menus", () => {
-  it("are lists of data: the start screen has play and the settings, the pause has continue, the map, the settings, the controls and the way to the village", () => {
-    expect(START_MENU.map((i) => i.do)).toEqual(expect.arrayContaining(["play", "page", "exit"]));
-    expect(PAUSE_MENU.map((i) => i.id)).toEqual(expect.arrayContaining(["pause.resume", "pause.map", "pause.settings", "pause.controls", "pause.exit"]));
-    expect(pagesOf()).toContain(PAUSE_HOME);
-    const ids = [...START_MENU, ...PAUSE_MENU].map((i) => i.id);
+  it("are one list of data, shown on the start screen and over the game alike: play, the view from above, how to play, the settings, the controls, the saves; over the game the map as well", () => {
+    expect(START_MENU.map((i) => i.id)).toEqual(["start.play", "start.overview", "start.how", "start.settings", "pause.controls", "start.saves"]);
+    expect(PAUSE_MENU.map((i) => i.id)).toEqual(["start.play", "start.overview", "pause.map", "start.how", "start.settings", "pause.controls", "start.saves"]);
+    // the menu alone is no sheet of it, and every sheet an item opens is one the rules know
+    expect(pagesOf()).not.toContain(PAUSE_HOME);
+    expect(pagesOf().every((page) => PAUSE_PAGES.includes(page))).toBe(true);
+    expect(pagesOf(START_MENU).every((page) => START_PAGES.includes(page))).toBe(true);
+    const ids = MENU.map((i) => i.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    // over the game the menu has no item of its own for going on: the first item, "play", is the one that goes on with the game
+    expect(MENU.some((i) => ["pause.resume", "pause.menu", "pause.settings"].includes(i.id))).toBe(false);
+    expect(PAUSE_MENU[0]).toMatchObject({ id: "start.play", do: "play" });
+  });
+
+  it("have a quick menu, a circle round the hero: the map, the change of the view, the switch of day and night, the settings, the controls, the main menu", () => {
+    expect(WHEEL_MENU.map((i) => i.id)).toEqual(["pause.map", "action.view", "wheel.time", "start.settings", "pause.controls", "pause.menu"]);
+    expect(pagesOf(WHEEL_MENU).every((page) => PAUSE_PAGES.includes(page))).toBe(true);
+    expect(pagesOf(WHEEL_MENU)).not.toContain(WHEEL);
+    // the item that turns a setting names a setting the game has
+    for (const item of WHEEL_MENU) if (item.do === "toggle") expect(SETTINGS.some((s) => s.id === item.setting), item.id).toBe(true);
+    const ids = WHEEL_MENU.map((i) => i.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
 });
 
 describe("The words of the game", () => {
   it("are in the approved file castle/game in the four languages, no more and no fewer: every item of a menu, every setting with its options (shown yet or not), every action and the way a mouse and a finger do it", () => {
-    const own = ["game.title", "game.loading", "start.continue", "start.line", "pause.title", "pause.button", "menu.back", "settings.title", "settings.help", "controls.title", "map.title", "overview.play", "overview.child", "overview.outside", "overview.inside", "overview.rooms", "overview.prev", "overview.next"];
+    const own = ["game.title", "game.loading", "start.continue", "start.line", "pause.title", "pause.button", "menu.back", "settings.title", "settings.help", "controls.title", "map.title", "overview.play", "overview.child", "overview.outside", "overview.inside", "overview.rooms", "overview.prev", "overview.next", "overview.menu", "overview.hint", "map.world", "map.where", "map.here", "map.return", "map.place.village", "map.place.sandbox", "map.place.river", "map.place.castle", "map.place.meadow", "wheel.title", "pause.resume", "pause.settings", "pause.overview", "how.title", "how.what", "how.start", "how.build", "how.menu", "saves.title", "saves.note", "saves.all", "saves.all.note", "saves.houses", "saves.houses.note", "saves.castle", "saves.castle.note", "saves.sure", "saves.cancel", "saves.more", "saves.file", "saves.grownup", "settings.language", "start.exit", "sign.castle", "sign.castle.prompt", "sign.house.prompt", "sign.house.done", "sign.house.rebuild", "sign.back", "sign.close"];
     const ids = [
       ...own,
-      ...[...START_MENU, ...PAUSE_MENU].map((i) => i.id),
+      ...[...START_MENU, ...PAUSE_MENU, ...WHEEL_MENU].map((i) => i.id),
       ...settingTextIds(),
       ...ACTIONS.flatMap((a) => [`action.${a.id}`, ...(a.pointer ? [`how.${a.pointer}`] : []), ...(a.touch ? [`how.${a.touch}`] : [])]),
     ];

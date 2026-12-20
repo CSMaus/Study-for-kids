@@ -30,6 +30,11 @@ const NICHE_X = 14.5;
 const NICHE_Z = 2;
 /** the door of the nest is in the north wall of the gallery, beside the big picture, not under it: the picture hangs from 7.4 and a door is 4 high from the gallery floor at 6.5, so the middle of the wall has no room for it */
 export const NEST_X = 8.55;
+/**
+ * the emblem of the dragon hangs on the same wall of the gallery, as far to the west of the big picture as the door of the nest is to the east of it, at the height of the eyes of the one
+ * who stands on the gallery: its middle, its side on the wall, and how far its face stands off the wall (the wall's face is at -11)
+ */
+export const EMBLEM = { x: -NEST_X, y: GALLERY + 2.1, side: 1.5, z: PORTAL_Z + 0.5 + 0.14 } as const;
 
 export const data: RoomData = {
   id: "vestibule",
@@ -61,6 +66,8 @@ export const data: RoomData = {
   chests: [],
   seats: [],
   finds: [],
+  // the emblem of the dragon: the one who touches it is taken to the nest, as by the door of the nest
+  signs: [{ id: "dragon", door: "gallery-nest", at: [EMBLEM.x, EMBLEM.y, EMBLEM.z], say: "walk.to.dragon" }],
   // the one who comes in stands just inside the door, facing the room; on the gallery the one who comes in stands on its floor
   spawn: {
     entry: { at: [0, 0, 9.2], look: [0, 3, -6] },

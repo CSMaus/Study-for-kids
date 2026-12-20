@@ -9,6 +9,8 @@ import { createCreatures, type CatRig, type RewardRig } from "./creatures";
 import { MOON_FROM, doorLampAt, lightAt, moveNight, nightGiven } from "./daylight";
 import { createFrameMeter, frameMeter, setFrameMeter } from "./frames";
 import { qualityGiven, shareOf, type Quality } from "./quality";
+import { lensAllowed, type Lens } from "./lens";
+import { createLensPass, type LensPass } from "./lensPass";
 import { BADGE, GROW, LEAVE_PAUSE, STAGGER, glowAt, opacityAt, planLabels, shownAt, stillTime, tagsOf, type Planned } from "./labels";
 import { insideRects, overRects, touchesRects, type Driver, type Guest, type Rect, type Stage, type Tick } from "./guest";
 import { PLATFORM, plantFootprints, plants, treeBlocks, visiblePlants, wildflowers, type Bush } from "./layout";
@@ -32,6 +34,9 @@ import { GROUND_LIFT, YARD_MARGIN, blockedBy, evict, lift, spawnAnimals, yardBlo
 const LIGHT_SCALE = Math.PI;
 const FOG_NEAR = 70;
 const FOG_FAR = 260;
+/** the haze at full night begins and ends farther than by day: thinner, so the castle seen from above stays clear */
+const FOG_NEAR_NIGHT = 95;
+const FOG_FAR_NIGHT = 340;
 const SUN_AT = [8, 16, 6] as const;
 const LAMP_AT = [0, 2.2, 3.2] as const;
 const LAMP_REACH = 14;
@@ -101,6 +106,8 @@ export type WorldView = {
   setDriver(driver: Driver | null): void;
   /** a scene of its own that the one frame loop draws in the place of the world's, with its own camera; `null` gives the world back */
   setStage(stage: Stage | null): void;
+  /** the lens the world's own scene is drawn through (lens.ts): one point sharp, the rest blurred by its depth; `null`, as it is for every page that does not ask, draws the picture as it is */
+  setLens(lens: Lens | null): void;
   resize(width: number, height: number): void;
   dispose(): void;
 };
@@ -276,6 +283,9 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   let stageMoving = false;
   /** the quality that is given now (world/quality.ts), or null: the picture as it always was */
   let quality: Quality | null = null;
+  /** the lens a page asked for (lens.ts) and the pass that draws through it, made when the first frame needs it; none for a page that did not ask */
+  let lens: Lens | null = null;
+  let lensPass: LensPass | null = null;
   /** the time of the frames, counted by the loop itself (world/frames.ts) */
   const meter = createFrameMeter();
   setFrameMeter(meter);
@@ -619,7 +629,11 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   const applyLight = (value: number) => {
     const l = lightAt(value);
     (scene.background as THREE.Color).set(l.sky);
-    (scene.fog as THREE.Fog).color.set(l.haze);
+    const fog = scene.fog as THREE.Fog;
+    fog.color.set(l.haze);
+    // the haze of the night is thinner, so a place seen from high up is not lost in it
+    fog.near = THREE.MathUtils.lerp(FOG_NEAR, FOG_NEAR_NIGHT, value);
+    fog.far = THREE.MathUtils.lerp(FOG_FAR, FOG_FAR_NIGHT, value);
     skyMaterial.color.setRGB(l.tint[0], l.tint[1], l.tint[2]);
     sunBody.visible = value < MOON_FROM;
     moonBody.visible = value >= MOON_FROM;
@@ -829,7 +843,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       addSolid(layer, plank, s);
     }
     for (const r of of("reward")) {
-      const rig = creatures.makeReward();
+      const rig = creatures.makeReward(r.coat ?? 0);
       const mesh = rig.group;
       mesh.scale.setScalar(REWARD_SCALE);
       mesh.position.set(r.at[0], GROUND_LIFT, r.at[2]);
@@ -942,6 +956,12 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     controls.maxDistance = pose.maxDistance;
     home = true;
     dirty = true;
+    // a driver (the walk) has the camera: the home is neither gone to nor kept as a goal for later. a goal kept here was taken the moment the world stood still (any menu over the walk)
+    // and threw the camera far above the village; the home is gone to when the driver gives the camera back (setDriver)
+    if (driver !== null) {
+      goal = null;
+      return;
+    }
     if (ease) {
       goal = { position: new THREE.Vector3(...pose.position), target: new THREE.Vector3(...pose.target) };
       return;
@@ -995,8 +1015,12 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   const draw = () => {
     // the one drawing: the world's own scene, or the scene of the stage a guest gave, with its own camera
     const shown = stage ?? { scene, camera };
+    // through a lens (lens.ts) the world's own scene is drawn to the pass, which lays it on the screen; a stage, a low quality and a page that asked for no lens draw straight to the screen
+    const through = stage === null && lens !== null && lensAllowed(quality) ? (lensPass ??= createLensPass(renderer)) : null;
+    const lensed = through !== null && through.begin();
     renderer.render(shown.scene, shown.camera);
     meter.drawn(renderer.info.render.calls, renderer.info.render.triangles);
+    if (lensed && through !== null && lens !== null) through.end(camera, lens);
     if (stage === null) sendAnchors();
     dirty = false;
   };
@@ -1214,7 +1238,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       fading.forEach(letGo);
       fading = [];
       current?.batches.forEach((b) => b.entries.forEach((e) => (e.born = null)));
-      if (goal) {
+      // only the world's own camera goes to its goal: while a driver (the walk) has the camera, a goal left over is not the camera's, and taking it would throw the view far away
+      if (goal && driver === null) {
         camera.position.copy(goal.position);
         controls.target.copy(goal.target);
         goal = null;
@@ -1246,6 +1271,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     const dt = lastNow === null ? 0 : Math.min(FRAME_CAP, Math.max(0, (now - lastNow) / 1000));
     lastNow = now;
     followQuality();
+    followFree();
     lookUnderMouse();
     applyPan();
     followDriver(dt);
@@ -1270,6 +1296,32 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     draw();
   };
 
+  /* the part of the canvas a dialogue covers (at the right, or at the foot): the page gives it as the canvas's scroll-margin on that side. the picture is still drawn over the whole
+     canvas, with no empty band, but the camera frames for the part left free, and the middle of what it looks at comes to the middle of that part */
+  let freeRight = 0;
+  let freeBottom = 0;
+  const applyLens = () => {
+    const w = sizeW || 1;
+    const h = sizeH || 1;
+    const fw = Math.max(1, w - freeRight);
+    const fh = Math.max(1, h - freeBottom);
+    camera.aspect = fw / fh;
+    if (freeRight > 0 || freeBottom > 0) camera.setViewOffset(fw, fh, 0, 0, w, h);
+    else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+  };
+  const followFree = () => {
+    const style = getComputedStyle(canvas);
+    const right = Math.round(parseFloat(style.scrollMarginRight) || 0);
+    const bottom = Math.round(parseFloat(style.scrollMarginBottom) || 0);
+    if (right === freeRight && bottom === freeBottom) return;
+    freeRight = right;
+    freeBottom = bottom;
+    applyLens();
+    if (home) goHome();
+    dirty = true;
+  };
+
   const resizeTo = (width: number, height: number) => {
     // the observer hands out fractions of a pixel: the canvas is made in whole pixels and only when they change, since making it clears it
     const w = Math.round(width);
@@ -1278,8 +1330,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     sizeW = w;
     sizeH = h;
     renderer.setSize(w, h, false);
-    camera.aspect = w / h;
-    camera.updateProjectionMatrix();
+    applyLens();
     stage?.resize(w, h);
     if (home) goHome();
     // drawn in the same tick, so the cleared canvas is never seen
@@ -1356,6 +1407,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     driver = next;
     driven = "";
     controls.enabled = stage === null && driver === null;
+    // a goal set before the driver came (the picture is given before the driver) is not the driver's camera
+    if (driver !== null) goal = null;
     if (driver === null) {
       // the world's own camera comes back with its own planes
       camera.near = NEAR;
@@ -1430,6 +1483,14 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     setGuests,
     setDriver,
     setStage,
+    setLens(next) {
+      lens = next;
+      if (next === null) {
+        lensPass?.dispose();
+        lensPass = null;
+      }
+      dirty = true;
+    },
     resize: resizeTo,
     dispose() {
       if (disposed) return;
@@ -1456,6 +1517,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       plantGroup.clear();
       controls.dispose();
       disposables.forEach((d) => d.dispose());
+      lensPass?.dispose();
+      lensPass = null;
       renderer.dispose();
     },
   };

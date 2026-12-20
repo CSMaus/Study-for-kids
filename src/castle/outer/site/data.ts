@@ -35,19 +35,56 @@ export const WOOD: Rect = { x0: -32, x1: 8, z0: -24, z1: -12 };
 /** the path of tiles from the village to the bridge, three blocks wide: the points it bends through, from the village's edge to the foot of the bridge */
 export const PATH = {
   width: 3,
-  points: [[-2, -11.5], [-3, -16], [-7, -20.5], [-11, -24.5], [-13.5, -27.5], [-14, -30]] as readonly Vec2[],
+  /* it goes straight north where it crosses the river (from z = -21 to z = -25 it keeps to x = -11), so its bridge lies square across the water */
+  points: [[-2, -11.5], [-5, -14.5], [-9, -18.5], [-11, -21], [-11, -25], [-13, -28], [-14, -30]] as readonly Vec2[],
   /** how many steps the curve is walked in to find its tiles */
   steps: 240,
 } as const;
+
+/* ---------- the river and its bridges ---------- */
+
+/**
+ * the river: whole blocks of water in a channel cut a block into the lawn, three blocks wide (two where it passes between the dragon's meadow and the moat), with bends in whole blocks.
+ * it comes in at the west edge of the lawn and goes out at the east one, beyond the ground a child walks on, so it has no end to walk round: the way from the village to the castle
+ * crosses it by a bridge. from the west: behind the wood, a bend to the south, east along the back of the wood (the two bridges are here), a bend to the north before the
+ * meadow, east between the meadow and the moat, a bend to the south past the meadow, and east to the edge. the stretches lie side by side and do not cover one another.
+ */
+export const RIVER: readonly Rect[] = [
+  { x0: -70.5, x1: -37.5, z0: -28.5, z1: -25.5 },
+  { x0: -40.5, x1: -37.5, z0: -25.5, z1: -21.5 },
+  { x0: -37.5, x1: -4.5, z0: -24.5, z1: -21.5 },
+  { x0: -7.5, x1: -4.5, z0: -28.5, z1: -24.5 },
+  { x0: -7.5, x1: 14.5, z0: -30.5, z1: -28.5 },
+  { x0: 14.5, x1: 17.5, z0: -30.5, z1: -23.5 },
+  { x0: 17.5, x1: 42.5, z0: -26.5, z1: -23.5 },
+];
+/** the bank of the river: the block of lawn beside the water, on which no tree, bush, flower, bench or lantern stands */
+export const BANK = 1;
+/**
+ * the bridges over the river, of planks, each square across the water: the whole blocks its deck lies on, from x to x and from z to z (it runs along z, a block onto each bank). the first
+ * carries the path of tiles, three blocks wide as the path is; the second is a footbridge in the west of the wood, two blocks wide
+ */
+export const BRIDGES: readonly { name: string; x: Vec2; z: Vec2 }[] = [
+  { name: "path", x: [-12, -10], z: [-25, -21] },
+  { name: "wood", x: [-27, -26], z: [-25, -21] },
+];
+/**
+ * a bridge: the top of its deck above the ground (a step the walk climbs), how thick a board is and how deep (a gap is left between two), how far a board reaches past the deck at each
+ * side; the posts of the rails (three at each side: at the two edges of the water and in the middle) and the two rails between them, by the height of their middles and their thickness
+ */
+export const BRIDGE = { top: 0.3, thick: 0.2, board: 0.92, over: 0.08, post: [0.2, 1.2, 0.2] as Vec3, rails: [0.62, 1.08] as readonly number[], rail: 0.1 } as const;
+
 /** the kinds of things that stand on the ground of the site, and how far apart two of them are kept (the gap between their boxes on the ground; the second of a pair is looked up in the first's row, else the first in the second's) */
-export type Kind = "tree" | "bush" | "bloom" | "bench" | "lantern" | "path";
+export type Kind = "tree" | "bush" | "bloom" | "bench" | "lantern" | "path" | "water" | "bridge";
 export const GAPS: Readonly<Record<Kind, Partial<Record<Kind, number>>>> = {
-  tree: { tree: 0, bush: 0.4, bloom: 0.4, bench: 1, lantern: 1, path: 2 },
-  bush: { bush: 1.2, bloom: 0.3, bench: 0.6, lantern: 0.6, path: 1 },
-  bloom: { bloom: 0.6, bench: 0.4, lantern: 0.4, path: 0.5 },
-  bench: { bench: 3, lantern: 0.8, path: 0.6 },
-  lantern: { lantern: 3, path: 0.4 },
+  tree: { tree: 0, bush: 0.4, bloom: 0.4, bench: 1, lantern: 1, path: 2, water: BANK, bridge: 2 },
+  bush: { bush: 1.2, bloom: 0.3, bench: 0.6, lantern: 0.6, path: 1, water: BANK, bridge: 1 },
+  bloom: { bloom: 0.6, bench: 0.4, lantern: 0.4, path: 0.5, water: BANK, bridge: 0.5 },
+  bench: { bench: 3, lantern: 0.8, path: 0.6, water: BANK, bridge: 0.6 },
+  lantern: { lantern: 3, path: 0.4, water: BANK, bridge: 0.4 },
   path: {},
+  water: {},
+  bridge: {},
 };
 /**
  * how far from the middle of its cell a thing stands on the ground: a tree's trunk, a bush, a flower, a lantern. the gaps above are from these, so "not nearer than two blocks to the
@@ -74,7 +111,7 @@ export const BLADES = { count: 420, x0: -50, x1: 22, z0: -31.5, z1: PLATFORM_NOR
 /* ---------- the benches and the lanterns of the path ---------- */
 
 /** where on the path (0 at the village, 1 at the bridge) a bench stands, and on which side of it (-1 west or north, 1 east or south) */
-export const BENCHES: readonly { at: number; side: -1 | 1 }[] = [{ at: 0.25, side: -1 }, { at: 0.5, side: -1 }];
+export const BENCHES: readonly { at: number; side: -1 | 1 }[] = [{ at: 0.15, side: -1 }, { at: 0.34, side: -1 }];
 /** a bench: the seat's length along the path, its depth, its height, the leg and the back; the seat is sat on at this height, looking at the path */
 export const BENCH = { length: 1.8, depth: 0.6, seat: 0.45, thick: 0.1, leg: 0.16, back: 0.45, away: 0.5 } as const;
 /** the lanterns along the path: the length of path between two, how far from its middle one stands, the post and the bulb; the first at `first` of the path's length */

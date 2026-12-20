@@ -118,7 +118,7 @@ describe("The textures of the materials", () => {
   });
 
   it("have every material of the brief", () => {
-    expect([...MATERIALS].sort()).toEqual(["blossom", "brick", "chest", "door", "doorLeaf", "earth", "flowerBox", "grass", "leaves", "lid", "log", "pathTile", "planks", "plaster", "porch", "roofBlue", "roofPink", "slab", "stone", "window"]);
+    expect([...MATERIALS].sort()).toEqual(["blossom", "brick", "chest", "door", "doorLeaf", "earth", "flowerBox", "grass", "leaves", "lid", "log", "pathTile", "planks", "plaster", "porch", "roofBlue", "roofPink", "sand", "slab", "stone", "window"]);
   });
 
   it("draw the blossom with the pattern of the leaves in pink", () => {

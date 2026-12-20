@@ -2,9 +2,9 @@ import type { PictureId, RoomId } from "../ids";
 import { recordRoom, solidsShown } from "../kit/builder";
 import { onFloorOf } from "../kit/check";
 import { cellsOf, takenNear, CELL, HIGH, LOW, type Cells } from "../kit/reach";
-import type { CastleState, ChestSpot, Door, FindSpot, Layer, Layers, RoomData, RoomModule, Seat, Solid, Vec3 } from "../types";
+import type { CastleState, ChestSpot, Door, FindSpot, Layer, Layers, RoomData, RoomModule, Seat, SignSpot, Solid, Vec3 } from "../types";
 import { settingOf } from "../plan/setting";
-import { doorState, type DoorState } from "./access";
+import { doorState, sealDrawn, type DoorState } from "./access";
 import { cellOf, centreX, centreZ, settle, surfaceFrom, type Stand } from "./grid";
 import { STOP_HEIGHT, CAMERA_UNDER_TOP, EJECT_REACH, OPEN_BELOW, PERCH_MOST, RADIUS } from "./tuning";
 
@@ -49,9 +49,18 @@ export type Place = {
   seats: readonly Seat[];
   chests: readonly ChestSpot[];
   finds: readonly FindSpot[];
+  /** the signs that take the one who touches them through an open door of the place; a place that has none leaves this out */
+  signs?: readonly SignSpot[];
   /** what the grid was made from: the checks hold the walk against these, which are not the grid */
   solids: readonly Solid[];
+  /** the grounds of the place that have a name of their own on the small map (the village, the sandbox, the river); the first that holds the hero is the one named. a place that has none leaves this out */
+  grounds?: readonly Ground[];
 };
+
+/** the names of the grounds of the world outside; the ground that has none is the castle's */
+export const GROUND_NAMES = ["village", "sandbox", "river"] as const;
+export type GroundName = (typeof GROUND_NAMES)[number];
+export type Ground = { name: GroundName; zone: Zone };
 
 /** how deep inside a doorway a walker's middle must be to go through it, how far the zone reaches into the wall, and how far from the edge of the doorway it may be */
 const DOOR_DEPTH = 1.15;
@@ -224,7 +233,7 @@ export function roomPlace(module: RoomModule, layers: readonly Layer[], state: C
     const [kind, door] = [part.slice(0, part.indexOf(".")), part.slice(part.indexOf(".") + 1)];
     const known = data.doors.find((d) => d.id === door);
     if (!known || (kind !== "seal" && kind !== "open")) return false;
-    const isSealed = sealed[known.id] ?? known.sealed;
+    const isSealed = sealDrawn(known, state, sealed[known.id]);
     return kind === "seal" ? !isSealed : isSealed;
   };
   const solids: Solid[] = solidsShown(recordRoom(module).items, layers).filter((s) => !hidden(s.part));
@@ -243,6 +252,8 @@ export function roomPlace(module: RoomModule, layers: readonly Layer[], state: C
     seats: data.seats.filter((s) => layers.includes(s.layer)),
     chests: data.chests,
     finds: data.finds.filter((f) => layers.includes(f.layer)),
+    // a sign is there with its door: before the room it leads to is built the wall is bare
+    signs: (data.signs ?? []).filter((sign) => doors.some((d) => d.id === sign.door && d.state === "open")),
     solids,
   };
 }

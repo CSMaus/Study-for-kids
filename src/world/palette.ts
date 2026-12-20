@@ -19,6 +19,10 @@ export const WILD_STEM = 0x4f9a3f;
 /** the fur of the reward cat: a warm white, a little off the white of the other animals, so it reads as another animal */
 export const REWARD_FUR = 0xfffaf3;
 export const REWARD_BLUSH = 0xff8fb8;
+/** the other coats of the reward cat: black (with eyes that are seen on it) and ginger; the cat with patches is white with ginger */
+export const REWARD_FUR_BLACK = 0x2e2c38;
+export const REWARD_FUR_GINGER = 0xe98f3a;
+export const REWARD_EYE_BRIGHT = 0xf6d65a;
 export const SUN = 0xffffff;
 export const LAMP_LIGHT = 0xffb347;
 
@@ -106,6 +110,10 @@ export const FLOWER_LEAF = 0x6cb454;
 export const BLOSSOM = 0xf6b0ca;
 export const BLOSSOM_LIGHT = 0xffe2ec;
 export const BLOSSOM_DARK = 0xd67096;
+/** the sand of a sandbox: its grains, the darker ones and the light ones */
+export const SAND = 0xe6d49a;
+export const SAND_DARK = 0xb89a5c;
+export const SAND_LIGHT = 0xf6ecc4;
 
 export type Rgb = readonly [number, number, number];
 

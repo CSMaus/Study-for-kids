@@ -47,7 +47,7 @@ export const BOOK_GLOW_SHINE = 0xffc040;
 /** the tint of the fog in the open doorway: the light of the vestibule beyond */
 export const FOG_TINT = c(244, 226, 200);
 
-/** the lamps of the room: two at once (over the table, in the reading bay), three with the set (the fire, the table lamp, the floor lamp) */
+/** the lamps of the room: two at once (over the table, in the reading bay), two more with the set (the fire, the table lamp) */
 export const LAMP_CEILING = 0xffe2c8;
 export const LAMP_FIRE = 0xff9a3c;
 export const LAMP_WARM = 0xffc890;
