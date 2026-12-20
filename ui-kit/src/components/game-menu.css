@@ -1,0 +1,267 @@
+/* the game's own screens (docs/story-pack-k2-cas-fix/20-MENU.md): soft round panels on a warm light ground, large buttons like cushions, a pink accent, thin golden lines.
+   the colours are the game's own and are named once here; the face is the one the site has already. */
+[data-slot="game"] {
+  --gm-paper: #fff8ec;
+  --gm-edge: #e3c9a8;
+  --gm-ink: #33293a;
+  --gm-soft: #6a5a70;
+  --gm-pink: #b8496e;
+  --gm-pink-deep: #8f3553;
+  --gm-blush: #f3d7e0;
+  --gm-gold: #d9c38a;
+  --gm-line: #d5ccc0;
+  --gm-track: #e2d9cd;
+  --gm-white: #ffffff;
+  --gm-sky: #cfe6f5;
+  --gm-grass: #a9d392;
+  --gm-grass-edge: #8fc078;
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  overflow: hidden;
+  background: var(--gm-sky);
+  color: var(--gm-ink);
+  font-family: var(--font-body);
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* the picture of the walk takes the whole window; the buttons of the site's camera are not the game's */
+[data-slot="game"] > [data-slot="stage-world"] { position: absolute; inset: 0; }
+[data-slot="game"] [data-slot="camera-tools"] { display: none; }
+/* while the mouse is taken there is no pointer to show */
+[data-slot="game"][data-locked] [data-slot="walk-pad"][data-part="surface"] { cursor: none; }
+
+[data-slot="game-menu"] { box-sizing: border-box; }
+[data-slot="game-menu"] [data-part] { box-sizing: border-box; }
+
+/* the ground of the start screen and the loading screen: the sky and the grass */
+[data-slot="game-menu"][data-part="cover"] {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 8px;
+  background: linear-gradient(to top, var(--gm-grass) 0 34%, var(--gm-grass-edge) 34% 36.5%, var(--gm-sky) 36.5%);
+}
+[data-slot="game-menu"][data-part="cover"][data-kind="loading"] { z-index: 8; }
+[data-slot="game-menu"][data-part="cover"][data-kind="loading"] > [data-part="plate"] {
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 22px 40px;
+  border-radius: 30px;
+  background: var(--gm-paper);
+  box-shadow: 0 8px 0 var(--gm-edge);
+}
+
+/* the world under a menu stands and is dimmed */
+[data-slot="game-menu"][data-part="scrim"] { position: absolute; inset: 0; z-index: 5; background: rgba(51, 41, 58, 0.45); }
+
+/* the book: two pages, the items on the left and what the chosen item holds on the right */
+[data-slot="game-menu"][data-part="book"] {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  top: calc(50% - 5px);
+  transform: translate(-50%, -50%);
+  width: min(760px, calc(100% - 24px));
+  height: min(510px, calc(100% - 34px));
+  display: flex;
+  background: var(--gm-paper);
+  border-radius: 36px;
+  box-shadow: 0 10px 0 var(--gm-edge);
+  -webkit-user-select: none;
+  user-select: none;
+}
+[data-slot="game-menu"][data-part="page"] { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+[data-slot="game-menu"][data-part="page"][data-side="left"] { flex: 0 0 min(330px, 42%); padding: 34px 30px; gap: 10px; border-right: 2px solid var(--gm-gold); }
+[data-slot="game-menu"][data-part="page"][data-side="right"] { flex: 1 1 0; padding: 30px 34px; gap: 16px; }
+/* the cover of the book on the start screen: the name of the game in the middle of the page */
+[data-slot="game-menu"][data-part="page"][data-wide] { align-items: center; justify-content: center; text-align: center; gap: 14px; }
+
+[data-slot="game-menu"][data-part="title"] { margin: 0; font-family: var(--font-body); font-size: 24px; line-height: 1.2; font-weight: 800; color: var(--gm-ink); }
+[data-slot="game-menu"][data-part="title"][data-size="large"] { font-size: 44px; color: var(--gm-pink); }
+[data-slot="game-menu"][data-part="text"] { margin: 0; font-size: 16px; font-weight: 700; color: var(--gm-soft); }
+
+/* an item of a menu; the main one is the large pink cushion */
+[data-slot="game-menu"][data-part="item"] {
+  flex: 0 0 auto;
+  min-height: 46px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 22px;
+  background: transparent;
+  color: var(--gm-ink);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+}
+[data-slot="game-menu"][data-part="item"]:hover { background: color-mix(in oklab, var(--gm-blush) 55%, transparent); }
+[data-slot="game-menu"][data-part="item"][data-active] { background: var(--gm-blush); font-weight: 800; }
+[data-slot="game-menu"][data-part="item"][data-main] {
+  min-height: 54px;
+  margin-bottom: 5px;
+  background: var(--gm-pink);
+  color: var(--gm-white);
+  font-size: 20px;
+  font-weight: 800;
+  text-align: center;
+  box-shadow: 0 5px 0 var(--gm-pink-deep);
+}
+[data-slot="game-menu"][data-part="item"][data-main]:hover { background: color-mix(in oklab, var(--gm-pink) 90%, var(--gm-white)); }
+[data-slot="game-menu"][data-part="item"][data-main]:active { transform: translateY(3px); box-shadow: 0 2px 0 var(--gm-pink-deep); }
+[data-slot="game-menu"]:is([data-part="item"], [data-part="option"], [data-part="switch"], [data-part="help"], [data-part="slider"], [data-part="corner"]):focus-visible { outline: 3px solid var(--gm-pink-deep); outline-offset: 2px; }
+
+/* a setting: its name and its control */
+[data-slot="game-menu"][data-part="row"] { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+[data-slot="game-menu"][data-part="row"] > [data-part="label"] { flex: 0 0 170px; font-size: 15px; font-weight: 700; }
+[data-slot="game-menu"][data-part="row"][data-stacked] { flex-direction: column; align-items: stretch; gap: 8px; }
+[data-slot="game-menu"][data-part="row"][data-stacked] > [data-part="label"] { flex: 0 0 auto; color: var(--gm-soft); }
+[data-slot="game-menu"][data-part="choice"] { display: flex; gap: 8px; }
+[data-slot="game-menu"][data-part="option"] {
+  flex: 1 1 0;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 2px solid var(--gm-line);
+  border-radius: 22px;
+  background: var(--gm-white);
+  color: var(--gm-ink);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+[data-slot="game-menu"][data-part="option"][aria-pressed="true"] { border-color: var(--gm-pink); background: var(--gm-blush); font-weight: 800; }
+
+/* a switch: the place to press is a finger high, the track in it is the size of the sketch */
+[data-slot="game-menu"][data-part="switch"] { position: relative; flex: 0 0 64px; width: 64px; height: 44px; margin-left: auto; padding: 0; border: 0; background: transparent; cursor: pointer; }
+[data-slot="game-menu"][data-part="switch"]::before { content: ""; position: absolute; left: 4px; top: 7px; width: 56px; height: 30px; border-radius: 15px; background: var(--gm-track); }
+[data-slot="game-menu"][data-part="switch"][aria-checked="true"]::before { background: var(--gm-pink); }
+[data-slot="game-menu"][data-part="switch"] > [data-part="thumb"] { position: absolute; left: 7px; top: 10px; width: 24px; height: 24px; border-radius: 50%; background: var(--gm-white); transition: transform 0.12s ease-out; }
+[data-slot="game-menu"][data-part="switch"][aria-checked="true"] > [data-part="thumb"] { transform: translateX(26px); }
+
+/* a slider: the track is thin, the place to press is a finger high */
+[data-slot="game-menu"][data-part="slider"] { flex: 1 1 140px; min-width: 0; height: 44px; margin: 0; padding: 0; border: 0; background: transparent; -webkit-appearance: none; appearance: none; cursor: pointer; touch-action: pan-y; }
+[data-slot="game-menu"][data-part="slider"]::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; background: linear-gradient(to right, var(--gm-pink) var(--fill), var(--gm-track) var(--fill)); }
+[data-slot="game-menu"][data-part="slider"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 26px; height: 26px; margin-top: -8px; border: 2px solid var(--gm-pink); border-radius: 50%; background: var(--gm-white); }
+[data-slot="game-menu"][data-part="slider"]::-moz-range-track { height: 10px; border-radius: 5px; background: linear-gradient(to right, var(--gm-pink) var(--fill), var(--gm-track) var(--fill)); }
+[data-slot="game-menu"][data-part="slider"]::-moz-range-thumb { width: 22px; height: 22px; border: 2px solid var(--gm-pink); border-radius: 50%; background: var(--gm-white); }
+
+[data-slot="game-menu"][data-part="help"] { flex: 0 0 auto; width: 32px; height: 32px; padding: 0; border: 2px solid var(--gm-soft); border-radius: 50%; background: var(--gm-white); color: var(--gm-soft); font: inherit; font-size: 15px; font-weight: 800; cursor: pointer; }
+[data-slot="game-menu"][data-part="note"] { flex: 1 0 100%; font-size: 15px; font-weight: 700; color: var(--gm-soft); }
+[data-slot="game-menu"][data-part="note"][hidden] { display: none; }
+
+/* the list of the controls: the action, and the keys or the finger that do it */
+[data-slot="game-menu"][data-part="keys"] { display: flex; align-items: center; gap: 12px; min-height: 40px; }
+[data-slot="game-menu"][data-part="keys"] > [data-part="label"] { flex: 0 0 42%; font-size: 15px; font-weight: 700; }
+[data-slot="game-menu"][data-part="keys"] > [data-part="how"] { flex: 1 1 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 15px; font-weight: 700; color: var(--gm-soft); }
+[data-slot="game-menu"][data-part="key"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 32px;
+  padding: 0 8px;
+  border: 2px solid var(--gm-line);
+  border-radius: 10px;
+  background: var(--gm-white);
+  box-shadow: 0 3px 0 var(--gm-line);
+  color: var(--gm-ink);
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 800;
+}
+[data-slot="game-menu"][data-part="touch"] { display: inline-flex; align-items: center; gap: 8px; }
+[data-slot="game-menu"][data-part="touch"] > [data-part="glyph"] { flex: 0 0 28px; width: 28px; height: 28px; border: 2px solid var(--gm-soft); border-radius: 50%; background: var(--gm-white); }
+[data-slot="game-menu"][data-part="touch"][data-kind^="stick"] > [data-part="glyph"] { background: radial-gradient(circle, var(--gm-pink) 0 38%, var(--gm-white) 40%); }
+[data-slot="game-menu"][data-part="touch"][data-kind="drag"] > [data-part="glyph"], [data-slot="game-menu"][data-part="touch"][data-kind="pinch"] > [data-part="glyph"] { flex-basis: 40px; width: 40px; border-radius: 14px; background: linear-gradient(to right, var(--gm-white) 0 30%, var(--gm-blush) 30% 70%, var(--gm-white) 70%); }
+[data-slot="game-menu"][data-part="touch"][data-kind^="button"] > [data-part="glyph"] { border-color: var(--gm-pink-deep); background: var(--gm-pink); }
+
+/* the button of the pause in the corner of the walk: small for a mouse, a finger wide on a screen that is touched */
+[data-slot="game-menu"][data-part="corner"] {
+  position: absolute;
+  z-index: 3;
+  top: 10px;
+  right: 10px;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--gm-gold);
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--gm-paper) 88%, transparent);
+  cursor: pointer;
+}
+[data-slot="game-menu"][data-part="corner"] > [data-part="bars"] { width: 14px; height: 16px; border-inline: 5px solid var(--gm-pink); }
+@media (pointer: coarse) {
+  [data-slot="game-menu"][data-part="corner"] { width: 48px; height: 48px; border-radius: 16px; }
+  [data-slot="game-menu"][data-part="corner"] > [data-part="bars"] { width: 18px; height: 20px; border-inline-width: 6px; }
+  [data-slot="game-menu"][data-part="help"] { width: 44px; height: 44px; }
+}
+
+/* a short message over the picture of the walk: in the middle at the top, clear of the button of the pause; it takes no press */
+[data-slot="game-menu"][data-part="toast"] {
+  position: absolute;
+  z-index: 3;
+  top: 14px;
+  left: 0;
+  right: 0;
+  margin-inline: auto;
+  width: fit-content;
+  max-width: calc(100% - 2 * 72px);
+  padding: 10px 20px;
+  border: 2px solid var(--gm-gold);
+  border-radius: 22px;
+  background: var(--gm-paper);
+  color: var(--gm-ink);
+  font-size: 17px;
+  font-weight: 800;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* the row of buttons over a picture that is not the game's own screen (the fly-round of the castle) */
+[data-slot="game-menu"][data-part="bar"] { position: absolute; z-index: 3; top: 12px; left: 12px; display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(100% - 24px); }
+[data-slot="game-menu"][data-part="bar"] > [data-slot="button"] { min-width: 44px; min-height: 44px; }
+
+/* the ornament: a rabbit and a cat on the top edge of the book, and three bookmarks at its side, where the window has room for them */
+[data-slot="game-menu"][data-part="pet"] { display: none; position: absolute; }
+[data-slot="game-menu"][data-part="book"]::after { content: none; }
+@media (min-height: 680px) and (min-width: 820px) {
+  [data-slot="game-menu"][data-part="pet"] { display: block; }
+  [data-slot="game-menu"][data-part="pet"][data-kind="rabbit"] { left: 33%; top: -66px; width: 54px; height: 66px; }
+  [data-slot="game-menu"][data-part="pet"][data-kind="cat"] { left: 79%; top: -60px; width: 48px; height: 60px; }
+  [data-slot="game-menu"][data-part="book"]::after { content: ""; position: absolute; right: -16px; top: 40px; width: 16px; height: 54px; border-radius: 0 6px 6px 0; background: #e7a3b8; box-shadow: 0 64px 0 var(--gm-gold), 0 128px 0 #9fa1d8; }
+}
+
+/* the two animals on the cover of the book of the start screen stand in the page, side by side */
+[data-slot="game-menu"][data-part="pet"][data-size="large"] { display: inline-block; position: static; width: 81px; height: 99px; margin: 0 12px; vertical-align: bottom; }
+[data-slot="game-menu"][data-part="pet"][data-size="large"][data-kind="cat"] { width: 72px; height: 90px; }
+/* the key of action on a button of the walk */
+[data-slot="walk-pad"] [data-slot="game-menu"][data-part="key"] { margin-right: 8px; min-width: 28px; height: 26px; }
+
+/* a low window (a phone held sideways, 844 by 390): the book keeps its two pages and takes less room for the edges; every button stays a finger high */
+@media (max-height: 520px) {
+  [data-slot="game-menu"][data-part="book"] { border-radius: 24px; box-shadow: 0 6px 0 var(--gm-edge); top: calc(50% - 3px); height: calc(100% - 22px); }
+  [data-slot="game-menu"][data-part="page"][data-side="left"] { padding: 10px 14px; gap: 2px; flex-basis: min(280px, 38%); }
+  [data-slot="game-menu"][data-part="page"][data-side="right"] { padding: 12px 18px; gap: 8px; }
+  [data-slot="game-menu"][data-part="title"] { font-size: 20px; }
+  [data-slot="game-menu"][data-part="title"][data-size="large"] { font-size: 34px; }
+  [data-slot="game-menu"][data-part="item"] { min-height: 44px; font-size: 17px; }
+  [data-slot="game-menu"][data-part="item"][data-main] { min-height: 46px; margin-bottom: 4px; box-shadow: 0 4px 0 var(--gm-pink-deep); }
+}
+/* a narrow window: the name of a setting stands over its control */
+@media (max-width: 560px) {
+  [data-slot="game-menu"][data-part="row"] > [data-part="label"] { flex-basis: 100%; }
+  [data-slot="game-menu"][data-part="page"][data-side="left"] { padding-inline: 10px; }
+  [data-slot="game-menu"][data-part="page"][data-side="right"] { padding-inline: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="game-menu"][data-part="switch"] > [data-part="thumb"] { transition: none; }
+}

@@ -122,11 +122,11 @@ describe("The top bar", () => {
 });
 
 describe("The addresses of the app", () => {
-  /** each address, with the kind of page it shows: a world with a task, a world with a panel, or a page of text */
+  /** each address, with the kind of page it shows: a world with a task, a world with a panel, a page of text, or the game of the castle, which has the whole window and opens on its start screen */
   const pages: [string, string][] = [
     ["/", "side"],
     ["/sandbox", "side"],
-    ["/castle", "side"],
+    ["/castle", "game"],
     ["/topics/addition", "page"],
     ["/topics/multiplication/lesson", "task"],
     ["/topics/addition/lesson?seed=12", "task"],

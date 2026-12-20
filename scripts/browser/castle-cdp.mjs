@@ -2,6 +2,7 @@
 // triangles of every animation frame (the wrap of the draw methods of the WebGL2 context, the same measure that took the village's numbers in docs/KIDS-CASTLE-MAP.md, Z7).
 // the site is localhost:1273, not 127.0.0.1 (the server of development does not listen there).
 import { writeFileSync } from "node:fs";
+import { refuseWindowed } from "./browser.mjs";
 
 export const PORT = 9391;
 export const SITE = "http://localhost:1273";
@@ -28,6 +29,8 @@ const HOOK = `(() => {
 
 /** a tab of its own; `width` and `height` are the screen. close() takes the tab away */
 export async function openTab(width = 1200, height = 800, { mobile = false, reduced = false } = {}) {
+  // only a browser with no window is spoken to (scripts/browser/browser.mjs): every castle script opens its tab here
+  await refuseWindowed(PORT);
   const page = await (await fetch(`${BASE}/json/new?about:blank`, { method: "PUT", signal: AbortSignal.timeout(10000) })).json();
   const ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((r) => ws.addEventListener("open", r, { once: true }));

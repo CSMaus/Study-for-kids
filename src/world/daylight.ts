@@ -74,6 +74,23 @@ export function doorLampAt(items: readonly Item[], fallback: Vec3): Vec3 {
   return door ? [door.at[0], DOOR_LAMP_HEIGHT, door.at[2] + DOOR_LAMP_FRONT] : fallback;
 }
 
+/**
+ * the night given from outside the picture: a game that has a time of day of its own (the castle: src/lib/castleAmbience.ts) gives the number, 0 to 1, and every picture of the world shows
+ * it as it is, with no easing of its own (the game eases it) and whatever the picture or the page asked. while nothing is given (`null`) a picture decides for itself, as before.
+ */
+let nightSource: (() => number) | null = null;
+
+export function setNightSource(source: (() => number) | null): void {
+  nightSource = source;
+}
+
+/** the night that is given now, held between 0 and 1, or null when none is given */
+export function nightGiven(): number | null {
+  if (!nightSource) return null;
+  const n = nightSource();
+  return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : null;
+}
+
 /** the number a frame later: it moves toward its goal by dt over the turn, and stops on it; with less motion it is the goal */
 export function moveNight(night: number, goal: number, dt: number, still: boolean): number {
   if (still) return goal;

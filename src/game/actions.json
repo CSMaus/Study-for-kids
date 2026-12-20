@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "note": "Список действий игры с привязками. Один источник для управления, экрана «Управление» и подсказок. code: физическая клавиша (KeyboardEvent.code), от раскладки не зависит. label: что написано на клавише латиницей, так её показывает игра. axis и sign: для действий-осей (вперёд, вправо, поворот). pointer: чем действие делается мышью (id текста how.<pointer>). touch: чем оно делается на телефоне (id текста how.<touch>). enabled: false значит, что действия в игре ещё нет: оно не слушается и не показывается; задача, которая его делает, ставит true.",
+  "actions": [
+    {
+      "id": "move",
+      "enabled": true,
+      "keys": [
+        { "code": "KeyW", "label": "W", "axis": "forward", "sign": 1 },
+        { "code": "KeyA", "label": "A", "axis": "right", "sign": -1 },
+        { "code": "KeyS", "label": "S", "axis": "forward", "sign": -1 },
+        { "code": "KeyD", "label": "D", "axis": "right", "sign": 1 },
+        { "code": "ArrowUp", "label": "↑", "axis": "forward", "sign": 1 },
+        { "code": "ArrowLeft", "label": "←", "axis": "right", "sign": -1 },
+        { "code": "ArrowDown", "label": "↓", "axis": "forward", "sign": -1 },
+        { "code": "ArrowRight", "label": "→", "axis": "right", "sign": 1 }
+      ],
+      "pointer": null,
+      "touch": "stick"
+    },
+    {
+      "id": "run",
+      "enabled": true,
+      "keys": [
+        { "code": "ShiftLeft", "label": "Shift" },
+        { "code": "ShiftRight", "label": "Shift" }
+      ],
+      "pointer": null,
+      "touch": "stick.far"
+    },
+    {
+      "id": "jump",
+      "enabled": true,
+      "keys": [{ "code": "Space", "label": "Space" }],
+      "pointer": null,
+      "touch": "button.jump"
+    },
+    {
+      "id": "look",
+      "enabled": true,
+      "keys": [],
+      "pointer": "mouse",
+      "touch": "drag"
+    },
+    {
+      "id": "turn",
+      "enabled": true,
+      "keys": [
+        { "code": "KeyQ", "label": "Q", "axis": "turn", "sign": -1 },
+        { "code": "KeyE", "label": "E", "axis": "turn", "sign": 1 }
+      ],
+      "pointer": null,
+      "touch": null
+    },
+    {
+      "id": "interact",
+      "enabled": true,
+      "keys": [{ "code": "KeyF", "label": "F" }],
+      "pointer": null,
+      "touch": "button.act"
+    },
+    {
+      "id": "view",
+      "enabled": true,
+      "keys": [{ "code": "KeyV", "label": "V" }],
+      "pointer": null,
+      "touch": null
+    },
+    {
+      "id": "zoom",
+      "enabled": true,
+      "keys": [],
+      "pointer": "wheel",
+      "touch": "pinch"
+    },
+    {
+      "id": "pause",
+      "enabled": true,
+      "keys": [{ "code": "Escape", "label": "Esc" }],
+      "pointer": null,
+      "touch": "button.pause"
+    },
+    {
+      "id": "fullscreen",
+      "enabled": true,
+      "keys": [{ "code": "KeyG", "label": "G" }],
+      "pointer": null,
+      "touch": null
+    }
+  ]
+}

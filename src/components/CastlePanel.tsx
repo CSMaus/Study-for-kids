@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Actions, Button, Caption, SidePanel, StageTitle } from "@kit/index";
+import { Actions, Button, Caption, StageTitle } from "@kit/index";
+import { CastleSide } from "@kit/components/castle-view";
 import { Field } from "@kit/components/controls";
 import { CastlePlace, CastleRow, CastleSteps } from "@kit/components/castle-steps";
 import { counterOf, say } from "@/castle/plan/counter";
@@ -61,7 +62,7 @@ export function CastlePanel({ mode, items, state, offer, night, steps, onNext, o
   const viewing = mode === "view";
   return (
     // a section with a name is a region of the page: the panel is the landmark that holds all its content
-    <SidePanel aria-label={t("nav.castle")}>
+    <CastleSide aria-label={t("nav.castle")}>
       <StageTitle>{t("nav.castle")}</StageTitle>
       <CastleSteps step={at} count={items.length} data-mode={mode} aria-label={t("nav.castle")} role="group">
         <Caption data-part="counter" role="status" aria-live="polite">
@@ -121,6 +122,6 @@ export function CastlePanel({ mode, items, state, offer, night, steps, onNext, o
           </ul>
         ) : null}
       </CastleSteps>
-    </SidePanel>
+    </CastleSide>
   );
 }

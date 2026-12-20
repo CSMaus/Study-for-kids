@@ -14,7 +14,7 @@ import { cellsOf, takenNear, CELL, type Cells } from "../kit/reach";
 import type { CastleState, Seat, Solid } from "../types";
 import { roomOpen } from "./access";
 import { cellOfNode, centreX, centreZ, reach, settle, surfaceOfNode, type Stand } from "./grid";
-import { outOfDoorways, type DoorSpot, type Place, type Zone } from "./place";
+import { closeLow, heightsOf, outOfDoorways, type DoorSpot, type Place, type Zone } from "./place";
 import { RADIUS } from "./tuning";
 
 /**
@@ -188,7 +188,9 @@ export function worldPlace(input: WorldInput, radius: number = RADIUS): Place {
   const solids = [...villageSolids(input.picture), ...siteSolids(built), ...castle.solids];
   const half: readonly [number, number] = [(BOUNDS.x1 - BOUNDS.x0) / 2, (BOUNDS.z1 - BOUNDS.z0) / 2];
   const middle: readonly [number, number] = [(BOUNDS.x1 + BOUNDS.x0) / 2, (BOUNDS.z1 + BOUNDS.z0) / 2];
-  const cells = cellsOf(half, solids, radius, (x, z) => x > BOUNDS.x0 && x < BOUNDS.x1 && z > BOUNDS.z0 && z < BOUNDS.z1, middle);
+  const inBounds = (x: number, z: number): boolean => x > BOUNDS.x0 && x < BOUNDS.x1 && z > BOUNDS.z0 && z < BOUNDS.z1;
+  const cells = cellsOf(half, solids, radius, inBounds, middle);
+  closeLow(cells, solids, radius);
   closeWater(cells, castle.water, radius);
   const doors: DoorSpot[] = DOORS.map((d) => {
     const [x, z] = world((d.zone.x0 + d.zone.x1) / 2, (d.zone.z0 + d.zone.z1) / 2);
@@ -204,6 +206,8 @@ export function worldPlace(input: WorldInput, radius: number = RADIUS): Place {
     id: "world",
     cells,
     radius,
+    shell: { inside: inBounds, top: Infinity },
+    heights: heightsOf(cells, solids, radius, inBounds),
     // one comes in from the village (facing north, to the path) or out of the vestibule (facing south, away from the door)
     spawns: { village: outOfDoorways(cells, doors, { ...village, yaw: Math.PI }), entry: outOfDoorways(cells, doors, { ...court, yaw: 0 }) },
     doors,

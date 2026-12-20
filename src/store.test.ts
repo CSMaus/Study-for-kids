@@ -1,9 +1,15 @@
-import { act } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
+import { createElement, useState, useSyncExternalStore } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { emptyCastle } from "@/castle/state/shape";
+import { useProgress } from "@/components/VillageProgress";
+import { emptySave } from "@/game/save";
+import { CASTLE_NAME, storedCastleStore } from "@/lib/castle";
+import { GAME_NAME, gameSaves } from "@/lib/castleGame";
 import { ACCOUNT_VERSION, PROGRESS_VERSION, mergeAccount, mergeProgress, parseProgress } from "@/lessons/engine";
 import type { Account, Done, Progress, Run, Tally } from "@/lessons/engine";
 import { ACCOUNT_NAME, PROGRESS_NAME, storedAccount, storedProgress } from "@/lib/lessons";
-import { STORE_KEY, STORE_VERSION, emptyStored, loadStored, parseStored, saveStored, useStore } from "@/lib/store";
+import { STORE_KEY, STORE_VERSION, emptyStored, loadStored, parseStored, sameContent, saveStored, useStore } from "@/lib/store";
 import { FALLBACK_LANGUAGE, LANGUAGES, startLanguage } from "@/lib/site";
 import { resolveMotion } from "@/lib/motion";
 
@@ -211,6 +217,98 @@ describe("Two tabs on one device", () => {
       }
       expect(mergeAccount(one, one)).toEqual(one);
     }
+  });
+});
+
+describe("A write of one record", () => {
+  const hero = (x: number) => ({ place: "world", by: "village", x, z: 2, floor: 0, yaw: 0, pitch: 0 });
+  const save = (x: number) => gameSaves.save({ ...emptySave(), hero: hero(x) });
+  const lessons = record({ "addition/lesson": finished("2026-12-01"), "addition/house-a": { ...finished("2026-12-02"), form: "house" } }, { "subtraction/lesson": run(2) });
+
+  /** a tab that holds every record a player has: lessons, the account of examples, the castle, the homework, the game */
+  const seed = () => {
+    const { setProgress } = useStore.getState();
+    setProgress(PROGRESS_NAME, lessons);
+    setProgress(ACCOUNT_NAME, account({ "g:1": tally(3, 3) }, 3));
+    setProgress(CASTLE_NAME, { ...emptyCastle(), built: ["moat"] });
+    setProgress("homework", { version: 1, list: [1, 2, 3] });
+    save(1);
+  };
+
+  it("leaves every other record the very object it was: the place of the hero kept again and again changes the record of the game only", () => {
+    seed();
+    const before = useStore.getState().progress;
+    for (let x = 2; x < 6; x++) {
+      save(x);
+      const after = useStore.getState().progress;
+      for (const name of Object.keys(before)) {
+        if (name === GAME_NAME) expect(after[name], name).not.toBe(before[name]);
+        else expect(after[name], name).toBe(before[name]);
+      }
+    }
+    expect(gameSaves.load().hero?.x).toBe(5);
+  });
+
+  it("that says what the record said is no change at all: the progress is the very object, and nobody is told", () => {
+    seed();
+    const before = useStore.getState().progress;
+    let told = 0;
+    const off = useStore.subscribe(() => told++);
+    save(1);
+    useStore.getState().setProgress(PROGRESS_NAME, JSON.parse(JSON.stringify(lessons)));
+    useStore.getState().setProgress(CASTLE_NAME, { ...emptyCastle(), built: ["moat"] });
+    off();
+    expect(useStore.getState().progress).toBe(before);
+    expect(told).toBe(0);
+  });
+
+  it("does not draw the page of the castle again: what the page reads of the store (the lessons, the castle) is told of nothing when the place of the hero is kept", () => {
+    seed();
+    let drawn = 0;
+    let castleTold = 0;
+    function Page() {
+      drawn++;
+      const progress = useProgress();
+      const [store] = useState(storedCastleStore);
+      const state = useSyncExternalStore(store.subscribe, store.get);
+      return createElement("p", null, `${Object.keys(progress.done).length} ${state.built.length}`);
+    }
+    const page = render(createElement(Page));
+    const off = storedCastleStore().subscribe(() => castleTold++);
+    const first = drawn;
+    for (let x = 2; x < 6; x++) act(() => void save(x));
+    off();
+    expect(drawn).toBe(first);
+    expect(castleTold).toBe(0);
+    // and a change of the lessons is still told
+    act(() => useStore.getState().setProgress(PROGRESS_NAME, record({ ...lessons.done, "multiplication/lesson": finished("2026-12-03") })));
+    expect(drawn).toBe(first + 1);
+    page.unmount();
+  });
+
+  it("from another tab leaves the records it did not change the very objects they were", () => {
+    seed();
+    const before = useStore.getState();
+    const other = JSON.parse(window.localStorage.getItem(STORE_KEY) as string) as { progress: Record<string, unknown> };
+    other.progress[GAME_NAME] = { ...(other.progress[GAME_NAME] as object), hero: hero(9) };
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: STORE_KEY, newValue: JSON.stringify(other) }));
+    });
+    const after = useStore.getState();
+    expect(after.settings).toBe(before.settings);
+    for (const name of Object.keys(before.progress)) {
+      if (name === GAME_NAME) expect(gameSaves.load().hero?.x).toBe(9);
+      else expect(after.progress[name], name).toBe(before.progress[name]);
+    }
+  });
+
+  it("knows two values that say the same from two that do not", () => {
+    expect(sameContent({ a: 1, b: [1, { c: "x" }], d: undefined }, { b: [1, { c: "x" }], a: 1 })).toBe(true);
+    expect(sameContent({ a: 1 }, { a: 1, b: 2 })).toBe(false);
+    expect(sameContent([1, 2], [1, 2, 3])).toBe(false);
+    expect(sameContent({ 0: 1 }, [1])).toBe(false);
+    expect(sameContent(null, {})).toBe(false);
+    expect(sameContent(1, "1")).toBe(false);
   });
 });
 

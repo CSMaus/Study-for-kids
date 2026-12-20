@@ -31,8 +31,14 @@ export type OutlookWindow = {
   grid?: { w: number; h: number };
 };
 
+/**
+ * what a thing made for a room leaves to be let go of with the room: the function under this name in the `userData` of an object is called once when the room drawn goes (kit/realize.ts).
+ * the view of a window gives back its place in the outlook so (surround/surround.ts): the outlook lives longer than any room, and must not keep what a room that is gone was shown.
+ */
+export const RELEASE = "release";
+
 export type Outlook = {
-  /** what stands behind the glass of a window, in the room's own coordinates; `outline` is the window's pointed shape from the left foot to the right */
+  /** what stands behind the glass of a window, in the room's own coordinates; `outline` is the window's pointed shape from the left foot to the right. what it makes is the room's: the room lets go of the geometries and materials under it, and calls its `RELEASE` */
   view(window: OutlookWindow, outline: readonly Vec2[]): THREE.Object3D;
   update(tick: Tick, camera: THREE.Camera, night: number): void;
   dispose(): void;
@@ -128,8 +134,12 @@ export function skyOutlook(lib: Library): Outlook {
     const nightMap = lib.picture(`sky.${axis}.night`, SKY_W, SKY_H, (r) => paintSky(r, true), { clamp: false, mipmaps: false });
     const day = new THREE.MeshBasicMaterial({ map: dayMap });
     const night = new THREE.MeshBasicMaterial({ map: nightMap, transparent: true, opacity: 0 });
-    lib.keep(day);
-    lib.keep(night);
+    // the two are shared by every window of every room made with the library: they are the library's own
+    lib.hold(day);
+    lib.hold(night);
+    // a room may be made with another library than the one the outlook was (the walk gives each room its own): the mark says to any room that these are not its to let go of
+    day.userData.shared = true;
+    night.userData.shared = true;
     return { day, night, dayMap, nightMap };
   };
   const skies = { z: make("z"), x: make("x") };

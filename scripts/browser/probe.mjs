@@ -3,8 +3,12 @@
 // listening on the port below (the command is in docs/commands.md). the script is evaluated in
 // the page and its returned string is printed; the optional screenshot is saved as a png, which
 // is then read with an image viewer or the assistant's Read tool and looked at.
+import { refuseWindowed } from "./browser.mjs";
+
 const PORT = 9391;
 const base = `http://127.0.0.1:${PORT}`;
+// only a browser with no window is spoken to (scripts/browser/browser.mjs)
+await refuseWindowed(PORT);
 
 async function targets() {
   for (let i = 0; i < 60; i++) {

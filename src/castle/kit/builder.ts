@@ -129,10 +129,18 @@ export class Builder {
   }
 }
 
-/** the record of a room: what its `build` placed, with nothing drawn */
+const records = new WeakMap<RoomModule, Builder>();
+
+/**
+ * the record of a room: what its `build` placed, with nothing drawn. a module is recorded once: the drawing of the room, the place the walk makes of it and the surfaces of its sounds all
+ * ask for the record at one going in, and a room that is come back to asks again. the record is only read by whoever takes it.
+ */
 export function recordRoom(module: RoomModule): Builder {
+  const known = records.get(module);
+  if (known) return known;
   const b = new Builder(module.data.grid);
   module.build(b);
+  records.set(module, b);
   return b;
 }
 

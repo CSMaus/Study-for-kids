@@ -44,6 +44,8 @@ export class Library {
   private materials = new Map<string, THREE.Material>();
   private clones = new Map<string, THREE.Material>();
   private owned: { dispose(): void }[] = [];
+  /** what is the library's own and is shared by whoever asks for the same name: the textures and materials it made by name, and what it was told to `hold` */
+  private mine = new Set<object>();
   /** the materials that shine by themselves, with the strength they have by day */
   readonly glows: { material: THREE.MeshPhongMaterial; base: number }[] = [];
 
@@ -65,6 +67,8 @@ export class Library {
     const opts = { clamp: spec.clamp, anisotropy: this.anisotropy };
     const made: Made = { map: dataTexture(painted.color, painted.width, painted.height, opts), normal: painted.normal ? dataTexture(painted.normal, painted.width, painted.height, opts) : null };
     this.textures.set(spec.id, made);
+    this.mine.add(made.map);
+    if (made.normal) this.mine.add(made.normal);
     return made;
   }
 
@@ -76,6 +80,7 @@ export class Library {
     paint(r);
     const t = dataTexture(r.data, width, height, { clamp: true, mipmaps: false, anisotropy: this.anisotropy, ...o });
     this.rasters.set(id, t);
+    this.mine.add(t);
     return t;
   }
 
@@ -85,6 +90,7 @@ export class Library {
     if (known) return known;
     const m = this.make(spec);
     this.materials.set(spec.id, m);
+    this.mine.add(m);
     return m;
   }
 
@@ -102,9 +108,11 @@ export class Library {
         t2.repeat.set(ru, rv);
         t2.needsUpdate = true;
         c[n] = t2;
+        this.mine.add(t2);
       }
     }
     this.clones.set(key, c);
+    this.mine.add(c);
     return c;
   }
 
@@ -122,9 +130,11 @@ export class Library {
         tex.repeat.set(1, repeatV);
         tex.offset.set(0, offset);
         tex.needsUpdate = true;
+        this.mine.add(tex);
       }
     }
     this.clones.set(key, m);
+    this.mine.add(m);
     return m;
   }
 
@@ -132,6 +142,48 @@ export class Library {
   keep<T extends { dispose(): void }>(thing: T): T {
     this.owned.push(thing);
     return thing;
+  }
+
+  /** something made once for the library and shared by every room made with it (the glass of the windows, the sky of the stub): it is the library's own, as what it made by name is, and goes with it */
+  hold<T extends { dispose(): void }>(thing: T): T {
+    this.mine.add(thing);
+    return this.keep(thing);
+  }
+
+  /**
+   * whether a texture or a material is the library's own and shared. a room drawn lets go, when it goes, of everything in it that is not (kit/realize.ts): what was made for that one drawing
+   * of the room is the room's, and what the library shares stays for the next room and goes with the library.
+   */
+  owns(thing: object): boolean {
+    return this.mine.has(thing);
+  }
+
+  /** nothing was made with the library yet */
+  get fresh(): boolean {
+    return this.textures.size + this.rasters.size + this.materials.size + this.clones.size + this.owned.length === 0;
+  }
+
+  /**
+   * takes everything another library made as its own, and leaves the other empty: a room that was made ahead of time, with a library of its own, is given to the library the walk keeps for
+   * that room, so the one rule of the walk (a library is let go of when its room is far) lets go of it. only a library that made nothing yet takes another.
+   */
+  adopt(other: Library): boolean {
+    if (!this.fresh || other === this) return false;
+    this.textures = other.textures;
+    this.rasters = other.rasters;
+    this.materials = other.materials;
+    this.clones = other.clones;
+    this.owned = other.owned;
+    this.mine = other.mine;
+    this.glows.push(...other.glows);
+    other.textures = new Map();
+    other.rasters = new Map();
+    other.materials = new Map();
+    other.clones = new Map();
+    other.owned = [];
+    other.mine = new Set();
+    other.glows.length = 0;
+    return true;
   }
 
   private make(spec: MaterialSpec): THREE.Material {
@@ -168,7 +220,11 @@ export class Library {
       t.map.dispose();
       t.normal?.dispose();
     });
-    this.owned.forEach((o) => o.dispose());
+    // what is let go of may ask the library to forget it (a room drawn that goes with its library): the list is taken first
+    const owned = this.owned;
+    this.owned = [];
+    owned.forEach((o) => o.dispose());
+    this.mine.clear();
     this.materials.clear();
     this.clones.clear();
     this.rasters.clear();

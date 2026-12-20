@@ -3,7 +3,7 @@ import type { ComponentProps } from "react";
 import { useTranslation } from "react-i18next";
 import { CastleMap as KitMap } from "@kit/components/castle-map";
 import { CHEST_MARK, CHEST_MARK_HARD } from "@/castle/palette";
-import { ROOM_DATA } from "@/castle/rooms/registry";
+import { isHard, spokenOf } from "@/lib/castleRooms";
 import { MAP_COLUMNS, MAP_PLACES, MAP_ROWS, centreOf, linksOf, mapOf } from "@/castle/state/map";
 import { MAP_FILL, MAP_INK, MAP_LINE, MAP_STAR } from "@/castle/state/palette";
 import { mapLine as say, noticeOf, roomName } from "@/castle/state/notice";
@@ -27,15 +27,6 @@ const NOTICE_FOR = 6000;
 const COLOURS = { line: cssOf(MAP_LINE), ink: cssOf(MAP_INK), chest: cssOf(CHEST_MARK), hard: cssOf(CHEST_MARK_HARD), star: cssOf(MAP_STAR) };
 
 const CENTRES = Object.fromEntries(MAP_PLACES.map((place) => [place.room, centreOf(place)]));
-
-/** whether the chest of a room is a hard one, by the data of the room */
-const isHard = (room: RoomId): boolean => ROOM_DATA[room]?.chests.some((chest) => chest.hard) ?? false;
-
-/** what a room is in words: its name, whether the child is in it, shut or open, the chest and the finds */
-function spokenOf(room: ReturnType<typeof mapOf>[number]): string {
-  const chest = room.chest === "shut" ? say("map.chest") : room.chest === "hard" ? say("map.chestHard") : room.chest === "done" ? say("map.chestOpen") : "";
-  return [roomName(room.room), room.here ? say("map.here") : "", room.status === "locked" ? say("map.locked") : say("map.open"), chest, room.found ? say("map.finds") : ""].filter(Boolean).join(". ");
-}
 
 export type CastleMapProps = {
   state: CastleState;

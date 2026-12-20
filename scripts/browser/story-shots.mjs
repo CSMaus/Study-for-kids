@@ -8,7 +8,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { refuseWindowed } from "./browser.mjs";
 import { PORT, ROUTE, SITE, STORY, READ_STEP, answersOf, pageOf, press, solve, startScript } from "./walk.mjs";
+
+// only a browser with no window is spoken to (scripts/browser/browser.mjs)
+await refuseWindowed(PORT);
 
 const WIDTH = 1200;
 // a wide screen and a phone: the height of the screen at each, in px

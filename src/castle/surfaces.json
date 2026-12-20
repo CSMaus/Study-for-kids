@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "note": "Что под ногой героя (для звука шага, docs/story-pack-k2-cas-fix/23-WORLD-SOUND.md). Поверхность берётся из того, на чём герой стоит: ковёр комнаты или блок, верх которого у подошвы. words: какие слова в имени материала блока означают дерево, траву, ковёр; материал без этих слов звучит как default соответствующего места. reach: насколько ниже и выше подошвы может лежать верх блока, чтобы считаться опорой (в блоках).",
+  "default": { "room": "stone", "world": "grass" },
+  "words": {
+    "carpet": ["rug", "carpet", "velvet", "cushion"],
+    "wood": ["wood", "plank", "board", "bois", "parquet", "log", "crate", "stave", "deck", "shelf"],
+    "grass": ["soil", "straw", "lawn", "grass", "moss"]
+  },
+  "reach": { "below": 0.7, "above": 0.12 }
+}

@@ -7,7 +7,8 @@ import "./walk-pad.css";
  * `knob` the dot in it (`x` and `y` from -1 to 1 are how far it is pushed), `fog` the screen of a door (`state` thick or clear), `say` a line over the picture, `hint` the line of the controls, `mark` the thin light frame on a thing that can be touched (the page gives its place and size as a style).
  * the look is written for the slot in walk-pad.css, in the colours of the theme; the page writes none of it.
  */
-export type WalkPart = "pad" | "surface" | "stick" | "knob" | "fog" | "say" | "hint" | "mark";
+/** `jump` is the round button under the right thumb, on a screen that is touched */
+export type WalkPart = "pad" | "surface" | "stick" | "knob" | "fog" | "say" | "hint" | "mark" | "jump";
 
 type WalkPadProps = React.ComponentProps<"div"> & {
   part?: WalkPart;

@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import i18n from "@/i18n";
 import { STORE_KEY, emptyStored, useStore } from "@/lib/store";
 import { createAppRouter } from "@/router";
+import { toOverview } from "@/test/castleGame";
 
 // the world is drawn by WebGL, which a test has not got
 vi.mock("@/world/World", async () => {
@@ -24,6 +25,8 @@ async function open(path: string) {
     render(<RouterProvider router={router} />);
     await router.load();
   });
+  // the child's page opens on the start screen of the game: the panel is one press from it
+  await toOverview();
   return router;
 }
 

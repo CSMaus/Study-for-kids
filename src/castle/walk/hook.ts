@@ -1,8 +1,11 @@
+import * as THREE from "three";
+import { CELL } from "../kit/reach";
+import { liftOf } from "./driver";
 import { routeOver, canStand } from "./grid";
 import { inZone, type PlaceId } from "./place";
 import type { Session } from "./session";
 import { sitOn } from "./session";
-import { EYE } from "./tuning";
+import { BODY_HEIGHT, EYE } from "./tuning";
 import { standUp } from "./walker";
 
 /**
@@ -23,19 +26,113 @@ export type HookApi = {
   libs(): string[];
   /** how many things the room that is shown asks the screen to draw (more when the set of a chest is shown), 0 in the world */
   draws(): number;
+  /** the camera of the last frame (driver.ts) */
+  camera(): { mode: string; wanted: string; distance: number; asked: number; position: readonly [number, number, number]; inside: boolean };
+  /** the body of the hero in the scene that is shown */
+  hero(): THREE.Object3D;
+  /** the bodies of the dragon where the hero is, in this frame */
+  bodies(): readonly { a: readonly [number, number, number]; b: readonly [number, number, number]; radius: number; part: string }[];
 };
 
-type Pose = { place: PlaceId; x: number; z: number; floor: number; yaw: number; pitch: number; phase: string; fog: number; sitting: string | null };
+type Pose = { place: PlaceId; x: number; z: number; floor: number; yaw: number; pitch: number; phase: string; fog: number; sitting: string | null; lift: number; gait: string; perched: boolean; rescued: number };
+
+/** how much nearer than the hero a thing must be to be said to hide it, and the part of the hero's height its head is at */
+const SIGHT_SLACK = 0.3;
+/** how far round the hero the tops of low things are told by default, and how many of them */
+const PERCH_WITHIN = 6;
+const PERCH_COUNT = 40;
+/** the parts of the hero's height the lines of sight go to: the head, the chest, the knees */
+const SIGHT_AT: readonly number[] = [0.9, 0.6, 0.25];
+
+/**
+ * whether the picture itself shows the hero from the camera: rays through the scene that is drawn (not through the solids the camera was placed by), from the camera to the hero; a mesh
+ * that is drawn solid and lies between them hides it. the name of what hides it is told
+ */
+function sightIn(api: HookApi, lift: number): { clear: boolean; by: string | null } {
+  const cam = api.camera();
+  const hero = api.hero();
+  if (cam.mode !== "third") return { clear: true, by: null };
+  let root: THREE.Object3D = hero;
+  while (root.parent) root = root.parent;
+  const from = new THREE.Vector3(cam.position[0], cam.position[1] + lift, cam.position[2]);
+  const feet = hero.getWorldPosition(new THREE.Vector3());
+  // only what is drawn as a solid can hide the hero: the meshes (a sprite, a line and a cloud of points are passed by, and a sprite cannot be asked without a camera)
+  const meshes: THREE.Object3D[] = [];
+  root.traverse((o) => {
+    if ((o as THREE.Mesh).isMesh) meshes.push(o);
+  });
+  /** what hides a point of the hero from the camera, or null */
+  const hides = (share: number): string | null => {
+    const point = feet.clone().add(new THREE.Vector3(0, BODY_HEIGHT * share, 0));
+    const ray = new THREE.Raycaster(from, point.clone().sub(from).normalize(), 0, Math.max(0, from.distanceTo(point) - SIGHT_SLACK));
+    for (const hit of ray.intersectObjects(meshes, false)) {
+      const o = hit.object as THREE.Mesh;
+      let own = false;
+      let seen = true;
+      for (let p: THREE.Object3D | null = o; p; p = p.parent) {
+        if (p === hero) own = true;
+        if (!p.visible) seen = false;
+      }
+      const material = (Array.isArray(o.material) ? o.material[0] : o.material) as THREE.Material | undefined;
+      if (own || !seen || !material || material.transparent || material.opacity < 1 || material.side === THREE.BackSide) continue;
+      let name = o.name;
+      for (let p = o.parent; !name && p; p = p.parent) name = p.name;
+      return name || o.type;
+    }
+    return null;
+  };
+  // a wall hides the whole hero; a small thing that has no body (the head of a lantern, a branch) crosses one line of sight and leaves the hero in the picture: the hero is hidden when its
+  // head, its chest and its knees are all hidden
+  let by: string | null = null;
+  for (const share of SIGHT_AT) {
+    by = hides(share);
+    if (by === null) return { clear: true, by: null };
+  }
+  return { clear: false, by };
+}
 
 export function installHook(api: HookApi): () => void {
   const w = window as unknown as { __walk?: unknown };
   const s = (): Session => api.session;
   const pose = (): Pose => {
     const k = s();
-    return { place: k.place.id, x: k.walker.x, z: k.walker.z, floor: k.walker.floor, yaw: k.walker.yaw, pitch: k.walker.pitch, phase: k.phase, fog: k.fog, sitting: k.walker.sitting?.seat.id ?? null };
+    return { place: k.place.id, x: k.walker.x, z: k.walker.z, floor: k.walker.floor, yaw: k.walker.yaw, pitch: k.walker.pitch, phase: k.phase, fog: k.fog, sitting: k.walker.sitting?.seat.id ?? null, lift: k.walker.lift, gait: k.walker.gait, perched: k.walker.perched, rescued: k.rescued };
   };
   w.__walk = {
     where: pose,
+    /** the point the hero is put back at when it is caught: the last safe point of the place, or where one came in */
+    safe: () => {
+      const k = s();
+      const at = k.safe ?? k.home;
+      return { place: k.place.id, x: at.x, z: at.z, floor: at.floor, kept: k.safe !== null, standable: canStand(k.place.cells, at.x, at.z, at.floor) };
+    },
+    /** how high the feet of the hero are above what it stands on */
+    heroHeight: () => s().walker.lift,
+    /** the tops of low things the hero can jump on that are within `within` blocks of it: the nearest first */
+    perches: (within = PERCH_WITHIN) => {
+      const k = s();
+      const c = k.place.cells;
+      const tops = k.place.heights?.perch;
+      const out: { x: number; z: number; top: number; far: number }[] = [];
+      if (!tops) return out;
+      for (let n = 0; n < tops.length; n++) {
+        if (tops[n] <= 0) continue;
+        const x = c.x0 + ((n % c.w) + 1 / 2) * CELL;
+        const z = c.z0 + (Math.floor(n / c.w) + 1 / 2) * CELL;
+        const far = Math.hypot(x - k.walker.x, z - k.walker.z);
+        if (far <= within) out.push({ x, z, top: tops[n], far });
+      }
+      return out.sort((a, b) => a.far - b.far).slice(0, PERCH_COUNT);
+    },
+    /** the camera: the view shown and asked for, the distance, whether it keeps its rule by the solids, and whether the picture itself shows the hero */
+    camera: () => {
+      const cam = api.camera();
+      const sight = sightIn(api, liftOf(s()));
+      return { mode: cam.mode, wanted: cam.wanted, distance: cam.distance, asked: cam.asked, inside: cam.inside, sees: sight.clear, hiddenBy: sight.by, heroShown: api.hero().visible };
+    },
+    cameraInside: () => api.camera().inside && sightIn(api, liftOf(s())).clear,
+    /** the bodies of the dragon where the hero is (none when there is no dragon there) */
+    dragon: () => api.bodies().map((c) => ({ a: c.a, b: c.b, radius: c.radius, part: c.part })),
     spawns: () => Object.fromEntries(Object.entries(s().place.spawns).map(([name, p]) => [name, [p.x, p.z, p.floor, p.yaw]])),
     doors: () => s().place.doors.map((d) => ({ id: d.id, to: d.to, state: d.state, at: d.at, zone: d.zone, floor: d.floor })),
     seats: () => s().place.seats.map((x) => ({ id: x.id, at: x.at, height: x.height })),

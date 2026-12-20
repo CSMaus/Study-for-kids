@@ -1,0 +1,73 @@
+/**
+ * the events of the game (docs/story-pack-k2-cas-fix/96-PORTABILITY.md): what happened, said once, for whoever listens. the sound, the messages and the hints listen here and are not called
+ * from the middle of the rules: the rules and the screens say "the pause was opened", "a button of the menu was pressed", and know nothing of who hears it. the bus counts what was said, so a
+ * check can see that an event came without hearing a sound. nothing here reads the page.
+ */
+
+export type GameEvent =
+  /** the player pressed "play": a sound may be made from now on (a browser lets a page sound only after a press) */
+  | { type: "audio.allowed" }
+  /** the state of the game changed (machine.ts): the names of the state left and the state entered */
+  | { type: "state"; from: string; to: string }
+  /** the hero came into a place: "world" or the id of a room; `by` is the door it came in by, when it came by one */
+  | { type: "place.enter"; place: string; by?: string }
+  | { type: "pause.open" }
+  | { type: "pause.close" }
+  /** the hero did something with a thing: "sit", "stand", "open" */
+  | { type: "action"; what: string; id?: string }
+  /** one step of the hero: the place ("world" or the id of a room) and the point it stands on, whether it runs; `surface` when the one who says it knows what is underfoot (else the sound finds it) */
+  | { type: "step"; surface?: string; place?: string; x?: number; z?: number; floor?: number; run?: boolean }
+  /** the hero left the ground by a jump, and came down on it: where, as for a step */
+  | { type: "jump"; place?: string; x?: number; z?: number; floor?: number }
+  | { type: "land"; surface?: string; place?: string; x?: number; z?: number; floor?: number }
+  /** a door was gone through (opened), was closed behind (`closed`), or was found sealed (`sealed`) */
+  | { type: "door"; id: string; to?: string; sealed?: boolean; closed?: boolean }
+  /** a chest was opened */
+  | { type: "chest"; room: string }
+  /** the pointer came over a button of the menu, and a button of the menu was pressed */
+  | { type: "menu.hover"; id: string }
+  | { type: "menu.press"; id: string }
+  /** something was opened for the player: a room, a set, a find */
+  | { type: "opened"; what: string }
+  /** a setting was changed */
+  | { type: "setting"; id: string; value: string | number | boolean };
+
+export type GameEventType = GameEvent["type"];
+type Of<T extends GameEventType> = Extract<GameEvent, { type: T }>;
+
+export type GameBus = {
+  emit(event: GameEvent): void;
+  /** hears the events of one type, or of all ("*"); the answer stops the hearing */
+  on<T extends GameEventType>(type: T, listener: (event: Of<T>) => void): () => void;
+  on(type: "*", listener: (event: GameEvent) => void): () => void;
+  /** how many events were said since the bus was made: of one type, or of all */
+  count(type?: GameEventType): number;
+  /** how many of each type */
+  counts(): Record<string, number>;
+};
+
+export function createBus(): GameBus {
+  const listeners = new Map<string, Set<(event: GameEvent) => void>>();
+  const said = new Map<string, number>();
+  let total = 0;
+  return {
+    emit(event) {
+      total++;
+      said.set(event.type, (said.get(event.type) ?? 0) + 1);
+      for (const name of [event.type, "*"]) for (const listener of [...(listeners.get(name) ?? [])]) listener(event);
+    },
+    on(type: string, listener: (event: never) => void) {
+      const set = listeners.get(type) ?? new Set();
+      listeners.set(type, set);
+      set.add(listener as (event: GameEvent) => void);
+      return () => {
+        set.delete(listener as (event: GameEvent) => void);
+      };
+    },
+    count: (type) => (type ? (said.get(type) ?? 0) : total),
+    counts: () => Object.fromEntries(said),
+  };
+}
+
+/** the bus of the game on this page: one for all who say and all who listen */
+export const gameBus: GameBus = createBus();

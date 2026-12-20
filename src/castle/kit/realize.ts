@@ -9,7 +9,7 @@ import { makeChest, moveChest, type ChestRig } from "./chest";
 import { fogPainter, GLASS, HALO, PATCH, type Painter } from "./effects";
 import { GLASS_OFFSET, PATCH_DEPTH, PATCH_HEIGHT, PATCH_REACH, PATCH_SILL } from "./faces";
 import { raw, type Library } from "./library";
-import { lendOutlook, type Outlook } from "./outlook";
+import { RELEASE, lendOutlook, type Outlook } from "./outlook";
 import { archPts } from "./window";
 
 /**
@@ -55,8 +55,43 @@ export type RoomScene = {
   update(tick: Tick, camera: THREE.Camera, o?: { cut?: boolean }): boolean;
   /** how many things the room asks the screen to draw now */
   draws(): number;
+  /** whether the seal of a door is shown now (a door that has no seal is not sealed) */
+  isSealed(door: DoorId): boolean;
+  /** the library the room was made with was taken up by another (kit/library.ts, `adopt`): the room reads the glows and what is shared from that one from now on */
+  rehome(lib: Library): void;
+  /**
+   * the room goes: everything that was made for this drawing of it is let go of (its geometries, the materials and textures that are not the library's own and shared, the views of its
+   * windows, the things of its own that live). a room drawn again does not add to what the screen holds. it may be called more than once.
+   */
   dispose(): void;
 };
+
+/** lets go of everything under a root that the library does not share: geometries, materials, the textures on those materials, and what asked to be told (`RELEASE`) */
+function letGoUnder(root: THREE.Object3D, lib: Library): void {
+  const seen = new Set<object>();
+  const once = (thing: { dispose(): void } | null | undefined): void => {
+    if (!thing || seen.has(thing) || lib.owns(thing)) return;
+    seen.add(thing);
+    thing.dispose();
+  };
+  root.traverse((o) => {
+    const release = o.userData[RELEASE] as (() => void) | undefined;
+    if (typeof release === "function") {
+      delete o.userData[RELEASE];
+      release();
+    }
+    const drawn = o as THREE.Mesh;
+    if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
+    // a sprite's geometry is one for every sprite of the page (three.js makes it once): it is not the room's
+    if (drawn.geometry && !(o as THREE.Sprite).isSprite) once(drawn.geometry);
+    const materials = Array.isArray(drawn.material) ? drawn.material : drawn.material ? [drawn.material] : [];
+    for (const material of materials) {
+      if (lib.owns(material) || material.userData.shared === true) continue;
+      for (const value of Object.values(material)) if ((value as THREE.Texture | null)?.isTexture) once(value as THREE.Texture);
+      once(material);
+    }
+  });
+}
 
 type Shared = { glass: THREE.MeshBasicMaterial; patch: THREE.MeshBasicMaterial; halo: THREE.PointsMaterial };
 const shared = new WeakMap<Library, Shared>();
@@ -67,9 +102,9 @@ function sharedOf(lib: Library): Shared {
   if (known) return known;
   const tex = (p: Painter, smooth: boolean) => lib.picture(p.id, p.width, p.height, p.paint, { smooth });
   const made: Shared = {
-    glass: lib.keep(new THREE.MeshBasicMaterial({ map: tex(GLASS, false), transparent: true, depthWrite: false })),
-    patch: lib.keep(new THREE.MeshBasicMaterial({ map: tex(PATCH, true), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.5 })),
-    halo: lib.keep(new THREE.PointsMaterial({ map: tex(HALO, true), size: HALO_SIZE, sizeAttenuation: true, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.2 })),
+    glass: lib.hold(new THREE.MeshBasicMaterial({ map: tex(GLASS, false), transparent: true, depthWrite: false })),
+    patch: lib.hold(new THREE.MeshBasicMaterial({ map: tex(PATCH, true), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.5 })),
+    halo: lib.hold(new THREE.PointsMaterial({ map: tex(HALO, true), size: HALO_SIZE, sizeAttenuation: true, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.2 })),
   };
   shared.set(lib, made);
   return made;
@@ -104,10 +139,24 @@ function paneGlass(rects: readonly (readonly [number, number, number, number])[]
 }
 
 export function realizeRoom(module: RoomModule, lib: Library, outlook: Outlook, record: Builder = recordRoom(module)): RoomScene {
+  const steps = realizeRoomSteps(module, lib, outlook, record);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+/**
+ * the same room drawn a thing at a time: each `next` makes one thing of the record (or one batch of boxes) and the last gives the room. a room that is made ahead of time, while the child
+ * walks in the room next door, is made by a few of these in each free moment and never in one long frame (kit/prepare.ts); `realizeRoom` runs them all at once.
+ */
+export function* realizeRoomSteps(module: RoomModule, first: Library, outlook: Outlook, record: Builder = recordRoom(module)): Generator<void, RoomScene, void> {
+  let lib = first;
+  let gone = false;
   const data = module.data;
   const items = record.items;
   const fx = sharedOf(lib);
-  const BOX = lib.keep(new THREE.BoxGeometry(1, 1, 1));
+  // what is made for this drawing of the room is the room's own: it is let go of when the room goes (`dispose`), and the library keeps only what it shares between rooms
+  const BOX = new THREE.BoxGeometry(1, 1, 1);
   const root = new THREE.Group();
   const layerGroup = {} as Record<Layer, THREE.Group>;
   for (const l of LAYERS) {
@@ -140,7 +189,7 @@ export function realizeRoom(module: RoomModule, lib: Library, outlook: Outlook, 
   const drifts: { map: THREE.Texture; phase: number; sign: number }[] = [];
   const spins: { object: THREE.Object3D; rate: number }[] = [];
   const lives: Live[] = [];
-  const own = <T extends { dispose(): void }>(thing: T): T => lib.keep(thing);
+  const own = <T extends { dispose(): void }>(thing: T): T => thing;
 
   const materialOf = (spec: MaterialSpec, repeat?: readonly [number, number]): THREE.Material => (repeat ? lib.repeated(spec, repeat[0], repeat[1]) : lib.material(spec));
 
@@ -271,6 +320,7 @@ export function realizeRoom(module: RoomModule, lib: Library, outlook: Outlook, 
       if (it.spin !== undefined) spins.push({ object, rate: it.spin });
       if (!(made instanceof THREE.Object3D)) lives.push(made);
     }
+    yield;
   }
   // the boxes of a group, one instanced mesh to a material
   const m4 = new THREE.Matrix4();
@@ -289,6 +339,7 @@ export function realizeRoom(module: RoomModule, lib: Library, outlook: Outlook, 
       mesh.frustumCulled = false;
       g.add(mesh);
     }
+    yield;
   }
   for (const [g, list] of halos) {
     const geo = own(new THREE.BufferGeometry());
@@ -385,13 +436,22 @@ export function realizeRoom(module: RoomModule, lib: Library, outlook: Outlook, 
       });
       return n;
     },
+    isSealed(door) {
+      // a seal that was never told anything is shown, as the frame shows it
+      return sealed.get(door) ?? doorGroups(door, "seal").length > 0;
+    },
+    rehome(next) {
+      shared.set(next, fx);
+      lib = next;
+    },
     dispose() {
+      if (gone) return;
+      gone = true;
       root.removeFromParent();
-      root.traverse((o) => {
-        if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
-      });
-      lights.forEach((l) => l.light.dispose());
+      // the things of the room's own that live free what they made themselves; whatever else stands under the root and is not shared by the library is let go of here
       lives.forEach((l) => l.release?.());
+      letGoUnder(root, lib);
+      lights.forEach((l) => l.light.dispose());
     },
   };
   return scene;

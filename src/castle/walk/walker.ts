@@ -1,22 +1,36 @@
 import { STEP_MOST } from "../kit/reach";
 import type { Seat, Vec3 } from "../types";
 import { cellOf, floorAtPoint, nearestFree, slide, surfaces, type Stand } from "./grid";
-import type { Place, Spawn } from "./place";
-import { EYE, EYE_FOLLOW, EYE_SNAP, LOOK_KEY_RATE, LOOK_PER_PIXEL, PITCH_MOST, SEATED_EYE, SEAT_FOLLOW, SPEED, STAIR_SPEED, TOUCH } from "./tuning";
+import type { Place, PlaceId, Spawn } from "./place";
+import { STOP_HEIGHT, STEP_MOST_LENGTH, EYE, EYE_FOLLOW, EYE_SNAP, FACE_RATE, GRAVITY, JUMP_SPEED, LOOK_KEY_RATE, LOOK_PER_PIXEL, PITCH_MOST, RUN_FACTOR, SEATED_EYE, SEAT_FOLLOW, SPEED, STAIR_SPEED, STRIDE_RUN, STRIDE_WALK, TOUCH } from "./tuning";
 
 /**
  * the child on foot (40-WALK.md, sections 2 and 4): where it stands, which way it looks, whether it sits, and the one function that moves it. it moves on the grid of a place and nowhere
- * else, so what it is stopped by is what the checks tested. it has no body that draws and no clock: the time is told it.
+ * else, so what it is stopped by is what the checks tested. it has no body that draws and no clock: the time is told it. it walks, runs while it is asked to, and jumps up on the spot it
+ * stands on (a jump climbs nothing: the grid is the same for one who jumps); the body that is drawn (heroBody.ts) reads how it goes from here.
  */
 
 export type Sitting = { seat: Seat; /** where one stood when one sat: one stands up there */ from: Stand; /** how far one has sat, 0 to 1 */ t: number };
 
+export type Gait = "stand" | "walk" | "run";
+
 export type Walker = Stand & {
   yaw: number;
   pitch: number;
-  /** the height of the eye above the world's zero, which follows the floor and the seat */
+  /** the height of the eye above the world's zero, which follows the floor and the seat (a jump is not in it: `lift` is added where the eye is asked for) */
   eye: number;
   sitting: Sitting | null;
+  /** how high the feet are above the floor in a jump, and how fast they rise */
+  lift: number;
+  rise: number;
+  /** it stands on the top of a thing it jumped on, which is no floor of the grid */
+  perched: boolean;
+  /** the way the body faces: it turns to the way it goes */
+  facing: number;
+  /** how it goes in this frame */
+  gait: Gait;
+  /** the blocks walked since the last step that was said */
+  stride: number;
 };
 
 /** what the one who walks asks for in a frame: each from -1 to 1, and the look moved by the finger or the mouse in pixels */
@@ -30,21 +44,29 @@ export type Intent = {
   lookY: number;
   /** the child asks to stand up */
   stand: boolean;
+  /** the child runs while it is asked to */
+  run?: boolean;
+  /** the child asks to jump */
+  jump?: boolean;
 };
 
 export const NO_INTENT: Intent = { forward: 0, right: 0, turn: 0, lookX: 0, lookY: 0, stand: false };
+
+/** what the walker did in a frame that others hear (the sound): a step on the ground, a jump, a landing; with the place and the point */
+export type WalkEvent = { type: "step"; place: PlaceId; x: number; z: number; floor: number; run: boolean } | { type: "jump" | "land"; place: PlaceId; x: number; z: number; floor: number };
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 /** a seat is reached from a floor no more than this above or below its cushion (a throne on its dais is reached from the dais) */
 const SEAT_HIGH = 2.5;
 const SMOOTH = 3;
 const ease = (a: number): number => a * a * (SMOOTH - 2 * a);
+const TURN = Math.PI * 2;
 /** the height one is carried to by a seat: the eye is this much above its surface */
 const seatEye = (s: Seat): number => s.at[1] + s.height + SEATED_EYE;
 
 /** a walker put at a place where one comes in */
 export function walkerAt(spawn: Spawn): Walker {
-  return { x: spawn.x, z: spawn.z, floor: spawn.floor, yaw: spawn.yaw, pitch: 0, eye: spawn.floor + EYE, sitting: null };
+  return { x: spawn.x, z: spawn.z, floor: spawn.floor, yaw: spawn.yaw, pitch: 0, eye: spawn.floor + EYE, sitting: null, lift: 0, rise: 0, perched: false, facing: spawn.yaw, gait: "stand", stride: 0 };
 }
 
 /** the walker put at a new place, as it comes through a door: standing, looking where the place says */
@@ -56,6 +78,12 @@ export function putAt(w: Walker, spawn: Spawn): void {
   w.pitch = 0;
   w.eye = spawn.floor + EYE;
   w.sitting = null;
+  w.lift = 0;
+  w.rise = 0;
+  w.perched = false;
+  w.facing = spawn.yaw;
+  w.gait = "stand";
+  w.stride = 0;
 }
 
 /** the unit vector of the way the walker faces on the ground, and the one to its right */
@@ -71,6 +99,10 @@ export function sit(w: Walker, s: Seat): boolean {
   w.sitting = { seat: s, from: { x: w.x, z: w.z, floor: w.floor }, t: 0 };
   w.yaw = Math.atan2(s.look[0] - s.at[0], s.look[2] - s.at[2]);
   w.pitch = clamp(Math.atan2(s.look[1] - seatEye(s), Math.hypot(s.look[0] - s.at[0], s.look[2] - s.at[2])), -PITCH_MOST, PITCH_MOST);
+  w.facing = w.yaw;
+  w.lift = 0;
+  w.rise = 0;
+  w.gait = "stand";
   return true;
 }
 
@@ -90,13 +122,88 @@ function speedAt(place: Place, w: Walker): number {
   return Math.abs(probe - w.floor) > 0 ? STAIR_SPEED : SPEED;
 }
 
+const NEAR_ENOUGH = 1e-4;
+
+/** whether the hero stands on something where it is: a free surface of its cell within a step of its floor, or the top of the thing it jumped on */
+export function standsOn(place: Place, w: Stand & { perched?: boolean }): boolean {
+  const n = cellOf(place.cells, w.x, w.z);
+  if (n < 0) return false;
+  if (surfaces(place.cells, n).some((s) => Math.abs(s - w.floor) <= STEP_MOST + NEAR_ENOUGH)) return true;
+  return w.perched === true && Math.abs((place.heights?.perch[n] ?? 0) - w.floor) <= NEAR_ENOUGH;
+}
+
+/**
+ * what a hero whose feet are at a height comes to rest on in a cell: the highest of its free surfaces and of the top of a low thing there that the feet are above (within a step), with
+ * room for the hero under what is over the cell; null when there is none. a fall of more than a step is taken only by a hero that stands on the top of a thing: the edge of a floor, of a
+ * gallery and of the terrace stays a wall for one who jumps as for one who walks.
+ */
+function restIn(place: Place, n: number, feet: number, from: number, mayFall: boolean): { at: number; perch: boolean } | null {
+  const c = place.cells;
+  let best: number | null = null;
+  let perch = false;
+  for (const s of surfaces(c, n)) if (s <= feet + STEP_MOST + NEAR_ENOUGH && (best === null || s > best)) best = s;
+  const top = place.heights?.perch[n] ?? 0;
+  if (top > 0 && top <= feet + STEP_MOST + NEAR_ENOUGH && (best === null || top > best)) {
+    best = top;
+    perch = true;
+  }
+  if (best === null || (!mayFall && best < from - STEP_MOST - NEAR_ENOUGH)) return null;
+  if (Math.max(best, feet) + STOP_HEIGHT > (place.heights?.roof[n] ?? Infinity)) return null;
+  return { at: best, perch };
+}
+
+/** one short step of a hero in the air or on the top of a thing; the answer is whether it went */
+function flyTo(place: Place, w: Walker, x: number, z: number): boolean {
+  const here = cellOf(place.cells, w.x, w.z);
+  const there = cellOf(place.cells, x, z);
+  if (there < 0) return false;
+  if (there !== here) {
+    const feet = w.floor + w.lift;
+    const rest = restIn(place, there, feet, w.floor, w.perched);
+    if (!rest) return false;
+    // the eye keeps its height through the change of the floor under it: the lift takes the difference
+    w.eye += rest.at - w.floor;
+    w.lift = Math.max(0, feet - rest.at);
+    w.floor = rest.at;
+    w.perched = rest.perch;
+  }
+  w.x = x;
+  w.z = z;
+  return true;
+}
+
+/** a move of a hero in the air or on the top of a thing, cut in short steps and slid along what stops it, as `slide` does on the ground; the answer is how far it went */
+function fly(place: Place, w: Walker, dx: number, dz: number): number {
+  const length = Math.hypot(dx, dz);
+  if (length === 0) return 0;
+  const parts = Math.ceil(length / STEP_MOST_LENGTH);
+  const ax = dx / parts;
+  const az = dz / parts;
+  let gone = 0;
+  for (let k = 0; k < parts; k++) {
+    const x0 = w.x;
+    const z0 = w.z;
+    if (!flyTo(place, w, x0 + ax, z0 + az) && !flyTo(place, w, x0 + ax, z0) && !flyTo(place, w, x0, z0 + az)) continue;
+    gone += Math.hypot(w.x - x0, w.z - z0);
+  }
+  return gone;
+}
+
+/** an angle brought toward another by the short way round, no more than `most` */
+function turnTo(from: number, to: number, most: number): number {
+  let gap = (to - from) % TURN;
+  if (gap > Math.PI) gap -= TURN;
+  if (gap < -Math.PI) gap += TURN;
+  return Math.abs(gap) <= most ? to : from + Math.sign(gap) * most;
+}
+
 /**
  * one frame of the walker: the look is turned, the walker is moved by the intent along the grid (a step is cut so no wall is jumped, and a wall is slid along), a walker that is sitting
- * turns round and stands up when it is asked to or when it moves, and the eye follows the floor. with less motion (`still`) the eye is where it should be at once. the answer is whether
- * anything the picture shows changed.
+ * turns round and stands up when it is asked to or when it moves, and the eye follows the floor. it runs while it is asked to, and jumps when it is asked to and stands on the ground. with
+ * less motion (`still`) the eye is where it should be at once. the answer is whether anything the picture shows changed; what others hear of the frame is put in `said`.
  */
-export function stepWalker(place: Place, w: Walker, intent: Intent, dt: number, still: boolean): boolean {
-  const before = { x: w.x, z: w.z, yaw: w.yaw, pitch: w.pitch, eye: w.eye };
+export function stepWalker(place: Place, w: Walker, intent: Intent, dt: number, still: boolean, said?: WalkEvent[]): boolean {
+  const before = { x: w.x, z: w.z, yaw: w.yaw, pitch: w.pitch, eye: w.eye, lift: w.lift, facing: w.facing, gait: w.gait };
   w.yaw -= intent.lookX * LOOK_PER_PIXEL + intent.turn * LOOK_KEY_RATE * dt;
   w.pitch = clamp(w.pitch - intent.lookY * LOOK_PER_PIXEL, -PITCH_MOST, PITCH_MOST);
   const wants = intent.forward !== 0 || intent.right !== 0;
@@ -105,7 +212,10 @@ export function stepWalker(place: Place, w: Walker, intent: Intent, dt: number, 
     const to = w.sitting;
     to.t = still ? 1 : Math.min(1, to.t + dt * SEAT_FOLLOW);
     w.eye = settleEye(w.eye, seatEye(to.seat), dt, still);
+    w.gait = "stand";
   } else {
+    let gone = 0;
+    const run = intent.run === true;
     if (wants) {
       const [ax, az] = aheadOf(w.yaw);
       const [rx, rz] = rightOf(w.yaw);
@@ -117,13 +227,50 @@ export function stepWalker(place: Place, w: Walker, intent: Intent, dt: number, 
         dx /= length;
         dz /= length;
       }
-      const pace = speedAt(place, w) * dt;
-      slide(place.cells, w, dx * pace, dz * pace);
+      const pace = speedAt(place, w) * (run ? RUN_FACTOR : 1) * dt;
+      const x0 = w.x;
+      const z0 = w.z;
+      // on the ground the hero goes by the grid; in the air, and on the top of a thing it jumped on, it goes over what its feet are above
+      gone = w.lift > 0 || w.perched ? fly(place, w, dx * pace, dz * pace) : slide(place.cells, w, dx * pace, dz * pace);
+      // the body turns to the way it went (to the way it was asked to go when a wall stopped it)
+      const fx = gone > 0 ? w.x - x0 : dx;
+      const fz = gone > 0 ? w.z - z0 : dz;
+      if (fx !== 0 || fz !== 0) w.facing = turnTo(w.facing, Math.atan2(fx, fz), still ? TURN : FACE_RATE * dt);
+    }
+    w.gait = gone > 0 ? (run ? "run" : "walk") : "stand";
+    // the jump: up from the ground it stands on, and down again by its weight
+    if (intent.jump === true && w.lift === 0 && w.rise === 0) {
+      w.rise = JUMP_SPEED;
+      said?.push({ type: "jump", place: place.id, x: w.x, z: w.z, floor: w.floor });
+    }
+    if (w.rise !== 0 || w.lift > 0) {
+      w.lift += w.rise * dt;
+      w.rise -= GRAVITY * dt;
+      // what is over the head stops the rise
+      const here = cellOf(place.cells, w.x, w.z);
+      const roof = here >= 0 ? (place.heights?.roof[here] ?? Infinity) : Infinity;
+      if (w.floor + w.lift + STOP_HEIGHT > roof) {
+        w.lift = Math.max(0, roof - STOP_HEIGHT - w.floor);
+        w.rise = Math.min(w.rise, 0);
+      }
+      if (w.lift <= 0) {
+        w.lift = 0;
+        w.rise = 0;
+        said?.push({ type: "land", place: place.id, x: w.x, z: w.z, floor: w.floor });
+      }
+    }
+    // the steps: one is said each stride walked on the ground
+    if (gone > 0 && w.lift === 0) {
+      w.stride += gone;
+      if (w.stride >= (run ? STRIDE_RUN : STRIDE_WALK)) {
+        w.stride = 0;
+        said?.push({ type: "step", place: place.id, x: w.x, z: w.z, floor: w.floor, run });
+      }
     }
     w.eye = settleEye(w.eye, w.floor + EYE, dt, still);
   }
   const sitting = w.sitting !== null && w.sitting.t < 1;
-  return before.x !== w.x || before.z !== w.z || before.yaw !== w.yaw || before.pitch !== w.pitch || before.eye !== w.eye || sitting;
+  return before.x !== w.x || before.z !== w.z || before.yaw !== w.yaw || before.pitch !== w.pitch || before.eye !== w.eye || before.lift !== w.lift || before.facing !== w.facing || before.gait !== w.gait || sitting;
 }
 
 /** the eye comes to its height by a curve that slows as it comes, and is there when it is within a hair of it; at once with less motion */
@@ -132,12 +279,25 @@ function settleEye(eye: number, target: number, dt: number, still: boolean): num
   return eye + (target - eye) * (1 - Math.exp(-dt * EYE_FOLLOW));
 }
 
-/** where the eye is, in the room's own coordinates: on the walker, or on the way to the seat */
+/** where the eye is, in the room's own coordinates: on the walker (lifted by a jump), or on the way to the seat */
 export function eyeOf(w: Walker): Vec3 {
-  if (!w.sitting) return [w.x, w.eye, w.z];
+  if (!w.sitting) return [w.x, w.eye + w.lift, w.z];
   const { seat, from, t } = w.sitting;
   const a = ease(t);
   return [from.x + (seat.at[0] - from.x) * a, w.eye, from.z + (seat.at[2] - from.z) * a];
+}
+
+/**
+ * where the body is, for the one that draws it and for the camera behind it: the point under the feet (the top of the seat when it sits), which follows the floor as smoothly as the eye
+ * does, so a stair is climbed with no jolt; and how far it has sat down, 0 to 1
+ */
+export function bodyOf(w: Walker): { at: Vec3; sat: number } {
+  const eye = eyeOf(w);
+  if (!w.sitting) return { at: [eye[0], w.eye - EYE + w.lift, eye[2]], sat: 0 };
+  const a = ease(w.sitting.t);
+  const stood = w.sitting.from.floor;
+  const top = w.sitting.seat.at[1] + w.sitting.seat.height;
+  return { at: [eye[0], stood + (top - stood) * a, eye[2]], sat: a };
 }
 
 /** the point the eye looks at: a little way along the look */
@@ -151,8 +311,8 @@ export function lookOf(w: Walker, reach: number): Vec3 {
 /** the walker, if its cell is taken (a seat that went, a body that came), moved to the nearest free place within `reach`, or put where one comes in; true when it was moved */
 export function eject(place: Place, w: Walker, reach: number, home: Spawn): boolean {
   if (w.sitting) return false;
-  const here = cellOf(place.cells, w.x, w.z);
-  if (here >= 0 && surfaces(place.cells, here).some((s) => Math.abs(s - w.floor) <= STEP_MOST)) return false;
+  if (standsOn(place, w)) return false;
+  w.perched = false;
   const free = nearestFree(place.cells, w, reach);
   if (free) {
     w.x = free.x;

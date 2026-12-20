@@ -22,6 +22,8 @@ export type FlyDriver = Driver & {
   aim(next: Aim, now?: boolean): void;
   /** where it is turned now */
   aimed(): Aim;
+  /** the camera was moved by other hands (the player's) and stands here now: the next glide begins from this place, and not from where the fly-round left it */
+  stand(pose: Pose): void;
 };
 
 export { FIELD };
@@ -61,6 +63,9 @@ export function createFlyDriver(first: Aim): FlyDriver {
       goal = next;
     },
     aimed: () => goal,
+    stand(at) {
+      pose = at;
+    },
     frame(tick, aspect): DriverFrame {
       const to = poseFor(aspect);
       if (flown < 1 && from) {

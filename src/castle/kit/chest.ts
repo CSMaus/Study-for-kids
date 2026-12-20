@@ -58,7 +58,8 @@ export function makeChest(lib: Library, item: ChestItem): ChestRig {
   const group = new THREE.Group();
   group.position.set(item.at[0], item.at[1], item.at[2]);
   group.rotation.y = (item.turn * Math.PI) / 2;
-  const gold = lib.keep(new THREE.MeshPhongMaterial({ color: raw(P.CHEST_GOLD), shininess: 200, specular: raw(P.CHEST_GOLD_SPECULAR), emissive: raw(P.CHEST_GOLD_SHINE), emissiveIntensity: 0 }));
+  // what the chest makes for itself (its gold, its lozenge, its glows, its merged boxes) is let go of by the room drawn it stands in, when that goes (kit/realize.ts): the library keeps only what it shares
+  const gold = new THREE.MeshPhongMaterial({ color: raw(P.CHEST_GOLD), shininess: 200, specular: raw(P.CHEST_GOLD_SPECULAR), emissive: raw(P.CHEST_GOLD_SHINE), emissiveIntensity: 0 });
   const mat = (spec: MaterialSpec, ru = 0, rv = 0): THREE.Material => (ru ? lib.repeated(spec, ru, rv) : lib.material(spec));
   const body: Piece[] = [];
   const lidPieces: Piece[] = [];
@@ -121,8 +122,8 @@ export function makeChest(lib: Library, item: ChestItem): ChestRig {
   group.add(lid);
   // the lozenge that floats over a chest that is not open: gold, or red for a hard one
   const col = hard ? P.CHEST_MARK_HARD : P.CHEST_MARK;
-  const BOX = lib.keep(new THREE.BoxGeometry(1, 1, 1));
-  const basic = (hex: number, extra: THREE.MeshBasicMaterialParameters = {}) => lib.keep(new THREE.MeshBasicMaterial({ color: raw(hex), ...extra }));
+  const BOX = new THREE.BoxGeometry(1, 1, 1);
+  const basic = (hex: number, extra: THREE.MeshBasicMaterialParameters = {}) => new THREE.MeshBasicMaterial({ color: raw(hex), ...extra });
   const mark = new THREE.Group();
   mark.position.set(0, MARK_HEIGHT, 0);
   group.add(mark);
@@ -142,7 +143,7 @@ export function makeChest(lib: Library, item: ChestItem): ChestRig {
     mark.add(sm);
   }
   const soft = lib.picture(SOFT.id, SOFT.width, SOFT.height, SOFT.paint, { clamp: true, smooth: true });
-  const sprite = (color: number, opacity: number) => lib.keep(new THREE.SpriteMaterial({ map: soft, color: raw(color), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity }));
+  const sprite = (color: number, opacity: number) => new THREE.SpriteMaterial({ map: soft, color: raw(color), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity });
   const glow = new THREE.Sprite(sprite(col, 0.55));
   glow.scale.set(1.5, 1.5, 1);
   glow.position.set(0, MARK_HEIGHT, 0);

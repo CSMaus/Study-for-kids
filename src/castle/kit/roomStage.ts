@@ -5,6 +5,7 @@ import * as P from "../palette";
 import type { Layers, RoomModule, View, ViewName } from "../types";
 import { raw, type Library } from "./library";
 import { skyOutlook, type Outlook } from "./outlook";
+import { createPreparer, roomsNextTo, type Preparer } from "./prepare";
 import { realizeRoom, type RoomScene } from "./realize";
 
 /**
@@ -31,6 +32,8 @@ const MOON_LEVEL = 0.3;
 const PIXEL_RATIO = 1.5;
 const SUN_AT: readonly [number, number, number] = [6, 20, 12];
 const MOON_AT: readonly [number, number, number] = [-4, 9, -14];
+/** how often the stage asks which rooms are next door, in seconds of the story */
+const WANT_EVERY = 2;
 
 export type RoomStage = Stage & {
   /** the room that is shown now, or null */
@@ -78,6 +81,52 @@ export function createRoomStage(lib: Library, outlook: Outlook = skyOutlook(lib)
   /** where the camera looks, kept here when there are no controls yet */
   const look = new THREE.Vector3();
 
+  /**
+   * the rooms made with a library of their own (the walk gives each room one, and lets go of it when the room is farther than two doors): each is kept whole, by its library, and goes when
+   * its library goes. coming back into such a room makes nothing again: not its geometry, not the dragon of the nest. the rooms one open door away from the room that is shown are made
+   * ahead of time, a little in each free moment (kit/prepare.ts), and a room made so is given to the library the walk brings for it.
+   */
+  const kept = new Map<Library, RoomScene>();
+  const keptOf = (shown: RoomScene): boolean => [...kept.values()].includes(shown);
+  let renderer: THREE.WebGLRenderer | null = null;
+  let preparer: Preparer | null = null;
+  let sinceWanted = 0;
+  const roomWith = (module: RoomModule, using: Library): RoomScene => {
+    const known = kept.get(using);
+    if (known && known.data.id === module.data.id) return known;
+    preparer ??= createPreparer({ outlook, anisotropy: using.anisotropy, renderer: () => renderer, lights: () => [ambient, sun, moon] });
+    // the room made ahead is taken only by a library that made nothing yet (it takes all of the other's); else the room is made now, as before
+    const ahead = using.fresh ? preparer.take(module.data.id) : null;
+    let made: RoomScene;
+    if (ahead && using.adopt(ahead.lib)) {
+      ahead.scene.rehome(using);
+      made = ahead.scene;
+    } else {
+      if (ahead) {
+        ahead.scene.dispose();
+        ahead.lib.dispose();
+      }
+      made = realizeRoom(module, using, outlook);
+    }
+    kept.set(using, made);
+    // the library goes (the room is far, or the walk is left): the room goes with it
+    using.keep({
+      dispose() {
+        if (kept.get(using) === made) kept.delete(using);
+        if (room === made) room = null;
+        made.dispose();
+      },
+    });
+    return made;
+  };
+  /** the rooms that are to be ready: one open door from the room shown, those that are kept already left out */
+  const wantNear = (): void => {
+    if (!preparer || !room || !keptOf(room)) return;
+    const here = room;
+    const have = new Set([...kept.values()].map((r) => r.data.id));
+    preparer.want(roomsNextTo(here.data.id, (door) => here.isSealed(door)).filter((id) => !have.has(id)));
+  };
+
   const pose = (): View => ({ position: [camera.position.x, camera.position.y, camera.position.z], target: [(controls?.target ?? look).x, (controls?.target ?? look).y, (controls?.target ?? look).z] });
   const place = (v: View) => {
     camera.position.set(...v.position);
@@ -96,8 +145,9 @@ export function createRoomStage(lib: Library, outlook: Outlook = skyOutlook(lib)
     get room() {
       return room;
     },
-    attach(canvas, ask) {
+    attach(canvas, ask, gl) {
       redraw = ask;
+      renderer = gl ?? null;
       controls = new OrbitControls(camera, canvas);
       controls.enableDamping = true;
       controls.dampingFactor = DAMPING;
@@ -113,6 +163,7 @@ export function createRoomStage(lib: Library, outlook: Outlook = skyOutlook(lib)
       controls?.dispose();
       controls = null;
       redraw = () => {};
+      renderer = null;
     },
     resize(width, height) {
       camera.aspect = width / height;
@@ -164,6 +215,12 @@ export function createRoomStage(lib: Library, outlook: Outlook = skyOutlook(lib)
       moon.intensity = MOON_LEVEL * eve * Math.PI;
       background.copy(dayBackground).lerp(eveBackground, eve);
       const moved = room?.update(tick, camera, { cut }) ?? false;
+      // which rooms are next door is asked again now and then: a seal comes off a door while the child stands in the room
+      sinceWanted += tick.dt;
+      if (sinceWanted >= WANT_EVERY) {
+        sinceWanted = 0;
+        wantNear();
+      }
       // the room breathes (fire, banners, fog) whenever the story is in motion; with less motion it stands, and is drawn when something asks
       return !tick.still || moved || led;
     },
@@ -182,11 +239,16 @@ export function createRoomStage(lib: Library, outlook: Outlook = skyOutlook(lib)
       redraw();
     },
     show(module, using = lib) {
-      if (room) room.dispose();
-      room = realizeRoom(module, using, outlook);
+      // the room before: one made with the stage's own library goes; one made with a library of its own stays whole with that library, out of the scene
+      if (room) {
+        if (keptOf(room)) room.root.removeFromParent();
+        else room.dispose();
+      }
+      room = using === lib ? realizeRoom(module, using, outlook) : roomWith(module, using);
       scene.add(room.root);
       place(module.data.views.main);
       fly = null;
+      sinceWanted = WANT_EVERY;
       return room;
     },
     goTo(name, animate) {
@@ -215,8 +277,12 @@ export function createRoomStage(lib: Library, outlook: Outlook = skyOutlook(lib)
     },
     dispose() {
       stage.detach();
+      preparer?.dispose();
+      preparer = null;
       room?.dispose();
       room = null;
+      for (const made of [...kept.values()]) made.dispose();
+      kept.clear();
       outlook.dispose();
     },
   };

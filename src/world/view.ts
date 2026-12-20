@@ -6,7 +6,9 @@ import { FAR, FOV, NARROW_PAGE, NEAR, anchorSpots, cameraFor, makeProjector, pix
 import { TAP_PIXELS, actionOf, applyCommand, commandOf, gestureAt, groundAt, keysReach, type Gesture, type Point, type Pose } from "./cameraMove";
 import { catAt, catPlan, previewCats, type CatPlan, type CatPose } from "./cat";
 import { createCreatures, type CatRig, type RewardRig } from "./creatures";
-import { MOON_FROM, doorLampAt, lightAt, moveNight } from "./daylight";
+import { MOON_FROM, doorLampAt, lightAt, moveNight, nightGiven } from "./daylight";
+import { createFrameMeter, frameMeter, setFrameMeter } from "./frames";
+import { qualityGiven, shareOf, type Quality } from "./quality";
 import { BADGE, GROW, LEAVE_PAUSE, STAGGER, glowAt, opacityAt, planLabels, shownAt, stillTime, tagsOf, type Planned } from "./labels";
 import { insideRects, overRects, touchesRects, type Driver, type Guest, type Rect, type Stage, type Tick } from "./guest";
 import { PLATFORM, plantFootprints, plants, treeBlocks, visiblePlants, wildflowers, type Bush } from "./layout";
@@ -272,6 +274,11 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   /** a scene of its own and the one who leads the camera: while they are there the world's own scene and controls stand */
   let stage: Stage | null = null;
   let stageMoving = false;
+  /** the quality that is given now (world/quality.ts), or null: the picture as it always was */
+  let quality: Quality | null = null;
+  /** the time of the frames, counted by the loop itself (world/frames.ts) */
+  const meter = createFrameMeter();
+  setFrameMeter(meter);
   let driver: Driver | null = null;
   let driven = "";
 
@@ -508,7 +515,9 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
         dummy.updateMatrix();
         mesh.setMatrixAt(i, dummy.matrix);
       });
-      mesh.count = spots.length;
+      // a lower quality draws a share of them (world/quality.ts)
+      mesh.count = shareOf(spots.length, quality?.wildflowers ?? 1);
+      mesh.visible = mesh.count > 0;
       mesh.instanceMatrix.needsUpdate = true;
     }
     dummy.scale.set(1, 1, 1);
@@ -987,6 +996,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     // the one drawing: the world's own scene, or the scene of the stage a guest gave, with its own camera
     const shown = stage ?? { scene, camera };
     renderer.render(shown.scene, shown.camera);
+    meter.drawn(renderer.info.render.calls, renderer.info.render.triangles);
     if (stage === null) sendAnchors();
     dirty = false;
   };
@@ -1163,7 +1173,9 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   const advance = (dt: number) => {
     const still = stillNow;
     if (!still) clockTime += dt;
-    night = moveNight(night, nightGoal, dt, still);
+    // a game that has a time of day of its own gives the night as it is to be shown; else the picture's own goal is come to
+    const given = nightGiven();
+    night = given ?? moveNight(night, nightGoal, dt, still);
     const key = night.toFixed(3);
     // the light and the haze change the materials, so they are touched when the night has moved and not on the frames when it has not
     if (key !== lightKey) {
@@ -1172,9 +1184,14 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     }
     // the guests and the stage are told the frame; while a stage is shown the world's own scene stands
     const tick: Tick = { time: clockTime, dt, still, night };
+    if (stage !== null) {
+      // a room is shown: the world outside is not drawn, so its guests (the castle from outside, the wood, the dragon of the world) are not moved either; they are told the frame again when the world comes back
+      guestsMoving = false;
+      stageMoving = stage.advance(tick);
+      return;
+    }
     guestsMoving = guestList.reduce((moving, g) => g.advance(tick) || moving, false);
-    stageMoving = stage !== null && stage.advance(tick);
-    if (stage !== null) return;
+    stageMoving = false;
     if (!still) {
       placeClouds(clockTime);
       if (driver === null) easeCamera(dt);
@@ -1211,14 +1228,30 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     updateBadges();
   };
 
+  /** the frame as the loop itself has it: counted first, so a frame that draws nothing is counted too */
+  const frame = (now: number) => {
+    const began = performance.now();
+    const since = lastNow === null ? 0 : now - lastNow;
+    turn(now);
+    meter.add(since, performance.now() - began);
+  };
+
   const loop = (now: number) => {
     if (disposed) return;
     frameId = requestAnimationFrame(loop);
+    frame(now);
+  };
+
+  const turn = (now: number) => {
     const dt = lastNow === null ? 0 : Math.min(FRAME_CAP, Math.max(0, (now - lastNow) / 1000));
     lastNow = now;
+    followQuality();
     lookUnderMouse();
     applyPan();
     followDriver(dt);
+    // the night that is given from outside has moved (the time of day was changed under a pause): the picture that stands is drawn again with the new light
+    const given = nightGiven();
+    if (given !== null && given.toFixed(3) !== lightKey) dirty = true;
     // a picture that stands and has not changed is not drawn again
     if (stillNow && !dirty) return;
     controls.enableDamping = !stillNow;
@@ -1280,14 +1313,41 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     controls.enabled = stage === null && driver === null;
     // a scene made in the old way of three.js is shown as it was made: its colours are written as they are seen, so they are not converted
     renderer.outputColorSpace = stage?.raw ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, stage ? Math.min(stage.pixelRatioMax, PIXEL_RATIO_MAX) : PIXEL_RATIO_MAX));
-    // the canvas is made again at the new density
+    stage?.attach(
+      canvas,
+      () => {
+        dirty = true;
+      },
+      renderer,
+    );
+    // the canvas is made again only when the density of its points changes: with one density for the world and the rooms (a quality that is given) a door makes no new canvas
+    if (!applyRatio()) stage?.resize(sizeW || canvas.clientWidth || 1, sizeH || canvas.clientHeight || 1);
+    dirty = true;
+  };
+
+  /** how many points of the screen are drawn for one point of the page now: one number for the world and a room when a quality is given, else the world's own most and a stage's own */
+  const ratioNow = (): number => {
+    const most = quality ? quality.pixelRatio : stage ? Math.min(stage.pixelRatioMax, PIXEL_RATIO_MAX) : PIXEL_RATIO_MAX;
+    return Math.min(window.devicePixelRatio || 1, most);
+  };
+  /** puts the density of points to what it is to be now; true when it changed, and the canvas was made again at the new one */
+  const applyRatio = (): boolean => {
+    const ratio = ratioNow();
+    if (ratio === renderer.getPixelRatio()) return false;
+    renderer.setPixelRatio(ratio);
     sizeW = 0;
     sizeH = 0;
-    stage?.attach(canvas, () => {
-      dirty = true;
-    });
     resizeTo(canvas.clientWidth, canvas.clientHeight);
+    return true;
+  };
+  /** the quality that is given (world/quality.ts) is read each frame; when it changed, what it sets in the world's own picture is set */
+  const followQuality = () => {
+    const given = qualityGiven();
+    if (given === quality) return;
+    quality = given;
+    applyRatio();
+    cloudMesh.count = shareOf(cloudCount, quality?.clouds ?? 1);
+    placeWild(yard);
     dirty = true;
   };
 
@@ -1375,6 +1435,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       if (disposed) return;
       disposed = true;
       cancelAnimationFrame(frameId);
+      if (frameMeter() === meter) setFrameMeter(null);
       stage?.detach();
       stage = null;
       guestGroup.clear();

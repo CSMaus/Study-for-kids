@@ -15,6 +15,8 @@ export type RoomEffect = { layer: "set" | "finds" } | { door: DoorId };
 
 export type Look =
   | { kind: "site" }
+  /** all of the castle that stands, from outside: what the view opens on, whatever was built last */
+  | { kind: "whole" }
   /** the castle from outside, turned to these parts one after the other */
   | { kind: "outer"; parts: readonly PartId[] }
   /** a room with the camera at `view`; `adds` is whether the effect comes into the room (an item done) or goes out of it (an item taken back) */

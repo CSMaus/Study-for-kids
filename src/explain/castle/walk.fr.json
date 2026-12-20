@@ -1,6 +1,6 @@
 {
   "lines": {
-    "walk.hint.keys": "Marcher : les touches Z, Q, S, D ou les flèches. Regarder : bouger la souris en gardant le bouton appuyé.",
+    "walk.hint.keys": "Marcher : les touches {{keys}} ou les flèches. Regarder : bouger la souris.",
     "walk.hint.touch": "Marcher : le cercle à gauche. Regarder : glisser le doigt à droite.",
     "walk.sealed": "La porte est scellée",
     "walk.sit": "S'asseoir",

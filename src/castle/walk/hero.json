@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "note": "Герой прогулки по замку: свой воксельный человечек из кубиков ростом в два блока (в проекте готового человечка не было, только кролики и коты). Все меры в блоках мира при росте height; рисующий код (heroBody.ts) растягивает их до роста героя из tuning.ts (BODY_HEIGHT), так что число роста одно. Герой смотрит в сторону +z. joints: суставы, у каждого родитель (parent) и точка поворота (at) в мерах родителя; hips стоит на высоте бёдер от пола. boxes: кубики, каждый принадлежит суставу (joint), имеет середину (at) относительно его точки поворота, размер (size: ширина, высота, глубина) и цвет (имя из colours). Ноги 0.9, туловище 0.65, голова 0.45; ширина с руками 0.7. motion: числа походки и поз, углы в радианах, скорости в 1/с.",
+  "height": 2,
+  "colours": {
+    "tunic": "#2f8f83",
+    "belt": "#d9a83a",
+    "trousers": "#5a4636",
+    "boots": "#3a2a20",
+    "skin": "#e8b48c",
+    "hair": "#5b3a1e",
+    "eye": "#2a1c14"
+  },
+  "joints": [
+    { "id": "hips", "parent": null, "at": [0, 0.9, 0] },
+    { "id": "torso", "parent": "hips", "at": [0, 0.1, 0] },
+    { "id": "head", "parent": "torso", "at": [0, 0.55, 0] },
+    { "id": "arm.left", "parent": "torso", "at": [0.285, 0.5, 0] },
+    { "id": "arm.right", "parent": "torso", "at": [-0.285, 0.5, 0] },
+    { "id": "thigh.left", "parent": "hips", "at": [0.11, 0, 0] },
+    { "id": "thigh.right", "parent": "hips", "at": [-0.11, 0, 0] },
+    { "id": "shin.left", "parent": "thigh.left", "at": [0, -0.42, 0] },
+    { "id": "shin.right", "parent": "thigh.right", "at": [0, -0.42, 0] }
+  ],
+  "boxes": [
+    { "joint": "hips", "at": [0, 0.05, 0], "size": [0.4, 0.12, 0.24], "colour": "trousers" },
+    { "joint": "torso", "at": [0, 0.275, 0], "size": [0.42, 0.55, 0.26], "colour": "tunic" },
+    { "joint": "torso", "at": [0, 0.05, 0], "size": [0.44, 0.07, 0.28], "colour": "belt" },
+    { "joint": "head", "at": [0, 0.2, 0], "size": [0.4, 0.4, 0.38], "colour": "skin" },
+    { "joint": "head", "at": [0, 0.39, 0], "size": [0.44, 0.12, 0.42], "colour": "hair" },
+    { "joint": "head", "at": [0, 0.22, -0.2], "size": [0.46, 0.28, 0.08], "colour": "hair" },
+    { "joint": "head", "at": [0.1, 0.21, 0.195], "size": [0.06, 0.08, 0.02], "colour": "eye" },
+    { "joint": "head", "at": [-0.1, 0.21, 0.195], "size": [0.06, 0.08, 0.02], "colour": "eye" },
+    { "joint": "arm.left", "at": [0, -0.12, 0], "size": [0.13, 0.3, 0.16], "colour": "tunic" },
+    { "joint": "arm.left", "at": [0, -0.41, 0], "size": [0.11, 0.3, 0.13], "colour": "skin" },
+    { "joint": "arm.right", "at": [0, -0.12, 0], "size": [0.13, 0.3, 0.16], "colour": "tunic" },
+    { "joint": "arm.right", "at": [0, -0.41, 0], "size": [0.11, 0.3, 0.13], "colour": "skin" },
+    { "joint": "thigh.left", "at": [0, -0.21, 0], "size": [0.18, 0.42, 0.2], "colour": "trousers" },
+    { "joint": "thigh.right", "at": [0, -0.21, 0], "size": [0.18, 0.42, 0.2], "colour": "trousers" },
+    { "joint": "shin.left", "at": [0, -0.19, 0], "size": [0.16, 0.38, 0.18], "colour": "trousers" },
+    { "joint": "shin.left", "at": [0, -0.43, 0.02], "size": [0.18, 0.1, 0.24], "colour": "boots" },
+    { "joint": "shin.right", "at": [0, -0.19, 0], "size": [0.16, 0.38, 0.18], "colour": "trousers" },
+    { "joint": "shin.right", "at": [0, -0.43, 0.02], "size": [0.18, 0.1, 0.24], "colour": "boots" }
+  ],
+  "motion": {
+    "walk": { "rate": 11, "leg": 0.55, "knee": 0.5, "arm": 0.45, "lean": 0.03, "bob": 0.03 },
+    "run": { "rate": 14, "leg": 0.9, "knee": 0.95, "arm": 0.95, "lean": 0.2, "bob": 0.06 },
+    "jump": { "leg": -0.35, "knee": 0.8, "arm": -1.2 },
+    "sit": { "hips": 0.1, "thigh": -1.5708, "knee": 1.5708, "arm": -0.35 },
+    "act": { "arm": -1.5, "seconds": 0.45 },
+    "blend": 10,
+    "shadow": { "radius": 0.32, "opacity": 0.28, "above": 0.03, "colour": "#000000" }
+  }
+}

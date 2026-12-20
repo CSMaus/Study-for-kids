@@ -14,7 +14,9 @@
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc -b && npm --prefix ui-kit run typecheck",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\"",
-    "story:check": "node --experimental-strip-types scripts/story-check.ts"
+    "story:check": "node --experimental-strip-types scripts/story-check.ts",
+    "crawl:castle": "node scripts/browser/castle-crawl.mjs",
+    "crawl:layout": "CRAWL_LAYOUT=1 node scripts/browser/castle-crawl.mjs"
   },
   "dependencies": {
     "@tanstack/react-router": "^1.170.33",

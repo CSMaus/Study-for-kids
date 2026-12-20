@@ -72,6 +72,27 @@ export function mapOf(state: CastleState, here: RoomId | null, hard: (room: Room
   });
 }
 
+/* ---------- going through the rooms one after another (the view of the castle from inside): the same rooms the map shows, in the order of the plan ---------- */
+
+/** the rooms that can be gone into: the open ones */
+export const openRooms = (rooms: readonly MapRoom[]): RoomId[] => rooms.filter((room) => room.status === "open").map((room) => room.room);
+
+/** the room the inside opens on: the one asked for when it is open, else the first open one; null when none is open */
+export function roomToEnter(rooms: readonly MapRoom[], wanted: RoomId | null): RoomId | null {
+  const open = openRooms(rooms);
+  return wanted !== null && open.includes(wanted) ? wanted : (open[0] ?? null);
+}
+
+/** the open room after (`by` 1) or before (`by` -1) a room, round the list; null when there is no other */
+export function roomBeside(rooms: readonly MapRoom[], room: RoomId | null, by: 1 | -1): RoomId | null {
+  const open = openRooms(rooms);
+  if (open.length === 0) return null;
+  const at = room === null ? -1 : open.indexOf(room);
+  if (at < 0) return open[0];
+  const next = open[(at + by + open.length) % open.length];
+  return next === room ? null : next;
+}
+
 /** the lines that can be drawn: both rooms are shown */
 export function linksOf(rooms: readonly MapRoom[]): MapLink[] {
   return MAP_LINKS.filter((link) => rooms.some((room) => room.room === link.from) && rooms.some((room) => room.room === link.to));

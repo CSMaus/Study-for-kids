@@ -1,0 +1,76 @@
+import data from "./sounds.json";
+
+/**
+ * the sounds of the game (docs/story-pack-k2-cas-fix/23-WORLD-SOUND.md) as rules: which sound an event of the bus (bus.ts) asks for, by the table of data (sounds.json), and what a sound
+ * is made of. a sound is a few layers, each a tone or a noise with a soft beginning and a fading end: no file is played. nothing here makes a sound or reads the page: the side of the
+ * page (src/lib/castleSound.ts) plays what this names, and another engine reads the same table. a new sound is a line of the table and an entry of the sounds.
+ */
+
+/** where a sound belongs: the world's are silent under a pause and in a hidden tab, the menu's are heard under a pause */
+export type SoundMix = "world" | "menu";
+
+export type SoundRow = {
+  /** the type of the event */
+  on: string;
+  /** the fields of the event that must be as given; none means any event of the type */
+  when?: Readonly<Record<string, string | number | boolean>>;
+  sound: string;
+  mix: SoundMix;
+};
+
+export type SoundFilter = { type: "lowpass" | "bandpass" | "highpass"; freq: number; q?: number };
+
+export type SoundLayer = {
+  wave: "sine" | "triangle" | "noise";
+  /** the pitch at the beginning and at the end, in hertz (a noise has none) */
+  freq?: number;
+  to?: number;
+  /** the delay, the rise and the fall, in seconds */
+  at?: number;
+  attack: number;
+  decay: number;
+  gain: number;
+  filter?: SoundFilter;
+};
+
+export type SoundSpec = {
+  gain: number;
+  /** the share by which the pitch of one playing differs from another, at random */
+  spread: number;
+  /** the least time between two playings, in milliseconds */
+  gapMs: number;
+  layers: readonly SoundLayer[];
+};
+
+export const SOUND_ROWS: readonly SoundRow[] = data.events as SoundRow[];
+export const SOUNDS: Readonly<Record<string, SoundSpec>> = data.sounds as Record<string, SoundSpec>;
+/** the share of the loudest a sound of the effects is played at when the setting is full */
+export const SOUND_MASTER: number = data.master;
+/** what may be underfoot */
+export const SURFACES: readonly string[] = data.surfaces;
+
+/** the row of the table an event asks for: the first whose type is the event's and whose fields are as the event has them; null when the event has no sound */
+export function soundRowOf(event: { readonly type: string } & Readonly<Record<string, unknown>>, rows: readonly SoundRow[] = SOUND_ROWS): SoundRow | null {
+  for (const row of rows) {
+    if (row.on !== event.type) continue;
+    if (row.when && !Object.entries(row.when).every(([field, value]) => event[field] === value)) continue;
+    return row;
+  }
+  return null;
+}
+
+/** the types of events that have a sound */
+export function soundEvents(rows: readonly SoundRow[] = SOUND_ROWS): string[] {
+  return [...new Set(rows.map((r) => r.on))];
+}
+
+/** how long a sound lasts from its beginning to the end of its last layer, in seconds */
+export function soundLength(spec: SoundSpec): number {
+  return Math.max(0, ...spec.layers.map((l) => (l.at ?? 0) + l.attack + l.decay));
+}
+
+/** how loud the effects are for a value of the setting (0 to 1): nothing at zero, and a curve that is gentle at the low end, as the ear hears */
+export function effectsGain(setting: unknown, master: number = SOUND_MASTER): number {
+  const v = typeof setting === "number" && Number.isFinite(setting) ? Math.max(0, Math.min(1, setting)) : 0;
+  return v * v * master;
+}

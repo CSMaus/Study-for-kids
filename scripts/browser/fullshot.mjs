@@ -1,8 +1,12 @@
 // like scripts/browser/probe.mjs, but the screenshot is the whole page, and the page is put in
 // the mode named by MODE (light or dark) before the script runs.
 // usage: node fullshot.mjs <url> <script.js> [screenshot.png]
+import { refuseWindowed } from "./browser.mjs";
+
 const PORT = 9391;
 const base = `http://127.0.0.1:${PORT}`;
+// only a browser with no window is spoken to (scripts/browser/browser.mjs)
+await refuseWindowed(PORT);
 const mode = process.env.MODE || "light";
 async function targets() {
   for (let i = 0; i < 60; i++) {

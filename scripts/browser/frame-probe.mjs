@@ -4,7 +4,11 @@
 // over the devtools websocket of a chrome that is already listening (docs/commands.md). usage: node frame-probe.mjs <topic>/<lesson|house-a|house-b> [width]
 // the page is /topics/<topic>/lesson or /topics/<topic>/house/<a|b>; what is shared with the other walking scripts is in walk.mjs
 import process from "node:process";
+import { refuseWindowed } from "./browser.mjs";
 import { PORT, ROUTE, SITE, STORY, READ_STEP, answersOf, pageOf, press, solve, startScript } from "./walk.mjs";
+
+// only a browser with no window is spoken to (scripts/browser/browser.mjs)
+await refuseWindowed(PORT);
 
 const WIDTH = 1200;
 // a wide screen and a phone: the height of the screen at each, in px

@@ -1,12 +1,12 @@
 import type { PictureId, RoomId } from "../ids";
 import { recordRoom, solidsShown } from "../kit/builder";
 import { onFloorOf } from "../kit/check";
-import { cellsOf, takenNear, CELL, type Cells } from "../kit/reach";
+import { cellsOf, takenNear, CELL, HIGH, LOW, type Cells } from "../kit/reach";
 import type { CastleState, ChestSpot, Door, FindSpot, Layer, Layers, RoomData, RoomModule, Seat, Solid, Vec3 } from "../types";
 import { settingOf } from "../plan/setting";
 import { doorState, type DoorState } from "./access";
 import { cellOf, centreX, centreZ, settle, surfaceFrom, type Stand } from "./grid";
-import { EJECT_REACH, RADIUS } from "./tuning";
+import { STOP_HEIGHT, CAMERA_UNDER_TOP, EJECT_REACH, OPEN_BELOW, PERCH_MOST, RADIUS } from "./tuning";
 
 /**
  * a place the child walks in: the grid of a room in a state of its layers, or of the world outside. it holds what the walk needs of it: where one comes in by each door, the doors as places
@@ -32,10 +32,17 @@ export type DoorSpot = {
   picture?: PictureId;
 };
 
+/** the space of a place, for the camera that follows the hero: the ground a camera may be over, and the height it stays under (Infinity where the place is open to the sky) */
+export type Shell = { inside(x: number, z: number): boolean; top: number };
+
 export type Place = {
   id: PlaceId;
   cells: Cells;
   radius: number;
+  /** the space the camera keeps to; a place that has none (a place made by hand in a check) is taken as open */
+  shell?: Shell;
+  /** the tops of the low things and what is over the head, for the jump; a place that has none has nothing to jump on */
+  heights?: Heights;
   /** where one comes in, by the id of the door one comes by (the world also has `village`) */
   spawns: Readonly<Record<string, Spawn>>;
   doors: readonly DoorSpot[];
@@ -126,16 +133,111 @@ export function outOfDoorways(cells: Cells, doors: readonly DoorSpot[], s: Spawn
   return best ?? s;
 }
 
+/**
+ * the hero is taller than the band the kit's grid holds a walker to (kit/reach.ts: 0.3 to 1.8 above the floor): a thing that hangs between that band and the top of the hero's head (the
+ * bowl of a brazier on its thin post, a low beam) would let the head pass through it. the cells such a thing is over are taken too, on the floor and on the deck, by the same rule of the
+ * radius. the class this closes: the body of the hero in a solid above the band of the grid
+ */
+export function closeLow(cells: Cells, solids: readonly Solid[], radius: number, from: number = HIGH, to: number = STOP_HEIGHT): void {
+  for (const s of solids) {
+    const b = s.body;
+    if (b.shape === "box" && b.step) continue;
+    const [lo, hi, x0, x1, z0, z1] = b.shape === "box" ? [b.min[1], b.max[1], b.min[0], b.max[0], b.min[2], b.max[2]] : [b.at[1], b.at[1] + b.height, b.at[0] - b.radius, b.at[0] + b.radius, b.at[2] - b.radius, b.at[2] + b.radius];
+    const i0 = Math.max(0, Math.floor((x0 - radius - cells.x0) / CELL));
+    const i1 = Math.min(cells.w - 1, Math.ceil((x1 + radius - cells.x0) / CELL));
+    const j0 = Math.max(0, Math.floor((z0 - radius - cells.z0) / CELL));
+    const j1 = Math.min(cells.h - 1, Math.ceil((z1 + radius - cells.z0) / CELL));
+    for (let i = i0; i <= i1; i++) {
+      for (let j = j0; j <= j1; j++) {
+        const x = cells.x0 + (i + 1 / 2) * CELL;
+        const z = cells.z0 + (j + 1 / 2) * CELL;
+        const d = b.shape === "box" ? Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)) : Math.max(0, Math.hypot(x - b.at[0], z - b.at[2]) - b.radius);
+        if (d >= radius) continue;
+        const n = j * cells.w + i;
+        const ground = cells.floor[n];
+        if (hi > ground + from && lo < ground + to) cells.taken[n] = 1;
+        const top = cells.deck[n];
+        if (top > 0 && hi > top + from && lo < top + to) cells.deckTaken[n] = 1;
+      }
+    }
+  }
+}
+
+const EDGE = 0.02;
+
+/**
+ * what the walk knows of the heights of a place beside its floors, for the jump: `perch` is the top of a low thing (no higher than `PERCH_MOST` above the floor, with room for the hero
+ * over it) in the cells the thing takes, 0 where there is none: a hero in the air whose feet are above it goes over it and stands on it. `roof` is the height of the lowest thing over the
+ * floor of a cell above the hero's head, Infinity where there is none: a jump is stopped under it.
+ */
+export type Heights = { perch: Float32Array; roof: Float32Array };
+
+export function heightsOf(cells: Cells, solids: readonly Solid[], radius: number, onFloor: (x: number, z: number) => boolean): Heights {
+  const size = cells.w * cells.h;
+  const perch = new Float32Array(size);
+  const roof = new Float32Array(size).fill(Infinity);
+  const barred = new Uint8Array(size);
+  const over = (s: Solid, each: (n: number, lo: number, hi: number) => void): void => {
+    const b = s.body;
+    if (b.shape === "box" && b.step) return;
+    const [lo, hi, x0, x1, z0, z1] = b.shape === "box" ? [b.min[1], b.max[1], b.min[0], b.max[0], b.min[2], b.max[2]] : [b.at[1], b.at[1] + b.height, b.at[0] - b.radius, b.at[0] + b.radius, b.at[2] - b.radius, b.at[2] + b.radius];
+    const i0 = Math.max(0, Math.floor((x0 - radius - cells.x0) / CELL));
+    const i1 = Math.min(cells.w - 1, Math.ceil((x1 + radius - cells.x0) / CELL));
+    const j0 = Math.max(0, Math.floor((z0 - radius - cells.z0) / CELL));
+    const j1 = Math.min(cells.h - 1, Math.ceil((z1 + radius - cells.z0) / CELL));
+    for (let i = i0; i <= i1; i++) {
+      for (let j = j0; j <= j1; j++) {
+        const x = cells.x0 + (i + 1 / 2) * CELL;
+        const z = cells.z0 + (j + 1 / 2) * CELL;
+        const d = b.shape === "box" ? Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)) : Math.max(0, Math.hypot(x - b.at[0], z - b.at[2]) - b.radius);
+        if (d < radius) each(j * cells.w + i, lo, hi);
+      }
+    }
+  };
+  for (const s of solids) {
+    over(s, (n, lo, hi) => {
+      const ground = cells.floor[n];
+      if (hi > ground + LOW && hi <= ground + PERCH_MOST) perch[n] = Math.max(perch[n], hi);
+      else if (hi > ground + PERCH_MOST && lo < ground + PERCH_MOST) barred[n] = 1;
+      if (lo >= ground + STOP_HEIGHT) roof[n] = Math.min(roof[n], lo);
+    });
+  }
+  // a perch needs room for the hero over it, and floor under the thing (nothing is stood on outside the place)
+  for (const s of solids) {
+    over(s, (n, lo, hi) => {
+      if (perch[n] > 0 && hi > perch[n] + EDGE && lo < perch[n] + STOP_HEIGHT) barred[n] = 1;
+    });
+  }
+  for (let n = 0; n < size; n++) {
+    if (perch[n] > 0 && (barred[n] === 1 || !onFloor(centreX(cells, n), centreZ(cells, n)))) perch[n] = 0;
+  }
+  return { perch, roof };
+}
+
 /** the walking place of a room: its grid with the layers that are shown, the doors with what each is for the state, the places one comes in */
 export function roomPlace(module: RoomModule, layers: readonly Layer[], state: CastleState, radius: number = RADIUS): Place {
   const data: RoomData = module.data;
-  const solids: Solid[] = solidsShown(recordRoom(module).items, layers);
-  const cells = cellsOf([data.grid.w / 2, data.grid.h / 2], solids, radius, onFloorOf(data));
+  // only what is drawn stops the hero: the seal of a door that was unsealed is gone (and so are its leaf, its chains and its candlesticks), and what stands in an open doorway is not
+  // there while the door is sealed (kit/realize.ts shows the parts `seal.<door>` and `open.<door>` by the same rule). the class this closes: the body of a thing that is not drawn
+  const sealed = settingOf(state, data).sealed;
+  const hidden = (part: string): boolean => {
+    const [kind, door] = [part.slice(0, part.indexOf(".")), part.slice(part.indexOf(".") + 1)];
+    const known = data.doors.find((d) => d.id === door);
+    if (!known || (kind !== "seal" && kind !== "open")) return false;
+    const isSealed = sealed[known.id] ?? known.sealed;
+    return kind === "seal" ? !isSealed : isSealed;
+  };
+  const solids: Solid[] = solidsShown(recordRoom(module).items, layers).filter((s) => !hidden(s.part));
+  const onFloor = onFloorOf(data);
+  const cells = cellsOf([data.grid.w / 2, data.grid.h / 2], solids, radius, onFloor);
+  closeLow(cells, solids, radius);
   const doors: DoorSpot[] = data.doors.map((d) => ({ id: d.id, to: d.to === "outside" ? "world" : d.to, at: d.at, zone: zoneOf(d), floor: d.at[1], state: doorState(d, state), ...(d.picture ? { picture: d.picture } : {}) }));
   return {
     id: data.id,
     cells,
     radius,
+    shell: { inside: onFloor, top: data.grid.wallHeight < OPEN_BELOW ? Infinity : data.grid.wallHeight - CAMERA_UNDER_TOP },
+    heights: heightsOf(cells, solids, radius, onFloor),
     spawns: Object.fromEntries(Object.entries(data.spawn).map(([door, s]) => [door, outOfDoorways(cells, doors, spawnOn(cells, s.at, s.look))])),
     doors,
     seats: data.seats.filter((s) => layers.includes(s.layer)),

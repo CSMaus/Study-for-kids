@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Tick } from "@/world/guest";
 import type { Library } from "../kit/library";
-import type { Outlook } from "../kit/outlook";
+import { RELEASE, type Outlook } from "../kit/outlook";
 import type { RoomId } from "../ids";
 import type { Wall } from "../types";
 import { tint, type Tinted } from "./mesher";
@@ -36,7 +36,7 @@ export type Surround = {
 
 type Backdrop = { room: RoomId; dir: Wall; grid: { w: number; h: number }; tinted: Tinted; meshes: THREE.Mesh[]; shownNight: number };
 
-export function createSurround(lib: Library, first: SurroundWorld = { picture: [], annexes: [] }): Surround {
+export function createSurround(_lib: Library, first: SurroundWorld = { picture: [], annexes: [] }): Surround {
   let world = first;
   let night = 0;
   const backdrops = new Map<string, Backdrop>();
@@ -72,24 +72,22 @@ export function createSurround(lib: Library, first: SurroundWorld = { picture: [
       // is drawn in it is drawn as if the wall were not (the view is behind the wall), then the view is drawn in it; the glints of the glass are drawn after
       const shape = new THREE.Shape();
       outline.forEach((q, k) => (k ? shape.lineTo(q[0], q[1]) : shape.moveTo(q[0], q[1])));
+      // the pane and the three materials are made for this one window of this one drawing of the room: the room lets go of them when it goes (kit/realize.ts), and nothing here keeps them
       const pane = new THREE.ShapeGeometry(shape);
-      lib.keep(pane);
-      const mark = lib.keep(new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, transparent: true, side: THREE.FrontSide, stencilWrite: true, stencilRef: ref, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp }));
-      const clear = lib.keep(
-        new THREE.ShaderMaterial({
-          vertexShader: FAR_VERTEX,
-          fragmentShader: NO_COLOUR,
-          colorWrite: false,
-          depthWrite: true,
-          depthFunc: THREE.AlwaysDepth,
-          transparent: true,
-          side: THREE.FrontSide,
-          stencilWrite: true,
-          stencilRef: ref,
-          stencilFunc: THREE.EqualStencilFunc,
-        }),
-      );
-      const seen = lib.keep(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, stencilWrite: true, stencilRef: ref, stencilFunc: THREE.EqualStencilFunc }));
+      const mark = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, transparent: true, side: THREE.FrontSide, stencilWrite: true, stencilRef: ref, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
+      const clear = new THREE.ShaderMaterial({
+        vertexShader: FAR_VERTEX,
+        fragmentShader: NO_COLOUR,
+        colorWrite: false,
+        depthWrite: true,
+        depthFunc: THREE.AlwaysDepth,
+        transparent: true,
+        side: THREE.FrontSide,
+        stencilWrite: true,
+        stencilRef: ref,
+        stencilFunc: THREE.EqualStencilFunc,
+      });
+      const seen = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide, transparent: true, stencilWrite: true, stencilRef: ref, stencilFunc: THREE.EqualStencilFunc });
       const off = window.dir * PANE_FROM;
       for (const [geometry, mat, order] of [[pane, mark, ORDER.mark], [pane, clear, ORDER.clear]] as const) {
         const mesh = new THREE.Mesh(geometry, mat);
@@ -109,6 +107,16 @@ export function createSurround(lib: Library, first: SurroundWorld = { picture: [
       mesh.frustumCulled = false;
       b.meshes.push(mesh);
       group.add(mesh);
+      // the room that asked for the view goes: the view is no longer made again when the world changes, and a side no window looks to any more lets go of its layers
+      group.userData[RELEASE] = () => {
+        const at = b.meshes.indexOf(mesh);
+        if (at >= 0) b.meshes.splice(at, 1);
+        const key = `${b.room}|${b.dir}`;
+        if (b.meshes.length === 0 && backdrops.get(key) === b) {
+          b.tinted.geometry.dispose();
+          backdrops.delete(key);
+        }
+      };
       return group;
     },
     update(_tick: Tick, _camera: THREE.Camera, now: number) {

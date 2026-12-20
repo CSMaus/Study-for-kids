@@ -1,0 +1,624 @@
+{
+  "version": 1,
+  "about": "Карта состояний игрового режима замка «как есть» (пачка story-pack-k2-cas-fix; T0 19.12.2026, T1 добавила оболочку игры: загрузку, стартовый экран, паузу). По ней работают обходчик scripts/browser/castle-crawl.mjs, линзы и оркестратор. present:false значит, что состояния в сборке нет. Пустой exit есть дыра I1. Поле do хранит шаги, которыми обходчик проходит путь как игрок: goto (адрес), click (имя из ui; на телефоне касание; or называет второе имя, если первого на экране нет), key (код клавиши), door (дойти до двери и пройти), walk (идти к точке spawn или к двери door, пока не выполнится until), wait. У шага и у пути может стоять on: desktop или phone, тогда он только для этого устройства. Путь без do обходчик не проходит (он проверяется на предметах или не проходится вовсе). shortcut:true помечает переход, который не ходьба (прыжок по карте, адрес разработки). Цель walk.last значит «то место прогулки, где герой был в последний раз» (игра возвращает героя туда же). Имена состояний самой игры (src/game/machine.ts) отдаёт debug.state: loading, start, start.settings, walk, action, pause.<страница>, overview, overview.plan, overview.room, owner, owner.plan, owner.room. Каждая задача правит эту карту в том же изменении, что и код.",
+  "game": {
+    "page": "/castle",
+    "village": "/",
+    "seed_note": "Запись замка, которую обходчик кладёт в localStorage перед первым открытием страницы: всё построено, пристройки есть, печати сняты, сундуки закрыты, дракон в гнезде. Это подготовка сохранения, а не команда перемещения.",
+    "seed": {
+      "version": 1,
+      "built": ["moat", "wall-front", "walls", "towers-front", "towers-back", "gate-towers", "hall-walls", "hall-roof", "vestibule", "tower-bedroom", "tower-music", "passages", "kitchen", "library", "dragon-shaft", "dragon-top", "yard", "gates", "lights", "dragon"],
+      "annexes": ["gardens", "greenhouse", "tower"],
+      "unsealed": ["niche-west", "niche-east", "hall-west", "hall-east"],
+      "chests": [],
+      "finds": [],
+      "dragonAt": "nest"
+    },
+    "viewSeeds_note": "T3a. Записи замка, с которыми обходчик в конце прогона заново входит в обзор (пункт N13): ранний шаг постройки, средний (кухня и библиотека стоят, двери запечатаны, пристроек нет) и запись, где последний сделанный пункт — сундук в башне звездочёта. С каждой обзор обязан открыться видом «Снаружи», камера вне блоков, замок в кадре. На средней записи проверяется и лента комнат: закрытые комнаты закрыты (N6).",
+    "viewSeeds": [
+      { "name": "ранний шаг (стены и башни)", "castle": { "version": 1, "built": ["moat", "wall-front", "walls", "towers-front", "towers-back"], "annexes": [], "unsealed": [], "chests": [], "finds": [], "dragonAt": "away" } },
+      { "name": "средний шаг (до библиотеки)", "locked": ["kitchen", "library", "greenhouse", "tower"], "castle": { "version": 1, "built": ["moat", "wall-front", "walls", "towers-front", "towers-back", "gate-towers", "hall-walls", "hall-roof", "vestibule", "tower-bedroom", "tower-music", "passages", "kitchen", "library"], "annexes": [], "unsealed": [], "chests": [], "finds": [], "dragonAt": "away" } },
+      { "name": "последний пункт — сундук в башне звездочёта", "castle": { "version": 1, "built": ["moat", "wall-front", "walls", "towers-front", "towers-back", "gate-towers", "hall-walls", "hall-roof", "vestibule", "tower-bedroom", "tower-music", "passages", "kitchen", "library", "dragon-shaft", "dragon-top", "yard", "gates", "lights", "dragon"], "annexes": ["gardens", "greenhouse", "tower"], "unsealed": ["niche-west", "niche-east", "hall-west", "hall-east"], "chests": ["throne", "bedroom", "music", "library", "kitchen", "greenhouse", "tower"], "finds": ["throne", "bedroom", "music", "library", "kitchen", "greenhouse"], "dragonAt": "nest" } }
+    ],
+    "lookPerPixel": 0.005,
+    "eye": 2.3,
+    "eye_note": "T2: высота над полом точки, вокруг которой поворачивается камера от третьего лица (CAMERA_PIVOT в src/castle/walk/tuning.ts); луч взгляда идёт через неё. Рост героя 2 блока (BODY_HEIGHT), тело столкновений 0.6 в ширину и 1.8 в высоту (STOP_HEIGHT). debug.camera отдаёт { mode, wanted, distance, asked, inside, sees, hiddenBy, heroShown }: inside считается по телам места, sees лучом по самой нарисованной сцене; debug.cameraInside = inside и sees. debug.safe: точка возврата застрявшего героя. debug.perches: верхушки низких предметов рядом, на которые можно запрыгнуть.",
+    "dragonPlace": "walk.nest",
+    "wayOut": [["walk.vestibule", "walk.castle"], ["walk.castle", "walk.forest"], ["walk.forest", "walk.village"], ["walk.*", "menu.pause"], ["menu.pause", "screen.village"]],
+    "firstPlace": "walk.village",
+    "sensitivity": { "setting": "sensitivity", "default": 1 },
+    "edge": { "from": "walk.village", "x": 26.5, "z": -9, "out": [1, 0], "bounds": [-52, 28, -86, 17], "note": "край мира на востоке от деревни: BOUNDS в src/castle/walk/world.ts" },
+    "expectedObjects": [
+      { "kind": "door", "title": "дверь (открыть, закрыть)" },
+      { "kind": "locked-door", "title": "запертая дверь (заперто)" },
+      { "kind": "chest", "title": "сундук" },
+      { "kind": "seat", "title": "сиденье" },
+      { "kind": "telescope", "title": "телескоп" },
+      { "kind": "picture", "title": "картина-загадка" }
+    ]
+  },
+  "debug_note": "Выражения, которыми обходчик спрашивает страницу (только чтение). null значит, что игра этого не отдаёт: проверка пишет «нет в сборке». window.__walk есть только в разработке (src/castle/walk/hook.ts); его put, turn, sit, stand, open обходчик не вызывает. window.__game есть только в разработке (src/components/CastleGame.tsx): state (имя состояния игры), settings (значения настроек), events (сколько событий шины каждого вида сказано с открытия страницы), eventCount (всего), locked (мышь захвачена), saved (документ сохранения). window.__ambience есть только в разработке (src/lib/castleAmbience.ts, T6): sounds (сколько звуков отдано браузеру с открытия страницы), soundCounts ({ called: сколько раз спрошен каждый звук, played: сколько раз сыгран, silent: сколько раз промолчал и почему (locked: до первого «Играть», volume: громкость ноль, hidden: вкладка скрыта, paused: мир на паузе, gap: слишком часто), context: состояние звука браузера, volume, world }), time ({ phase: точка круга суток 0..1, night: число ночи 0..1, как оно показано, time: day или night, cycle, running, cycleSeconds }), daylight (число ночи 0..1), surface (что под ногой в точке места: stone, carpet, wood, grass). Задачи пачки заполняют null: target (id предмета под взглядом или null), camera ({ mode, distance }), cameraInside (true, если камера внутри места), heroHeight (высота героя над полом), quality (уровень качества), safe (последняя безопасная точка).",
+  "debug": {
+    "hero": "window.__walk ? window.__walk.where() : null",
+    "doors": "window.__walk ? window.__walk.doors() : null",
+    "spawns": "window.__walk ? window.__walk.spawns() : null",
+    "seats": "window.__walk ? window.__walk.seats() : null",
+    "chests": "window.__walk ? window.__walk.chests() : null",
+    "route": "window.__walk ? window.__walk.route(a[0], a[1], a[2], a[3]) : null",
+    "chestOpen": "((JSON.parse(localStorage.getItem('kids_state') || '{}').progress || {}).castle || { chests: [] }).chests.includes(a[0])",
+    "picked": "(() => { const l = C.attr('canvas', 'aria-label') || ''; const c = ((C.q('castle.counter') || {}).textContent || '').trim(); return c.length > 0 && l.length > c.length && l.endsWith(c); })()",
+    "state": "window.__game ? window.__game.state() : null",
+    "settings": "window.__game ? window.__game.settings() : null",
+    "events": "window.__game ? window.__game.events() : null",
+    "eventCount": "window.__game ? window.__game.eventCount() : null",
+    "locked": "window.__game ? window.__game.locked() : null",
+    "saved": "window.__game ? window.__game.saved() : null",
+    "view": "window.__castle && window.__castle.view ? window.__castle.view() : null",
+    "target": null,
+    "sounds": "window.__ambience ? window.__ambience.sounds() : null",
+    "soundCounts": "window.__ambience ? window.__ambience.soundCounts() : null",
+    "time": "window.__ambience ? window.__ambience.time() : null",
+    "surface": "window.__ambience ? window.__ambience.surface(a[0], a[1], a[2], a[3]) : null",
+    "camera": "window.__walk ? window.__walk.camera() : null",
+    "cameraInside": "window.__walk ? window.__walk.cameraInside() : null",
+    "heroHeight": "window.__walk ? window.__walk.heroHeight() : null",
+    "perches": "window.__walk ? window.__walk.perches(a[0]) : null",
+    "dragon": "window.__walk ? window.__walk.dragon() : null",
+    "daylight": "window.__ambience ? window.__ambience.time().night : null",
+    "quality": null,
+    "safe": "window.__walk ? window.__walk.safe() : null"
+  },
+  "ui_note": "Имена элементов экрана и их селекторы. null значит, что элемента в сборке нет. {id} подставляется из шага. Пункты меню игры носят data-game=\"<id пункта из src/game/menu.json>\"; элемент настройки носит data-setting=\"<id>\" (переключатель, ползунок) или data-setting=\"<id>.<вариант>\" (кнопка выбора): задача, которая включает настройку в src/game/settings.json, вписывает сюда её селектор вместо null.",
+  "ui": {
+    "nav.castle": "header a[href$=\"/castle\"]",
+    "nav.home": "header a[href=\"/\"]",
+    "nav.menu": "[data-slot=\"topbar-toggle\"]",
+    "game": "[data-slot=\"game\"]",
+    "boot": "[data-boot]",
+    "canvas": "[data-slot=\"stage-world\"] canvas",
+    "loading": "[data-slot=\"stage-world\"] [data-slot=\"notice\"]",
+    "castle.next": "[data-castle=\"next\"]",
+    "castle.counter": "[data-slot=\"castle\"] [data-part=\"counter\"]",
+    "castle.back": "[data-castle=\"back\"]",
+    "overview.play": "[data-castle=\"walk\"]",
+    "overview.leave": "[data-castle=\"leave\"]",
+    "overview.outside": "[data-castle=\"outside\"]",
+    "overview.inside": "[data-castle=\"inside\"]",
+    "overview.rooms": "[data-slot=\"castle-view\"][data-part=\"rooms\"]",
+    "overview.room": "[data-slot=\"castle-view\"][data-part=\"rooms\"] [data-room=\"{id}\"] button",
+    "overview.room.prev": "[data-castle=\"room-prev\"]",
+    "overview.room.next": "[data-castle=\"room-next\"]",
+    "camera.reset": "[data-slot=\"stage-world\"] [data-tool=\"reset\"]",
+    "owner.child": "[data-castle=\"child\"]",
+    "map": "[data-slot=\"castle-map\"]",
+    "map.toggle": "[data-slot=\"castle-map\"] [data-part=\"toggle\"]",
+    "map.room": "[data-slot=\"castle-map\"] [data-room=\"{id}\"] button",
+    "opened.notice": "[data-game=\"opened\"]",
+    "walk.surface": "[data-slot=\"walk-pad\"][data-part=\"surface\"]",
+    "walk.stick": "[data-slot=\"walk-pad\"][data-part=\"stick\"]",
+    "walk.hint": "[data-slot=\"walk-pad\"][data-part=\"hint\"]",
+    "walk.say": "[data-slot=\"walk-pad\"][data-part=\"say\"]",
+    "walk.mark": "[data-slot=\"walk-pad\"][data-part=\"mark\"]",
+    "walk.sit": "[data-walk=\"sit\"]",
+    "walk.stand": "[data-walk=\"stand\"]",
+    "walk.open": "[data-walk=\"open\"]",
+    "loading.screen": "[data-game=\"loading\"]",
+    "start": "[data-game=\"start\"]",
+    "start.play": "[data-game=\"start.play\"]",
+    "start.continue": "[data-game=\"start.continue\"]",
+    "start.settings": "[data-game=\"start.settings\"]",
+    "start.overview": "[data-game=\"start.overview\"]",
+    "start.exit": "[data-game=\"start.exit\"]",
+    "menu.back": "[data-game=\"menu.back\"]",
+    "pause": "[data-game=\"pause\"]",
+    "pause.resume": "[data-game=\"pause.resume\"]",
+    "pause.map": "[data-game=\"pause.map\"]",
+    "pause.settings": "[data-game=\"pause.settings\"]",
+    "pause.controls": "[data-game=\"pause.controls\"]",
+    "pause.overview": "[data-game=\"pause.overview\"]",
+    "pause.exit": "[data-game=\"pause.exit\"]",
+    "pause.button": "[data-game=\"pause.button\"]",
+    "settings": "[data-game=\"settings\"]",
+    "settings.camera.third": "[data-setting=\"camera.third\"]",
+    "settings.camera.first": "[data-setting=\"camera.first\"]",
+    "camera.tools": "[data-slot=\"camera-tools\"]",
+    "settings.time.day": "[data-setting=\"time.day\"]",
+    "settings.time.night": "[data-setting=\"time.night\"]",
+    "settings.cycle": "[data-setting=\"cycle\"]",
+    "help.cycle": "[data-game=\"settings\"] [data-part=\"help\"]",
+    "help.cycle.note": "[data-game=\"settings\"] [data-part=\"note\"]",
+    "settings.sensitivity": "[data-setting=\"sensitivity\"]",
+    "settings.effects": "[data-setting=\"effects\"]",
+    "settings.quality.low": null,
+    "settings.quality.high": null,
+    "settings.fullscreen": "[data-setting=\"fullscreen\"]",
+    "controls.list": "[data-game=\"controls\"]",
+    "controls.key": "[data-game=\"controls\"] kbd",
+    "crosshair": null,
+    "prompt": null,
+    "hint.jump": null,
+    "place.name": null,
+    "touch.act": null,
+    "touch.jump": "[data-walk=\"jump\"]",
+    "touch.pause": "[data-game=\"pause.button\"]",
+    "rotate": null,
+    "quality.offer": null
+  },
+  "layout_note": "Данные проверки раскладки (npm run crawl:layout, scripts/browser/castle-layout.mjs; 30-GAME-SCREEN.md, разделы 9 и 11). layer: игровой слой, вне него на экране ничего быть не должно. world: картинка мира, она во всё окно. mark: признаки общих компонентов, их ставят сами компоненты (S1): data-ui=\"button\" на кнопке (лист и пиксельная рамка, со значком и без), data-ui=\"panel\" на панели и плашке (книжка паузы, плашка шага, вопрос подтверждения), data-ui=\"hud\" на блоке экрана без плашки (название места и цель, подпись клавиши, подсказка действия, мини-карта вместе со значком времени суток), data-ui=\"wheel-item\" на пункте колеса, data-ui=\"label\" на подписи внутри кнопки или пункта. Кнопка, плашка или подпись игрового слоя без признака считается находкой G3. surfaces: прозрачные поверхности во всё окно, которые ловят взгляд и касания, блоками экрана не считаются. grownup: вход для взрослых, на игровом экране его быть не должно. sizes: размеры окна по устройствам (ширины G8 и телефон в обе стороны). shots: ширины, на которых снимается обзор состояния для линзы «Оболочка». langs и setLang: языки игры и выражение, которым язык меняется без перезагрузки (сейчас это выбор языка в шапке сайта, она лежит в документе под игровым слоем; когда язык станет настройкой игры, S1 вписывает сюда её выражение); lang: выражение, которое говорит язык страницы. ignore: то, что блоком экрана не считается (ссылка пропуска для чтения с экрана). views и setView, icons и setIcons: виды кнопок («Лист», «Пиксельная рамка») и наборы значков («Силуэт», «Пиксель») и выражения, которыми они меняются (a[0] — значение); null, пока таких настроек в игре нет: S1 вписывает сюда список вида [{ \"id\": \"leaf\", \"title\": \"Лист\" }, { \"id\": \"pixel\", \"title\": \"Пиксельная рамка\" }] и выражение. safe: вырезы экрана телефона, которые подставляются при альбомном размере. skip: состояния, которые раскладкой не проверяются, и почему.",
+  "layout": {
+    "layer": "[data-slot=\"game\"]",
+    "world": "[data-slot=\"stage-world\"] canvas",
+    "mark": {
+      "button": "[data-ui=\"button\"]",
+      "panel": "[data-ui=\"panel\"]",
+      "hud": "[data-ui=\"hud\"]",
+      "wheelItem": "[data-ui=\"wheel-item\"]",
+      "label": "[data-ui=\"label\"]"
+    },
+    "surfaces": ["[data-slot=\"walk-pad\"][data-part=\"surface\"]"],
+    "grownup": "a[href$=\"/grownup\"], [data-game=\"grownup\"]",
+    "sizes": {
+      "desktop": [[480, 800], [560, 800], [700, 800], [820, 900], [1024, 768], [1280, 800], [1600, 900]],
+      "phone": [[844, 390], [390, 844]]
+    },
+    "shots": [480, 1600],
+    "langs": ["ru", "en", "ko", "fr"],
+    "lang": "document.documentElement.lang",
+    "setLang": "(() => { const s = document.querySelector('[data-slot=\"language\"] select, [data-part=\"language\"] select'); if (!s) return false; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, a[0]); s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()",
+    "ignore": ["a[data-slot=\"skip\"]", "a[data-part=\"skip\"]"],
+    "views": null,
+    "setView": null,
+    "icons": null,
+    "setIcons": null,
+    "safe": { "top": 0, "left": 47, "right": 47, "bottom": 21 },
+    "skip": { "mode.owner": "взрослый вид страницы замка, детям не показывается; открывается только адресом в разработке" }
+  },
+  "controls_note":"Что из controls состояния должно быть видно на экране: имя из ui по устройствам.",
+  "controls": {
+    "move": { "desktop": "walk.hint", "phone": "walk.stick" },
+    "look": { "desktop": "walk.hint", "phone": "walk.hint" },
+    "interact": { "desktop": "prompt", "phone": "touch.act" },
+    "jump": { "desktop": "hint.jump", "phone": "touch.jump" },
+    "pause": { "desktop": "pause.button", "phone": "touch.pause" },
+    "next": { "desktop": "castle.next", "phone": "castle.next" },
+    "play": { "desktop": "overview.play", "phone": "overview.play" },
+    "sides": { "desktop": "overview.inside", "phone": "overview.inside" },
+    "leave": { "desktop": "overview.leave", "phone": "overview.leave" },
+    "rooms": { "desktop": "overview.rooms", "phone": "overview.rooms" },
+    "reset": { "desktop": "camera.reset", "phone": "camera.reset" },
+    "map": { "desktop": "map.toggle", "phone": "map.toggle" },
+    "menu": { "desktop": "pause.resume", "phone": "pause.resume" },
+    "start": { "desktop": "start.settings", "phone": "start.settings" }
+  },
+  "interaction_note": "Как сейчас действуют предметы. Кнопки «Сесть», «Встать», «Открыть» стоят на экране игры (сесть и открыть появляются в трёх блоках от предмета). На компьютере мышь в прогулке захвачена и кнопку ею не нажать, поэтому есть клавиша F (действие из src/game/actions.json): встать, если герой сидит; иначе сиденье или сундук в середине экрана; иначе ближайшее сиденье или ещё закрытый сундук в трёх блоках. Кнопка, которую сейчас нажмёт F, показывает букву F. Обходчик перед действием смотрит на предмет, как игрок. T4 делает выбор цели взглядом и подсказку по-настоящему и добавляет виды door, locked-door, telescope, picture.",
+  "interaction": {
+    "seat": { "act": [{ "key": "KeyF", "on": "desktop" }, { "click": "walk.sit", "on": "phone" }], "active": "h && h.sitting === '{id}'", "leave": [{ "key": "KeyF", "on": "desktop" }, { "click": "walk.stand", "on": "phone" }], "left": "h && h.sitting === null" },
+    "chest": { "act": [{ "key": "KeyF", "on": "desktop" }, { "click": "walk.open", "on": "phone" }], "active": "C.dbg('chestOpen', '{place}')" }
+  },
+  "states": [
+    {
+      "id": "screen.start", "title": "Стартовый экран", "kind": "screen", "present": true,
+      "address": "/castle",
+      "reach": "адрес /castle; ссылка «Замок» в верхней полосе деревни; из обзора замка Esc",
+      "note": "«Книжка»: слева название и пункты из src/game/menu.json («Играть» или, если есть сохранение, «Продолжить»; «Настройки»; «Обзор замка»; «Выйти в деревню»), справа обложка или настройки. Игра занимает всё окно, верхней полосы сайта нет.",
+      "is": "C.dbg('state') === 'start'",
+      "enter": [
+        { "from": "screen.village", "how": "ссылка «Замок» в верхней полосе (на узком экране в меню полосы); перед стартовым экраном сам проходит экран загрузки", "do": [{ "click": "nav.menu", "unless": "nav.castle" }, { "click": "nav.castle" }] },
+        { "from": "menu.settings", "how": "Esc", "do": [{ "key": "Escape" }] },
+        { "from": "menu.settings", "how": "кнопка «Назад»", "do": [{ "click": "menu.back" }] },
+        { "from": "mode.orbit", "how": "Esc", "do": [{ "key": "Escape" }] }
+      ],
+      "exit": [
+        { "to": "walk.last", "how": "«Играть» (если есть сохранение, «Продолжить»): одно нажатие, экран загрузки, прогулка там, где герой был", "do": [{ "click": "start.continue", "or": "start.play" }] },
+        { "to": "menu.settings", "how": "пункт «Настройки»", "do": [{ "click": "start.settings" }] },
+        { "to": "mode.orbit", "how": "пункт «Посмотреть замок»", "do": [{ "click": "start.overview" }] },
+        { "to": "screen.village", "how": "пункт «Выйти в деревню»", "do": [{ "click": "start.exit" }] },
+        { "to": "screen.village", "how": "Esc", "do": [{ "key": "Escape" }] }
+      ],
+      "controls": ["start"], "objects": [], "locked_until": null
+    },
+    {
+      "id": "screen.loading", "title": "Загрузка", "kind": "screen", "present": true, "transient": true,
+      "note": "Экран загрузки игры: название и слово «Загрузка» на фоне неба и травы. Стоит, пока грузится код прогулки (перед стартовым экраном) и пока собирается мир (после «Играть»); во втором случае на нём есть «Назад», и Esc возвращает на стартовый экран. До того, как загрузился сам сайт, на странице стоят три квадрата (index.html). При входе в комнату экран закрывает туман двери.",
+      "reach": "сам: открыть /castle; нажать «Играть»",
+      "is": "C.dbg('state') === 'loading'",
+      "enter": [{ "from": "*", "how": "показывается сам, пока грузится игра" }],
+      "exit": [{ "to": "screen.start", "how": "уходит сам, когда игра готова; во время сбора мира ещё Esc и «Назад»" }],
+      "controls": [], "objects": [], "locked_until": null
+    },
+    {
+      "id": "screen.village", "title": "Деревня (главная страница)", "kind": "screen", "present": true, "root": true,
+      "address": "/",
+      "reach": "адрес /; «Выйти в деревню» на стартовом экране и в паузе; название сайта в верхней полосе обзора замка",
+      "is": "location.pathname === '/' && !!document.querySelector('[data-slot=\"stage-world\"]')",
+      "enter": [
+        { "from": "screen.start", "how": "пункт «Выйти в деревню»", "do": [{ "click": "start.exit" }] },
+        { "from": "menu.pause", "how": "пункт «Выйти в деревню»", "do": [{ "click": "pause.exit" }] },
+        { "from": "mode.orbit", "how": "название сайта в верхней полосе", "do": [{ "click": "nav.home" }] }
+      ],
+      "exit": [{ "to": "screen.start", "how": "ссылка «Замок» в верхней полосе (на узком экране в меню полосы)", "do": [{ "click": "nav.menu", "unless": "nav.castle" }, { "click": "nav.castle" }] }],
+      "controls": [], "objects": [], "locked_until": null
+    },
+    {
+      "id": "mode.orbit", "title": "Обзор замка, вид снаружи (страница замка)", "kind": "mode", "present": true,
+      "reach": "стартовый экран, «Посмотреть замок»; пауза, «Посмотреть замок»",
+      "note": "T3a. Обзор всегда открывается здесь: замок снаружи, весь в кадре, что бы ни было построено последним. Камера как в редакторе: левая кнопка или один палец вращает, правая кнопка (или левая с Shift) или два пальца двигают, колесо или щипок приближает, W A S D и стрелки двигают, Q и E вращают, плюс и минус приближают; кнопка «Вид» внизу возвращает общий вид. Поверх картинки: «Назад», «Снаружи» и «Внутри», «В игру». Рядом панель: «Далее», «Карта замка», «Взрослым». Нажатие на комнату на плане или на часть замка в кадре подсвечивает часть на пару секунд; камера доворачивается, только если части не видно. «Далее» показывает новую часть облётом, после чего камера снова у игрока. Это страница с верхней полосой сайта, а не экран игры.",
+      "is": "C.dbg('state') === 'overview'",
+      "view": "outside",
+      "switch_rooms": true,
+      "enter": [
+        { "from": "screen.start", "how": "пункт «Посмотреть замок»", "do": [{ "click": "start.overview" }] },
+        { "from": "menu.pause", "how": "пункт «Посмотреть замок»", "do": [{ "click": "pause.overview" }] },
+        { "from": "mode.plan", "how": "Esc", "do": [{ "key": "Escape" }] },
+        { "from": "mode.owner", "how": "Esc", "do": [{ "key": "Escape" }] }
+      ],
+      "exit": [
+        { "to": "mode.plan", "how": "заголовок «Карта замка» в панели", "do": [{ "click": "map.toggle" }] },
+        { "to": "mode.inside", "how": "кнопка «Внутри» поверх картинки", "do": [{ "click": "overview.inside" }] },
+        { "to": "walk.last", "how": "кнопка «В игру» поверх картинки", "do": [{ "click": "overview.play" }] },
+        { "to": "screen.start", "how": "Esc", "do": [{ "key": "Escape" }] },
+        { "to": "screen.start", "how": "кнопка «Назад» поверх картинки", "do": [{ "click": "overview.leave" }] },
+        { "to": "screen.village", "how": "название сайта в верхней полосе", "do": [{ "click": "nav.home" }] }
+      ],
+      "controls": ["next", "play", "map", "sides", "leave", "reset"], "objects": [], "locked_until": null
+    },
+    {
+      "id": "mode.plan", "title": "План комнат (карта замка раскрыта, в обзоре снаружи)", "kind": "mode", "present": true,
+      "reach": "обзор замка, заголовок «Карта замка» в панели",
+      "note": "План девяти комнат в панели: закрытые с замком, открытые нажимаются. Снаружи кнопка комнаты выбирает её часть замка: часть подсвечивается на пару секунд, вид остаётся «Снаружи». Внутри та же кнопка переключает комнату.",
+      "is": "C.dbg('state') === 'overview.plan'",
+      "switch_rooms": true,
+      "enter": [
+        { "from": "mode.orbit", "how": "заголовок «Карта замка» в панели", "do": [{ "click": "map.toggle" }] }
+      ],
+      "exit": [
+        { "to": "mode.orbit", "how": "заголовок «Карта замка» ещё раз", "do": [{ "click": "map.toggle" }] },
+        { "to": "mode.orbit", "how": "Esc", "do": [{ "key": "Escape" }] },
+        { "to": "mode.orbit", "how": "кнопка «Назад» поверх картинки", "do": [{ "click": "overview.leave" }] }
+      ],
+      "controls": ["map", "sides", "leave"], "objects": [], "locked_until": null
+    },
+    {
+      "id": "mode.inside", "title": "Обзор замка, вид внутри (комната)", "kind": "mode", "present": true,
+      "reach": "обзор замка, кнопка «Внутри»; «Далее», когда пункт меняет комнату (печать двери, сундук, находки)",
+      "note": "T3a. Комната целиком, как в предпросмотре прототипов: стена со стороны камеры прячется сама. Камера та же, что снаружи. Внизу картинки лента комнат из тех же данных, что план (src/castle/state/map.ts): «‹» и «›» ходят по открытым комнатам по кругу, закрытая комната показана с замком и не нажимается. Комната на плане в панели тоже переключает комнату. «Снаружи», «Назад» и Esc возвращают вид снаружи. Имя состояния игры overview.room (взрослый вид: owner.room).",
+      "is": "C.dbg('state') === 'overview.room'",
+      "view": "inside",
+      "switch_rooms": true,
+      "enter": [{ "from": "mode.orbit", "how": "кнопка «Внутри» поверх картинки", "do": [{ "click": "overview.inside" }] }],
+      "exit": [
+        { "to": "mode.orbit", "how": "Esc", "do": [{ "key": "Escape" }] },
+        { "to": "mode.orbit", "how": "кнопка «Снаружи» поверх картинки", "do": [{ "click": "overview.outside" }] },
+        { "to": "mode.orbit", "how": "кнопка «Назад» поверх картинки", "do": [{ "click": "overview.leave" }] },
+        { "to": "walk.last", "how": "кнопка «В игру» поверх картинки", "do": [{ "click": "overview.play" }] }
+      ],
+      "controls": ["play", "map", "sides", "leave", "rooms", "reset"], "objects": [], "locked_until": null
+    },
+    {
+      "id": "mode.owner", "title": "Взрослый вид страницы замка", "kind": "mode", "present": true,
+      "address": "/castle?view=1",
+      "reach": "обзор замка, «Взрослым», ответ на вопрос; в разработке адрес /castle?view=1",
+      "note": "Тот же обзор (те же «Снаружи», «Внутри», лента комнат и камера) с кнопками «Назад», «Сначала», числом шагов и кнопкой ночи в панели. Единственное место, где включается ночь. Состояние в памяти страницы, запись ребёнка не трогает. Обратно в детский вид ведут кнопка «Детский вид» поверх картинки и Esc.",
+      "is": "(C.dbg('state') || '').startsWith('owner')",
+      "switch_rooms": true,
+      "enter": [
+        { "from": "mode.orbit", "how": "«Взрослым» и ответ на вопрос (обходчик вопрос не решает)" },
+        { "from": "mode.orbit", "how": "адрес разработки /castle?view=1", "shortcut": true, "do": [{ "goto": "/castle?view=1", "wait": 2500 }] }
+      ],
+      "exit": [
+        { "to": "mode.orbit", "how": "кнопка «Детский вид» поверх картинки", "do": [{ "click": "owner.child" }] },
+        { "to": "mode.orbit", "how": "Esc", "do": [{ "key": "Escape" }] }
+      ],
+      "controls": ["next", "play", "map"], "objects": [], "locked_until": null
+    },
+    {
+      "id": "menu.pause", "title": "Пауза (книжка; справа сразу настройки)", "kind": "menu", "present": true,
+      "reach": "в прогулке: Esc, кнопка паузы в углу; сама, когда вкладка скрыта, окно потеряло фокус или мышь отпущена",
+      "note": "Мир стоит и затемнён. Слева пункты из src/game/menu.json: «Продолжить», «Карта», «Настройки», «Управление», «Обзор замка», «Выйти в деревню». Справа страница выбранного пункта; сразу открыты настройки (чувствительность, полный экран; остальные появятся, когда их включат задачи T2, T6, T8). На компьютере в прогулке мышь захвачена, поэтому кнопку паузы мышью не нажать: её нажимают, когда захвата нет.",
+      "is": "C.dbg('state') === 'pause.settings'",
+      "enter": [
+        { "from": "walk.*", "how": "Esc", "do": [{ "key": "Escape" }] },
+        { "from": "walk.*", "how": "кнопка паузы в углу экрана", "on": "phone", "do": [{ "click": "pause.button" }] },
+        { "from": "menu.controls", "how": "Esc", "do": [{ "key": "Escape" }] },
+        { "from": "menu.controls", "how": "пункт «Настройки»", "do": [{ "click": "pause.settings" }] },
+        { "from": "menu.map", "how": "Esc", "do": [{ "key": "Escape" }] },
+        { "from": "menu.map", "how": "кнопка «Назад»", "do": [{ "click": "menu.back" }] }
+      ],
+      "exit": [
+        { "to": "walk.last", "how": "«Продолжить»", "do": [{ "click": "pause.resume" }] },
+        { "to": "walk.last", "how": "Esc", "do": [{ "key": "Escape" }] },
+        { "to": "menu.controls", "how": "пункт «Управление»", "do": [{ "click": "pause.controls" }] },
+        { "to": "menu.map", "how": "пункт «Карта»", "do": [{ "click": "pause.map" }] },
+        { "to": "mode.orbit", "how": "пункт «Посмотреть замок»", "do": [{ "click": "pause.overview" }] },
+        { "to": "screen.village", "how": "пункт «Выйти в деревню»", "do": [{ "click": "pause.exit" }] }
+      ],
+      "controls": ["menu"], "objects": [], "locked_until": null
+    },
+    {
+      "id": "menu.settings", "title": "Настройки (со стартового экрана)", "kind": "menu", "present": true,
+      "reach": "стартовый экран, пункт «Настройки»; в паузе те же настройки открыты сразу (menu.pause)",
+      "note": "Список настроек берётся из src/game/settings.json; показываются только те, что уже действуют. Изменение действует сразу и сохраняется.",
+      "is": "C.dbg('state') === 'start.settings'",
+      "enter": [{ "from": "screen.start", "how": "пункт «Настройки»", "do": [{ "click": "start.settings" }] }],
+      "exit": [
+        { "to": "screen.start", "how": "Esc", "do": [{ "key": "Escape" }] },
+        { "to": "screen.start", "how": "кнопка «Назад»", "do": [{ "click": "menu.back" }] }
+      ],
+      "controls": ["start"], "objects": [], "locked_until": null
+    },
+    {
+      "id": "menu.controls", "title": "Управление (список клавиш)", "kind": "menu", "present": true,
+      "reach": "пауза, пункт «Управление»",
+      "note": "Строки берутся из src/game/actions.json: только действия, которые уже есть в игре. На компьютере клавиши латинскими буквами, на телефоне картинка и слова о круге, пальце и кнопках.",
+      "is": "C.dbg('state') === 'pause.controls'",
+      "enter": [{ "from": "menu.pause", "how": "пункт «Управление»", "do": [{ "click": "pause.controls" }] }],
+      "exit": [
+        { "to": "menu.pause", "how": "Esc", "do": [{ "key": "Escape" }] },
+        { "to": "menu.pause", "how": "пункт «Настройки»", "do": [{ "click": "pause.settings" }] }
+      ],
+      "controls": ["menu"], "objects": [], "locked_until": null
+    },
+    {
+      "id": "menu.map", "title": "Карта (план комнат замка в паузе)", "kind": "menu", "present": true,
+      "reach": "пауза, пункт «Карта»",
+      "note": "Пока это план комнат замка (тот, что был в панели прогулки). Кнопка открытой комнаты переносит героя к двери внутри неё и возвращает в игру. «Карту мира» во всю ширину делает T3.",
+      "is": "C.dbg('state') === 'pause.map'",
+      "switch_rooms": true,
+      "enter": [{ "from": "menu.pause", "how": "пункт «Карта»", "do": [{ "click": "pause.map" }] }],
+      "exit": [
+        { "to": "menu.pause", "how": "Esc", "do": [{ "key": "Escape" }] },
+        { "to": "menu.pause", "how": "кнопка «Назад»", "do": [{ "click": "menu.back" }] },
+        { "to": "walk.vestibule", "how": "кнопка комнаты на плане", "shortcut": true, "do": [{ "click": "map.room", "id": "vestibule" }] },
+        { "to": "walk.throne", "how": "кнопка комнаты на плане", "shortcut": true, "do": [{ "click": "map.room", "id": "throne" }] },
+        { "to": "walk.greenhouse", "how": "кнопка комнаты на плане", "shortcut": true, "do": [{ "click": "map.room", "id": "greenhouse" }] },
+        { "to": "walk.tower", "how": "кнопка комнаты на плане", "shortcut": true, "do": [{ "click": "map.room", "id": "tower" }] },
+        { "to": "walk.kitchen", "how": "кнопка комнаты на плане", "shortcut": true, "do": [{ "click": "map.room", "id": "kitchen" }] },
+        { "to": "walk.library", "how": "кнопка комнаты на плане", "shortcut": true, "do": [{ "click": "map.room", "id": "library" }] },
+        { "to": "walk.bedroom", "how": "кнопка комнаты на плане", "shortcut": true, "do": [{ "click": "map.room", "id": "bedroom" }] },
+        { "to": "walk.nest", "how": "кнопка комнаты на плане", "shortcut": true, "do": [{ "click": "map.room", "id": "nest" }] },
+        { "to": "walk.music", "how": "кнопка комнаты на плане", "shortcut": true, "do": [{ "click": "map.room", "id": "music" }] }
+      ],
+      "controls": ["menu"], "objects": [], "locked_until": null
+    },
+    {
+      "id": "walk.village", "title": "Прогулка: деревня", "kind": "place", "place": "world", "present": true,
+      "reach": "стартовый экран, «Играть» (первый раз герой стоит здесь); страница разработки /castle-walk",
+      "note": "Деревня, лесок и замок снаружи в сборке одно место «world»; здесь они разделены по координате z героя. В прогулке игра занимает всё окно; карта замка и обзор замка открываются из паузы.",
+      "is": "C.dbg('state') === 'walk' && !!h && h.place ==='world' && h.z > -12 && !h.sitting",
+      "enter": [
+        { "from": "screen.start", "how": "«Играть» в первый раз (дальше «Продолжить» возвращает туда, где герой был)" },
+        { "from": "walk.forest", "how": "идти по дорожке на юг", "do": [{ "walk": { "spawn": "village", "until": "h.z > -11.5" } }] }
+      ],
+      "exit": [{ "to": "walk.forest", "how": "идти по дорожке на север", "do": [{ "walk": { "door": "entry", "until": "h.z < -13" } }] }],
+      "controls": ["move", "look", "interact", "jump", "pause"],
+      "objects": [],
+      "locked_until": null
+    },
+    {
+      "id": "walk.forest", "title": "Прогулка: мини-лес", "kind": "place", "place": "world", "present": true,
+      "reach": "ходьбой из деревни по дорожке",
+      "is": "C.dbg('state') === 'walk' && !!h && h.place ==='world' && h.z <= -12 && h.z > -24 && !h.sitting",
+      "enter": [
+        { "from": "walk.village", "how": "идти по дорожке на север", "do": [{ "walk": { "door": "entry", "until": "h.z < -13" } }] },
+        { "from": "walk.castle", "how": "идти по дорожке на юг", "do": [{ "walk": { "spawn": "village", "until": "h.z > -23" } }] }
+      ],
+      "exit": [
+        { "to": "walk.castle", "how": "идти по дорожке на север, к мосту", "do": [{ "walk": { "door": "entry", "until": "h.z < -25" } }] },
+        { "to": "walk.village", "how": "идти по дорожке на юг", "do": [{ "walk": { "spawn": "village", "until": "h.z > -11.5" } }] }
+      ],
+      "controls": ["move", "look", "interact", "jump", "pause"],
+      "objects": [
+        { "id": "bench.0", "kind": "seat", "verb": "сесть" },
+        { "id": "bench.1", "kind": "seat", "verb": "сесть" }
+      ],
+      "locked_until": null
+    },
+    {
+      "id": "walk.castle", "title": "Прогулка: замок снаружи (мост, ворота, двор)", "kind": "place", "place": "world", "present": true,
+      "reach": "ходьбой из леска; страница разработки /castle-walk?place=world&by=entry",
+      "is": "C.dbg('state') === 'walk' && !!h && h.place ==='world' && h.z <= -24 && !h.sitting",
+      "enter": [
+        { "from": "walk.forest", "how": "идти по дорожке на север, к мосту", "do": [{ "walk": { "door": "entry", "until": "h.z < -25" } }] },
+        { "from": "walk.vestibule", "how": "входная дверь вестибюля (юг)", "do": [{ "door": "entry" }] }
+      ],
+      "exit": [
+        { "to": "walk.vestibule", "how": "дверь замка во дворе", "do": [{ "door": "entry" }] },
+        { "to": "walk.forest", "how": "идти по дорожке на юг", "do": [{ "walk": { "spawn": "village", "until": "h.z > -23" } }] }
+      ],
+      "controls": ["move", "look", "interact", "jump", "pause"],
+      "objects": [],
+      "locked_until": "moat"
+    },
+    {
+      "id": "walk.vestibule", "title": "Вестибюль", "kind": "place", "room": "vestibule", "present": true,
+      "reach": "дверь замка во дворе; карта замка в прогулке; страница разработки /castle-walk?place=vestibule&by=entry",
+      "is": "C.dbg('state') === 'walk' && !!h && h.place ==='vestibule' && !h.sitting",
+      "enter": [{ "from": "walk.castle", "how": "дверь замка во дворе", "do": [{ "door": "entry" }] }],
+      "exit": [
+        { "to": "walk.throne", "how": "портал на севере, под галереей", "do": [{ "door": "portal" }] },
+        { "to": "walk.kitchen", "how": "дверь в западной нише", "do": [{ "door": "niche-west" }] },
+        { "to": "walk.library", "how": "дверь в восточной нише", "do": [{ "door": "niche-east" }] },
+        { "to": "walk.bedroom", "how": "лестница на галерею, дверь на западе", "do": [{ "door": "gallery-west" }] },
+        { "to": "walk.nest", "how": "лестница на галерею, дверь в северной стене", "do": [{ "door": "gallery-nest" }] },
+        { "to": "walk.music", "how": "лестница на галерею, дверь на востоке", "do": [{ "door": "gallery-east" }] },
+        { "to": "walk.castle", "how": "входная дверь на юге", "do": [{ "door": "entry" }] }
+      ],
+      "controls": ["move", "look", "interact", "jump", "pause"],
+      "objects": [],
+      "locked_until": "vestibule"
+    },
+    {
+      "id": "walk.throne", "title": "Тронный зал", "kind": "place", "room": "throne", "present": true, "reload": true,
+      "reach": "портал вестибюля; карта замка в прогулке; страница разработки /castle-walk?place=throne&by=portal",
+      "is": "C.dbg('state') === 'walk' && !!h && h.place ==='throne' && !h.sitting",
+      "enter": [{ "from": "walk.vestibule", "how": "портал на севере вестибюля", "do": [{ "door": "portal" }] }],
+      "exit": [
+        { "to": "walk.greenhouse", "how": "дверь в западном зале", "do": [{ "door": "hall-west" }] },
+        { "to": "walk.tower", "how": "дверь в восточном зале", "do": [{ "door": "hall-east" }] },
+        { "to": "walk.vestibule", "how": "портал на юге", "do": [{ "door": "portal" }] }
+      ],
+      "controls": ["move", "look", "interact", "jump", "pause"],
+      "objects": [
+        { "id": "chest", "kind": "chest", "verb": "открыть" },
+        { "id": "throne", "kind": "seat", "verb": "сесть" },
+        { "id": "chair-west", "kind": "seat", "verb": "сесть" },
+        { "id": "chair-east", "kind": "seat", "verb": "сесть" },
+        { "id": "bench-south-west", "kind": "seat", "verb": "сесть" },
+        { "id": "bench-south-east", "kind": "seat", "verb": "сесть" },
+        { "id": "bench-west-north", "kind": "seat", "verb": "сесть" },
+        { "id": "bench-west-south", "kind": "seat", "verb": "сесть" },
+        { "id": "bench-east-north", "kind": "seat", "verb": "сесть" },
+        { "id": "bench-east-south", "kind": "seat", "verb": "сесть" }
+      ],
+      "locked_until": "hall-roof"
+    },
+    {
+      "id": "walk.greenhouse", "title": "Оранжерея", "kind": "place", "room": "greenhouse", "present": true,
+      "reach": "дверь в западном зале тронного; карта замка в прогулке; /castle-walk?place=greenhouse&by=hall-west",
+      "is": "C.dbg('state') === 'walk' && !!h && h.place ==='greenhouse' && !h.sitting",
+      "enter": [{ "from": "walk.throne", "how": "дверь в западном зале тронного", "do": [{ "door": "hall-west" }] }],
+      "exit": [{ "to": "walk.throne", "how": "дверь на востоке", "do": [{ "door": "hall-west" }] }],
+      "controls": ["move", "look", "interact", "jump", "pause"],
+      "objects": [
+        { "id": "chest", "kind": "chest", "verb": "открыть" },
+        { "id": "bench-north", "kind": "seat", "verb": "сесть" },
+        { "id": "bench-south", "kind": "seat", "verb": "сесть" },
+        { "id": "chair-north", "kind": "seat", "verb": "сесть" },
+        { "id": "chair-south", "kind": "seat", "verb": "сесть" }
+      ],
+      "locked_until": "passages и пристройка greenhouse; печать hall-west"
+    },
+    {
+      "id": "walk.tower", "title": "Башня астронома", "kind": "place", "room": "tower", "present": true,
+      "reach": "дверь в восточном зале тронного; карта замка в прогулке; /castle-walk?place=tower&by=hall-east",
+      "is": "C.dbg('state') === 'walk' && !!h && h.place ==='tower' && !h.sitting",
+      "enter": [{ "from": "walk.throne", "how": "дверь в восточном зале тронного", "do": [{ "door": "hall-east" }] }],
+      "exit": [{ "to": "walk.throne", "how": "дверь на западе", "do": [{ "door": "hall-east" }] }],
+      "controls": ["move", "look", "interact", "jump", "pause"],
+      "objects": [
+        { "id": "chest", "kind": "chest", "verb": "открыть" },
+        { "id": "stool", "kind": "seat", "verb": "сесть" },
+        { "id": "armchair", "kind": "seat", "verb": "сесть" },
+        { "id": "chair", "kind": "seat", "verb": "сесть" }
+      ],
+      "locked_until": "passages и пристройка tower; печать hall-east"
+    },
+    {
+      "id": "walk.kitchen", "title": "Кухня", "kind": "place", "room": "kitchen", "present": true,
+      "reach": "дверь в западной нише вестибюля; карта замка в прогулке; /castle-walk?place=kitchen&by=niche-west",
+      "is": "C.dbg('state') === 'walk' && !!h && h.place ==='kitchen' && !h.sitting",
+      "enter": [{ "from": "walk.vestibule", "how": "дверь в западной нише", "do": [{ "door": "niche-west" }] }],
+      "exit": [{ "to": "walk.vestibule", "how": "дверь на востоке", "do": [{ "door": "niche-west" }] }],
+      "controls": ["move", "look", "interact", "jump", "pause"],
+      "objects": [
+        { "id": "chest", "kind": "chest", "verb": "открыть" },
+        { "id": "chair-north-0", "kind": "seat", "verb": "сесть" },
+        { "id": "chair-north-1", "kind": "seat", "verb": "сесть" },
+        { "id": "chair-north-2", "kind": "seat", "verb": "сесть" },
+        { "id": "chair-south-0", "kind": "seat", "verb": "сесть" },
+        { "id": "chair-south-1", "kind": "seat", "verb": "сесть" },
+        { "id": "chair-south-2", "kind": "seat", "verb": "сесть" },
+        { "id": "bench", "kind": "seat", "verb": "сесть" }
+      ],
+      "locked_until": "kitchen; печать niche-west"
+    },
+    {
+      "id": "walk.library", "title": "Библиотека", "kind": "place", "room": "library", "present": true,
+      "reach": "дверь в восточной нише вестибюля; карта замка в прогулке; /castle-walk?place=library&by=niche-east",
+      "is": "C.dbg('state') === 'walk' && !!h && h.place ==='library' && !h.sitting",
+      "enter": [{ "from": "walk.vestibule", "how": "дверь в восточной нише", "do": [{ "door": "niche-east" }] }],
+      "exit": [{ "to": "walk.vestibule", "how": "дверь на западе", "do": [{ "door": "niche-east" }] }],
+      "controls": ["move", "look", "interact", "jump", "pause"],
+      "objects": [
+        { "id": "chest", "kind": "chest", "verb": "открыть" },
+        { "id": "chair-north-west", "kind": "seat", "verb": "сесть" },
+        { "id": "chair-north-east", "kind": "seat", "verb": "сесть" },
+        { "id": "chair-south-west", "kind": "seat", "verb": "сесть" },
+        { "id": "chair-south-east", "kind": "seat", "verb": "сесть" },
+        { "id": "window-seat", "kind": "seat", "verb": "сесть" },
+        { "id": "sofa", "kind": "seat", "verb": "сесть" },
+        { "id": "armchair", "kind": "seat", "verb": "сесть" }
+      ],
+      "locked_until": "library; печать niche-east"
+    },
+    {
+      "id": "walk.bedroom", "title": "Спальня", "kind": "place", "room": "bedroom", "present": true,
+      "reach": "галерея вестибюля, дверь на западе; карта замка в прогулке; /castle-walk?place=bedroom&by=gallery-west",
+      "is": "C.dbg('state') === 'walk' && !!h && h.place ==='bedroom' && !h.sitting",
+      "enter": [{ "from": "walk.vestibule", "how": "галерея вестибюля, дверь на западе", "do": [{ "door": "gallery-west" }] }],
+      "exit": [{ "to": "walk.vestibule", "how": "дверь на юге", "do": [{ "door": "gallery-west" }] }],
+      "controls": ["move", "look", "interact", "jump", "pause"],
+      "objects": [
+        { "id": "chest", "kind": "chest", "verb": "открыть" },
+        { "id": "desk-chair", "kind": "seat", "verb": "сесть" },
+        { "id": "window-seat", "kind": "seat", "verb": "сесть" },
+        { "id": "armchair", "kind": "seat", "verb": "сесть" }
+      ],
+      "locked_until": "tower-bedroom"
+    },
+    {
+      "id": "walk.nest", "title": "Гнездо дракона (площадка на башне)", "kind": "place", "room": "nest", "present": true,
+      "reach": "галерея вестибюля, дверь в северной стене; карта замка в прогулке; /castle-walk?place=nest&by=gallery-nest",
+      "is": "C.dbg('state') === 'walk' && !!h && h.place ==='nest' && !h.sitting",
+      "enter": [{ "from": "walk.vestibule", "how": "галерея вестибюля, дверь в северной стене рядом с большой картиной", "do": [{ "door": "gallery-nest" }] }],
+      "exit": [{ "to": "walk.vestibule", "how": "дверь башенки", "do": [{ "door": "gallery-nest" }] }],
+      "controls": ["move", "look", "interact", "jump", "pause"],
+      "objects": [],
+      "locked_until": "dragon-top"
+    },
+    {
+      "id": "walk.music", "title": "Музыкальная", "kind": "place", "room": "music", "present": true,
+      "reach": "галерея вестибюля, дверь на востоке; карта замка в прогулке; /castle-walk?place=music&by=gallery-east",
+      "is": "C.dbg('state') === 'walk' && !!h && h.place ==='music' && !h.sitting",
+      "enter": [{ "from": "walk.vestibule", "how": "галерея вестибюля, дверь на востоке", "do": [{ "door": "gallery-east" }] }],
+      "exit": [{ "to": "walk.vestibule", "how": "дверь на западе", "do": [{ "door": "gallery-east" }] }],
+      "controls": ["move", "look", "interact", "jump", "pause"],
+      "objects": [
+        { "id": "chest", "kind": "chest", "verb": "открыть" },
+        { "id": "piano-bench", "kind": "seat", "verb": "сесть" },
+        { "id": "harp-stool", "kind": "seat", "verb": "сесть" },
+        { "id": "sofa", "kind": "seat", "verb": "сесть" },
+        { "id": "armchair", "kind": "seat", "verb": "сесть" }
+      ],
+      "locked_until": "tower-music"
+    },
+    {
+      "id": "action.sit", "title": "Сидит", "kind": "action", "present": true,
+      "reach": "в прогулке подойти к сиденью ближе трёх блоков и нажать F или кнопку «Сесть» на экране, либо нажать на сиденье",
+      "note": "Герой переносится на сиденье и смотрит туда, куда смотрит сиденье. Тела героя нет, вид от первого лица. Пробел больше не встаёт: он отдан прыжку (T2).",
+      "is": "C.dbg('state') === 'action'",
+      "enter": [{ "from": "walk.*", "how": "F или кнопка «Сесть» на экране рядом с сиденьем, либо нажатие на сиденье" }],
+      "exit": [
+        { "to": "back", "how": "кнопка «Встать» на экране" },
+        { "to": "back", "how": "F или Esc (в настоящем браузере при захваченной мыши Esc сначала отпускает мышь и открывает паузу)" },
+        { "to": "back", "how": "любая клавиша движения" }
+      ],
+      "controls": ["look", "interact", "pause"], "objects": [], "locked_until": null
+    },
+    {
+      "id": "action.chest", "title": "Открывает сундук", "kind": "action", "present": false,
+      "reach": "нет как состояния: «Открыть» срабатывает сразу, комната получает убранство, закрыть нельзя, содержимое не показывается",
+      "enter": [], "exit": [], "controls": [], "objects": [], "locked_until": null
+    },
+    {
+      "id": "action.telescope", "title": "Смотрит в телескоп", "kind": "action", "present": false,
+      "reach": "нет: телескоп в башне не действует",
+      "enter": [], "exit": [], "controls": [], "objects": [], "locked_until": null
+    },
+    {
+      "id": "action.picture", "title": "Смотрит картину", "kind": "action", "present": false,
+      "reach": "нет: картины над дверями не действуют",
+      "enter": [], "exit": [], "controls": [], "objects": [], "locked_until": null
+    }
+  ],
+  "dev_pages_note": "Страницы только для разработки (в сборке ведут на главную). Игроку не видны, в обход не входят.",
+  "dev_pages": [
+    { "address": "/castle-walk", "what": "прогулка без панели: ?place=<комната|world>&by=<дверь>&stages=<0..20>&annexes=<список|all>&done=<0|1>&evening=<0|1>&still=<0|1>&empty=<0|1>" },
+    { "address": "/castle-gallery", "what": "комнаты по одной с четырьмя камерами облёта: ?room=&view=main|door|near|top&evening=&set=&finds=&spin=" },
+    { "address": "/castle-outer", "what": "замок снаружи по стадиям: ?stage=&annexes=&camera=&night=&grow=" },
+    { "address": "/castle-site", "what": "площадка, лесок и дорожка" },
+    { "address": "/castle-dragon", "what": "дракон и его позы" },
+    { "address": "/castle-unlock", "what": "открытия: печати, сундуки, находки" },
+    { "address": "/castle?view=1&at=<n>&steps=<n>&night=1&dragon=nest|meadow&still=1", "what": "страница замка во взрослом виде с заданного шага" }
+  ]
+}

@@ -9,7 +9,14 @@
     <meta property="og:title" content="Блочная математика" />
   </head>
   <body>
-    <div id="root"></div>
+    <!-- what stands on the page until the app is brought, so the page is never empty: three squares, no words (the language is not known yet); the app takes their place when it is drawn -->
+    <div id="root">
+      <div data-boot role="status" aria-busy="true" style="position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; background: #edecdb">
+        <span style="width: 16px; height: 16px; background: #ee8aa0"></span>
+        <span style="width: 16px; height: 16px; background: #6bb1ad"></span>
+        <span style="width: 16px; height: 16px; background: #ee8aa0"></span>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

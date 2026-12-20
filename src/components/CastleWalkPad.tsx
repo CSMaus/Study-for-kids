@@ -1,49 +1,45 @@
-import { useEffect, useRef, useState } from "react";
-import type { KeyboardEvent, PointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { PointerEvent } from "react";
 import { Button } from "@kit/index";
+import { GameKey } from "@kit/components/game-menu";
 import { WalkPad } from "@kit/components/walk-pad";
 import { lineText } from "@/explain/texts";
 import type { Controls } from "@/castle/walk/driver";
+import type { WalkAct } from "@/castle/walk/WalkView";
+import { ACTIONS, actionOfKey, axesOf, isEnabled, keyLabel, labelsOf } from "@/game/actions";
+import { STICK_RUN } from "@/castle/walk/tuning";
+import { isLocked, isTouch, lockPointer } from "@/lib/castleGame";
 import { TAP_PIXELS } from "@/world/cameraMove";
 
 /**
- * the controls of the walk through the castle. `CastleWalkSurface` lies over the picture: it hears the keys when it has the focus (W, A, S, D or the arrows walk, Q and E turn, Space or Escape
- * stands up), takes the look from a mouse dragged with the left button or a finger dragged anywhere that is not the circle, and says where a short press fell; `CastleWalkStick` is the circle under the
- * left thumb; `CastleWalkFog` is the screen of a door; `CastleWalkSay` the line over the picture. `CastleWalkPad` is the row of buttons of the panel: sit, stand, open. they write the numbers of a
- * `Control` that the walk's driver reads once a frame, and keep nothing of the walk. the words are the approved ones, `castle/walk`.
+ * the controls of the walk through the castle. `CastleWalkSurface` lies over the picture: it hears the keys of the actions (src/game/actions.json: the keys that walk and turn, the key of
+ * action) on the window, whatever element has the focus, so a button that was pressed never takes the keys away; it takes the look from a mouse that was taken (no button held), from a mouse
+ * dragged with the left button or a finger dragged anywhere that is not the circle, and says where a short press fell; `CastleWalkStick` is the circle under the left thumb; `CastleWalkFog` is
+ * the screen of a door; `CastleWalkSay` the line over the picture. `CastleWalkPad` is the row of buttons over the picture: sit, stand, open. they write the numbers of a `Control` that the walk's
+ * driver reads once a frame, and keep nothing of the walk. the words are the approved ones, `castle/walk`.
  */
 
-const say = (id: string): string => lineText("castle/walk", id);
+const say = (id: string, values?: Record<string, string>): string => lineText("castle/walk", id, values);
 
-/** the keys that walk, by their place on the keyboard and not by the letter, so a Russian or Korean layout walks as well */
-const AXES: Readonly<Record<string, readonly ["forward" | "right" | "turn", 1 | -1]>> = {
-  KeyW: ["forward", 1],
-  ArrowUp: ["forward", 1],
-  KeyS: ["forward", -1],
-  ArrowDown: ["forward", -1],
-  KeyD: ["right", 1],
-  ArrowRight: ["right", 1],
-  KeyA: ["right", -1],
-  ArrowLeft: ["right", -1],
-  KeyE: ["turn", 1],
-  KeyQ: ["turn", -1],
-};
-const STAND_KEYS: readonly string[] = ["Space", "Escape"];
 /** how far into the circle the finger must be to walk, as a part of its radius */
 const DEAD_ZONE = 0.15;
 
-/** the controls of the line of the keys held: the sum of the keys on each axis */
-function holdKeys(control: Controls, held: ReadonlySet<string>): void {
-  const sum = { forward: 0, right: 0, turn: 0 };
-  for (const code of held) {
-    const axis = AXES[code];
-    if (axis) sum[axis[0]] += axis[1];
-  }
-  control.keys(sum.forward, sum.right, sum.turn);
-}
+/** the wheel: this much of its turn is one notch of the camera's distance, and no more than this many notches are taken from one turn; and this many pixels of two fingers are one notch */
+const WHEEL_NOTCH = 120;
+const WHEEL_MOST = 3;
+const PINCH_NOTCH = 40;
 
-/** whether this screen is touched (a coarse pointer): the hint then speaks of the circle and the finger */
-const touched = (): boolean => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
+/** the middle of the picture, where a mouse that was taken points */
+const MIDDLE = { nx: 0, ny: 0 };
+
+/** the letters of the keys that walk, as the screen shows them */
+const walkKeys = (): string => {
+  const move = ACTIONS.find((a) => a.id === "move");
+  return move ? labelsOf(move).filter((label) => /^[A-Z]$/.test(label)).join(", ") : "";
+};
+
+/** whether a key was pressed in a place where text is typed or a value is set by the keys: the game leaves those keys alone */
+const typing = (target: EventTarget | null): boolean => target instanceof HTMLElement && (target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
 
 let hinted = false;
 
@@ -51,53 +47,130 @@ export type SurfaceProps = {
   control: Controls;
   /** a short press: where it fell on the picture, each from -1 (left, bottom) to 1 (right, top) */
   onTap: (nx: number, ny: number) => void;
-  /** the walk is entered: the surface takes the focus */
-  focused?: boolean;
+  /** the keys and the mouse lead the child now (the walk is not under a menu); true on a page that has no menu */
+  active?: boolean;
+  /** how much a move of the mouse or the finger turns the look: 1 is the walk's own measure */
+  sensitivity?: number;
+  /** the page has a game with its own Escape; with none, Escape stands the child up here */
+  inGame?: boolean;
+  /** the key of action was pressed */
+  onAct?: () => void;
+  /** the key that changes the view was pressed */
+  onView?: () => void;
   /** the name of the picture for a reader of the screen */
   label?: string;
   /** where a mouse is on the picture (each from -1 to 1), or null when it left it: for the light frame of what can be touched */
   onPointer?: (at: { nx: number; ny: number } | null) => void;
 };
 
-export function CastleWalkSurface({ control, onTap, focused = true, label, onPointer }: SurfaceProps) {
+export function CastleWalkSurface({ control, onTap, active = true, sensitivity = 1, inGame = false, onAct, onView, label, onPointer }: SurfaceProps) {
   const ref = useRef<HTMLDivElement>(null);
-  const held = useRef(new Set<string>());
   const press = useRef<{ id: number; x: number; y: number; from: { x: number; y: number }; far: boolean } | null>(null);
   const [hint, setHint] = useState(!hinted);
+  const now = useRef({ control, sensitivity, onAct, onView, onPointer, inGame });
+  /** the fingers that are down on the picture: two of them pinch (the camera comes nearer and goes farther), and the look stands meanwhile */
+  const fingers = useRef(new Map<number, { x: number; y: number }>());
 
   useEffect(() => {
-    if (focused) ref.current?.focus({ preventScroll: true });
-  }, [focused]);
+    now.current = { control, sensitivity, onAct, onView, onPointer, inGame };
+  });
 
-  const used = () => {
+  /* the wheel: the camera goes farther from the hero and comes nearer (heard here and not as a prop, so the page does not scroll under it) */
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !active || !isEnabled("zoom")) return;
+    const wheel = (e: WheelEvent) => {
+      e.preventDefault();
+      now.current.control.zoom(Math.max(-WHEEL_MOST, Math.min(WHEEL_MOST, e.deltaY / WHEEL_NOTCH)));
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, [active]);
+
+  const used = useCallback(() => {
     hinted = true;
     setHint(false);
-  };
-  const down = (e: KeyboardEvent) => {
-    if (STAND_KEYS.includes(e.code)) {
-      control.stand();
-      e.preventDefault();
-    } else if (AXES[e.code] && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      held.current.add(e.code);
-      holdKeys(control, held.current);
-      e.preventDefault();
-    } else return;
-    used();
-  };
-  const up = (e: KeyboardEvent) => {
-    held.current.delete(e.code);
-    holdKeys(control, held.current);
-  };
-  const lose = () => {
-    held.current.clear();
-    holdKeys(control, held.current);
-  };
+  }, []);
 
+  /* the keys: heard on the window while the child is led, so they do not depend on what has the focus */
+  useEffect(() => {
+    if (!active) return;
+    const held = new Set<string>();
+    const tell = () => {
+      const sum = axesOf(held);
+      now.current.control.keys(sum.forward, sum.right, sum.turn);
+      now.current.control.run([...held].some((code) => actionOfKey(code)?.action.id === "run"), "key");
+    };
+    const down = (e: KeyboardEvent) => {
+      if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      const found = actionOfKey(e.code);
+      if (found?.key.axis || found?.action.id === "run") {
+        held.add(e.code);
+        tell();
+      } else if (found?.action.id === "jump") {
+        if (!e.repeat) now.current.control.jump(true);
+      } else if (found?.action.id === "view") {
+        if (!e.repeat) now.current.onView?.();
+      } else if (found?.action.id === "interact") {
+        if (!e.repeat) now.current.onAct?.();
+      } else if (e.code === "Escape" && !now.current.inGame) now.current.control.stand();
+      else return;
+      e.preventDefault();
+      used();
+    };
+    const up = (e: KeyboardEvent) => {
+      if (held.delete(e.code)) tell();
+      if (actionOfKey(e.code)?.action.id === "jump") now.current.control.jump(false);
+    };
+    const lose = () => {
+      held.clear();
+      tell();
+      now.current.control.jump(false);
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", lose);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", lose);
+      lose();
+    };
+  }, [active, used]);
+
+  /* the mouse that was taken: it turns the look with no button held, and points at the middle of the picture */
+  useEffect(() => {
+    if (!active) return;
+    const move = (e: MouseEvent) => {
+      if (!isLocked()) return;
+      now.current.control.look(e.movementX * now.current.sensitivity, e.movementY * now.current.sensitivity);
+    };
+    const change = () => now.current.onPointer?.(isLocked() ? MIDDLE : null);
+    document.addEventListener("mousemove", move);
+    document.addEventListener("pointerlockchange", change);
+    if (isLocked()) change();
+    return () => {
+      document.removeEventListener("mousemove", move);
+      document.removeEventListener("pointerlockchange", change);
+    };
+  }, [active]);
+
+  const spread = (): number | null => {
+    const [a, b] = [...fingers.current.values()];
+    return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : null;
+  };
   const pressDown = (e: PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
+    if (e.pointerType !== "mouse") fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    // a second finger: the two pinch, and the first is no longer a look nor a tap
+    if (fingers.current.size > 1) {
+      if (press.current) press.current.far = true;
+      return;
+    }
     press.current = { id: e.pointerId, x: e.clientX, y: e.clientY, from: { x: e.clientX, y: e.clientY }, far: false };
-    ref.current?.focus({ preventScroll: true });
+    // a press on the picture takes the mouse again when it was let go (a browser gives it only to a press)
+    if (inGame && active && e.pointerType === "mouse") lockPointer();
     used();
   };
   const where = (e: PointerEvent<HTMLDivElement>) => {
@@ -106,14 +179,29 @@ export function CastleWalkSurface({ control, onTap, focused = true, label, onPoi
   };
   const pressMove = (e: PointerEvent<HTMLDivElement>) => {
     where(e);
+    const finger = fingers.current.get(e.pointerId);
+    if (finger && fingers.current.size > 1) {
+      const before = spread();
+      finger.x = e.clientX;
+      finger.y = e.clientY;
+      const after = spread();
+      // fingers brought together bring the camera nearer
+      if (before !== null && after !== null && isEnabled("zoom")) control.zoom((after - before) / PINCH_NOTCH);
+      return;
+    }
+    if (finger) {
+      finger.x = e.clientX;
+      finger.y = e.clientY;
+    }
     const p = press.current;
     if (!p || p.id !== e.pointerId) return;
-    control.look(e.clientX - p.x, e.clientY - p.y);
+    control.look((e.clientX - p.x) * sensitivity, (e.clientY - p.y) * sensitivity);
     p.x = e.clientX;
     p.y = e.clientY;
     if (Math.hypot(e.clientX - p.from.x, e.clientY - p.from.y) >= TAP_PIXELS) p.far = true;
   };
   const pressUp = (e: PointerEvent<HTMLDivElement>) => {
+    fingers.current.delete(e.pointerId);
     const p = press.current;
     if (!p || p.id !== e.pointerId) return;
     press.current = null;
@@ -129,18 +217,18 @@ export function CastleWalkSurface({ control, onTap, focused = true, label, onPoi
         ref={ref as never}
         tabIndex={0}
         role="application"
-        aria-label={label ?? say(touched() ? "walk.hint.touch" : "walk.hint.keys")}
-        onKeyDown={down}
-        onKeyUp={up}
-        onBlur={lose}
+        aria-label={label ?? (isTouch() ? say("walk.hint.touch") : say("walk.hint.keys", { keys: walkKeys() }))}
         onPointerDown={pressDown}
         onPointerMove={pressMove}
         onPointerUp={pressUp}
-        onPointerCancel={() => (press.current = null)}
+        onPointerCancel={(e) => {
+          fingers.current.delete(e.pointerId);
+          press.current = null;
+        }}
         onPointerLeave={() => onPointer?.(null)}
         onContextMenu={(e) => e.preventDefault()}
       />
-      {hint ? <WalkPad part="hint">{say(touched() ? "walk.hint.touch" : "walk.hint.keys")}</WalkPad> : null}
+      {hint ? <WalkPad part="hint">{isTouch() ? say("walk.hint.touch") : say("walk.hint.keys", { keys: walkKeys() })}</WalkPad> : null}
     </>
   );
 }
@@ -163,13 +251,17 @@ export function CastleWalkStick({ control }: { control: Controls }) {
       y /= length;
     }
     setAt([x, y]);
-    const live = Math.hypot(x, y) >= DEAD_ZONE;
+    const push = Math.hypot(x, y);
+    const live = push >= DEAD_ZONE;
+    // pushed to its edge, the circle runs
     control.stick(live ? -y : 0, live ? x : 0);
+    control.run(isEnabled("run") && push >= STICK_RUN, "stick");
   };
   const release = () => {
     hold.current = null;
     setAt([0, 0]);
     control.stick(0, 0);
+    control.run(false, "stick");
   };
 
   return (
@@ -186,6 +278,29 @@ export function CastleWalkStick({ control }: { control: Controls }) {
       onPointerCancel={release}
     >
       <WalkPad part="knob" x={at[0]} y={at[1]} />
+    </WalkPad>
+  );
+}
+
+/** the button of the jump under the right thumb, on a screen that is touched: while it is held the hero jumps again as it lands; nothing when the game has no jump */
+export function CastleWalkJump({ control }: { control: Controls }) {
+  if (!isEnabled("jump")) return null;
+  const up = () => control.jump(false);
+  return (
+    <WalkPad
+      part="jump"
+      role="button"
+      tabIndex={-1}
+      data-walk="jump"
+      aria-label={lineText("castle/game", "action.jump")}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        control.jump(true);
+      }}
+      onPointerUp={up}
+      onPointerCancel={up}
+    >
+      {lineText("castle/game", "action.jump")}
     </WalkPad>
   );
 }
@@ -217,23 +332,35 @@ export type PadProps = {
   onSit: () => void;
   onStand: () => void;
   onOpen: () => void;
+  /** what the key of action does now: its button shows the key (on a screen with keys, in the game) */
+  act?: WalkAct | null;
+  /** the key is shown: the page has the game, and the screen has keys */
+  keyed?: boolean;
 };
 
-/** the row of buttons of the panel: stand up when sitting, else sit when a seat is near, and open when a chest is near; each at least a finger wide */
-export function CastleWalkPad({ sitting, canSit, canOpen, onSit, onStand, onOpen }: PadProps) {
+/**
+ * the row of buttons over the picture: stand up when sitting, else sit when a seat is near, and open when a chest is near; each at least a finger wide. the button that the key of action
+ * presses now shows the key, by its name in the list of actions.
+ */
+export function CastleWalkPad({ sitting, canSit, canOpen, onSit, onStand, onOpen, act = null, keyed = false }: PadProps) {
+  const label = keyed ? keyLabel("interact") : null;
+  const cap = (what: WalkAct) => (label && act === what ? <GameKey>{label}</GameKey> : null);
   return (
     <WalkPad part="pad">
       {sitting ? (
         <Button variant="outline" data-walk="stand" onClick={onStand}>
+          {cap("stand")}
           {say("walk.stand")}
         </Button>
       ) : canSit ? (
         <Button variant="outline" data-walk="sit" onClick={onSit}>
+          {cap("sit")}
           {say("walk.sit")}
         </Button>
       ) : null}
       {canOpen ? (
         <Button variant="outline" data-walk="open" onClick={onOpen}>
+          {cap("open")}
           {say("walk.open")}
         </Button>
       ) : null}

@@ -11,6 +11,8 @@ import { EJECT_REACH, STEP_MOST_LENGTH } from "./tuning";
 export type Stand = { x: number; z: number; floor: number };
 
 const NEAR_ENOUGH = 1e-6;
+/** a move is slid along an axis when its part along that axis is at least this share of its part along the other (a move within some 17 degrees of head on is not a slide: it goes round a corner) */
+const SLIDE_LEAST = 0.3;
 /** the height a thing may be above or below a surface and still be touched from it, and the most cells a free area may have and not be called a pocket */
 const TOUCH_HIGH = 1.2;
 const POCKET_MOST = 4;
@@ -66,8 +68,8 @@ function neighbour(c: Cells, n: number, surface: number, m: number): number | nu
   return s;
 }
 
-/** the nodes reached from a place by steps to the eight neighbours; empty when the place itself is not free */
-export function reach(c: Cells, from: Stand): Set<number> {
+/** the nodes reached from a place by steps to the eight neighbours; empty when the place itself is not free. with `most`, the search ends as soon as more than that many are found (the question "is this a pocket" needs no more) */
+export function reach(c: Cells, from: Stand, most = Infinity): Set<number> {
   const seen = new Set<number>();
   const n0 = cellOf(c, from.x, from.z);
   if (n0 < 0) return seen;
@@ -76,7 +78,7 @@ export function reach(c: Cells, from: Stand): Set<number> {
   const first = nodeOf(c, n0, s0);
   seen.add(first);
   const stack = [first];
-  while (stack.length > 0) {
+  while (stack.length > 0 && seen.size <= most) {
     const node = stack.pop() as number;
     const n = cellOfNode(node);
     const s = surfaceOfNode(c, node);
@@ -231,11 +233,109 @@ export function slide(c: Cells, at: Stand, dx: number, dz: number): number {
   for (let k = 0; k < parts; k++) {
     const x0 = at.x;
     const z0 = at.z;
-    if (!stepTo(c, at, x0 + ax, z0 + az) && !stepTo(c, at, x0 + ax, z0) && !stepTo(c, at, x0, z0 + az)) continue;
+    // whole; then along each axis the move has a real part of (a wall met at an angle is slid along); then round a corner met head on; then along what little is left of an axis
+    const alongX = Math.abs(ax) > Math.abs(az) * SLIDE_LEAST;
+    const alongZ = Math.abs(az) > Math.abs(ax) * SLIDE_LEAST;
+    const went =
+      stepTo(c, at, x0 + ax, z0 + az) ||
+      alongWall(c, at, ax, az) ||
+      (alongX && stepTo(c, at, x0 + ax, z0)) ||
+      (alongZ && stepTo(c, at, x0, z0 + az)) ||
+      (!alongX && ax !== 0 && stepTo(c, at, x0 + ax, z0)) ||
+      (!alongZ && az !== 0 && stepTo(c, at, x0, z0 + az));
+    if (!went) continue;
     gone += Math.hypot(at.x - x0, at.z - z0);
   }
   return gone;
 }
+
+/** how many cells round the walker are asked for what stops it, and the least share of a step that is still a slide along it (less is a walk straight into it: the walker stands) */
+const WALL_SPAN = 4;
+const WALL_LEAST = 0.15;
+/** how many steps of the grid ahead the way along a wall is looked for, and how much along the wall a cell must lie to be gone to (the cosine of the angle) */
+const WALL_STEPS = 3;
+const WALL_ALONG = 0.3;
+
+/**
+ * a walker stopped by a wall that runs along neither axis (the wall of a round room, the edge of a round floor, a thing set at an angle: in the grid they are stairs of cells) slides along
+ * it: the way into the wall is taken from the cells round the walker that it cannot go to, and the step is the part of the move that lies across that way. the two tries along the axes
+ * stop in every notch of such a stair when the move leans against it. the class this closes: sliding along what stops the walker at any angle. the answer is whether it moved
+ */
+function alongWall(c: Cells, at: Stand, ax: number, az: number): boolean {
+  const here = cellOf(c, at.x, at.z);
+  if (here < 0) return false;
+  const i = here % c.w;
+  const j = (here - i) / c.w;
+  let nx = 0;
+  let nz = 0;
+  for (let di = -WALL_SPAN; di <= WALL_SPAN; di++) {
+    for (let dj = -WALL_SPAN; dj <= WALL_SPAN; dj++) {
+      if (di === 0 && dj === 0) continue;
+      const a = i + di;
+      const b = j + dj;
+      const open = a >= 0 && b >= 0 && a < c.w && b < c.h && surfaceFrom(c, b * c.w + a, at.floor) !== null;
+      if (open) continue;
+      // a cell that stops it pulls the way into the wall toward itself, the nearer the more
+      const far = di * di + dj * dj;
+      nx += di / far;
+      nz += dj / far;
+    }
+  }
+  const n = Math.hypot(nx, nz);
+  const length = Math.hypot(ax, az);
+  if (n === 0 || length === 0) return false;
+  const tx = -nz / n;
+  const tz = nx / n;
+  const along = ax * tx + az * tz;
+  if (Math.abs(along) < length * WALL_LEAST) return false;
+  // along a wall that is straight the step is the part of the move that lies along it, and no slower
+  if (stepTo(c, at, at.x + tx * along, at.z + tz * along)) return true;
+  // the way along the wall, to the side the move leans to
+  const sx = tx * Math.sign(along);
+  const sz = tz * Math.sign(along);
+  // the cells it can come to in a few steps of the grid: the one that lies most along the wall from where it stands is where it goes, by the first cell of the way there. so it goes
+  // round the riser of a stair of cells, and round the corner of a thing, by the cells that are free
+  const first = new Map<number, number>([[here, -1]]);
+  let ring: { n: number; s: number }[] = [{ n: here, s: at.floor }];
+  let best = -1;
+  let bestScore = WALL_ALONG;
+  for (let depth = 0; depth < WALL_STEPS; depth++) {
+    const next: { n: number; s: number }[] = [];
+    for (const from of ring) {
+      const fi = from.n % c.w;
+      const fj = (from.n - fi) / c.w;
+      for (let di = -1; di <= 1; di++) {
+        for (let dj = -1; dj <= 1; dj++) {
+          const a = fi + di;
+          const b = fj + dj;
+          if ((di === 0 && dj === 0) || a < 0 || b < 0 || a >= c.w || b >= c.h) continue;
+          const m = b * c.w + a;
+          if (first.has(m)) continue;
+          const s = neighbour(c, from.n, from.s, m);
+          if (s === null) continue;
+          first.set(m, from.n === here ? m : (first.get(from.n) as number));
+          next.push({ n: m, s });
+          const vx = centreX(c, m) - at.x;
+          const vz = centreZ(c, m) - at.z;
+          const score = (vx * sx + vz * sz) / Math.hypot(vx, vz);
+          if (score > bestScore) {
+            bestScore = score;
+            best = m;
+          }
+        }
+      }
+    }
+    ring = next;
+  }
+  if (best < 0) return false;
+  const hop = first.get(best) as number;
+  const hx = centreX(c, hop) - at.x;
+  const hz = centreZ(c, hop) - at.z;
+  const far = Math.hypot(hx, hz);
+  const step = Math.min(far, Math.abs(along));
+  return far > 0 && stepTo(c, at, at.x + (hx / far) * step, at.z + (hz / far) * step);
+}
+
 
 /** the nearest free place for a walker that stands in a taken cell: the middle of the nearest free cell within `reach`, or null when there is none that near */
 export function nearestFree(c: Cells, at: Stand, reach: number = EJECT_REACH): Stand | null {

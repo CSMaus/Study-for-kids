@@ -70,8 +70,8 @@ export type Stage = {
   camera: THREE.PerspectiveCamera;
   pixelRatioMax: number;
   raw: boolean;
-  /** the canvas it may listen to (its own controls), and the call that asks for one drawing */
-  attach(canvas: HTMLCanvasElement, redraw: () => void): void;
+  /** the canvas it may listen to (its own controls), the call that asks for one drawing, and the renderer of the page, for a stage that sends things to the screen ahead of the frame that shows them */
+  attach(canvas: HTMLCanvasElement, redraw: () => void, renderer?: THREE.WebGLRenderer): void;
   resize(width: number, height: number): void;
   /** true when something moves, so the frame is drawn though nothing else changed */
   advance(tick: Tick): boolean;

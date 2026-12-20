@@ -4,8 +4,11 @@
 // with STEPS=1 and the address of a lesson or a house (/topics/<topic>/lesson, /topics/<topic>/house/<a|b>) the page is scanned
 // at every state of its walk: each step before the answer, with the hint open and after the right answer (answered by the
 // engine of the page, or by trying 0 to 60: walk.mjs), and the page of the end. the first line then counts all violations.
+import { refuseWindowed } from "./browser.mjs";
 import { PORT, READ_STEP, answersOf, press, solve, startScript } from "./walk.mjs";
 
+// only a browser with no window is spoken to (scripts/browser/browser.mjs)
+await refuseWindowed(PORT);
 const base = `http://127.0.0.1:${PORT}`;
 const mode = process.env.MODE || "light";
 const walking = process.env.STEPS === "1";

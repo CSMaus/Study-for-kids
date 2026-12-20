@@ -91,14 +91,53 @@ export function registerJoin(name: string, join: Join): void {
   joins.set(name, join);
 }
 
-/** the progress in the browser and the progress of this tab as one: every name of either, joined where both have it */
-export function joinProgress(stored: Progress, mine: Progress): Progress {
+/**
+ * whether two values of a record say the same: the same numbers, texts and flags under the same names, whatever objects hold them (what a record keeps is what JSON keeps, so a field that
+ * is undefined is a field that is not there). the order of the names does not count.
+ */
+export function sameContent(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  const listA = Array.isArray(a);
+  if (listA !== Array.isArray(b)) return false;
+  if (listA) {
+    const other = b as unknown[];
+    return a.length === other.length && a.every((value, i) => sameContent(value, other[i]));
+  }
+  const one = a as Record<string, unknown>;
+  const two = b as Record<string, unknown>;
+  let count = 0;
+  for (const key in one) {
+    if (one[key] === undefined) continue;
+    count++;
+    if (!sameContent(one[key], two[key])) return false;
+  }
+  for (const key in two) if (two[key] !== undefined) count--;
+  return count === 0;
+}
+
+/**
+ * the progress in the browser and the progress of this tab as one: every name of either, joined where both have it.
+ *
+ * a write of one record reads all of them back from the browser and joins each, and a join makes a new object even of two equal records. whoever reads a record from the store is told it
+ * changed when its object is another one, so a record that says what it said stays the very object that is `held` (the progress the tab holds: `mine` on a write, the tab's own when another
+ * tab's record comes in), for every name and whatever its join gives; and a progress in which nothing changed is `held` itself. the place of the hero kept every little while is then a
+ * change of the record of the game and of no other.
+ */
+export function joinProgress(stored: Progress, mine: Progress, held: Progress = mine): Progress {
   const out: Progress = { ...stored };
   for (const [name, value] of Object.entries(mine)) {
     const join = joins.get(name);
     out[name] = join && name in stored ? join(stored[name], value) : value;
   }
-  return out;
+  let same = true;
+  let count = 0;
+  for (const name of Object.keys(out)) {
+    count++;
+    if (name in held && sameContent(out[name], held[name])) out[name] = held[name];
+    else same = false;
+  }
+  return same && count === Object.keys(held).length ? held : out;
 }
 
 /**
@@ -128,15 +167,21 @@ export const useStore = create<State>()((set, get) => ({
   ...loadStored(),
   setLang: (lang) => {
     set({ settings: { ...get().settings, lang } });
-    set({ progress: keep(get()) });
+    const progress = keep(get());
+    if (progress !== get().progress) set({ progress });
   },
   setReducedMotion: (reducedMotion) => {
     set({ settings: { ...get().settings, reducedMotion } });
-    set({ progress: keep(get()) });
+    const progress = keep(get());
+    if (progress !== get().progress) set({ progress });
   },
   setProgress: (name, value) => {
-    set({ progress: { ...get().progress, [name]: value } });
-    set({ progress: keep(get()) });
+    const before = get().progress;
+    // a record given again as it is (another object that says the same) is the record the tab holds, itself: whoever reads it is not told of a change
+    const mine = name in before && sameContent(before[name], value) ? before : { ...before, [name]: value };
+    const progress = keep({ ...get(), progress: mine });
+    // one telling for one write, and none when the write changed nothing of what the tab holds
+    if (progress !== before) set({ progress });
   },
   resetProgress: () => {
     set({ progress: {} });
@@ -154,9 +199,12 @@ export const useStore = create<State>()((set, get) => ({
  * and is taken as it is.
  */
 export function takeStored(incoming: Stored): void {
-  const { progress } = useStore.getState();
+  const { progress, settings } = useStore.getState();
   const reset = Object.keys(incoming.progress).length === 0;
-  useStore.setState({ settings: incoming.settings, progress: reset ? {} : joinProgress(progress, incoming.progress) });
+  // what the other tab wrote is mostly what this tab holds already: a record and the settings that say the same stay the very objects, so only the readers of what did change are told
+  const next = reset ? (Object.keys(progress).length === 0 ? progress : {}) : joinProgress(progress, incoming.progress, progress);
+  const set = sameContent(settings, incoming.settings) ? settings : incoming.settings;
+  if (next !== progress || set !== settings) useStore.setState({ settings: set, progress: next });
 }
 
 // the other tab's write arrives here: the record is taken up at once, so what this tab writes next is written over it, never instead of it
