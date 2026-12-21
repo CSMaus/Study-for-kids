@@ -45,8 +45,8 @@ describe("The river in the walk", () => {
     }
   });
 
-  it("has two bridges, each a floor at most a step up that is walked from one bank to the other without leaving it", () => {
-    expect(bridges.map((b) => b.name)).toEqual(["path", "wood"]);
+  it("has three bridges, each a floor at most a step up that is walked from one bank to the other without leaving it", () => {
+    expect(bridges.map((b) => b.name)).toEqual(["path", "wood", "camp"]);
     for (const b of bridges) {
       const x = (b.deck.x0 + b.deck.x1) / 2;
       const south = settle(empty.cells, x, b.deck.z1 + 1, 0, 1) as Stand;
@@ -93,6 +93,8 @@ describe("The river in the walk", () => {
       }
     }
   });
+
+  // the way over the camp's bridge through its gate is checked with the camp's fence in the picture: src/lib/campYard.test.ts (the castle's code does not read the app's lib)
 
   it("is named on the small map, with its banks and its bridges, and so is the village", () => {
     expect(groundAt(empty, -11, -23)).toBe("river");

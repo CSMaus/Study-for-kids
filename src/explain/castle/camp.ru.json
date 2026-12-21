@@ -1,0 +1,30 @@
+{
+  "lines": {
+    "prompt.board": "Выбрать тренировку",
+    "prompt.build": "Тренировка: строительство",
+    "prompt.feed": "Покормить зверей — скоро",
+    "prompt.battle": "Сражение — скоро",
+    "choice.title": "Тренировки",
+    "card.build": "Строительство",
+    "card.build.note": "Строим по шагам и считаем кубики",
+    "card.feed": "Покормить зверей",
+    "card.feed.note": "Делим угощение зайчикам и котикам",
+    "card.battle": "Сражение",
+    "card.battle.note": "Атакуем макеты магией",
+    "soon": "скоро",
+    "build.title": "Строительство",
+    "example.addition": "+",
+    "example.subtraction": "−",
+    "example.multiplication": "×",
+    "example.division": ":",
+    "kind.addition": "Сложение",
+    "kind.subtraction": "Вычитание",
+    "kind.multiplication": "Умножение",
+    "kind.division": "Деление",
+    "done.title": "Тренировка пройдена!",
+    "done.text": "Можно выбрать другой пример",
+    "back": "Назад",
+    "done.back": "Вернуться в лагерь",
+    "close": "Закрыть"
+  }
+}

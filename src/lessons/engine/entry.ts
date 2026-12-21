@@ -4,7 +4,9 @@ import type { Entry, Expr, Op, Slot } from "./types";
 // question mark, and the number that fills the mark must be the number the step asks for. the signs are the
 // marks of arithmetic, which no language owns.
 
-const apply = (op: Op, a: number, b: number): number => (op === "+" ? a + b : op === "−" ? a - b : a * b);
+// a quotient that is not whole (or a division by nought) is no whole number, and an entry with it is refused by the
+// check of whole numbers below and never holds against a whole answer
+const apply = (op: Op, a: number, b: number): number => (op === "+" ? a + b : op === "−" ? a - b : op === ":" ? a / b : a * b);
 
 /** the number that goes in the question mark of an entry, or null when it has not exactly one mark or no whole number fits */
 export function solveEntry(entry: Entry): number | null {
@@ -20,12 +22,16 @@ export function solveEntry(entry: Entry): number | null {
     if (op === "·") {
       if (right === 0 || result % right !== 0) return null;
       value = result / right;
-    } else value = op === "+" ? result - right : result + right;
+    } else value = op === "+" ? result - right : op === ":" ? result * right : result + right;
   } else if (right === "?" && left !== "?") {
     // left op ? = result
     if (op === "·") {
       if (left === 0 || result % left !== 0) return null;
       value = result / left;
+    } else if (op === ":") {
+      // left : ? = result
+      if (result === 0 || left % result !== 0) return null;
+      value = left / result;
     } else value = op === "+" ? result - left : left - result;
   } else return null;
   return Number.isSafeInteger(value) ? value : null;

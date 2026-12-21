@@ -3,16 +3,29 @@ import { SIGN } from "@/castle/outer/site/data";
 import type { Progress } from "@/lessons/engine";
 import { HOUSE_WHICH, PLOTS, layoutOf, siteSizeOf, type HouseWhich } from "@/lessons/topics/plots";
 import { SIGN_OUT } from "@/world/vocabulary";
+import { CAMP_SPOTS } from "./campYard";
 
 /**
  * the signs of the world the hero can come up to in the walk (the signs on posts): the sign in front of each site of the village, whose task builds the house of that site, and the sign of
  * the castle, whose task builds the next step of the castle. the places are the ones the pictures are drawn at: a site's sign stands in front of its plot (world/vocabulary.ts), the castle's
  * in the middle of the future hall (castle/outer/site/data.ts). the castle's sign goes when the hall is built, so the castle is also asked for on the road in front of its gate.
  */
-export type WorldSign = { kind: "castle"; id: string; x: number; z: number; reach: number } | { kind: "house"; id: string; plot: string; which: HouseWhich; x: number; z: number; reach: number };
+export type WorldSign =
+  | { kind: "castle"; id: string; x: number; z: number; reach: number }
+  | { kind: "house"; id: string; plot: string; which: HouseWhich; x: number; z: number; reach: number }
+  | { kind: "camp"; id: `camp.${CampStation}`; station: CampStation; x: number; z: number; reach: number };
 
-/** how near the hero stands to a sign to read it, in blocks: by a sign of a site, by the sign of the castle (it is large), on the road at the gate */
-export const SIGN_REACH = { house: 2.6, castle: 4.5, gate: 5 } as const;
+/**
+ * the places of the training camp the hero walks up to (docs/KIDS-TRAINING.md, 1.3): the board by the gate, which opens the window that chooses a training; the building plot, which begins
+ * the building training at once; the trough of the feeding and the dummies of the battles, which are not open yet
+ */
+export const CAMP_STATIONS = ["board", "build", "feed", "battle"] as const;
+export type CampStation = (typeof CAMP_STATIONS)[number];
+/** the trainings of the camp that can be played now; the others are shown closed, with "soon" */
+export const CAMP_OPEN: readonly CampStation[] = ["board", "build"];
+
+/** how near the hero stands to a sign to read it, in blocks: by a sign of a site, by the sign of the castle (it is large), on the road at the gate, at a place of the camp */
+export const SIGN_REACH = { house: 2.6, castle: 4.5, gate: 5, camp: 2.6 } as const;
 /** how far south of the gate the place on the road is where the castle is asked for (past the moat) */
 const GATE_ROAD = 13;
 
@@ -29,6 +42,10 @@ export function signsOf(progress: Progress): WorldSign[] {
   signs.push({ kind: "castle", id: "castle.sign", x: sx, z: sz, reach: SIGN_REACH.castle });
   const [gx, gz] = toWorld(0, GATE_OFFSET_Z + GATE_ROAD);
   signs.push({ kind: "castle", id: "castle.gate", x: gx, z: gz, reach: SIGN_REACH.gate });
+  for (const station of CAMP_STATIONS) {
+    const [x, z] = CAMP_SPOTS[station];
+    signs.push({ kind: "camp", id: `camp.${station}`, station, x, z, reach: SIGN_REACH.camp });
+  }
   return signs;
 }
 

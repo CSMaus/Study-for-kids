@@ -6,7 +6,7 @@ import { GROUND_TOP, describe, yardOf, type Picture } from "@/world/vocabulary";
 import { YARD_MARGIN } from "@/world/wander";
 import { castleOf } from "../outer/castle/assemble";
 import { TY, type PartId } from "../outer/castle/data";
-import { BANK, BENCH, FOOTPRINT, LANTERN, RIVER, WORLD_SEED } from "../outer/site/data";
+import { BANK, BENCH, CAMP_GROUND, FOOTPRINT, LANTERN, RIVER, WORLD_SEED } from "../outer/site/data";
 import { riverGround } from "../outer/site/river";
 import { lifted, standing } from "../outer/site/marks";
 import { sitePlan } from "../outer/site/scatter";
@@ -193,9 +193,12 @@ const PLATFORM_ZONE: Zone = { x0: -PLATFORM_HALF - HALF_BLOCK, x1: PLATFORM_HALF
 /** how far round its sand the yard of the sandbox is still the sandbox: its rim, its flowers and the cats that sit by it */
 const SAND_ROUND = 2.5;
 
-/** the grounds of the world that have a name on the small map: the yard of the sandbox (where the village's picture has sand), the river with its banks and bridges, the village's platform */
+/**
+ * the grounds of the world that have a name on the small map: the training camp (its yard with the fence round it; first, so where it touches the river's bank inside the fence it is the camp that is named), the yard of
+ * the sandbox (where the village's picture has sand), the river with its banks and bridges, the village's platform
+ */
 function groundsOf(picture: Picture): Ground[] {
-  const out: Ground[] = [];
+  const out: Ground[] = [{ name: "camp", zone: CAMP_GROUND }];
   const sand = describe(picture).items.flatMap((item) => (item.kind === "box" && item.material === "sand" ? [item] : []));
   if (sand.length > 0) {
     const edge = (axis: 0 | 2, side: -1 | 1): number => side * Math.max(...sand.map((b) => side * b.at[axis] + b.size[axis] / 2)) + side * SAND_ROUND;

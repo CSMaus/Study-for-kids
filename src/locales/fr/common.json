@@ -145,7 +145,8 @@
       "names": {
         "addition": "addition",
         "subtraction": "soustraction",
-        "multiplication": "multiplication"
+        "multiplication": "multiplication",
+        "division": "division"
       },
       "lesson": "Leçon : {{topic}}",
       "houseA": "Maison de la leçon : {{topic}}",
@@ -163,7 +164,8 @@
         "pairs": "Compléments à dix",
         "add": "Addition en passant la dizaine",
         "sub": "Soustraction en passant la dizaine",
-        "mult": "Multiplication"
+        "mult": "Multiplication",
+        "div": "Division"
       },
       "splits": "Décompositions des nombres",
       "met": "Rencontrés",

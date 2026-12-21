@@ -53,12 +53,12 @@ export type Place = {
   signs?: readonly SignSpot[];
   /** what the grid was made from: the checks hold the walk against these, which are not the grid */
   solids: readonly Solid[];
-  /** the grounds of the place that have a name of their own on the small map (the village, the sandbox, the river); the first that holds the hero is the one named. a place that has none leaves this out */
+  /** the grounds of the place that have a name of their own on the small map (the training camp, the village, the sandbox, the river); the first that holds the hero is the one named. a place that has none leaves this out */
   grounds?: readonly Ground[];
 };
 
 /** the names of the grounds of the world outside; the ground that has none is the castle's */
-export const GROUND_NAMES = ["village", "sandbox", "river"] as const;
+export const GROUND_NAMES = ["village", "sandbox", "river", "camp"] as const;
 export type GroundName = (typeof GROUND_NAMES)[number];
 export type Ground = { name: GroundName; zone: Zone };
 

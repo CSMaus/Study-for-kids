@@ -17,6 +17,8 @@ export type WorldProps = {
   reducedMotion: boolean;
   /** each new number brings the camera back to its home place */
   resetCamera?: number;
+  /** when the world is first shown the camera flies in to its home (a training begins) instead of standing there at once; with less motion it stands there at once */
+  flyIn?: boolean;
   animals?: AnimalMode;
   /** the name of the picture for a screen reader */
   label?: string;
@@ -51,7 +53,7 @@ const NO_GUESTS: readonly Guest[] = [];
  * right button and two fingers move the world, the wheel and a pinch zoom. the number that brings the camera home comes
  * from the page through `CameraControlContext`; the canvas takes the focus, so its keys (arrows, Q and E, plus and minus) can be pressed.
  */
-export function World({ picture, camera, night, reducedMotion, resetCamera = 0, animals = "walk", label, onTap, onHover, highlight, anchors, onAnchors, guests = NO_GUESTS, driver = null, stage = null, lens = null }: WorldProps) {
+export function World({ picture, camera, night, reducedMotion, resetCamera = 0, flyIn = false, animals = "walk", label, onTap, onHover, highlight, anchors, onAnchors, guests = NO_GUESTS, driver = null, stage = null, lens = null }: WorldProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<WorldView | null>(null);
   const { playing } = useStoryPlaying(canvas);
@@ -119,6 +121,12 @@ export function World({ picture, camera, night, reducedMotion, resetCamera = 0, 
   useEffect(() => {
     view.current?.setPicture(JSON.parse(signature) as Picture);
   }, [signature]);
+
+  // the fly-in is asked once, when the world is first shown: after the camera and the picture are set, so it flies to the home of the picture. the first value is the one that counts
+  const flies = useRef(flyIn && !reducedMotion);
+  useEffect(() => {
+    if (flies.current) view.current?.flyIn();
+  }, []);
 
   // the guests, the driver and the stage are made by the page and handed over; they are put in the view once it is made
   useEffect(() => {

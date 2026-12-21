@@ -18,12 +18,19 @@ import type { Stored } from "@/lib/store";
 
 const finished = (lesson: ReturnType<typeof buildLesson>): Run => ({ ...start(lesson), step: lesson.steps.length, phase: "finished" });
 
+/**
+ * the topics added after the table of `KS3` was shown (the training of division of the camp): the table must never change,
+ * so their names are written whole, and the measures for the record below are of the topics of the table
+ */
+const AFTER_KS3 = new Set(["division"]);
+const KS3_TOPICS = TOPIC_IDS.filter((topic) => !AFTER_KS3.has(topic));
+
 /** a store in which every lesson and every house of the app was finished at the given seeds, with the account that goes with it, and a sandbox */
-function playedStore(seeds: readonly number[], day = "2026-12-01", withSandbox = false): Stored {
+function playedStore(seeds: readonly number[], day = "2026-12-01", withSandbox = false, topics: readonly string[] = KS3_TOPICS): Stored {
   let lessons: Lessons = { version: 1, open: {}, done: {} };
   let account: Account = emptyAccount();
   for (const seed of seeds) {
-    for (const topic of TOPIC_IDS) {
+    for (const topic of topics) {
       const lesson = buildLesson(TOPICS[topic].lesson, seed);
       lessons = keep(lessons, occasionKey(`${topic}/lesson`, seed), lesson, finished(lesson), day);
       account = learn(account, lesson, finished(lesson));
@@ -323,9 +330,12 @@ describe("KS3: the save written in binary", () => {
   it("has a table that covers what the app has now: the lessons, the houses, and the beginnings of the examples and of the facts", () => {
     const names = new Set(NAMES_KS3);
     expect(names.size).toBe(NAMES_KS3.length);
-    for (const topic of TOPIC_IDS) expect(names.has(`${topic}/lesson`), topic).toBe(true);
+    // a topic added after the table (AFTER_KS3) is written whole until a new mark brings a longer table, and the test
+    // "writes a name that is not in the table whole" holds that this works; the one below holds that division goes round
+    const topics = KS3_TOPICS;
+    for (const topic of topics) expect(names.has(`${topic}/lesson`), topic).toBe(true);
     for (const topic of Object.keys(HOUSES)) for (const which of ["a", "b"]) expect(names.has(`${topic}/house/${which}`), `${topic} ${which}`).toBe(true);
-    const specs = [...TOPIC_IDS.map((t) => TOPICS[t].lesson), ...Object.values(HOUSES).flatMap((h) => [h.a, h.b])];
+    const specs = [...topics.map((t) => TOPICS[t].lesson), ...Object.values(HOUSES).flatMap((h) => [h.a, h.b])];
     let seen = 0;
     for (const spec of specs) {
       for (const kind of Object.values(spec.kinds)) {
@@ -354,6 +364,13 @@ describe("KS3: the save written in binary", () => {
     expect(JSON.stringify(read)).toBe(JSON.stringify(save));
     expect(Object.keys(read.study.done)).toContain("newtopic/lesson?7");
     expect(Object.keys(read.study.tally.splits)).toEqual(["5=2+3", "weird", "05=2+3"]);
+  });
+
+  it("goes round for every topic of the app, the ones added after the table (written whole) with them", () => {
+    const save = buildSave(playedStore([1, 2], "2026-12-01", false, TOPIC_IDS), "0123456789abcdef", "2026-12-17");
+    const read = okOf(readSave(binaryCode(save, false)));
+    expect(JSON.stringify(read)).toBe(JSON.stringify(save));
+    for (const topic of AFTER_KS3) expect(Object.keys(read.study.done).some((key) => key.startsWith(`${topic}/lesson`)), topic).toBe(true);
   });
 
   it("carries every setting and the sandbox: language, less motion, each tool of the camera, a sandbox of any shape", () => {

@@ -1,0 +1,30 @@
+{
+  "lines": {
+    "prompt.board": "훈련 고르기",
+    "prompt.build": "훈련: 건축",
+    "prompt.feed": "동물 먹이 주기 — 곧",
+    "prompt.battle": "전투 — 곧",
+    "choice.title": "훈련",
+    "card.build": "건축",
+    "card.build.note": "차근차근 짓고 블록을 세어요",
+    "card.feed": "동물 먹이 주기",
+    "card.feed.note": "토끼와 고양이에게 간식을 나눠 줘요",
+    "card.battle": "전투",
+    "card.battle.note": "마법으로 허수아비를 공격해요",
+    "soon": "곧",
+    "build.title": "건축",
+    "example.addition": "+",
+    "example.subtraction": "−",
+    "example.multiplication": "×",
+    "example.division": ":",
+    "kind.addition": "덧셈",
+    "kind.subtraction": "뺄셈",
+    "kind.multiplication": "곱셈",
+    "kind.division": "나눗셈",
+    "done.title": "훈련 완료!",
+    "done.text": "다른 예시를 골라도 돼요",
+    "back": "뒤로",
+    "done.back": "캠프로 돌아가기",
+    "close": "닫기"
+  }
+}

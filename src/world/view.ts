@@ -53,6 +53,9 @@ const FRAME_CAP = 0.05;
 /** how fast the camera goes to its new home, as the share of the way it goes in a second (it takes about a second to arrive) */
 const CAMERA_EASE = 4;
 const CAMERA_ARRIVED = 0.02;
+/** the fly-in of the camera when a training begins: it starts turned this far round what it looks at (radians), this many times as far from it, and eases home from there */
+const FLY_IN = { turn: 0.9, back: 1.8 } as const;
+const UP = new THREE.Vector3(0, 1, 0);
 const STAR_SIZE = 3;
 const BADGE_CANVAS = 128;
 const BADGE_RADIUS = 58;
@@ -95,6 +98,8 @@ export type WorldView = {
   setAnchors(list: readonly Anchor[]): void;
   setPicture(picture: Picture): void;
   setCamera(name: CameraName, reset?: boolean): void;
+  /** the camera flies to its home from farther off and turned round it (a training begins); while another leads the camera it stays as it is */
+  flyIn(): void;
   setNight(goal: boolean | null): void;
   setAnimals(mode: AnimalMode): void;
   setHighlight(highlight: Highlight | null): void;
@@ -947,6 +952,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   const sizeNow = () => ({ w: canvas.clientWidth || 1, h: canvas.clientHeight || 1 });
   /** where the camera is going when it moves to its home by easing: its place and what it looks at */
   let goal: { position: THREE.Vector3; target: THREE.Vector3 } | null = null;
+  /** the camera is flying in (flyIn): until it arrives, a new home (the size of the window, the dialogue beside the picture) is flown to as well, not jumped to */
+  let flying = false;
   const goHome = (ease = false) => {
     const { w, h } = sizeNow();
     // the lesson and the house keep what is done clear of the panel of tools, which lies along the bottom of a wide page and down the right edge of a narrow one
@@ -962,7 +969,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       goal = null;
       return;
     }
-    if (ease) {
+    if (ease || flying) {
       goal = { position: new THREE.Vector3(...pose.position), target: new THREE.Vector3(...pose.target) };
       return;
     }
@@ -981,6 +988,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       camera.position.copy(goal.position);
       controls.target.copy(goal.target);
       goal = null;
+      flying = false;
     }
     controls.update();
     dirty = true;
@@ -988,6 +996,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   controls.addEventListener("start", () => {
     home = false;
     goal = null;
+    flying = false;
   });
   goHome();
 
@@ -1454,6 +1463,19 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     setCamera(next, reset = true) {
       name = next;
       if (reset || home) goHome();
+      dirty = true;
+    },
+    flyIn() {
+      if (driver !== null) return;
+      // the home is stood at first, to know where it is; then the camera is put off and turned round it, and flies there
+      flying = false;
+      goHome();
+      const to = { position: camera.position.clone(), target: controls.target.clone() };
+      const from = to.position.clone().sub(to.target).applyAxisAngle(UP, FLY_IN.turn).multiplyScalar(FLY_IN.back).add(to.target);
+      camera.position.copy(from);
+      controls.update();
+      goal = to;
+      flying = true;
       dirty = true;
     },
     setNight(goalNight) {

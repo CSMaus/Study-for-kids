@@ -9,6 +9,7 @@ import { emptyProgress } from "@/lessons/engine";
 import { villagePicture } from "@/lessons/topics/plots";
 import { PLATFORM_HALF } from "@/world/layout";
 import { GROUND_TOP, describe as itemsOf, extentOf, type Picture } from "@/world/vocabulary";
+import { campYard } from "./campYard";
 import { SANDBOX_MATERIALS, SEEDS, blocksLeft, emptySandbox, sandboxPicture, seedsLeft } from "./sandbox";
 import { SANDBOX_YARD, sandboxYard, walkVillage, yardSandbox } from "./sandboxYard";
 
@@ -25,7 +26,8 @@ describe("The yard of the sandbox", () => {
       const village = villagePicture(progress, undefined, night);
       const walked = walkVillage(progress, night);
       expect(walked.slice(0, village.length)).toEqual(village);
-      expect(walked.slice(village.length)).toEqual(yard);
+      // the sandbox's yard, then the training camp's (src/lib/campYard.ts)
+      expect(walked.slice(village.length)).toEqual([...yard, ...campYard()]);
       expect(village.some((word) => word.word === "build" && word.parts.some((p) => p.kind === "box" && p.material === "sand"))).toBe(false);
     }
   });

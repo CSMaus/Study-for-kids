@@ -67,7 +67,14 @@ export const BANK = 1;
 export const BRIDGES: readonly { name: string; x: Vec2; z: Vec2 }[] = [
   { name: "path", x: [-12, -10], z: [-25, -21] },
   { name: "wood", x: [-27, -26], z: [-25, -21] },
+  // to the training camp (src/lib/campYard.ts): over the east stretch of the river, landing at the camp's gate
+  { name: "camp", x: [21, 23], z: [-27, -23] },
 ];
+/** the yard of the training camp (src/lib/campYard.ts) in whole blocks of the world: its fence runs half a block outside, and the site keeps everything it scatters off the ground it takes */
+export const CAMP_YARD = { x: [18, 27] as Vec2, z: [-44, -28] as Vec2 } as const;
+/** how far round its yard the camp takes the ground: the half block to its fence and the fence's posts */
+const CAMP_ROUND = 0.75;
+export const CAMP_GROUND: Rect = { x0: CAMP_YARD.x[0] - CAMP_ROUND, x1: CAMP_YARD.x[1] + CAMP_ROUND, z0: CAMP_YARD.z[0] - CAMP_ROUND, z1: CAMP_YARD.z[1] + CAMP_ROUND };
 /**
  * a bridge: the top of its deck above the ground (a step the walk climbs), how thick a board is and how deep (a gap is left between two), how far a board reaches past the deck at each
  * side; the posts of the rails (three at each side: at the two edges of the water and in the middle) and the two rails between them, by the height of their middles and their thickness
@@ -75,16 +82,18 @@ export const BRIDGES: readonly { name: string; x: Vec2; z: Vec2 }[] = [
 export const BRIDGE = { top: 0.3, thick: 0.2, board: 0.92, over: 0.08, post: [0.2, 1.2, 0.2] as Vec3, rails: [0.62, 1.08] as readonly number[], rail: 0.1 } as const;
 
 /** the kinds of things that stand on the ground of the site, and how far apart two of them are kept (the gap between their boxes on the ground; the second of a pair is looked up in the first's row, else the first in the second's) */
-export type Kind = "tree" | "bush" | "bloom" | "bench" | "lantern" | "path" | "water" | "bridge";
+export type Kind = "tree" | "bush" | "bloom" | "bench" | "lantern" | "path" | "water" | "bridge" | "camp";
 export const GAPS: Readonly<Record<Kind, Partial<Record<Kind, number>>>> = {
-  tree: { tree: 0, bush: 0.4, bloom: 0.4, bench: 1, lantern: 1, path: 2, water: BANK, bridge: 2 },
-  bush: { bush: 1.2, bloom: 0.3, bench: 0.6, lantern: 0.6, path: 1, water: BANK, bridge: 1 },
-  bloom: { bloom: 0.6, bench: 0.4, lantern: 0.4, path: 0.5, water: BANK, bridge: 0.5 },
-  bench: { bench: 3, lantern: 0.8, path: 0.6, water: BANK, bridge: 0.6 },
-  lantern: { lantern: 3, path: 0.4, water: BANK, bridge: 0.4 },
+  tree: { tree: 0, bush: 0.4, bloom: 0.4, bench: 1, lantern: 1, path: 2, water: BANK, bridge: 2, camp: 2 },
+  bush: { bush: 1.2, bloom: 0.3, bench: 0.6, lantern: 0.6, path: 1, water: BANK, bridge: 1, camp: 1 },
+  bloom: { bloom: 0.6, bench: 0.4, lantern: 0.4, path: 0.5, water: BANK, bridge: 0.5, camp: 0.3 },
+  bench: { bench: 3, lantern: 0.8, path: 0.6, water: BANK, bridge: 0.6, camp: 1 },
+  lantern: { lantern: 3, path: 0.4, water: BANK, bridge: 0.4, camp: 1 },
   path: {},
   water: {},
   bridge: {},
+  // the training camp (src/lib/campYard.ts): its fenced yard, which nothing of the site stands in
+  camp: {},
 };
 /**
  * how far from the middle of its cell a thing stands on the ground: a tree's trunk, a bush, a flower, a lantern. the gaps above are from these, so "not nearer than two blocks to the

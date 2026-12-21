@@ -7,7 +7,7 @@ import { WorldFrame } from "@/components/WorldFrame";
 import { lineText } from "@/explain/texts";
 import { occasionKey } from "@/lessons/engine";
 import type { LessonSpec, View } from "@/lessons/engine";
-import { topicOf } from "@/lessons/topics";
+import { HOUSES, topicOf } from "@/lessons/topics";
 import type { Topic } from "@/lessons/topics";
 import { useReducedMotion } from "@/lib/motion";
 import { frameAnchors, pictureOf } from "@/lib/picture";
@@ -52,11 +52,14 @@ function TopicLesson({ topic, found, seed }: { topic: string; found: Topic; seed
       renderWorld={world}
       finish={
         <>
-          <Button asChild>
-            <Link to="/topics/$topic/house/$which" params={{ topic, which: "a" }}>
-              {t("task.toHouse")}
-            </Link>
-          </Button>
+          {/* a training without a house in the village (division) has no way to one */}
+          {HOUSES[topic] ? (
+            <Button asChild>
+              <Link to="/topics/$topic/house/$which" params={{ topic, which: "a" }}>
+                {t("task.toHouse")}
+              </Link>
+            </Button>
+          ) : null}
           <Button variant="outline" asChild>
             <Link to="/topics/$topic" params={{ topic }}>
               {t("nav.topic")}

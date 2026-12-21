@@ -1,0 +1,30 @@
+{
+  "lines": {
+    "prompt.board": "Choisir un entraînement",
+    "prompt.build": "Entraînement : construction",
+    "prompt.feed": "Nourrir les animaux — bientôt",
+    "prompt.battle": "Combat — bientôt",
+    "choice.title": "Entraînements",
+    "card.build": "Construction",
+    "card.build.note": "On construit pas à pas et on compte les cubes",
+    "card.feed": "Nourrir les animaux",
+    "card.feed.note": "On partage les friandises entre les lapins et les chats",
+    "card.battle": "Combat",
+    "card.battle.note": "On attaque les mannequins avec la magie",
+    "soon": "bientôt",
+    "build.title": "Construction",
+    "example.addition": "+",
+    "example.subtraction": "−",
+    "example.multiplication": "×",
+    "example.division": ":",
+    "kind.addition": "Addition",
+    "kind.subtraction": "Soustraction",
+    "kind.multiplication": "Multiplication",
+    "kind.division": "Division",
+    "done.title": "Entraînement réussi !",
+    "done.text": "Tu peux choisir un autre exemple",
+    "back": "Retour",
+    "done.back": "Retour au camp",
+    "close": "Fermer"
+  }
+}

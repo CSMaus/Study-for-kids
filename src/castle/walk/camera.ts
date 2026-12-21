@@ -1,6 +1,6 @@
 import type { Solid, Vec3 } from "../types";
 import type { Place } from "./place";
-import { CAMERA_FIRST_AT, CAMERA_LEAST, CAMERA_LOW, CAMERA_MARGIN, CAMERA_PIVOT, CAMERA_PIVOT_SEATED, CAMERA_RETURN, CAMERA_SIDE, CAMERA_THIRD_AT, CAMERA_UNDER } from "./tuning";
+import { CAMERA_FIRST_AT, CAMERA_FOLLOW_DELAY, CAMERA_FOLLOW_MOST, CAMERA_FOLLOW_RATE, CAMERA_FOLLOW_WITHIN, CAMERA_LEAST, CAMERA_LOW, CAMERA_MARGIN, CAMERA_PIVOT, CAMERA_PIVOT_SEATED, CAMERA_RETURN, CAMERA_SIDE, CAMERA_THIRD_AT, CAMERA_UNDER } from "./tuning";
 import { aheadOf, bodyOf, eyeOf, rightOf, type Walker } from "./walker";
 
 /**
@@ -18,8 +18,8 @@ export type CameraMode = "third" | "first";
 /** a body that moves and that the camera does not enter: a capsule (the dragon's bones) */
 export type Blocker = { a: Vec3; b: Vec3; radius: number };
 
-/** what the camera keeps between frames: the distance asked for (the wheel), the distance it stands at, and whether the eye is in the head for want of room */
-export type Rig = { asked: number; distance: number; close: boolean };
+/** what the camera keeps between frames: the distance asked for (the wheel), the distance it stands at, whether the eye is in the head for want of room, and the seconds since the look was turned by hand */
+export type Rig = { asked: number; distance: number; close: boolean; idle: number };
 
 export type CameraView = {
   position: Vec3;
@@ -33,6 +33,8 @@ export type CameraView = {
 };
 
 const NO_BLOCKERS: readonly Blocker[] = [];
+/** a whole turn, in radians */
+const TURN = Math.PI * 2;
 const BOX = 6;
 /** a box is kept as its low corner and then its high corner, a number an axis */
 const AXES = 3;
@@ -161,7 +163,27 @@ export function inside(place: Place, view: CameraView, blockers: readonly Blocke
   return true;
 }
 
-export const newRig = (asked: number): Rig => ({ asked, distance: asked, close: false });
+export const newRig = (asked: number): Rig => ({ asked, distance: asked, close: false, idle: 0 });
+
+/**
+ * the camera of the third person comes round behind the hero's back (tuning.ts, `CAMERA_FOLLOW_*`): the look is turned toward the way the body faces while the hero goes, a while after the
+ * child last turned the look by hand, so it never pulls against the child's own turn. a hero that stands, sits or goes toward the camera is not come round to, and with less motion (`still`)
+ * the camera does not turn by itself at all. it is asked only in the third person.
+ */
+export function followBehind(w: Walker, rig: Rig, turned: boolean, dt: number, still: boolean): void {
+  if (turned) {
+    rig.idle = 0;
+    return;
+  }
+  rig.idle += dt;
+  if (still || rig.idle < CAMERA_FOLLOW_DELAY || w.sitting !== null || w.gait === "stand") return;
+  let gap = (w.facing - w.yaw) % TURN;
+  if (gap > Math.PI) gap -= TURN;
+  if (gap < -Math.PI) gap += TURN;
+  if (Math.abs(gap) > CAMERA_FOLLOW_WITHIN) return;
+  const step = Math.min(Math.abs(gap) * (1 - Math.exp(-dt * CAMERA_FOLLOW_RATE)), CAMERA_FOLLOW_MOST * dt);
+  w.yaw += Math.sign(gap) * step;
+}
 
 /**
  * the camera of a frame. in the first person it is the eye. in the third it turns about the point above the right shoulder (lower when the hero sits), stands behind it against the look, as

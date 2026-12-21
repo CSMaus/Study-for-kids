@@ -4,7 +4,7 @@ import { WalkView, type WalkOverlay, type WalkViewProps } from "@/castle/walk/Wa
 import type { WalkEvent } from "@/castle/walk/walker";
 import { isPlaying } from "@/game/machine";
 import { changeSetting, isTouch, useGameHold, useGameSnapshot } from "@/lib/castleGame";
-import { CastleMiniMap } from "./CastleMiniMap";
+import { CastleGroundTitle, CastleMiniMap } from "./CastleMiniMap";
 import { CastleWalkFog, CastleWalkJump, CastleWalkMark, CastleWalkPad, CastleWalkSay, CastleWalkStick, CastleWalkSurface } from "./CastleWalkPad";
 
 /**
@@ -20,7 +20,7 @@ import { CastleWalkFog, CastleWalkJump, CastleWalkMark, CastleWalkPad, CastleWal
 /** whether it is night in the walk, for the mark of the time on the small map (the controls are made by the walk, which hands them only its own things) */
 const NightContext = createContext(false);
 
-const viewOf = (value: unknown): CameraMode => (value === "first" ? "first" : "third");
+const viewOf = (value: unknown): CameraMode => (value === "third" ? "third" : "first");
 
 function Overlay(o: WalkOverlay) {
   const hold = useGameHold();
@@ -29,7 +29,7 @@ function Overlay(o: WalkOverlay) {
   const sensitivity = snap && typeof snap.settings.sensitivity === "number" ? snap.settings.sensitivity : 1;
   const { pose, onStand, sitting, controls } = o;
   // the view: the setting of the game; on a page with no game, kept here
-  const [own, setOwn] = useState<CameraMode>("third");
+  const [own, setOwn] = useState<CameraMode>("first");
   const view = snap ? viewOf(snap.settings.camera) : own;
 
   useEffect(() => {
@@ -74,6 +74,7 @@ function Overlay(o: WalkOverlay) {
       <CastleWalkMark mark={o.mark} />
       {/* under the menu's page of the map the same map is shown large, when the hero is outside the castle: the map of the world */}
       <CastleMiniMap map={o.map} night={night} shown={playing} onPress={onMap} />
+      <CastleGroundTitle map={o.map} shown={playing} />
       {/* while the hero sits it does not walk and does not jump: the circle and the button of the jump are away (X10) */}
       {sitting ? null : <CastleWalkStick control={o.controls} />}
       {sitting ? null : <CastleWalkJump control={o.controls} />}

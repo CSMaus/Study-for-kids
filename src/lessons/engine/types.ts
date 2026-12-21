@@ -33,8 +33,8 @@ export type Picture = readonly Item[];
 /** a frame of dots in a hint: rows by columns, the first `filled` dotted */
 export type DotFrame = { readonly rows: number; readonly cols: number; readonly filled: number };
 
-/** a sign of an operation as it is written: add, take away, times */
-export type Op = "+" | "−" | "·";
+/** a sign of an operation as it is written: add, take away, times, divide (the colon of the Russian school) */
+export type Op = "+" | "−" | "·" | ":";
 
 /** a place of an entry: a number, or the one question mark */
 export type Slot = number | "?";
@@ -42,7 +42,7 @@ export type Slot = number | "?";
 /**
  * the entry of a step, the example written down in parts: `left op right = result`, with exactly one place holding
  * the question mark, and that place is where the answer of the step goes. `a + ? = c`, `a + b = ?`, `a − b = ?`,
- * `a · b = ?` are the forms; the engine solves the entry from the numbers and refuses one that does not give the answer.
+ * `a · b = ?`, `a : b = ?` are the forms; the engine solves the entry from the numbers and refuses one that does not give the answer.
  */
 export type Entry = { readonly left: Slot; readonly op: Op; readonly right: Slot; readonly result: Slot };
 

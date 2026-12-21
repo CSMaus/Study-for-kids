@@ -1,0 +1,13 @@
+{
+  "lines": {
+    "div.record": "{{p}} : {{r}} = ?",
+    "div.visible.condition": "The blocks were shared out equally into rows.\nBlocks in all: {{p}}. Rows: {{r}}.",
+    "div.covered.condition": "The blocks were shared out equally into rows. All the rows are under a lid.\nBlocks in all: {{p}}. Rows: {{r}}.",
+    "div.numbers.condition": "The blocks were shared out equally into rows. All the blocks are in a chest, so we cannot see them.\nBlocks in all: {{p}}. Rows: {{r}}.",
+    "div.question": "How many blocks are there in each row?",
+    "div.note": "{{p}} : {{r}} reads like this: {{p}} divided by {{r}}",
+    "div.visible.hint": "Blocks in all: {{p}}. Rows: {{r}}. Every row has the same number of blocks. Count the blocks in one row. Check by multiplying: {{r}} · ? = {{p}}",
+    "div.covered.hint": "The rows are open. Blocks in all: {{p}}. Rows: {{r}}. Put the blocks into the rows: one into each row, round and round, until none are left. How many end up in one row? Check by multiplying: {{r}} · ? = {{p}}",
+    "div.summary": "{{p}} : {{r}} = {{c}}, because {{r}} · {{c}} = {{p}}"
+  }
+}

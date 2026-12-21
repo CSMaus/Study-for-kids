@@ -9,6 +9,7 @@ import { HOUSE_FINALES } from "@/lessons/topics";
 import { useReducedMotion } from "@/lib/motion";
 import { worldPicture } from "@/lib/picture";
 import { say as sayBuild } from "@/castle/plan/counter";
+import { CampTask } from "@/components/CampTraining";
 import { CastleTask } from "@/components/CastleTask";
 import { GameLesson } from "@/components/GameLesson";
 import { useProgress } from "@/components/VillageProgress";
@@ -117,7 +118,7 @@ export function CastleSigns({ castle, offer, onRebuilt, onCastleSign }: CastleSi
   if (walking && near) {
     return (
       <GamePrompt data-game="sign.prompt" data-sign={near.id} keyLabel={isTouch() ? null : keyLabel("interact")} onClick={open}>
-        {say(near.kind === "castle" ? "sign.castle.prompt" : "sign.house.prompt")}
+        {near.kind === "camp" ? lineText("castle/camp", `prompt.${near.station}`) : say(near.kind === "castle" ? "sign.castle.prompt" : "sign.house.prompt")}
       </GamePrompt>
     );
   }
@@ -155,6 +156,8 @@ export function SignTask({ sign: read, stood, offer, onCastle, onAim, onHouse: o
   const [again, setAgain] = useState(false);
   // the step is built and the dialogue stays with the task of the next step at once, until the child closes it
   const built = () => onCastle();
+  // a place of the training camp: the window that chooses a training, or the building training at once at the building plot
+  if (read.kind === "camp") return <CampTask station={read.station} onClose={close} />;
   if (read.kind === "castle") {
     return (
       <GameDialog side data-game="sign.dialog" data-sign={read.id} name={say("sign.castle")} onClose={close} closeLabel={say("sign.close")}>

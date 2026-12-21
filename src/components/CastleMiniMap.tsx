@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import { GameToast } from "@kit/components/game-menu";
 import { MiniMap, MiniMapInfo, type MiniMapHandle } from "@kit/components/mini-map";
 import { roomName } from "@/castle/state/notice";
+import type { GroundName } from "@/castle/walk/place";
 import { MAP_SPAN, type MapFrame } from "@/castle/walk/minimap";
 import type { WalkMap } from "@/castle/walk/WalkView";
 import { lineText } from "@/explain/texts";
@@ -15,6 +17,42 @@ const hud = (id: string, values?: Record<string, string | number>): string => li
 
 type Seen = Pick<MapFrame, "place" | "room" | "marks" | "taken" | "ground">;
 const NOTHING: Seen = { place: "world", room: null, marks: [], taken: false, ground: null };
+
+/** the grounds whose name is shown over the walk as a title when the hero first comes into them in a walk, and how long the title stays, in milliseconds */
+const TITLED: readonly GroundName[] = ["camp"];
+const TITLE_STAYS = 3200;
+
+/**
+ * the name of a place as a title over the walk, as a game greets one who comes into a new place (docs/KIDS-TRAINING.md, 1.2): the first time in a walk that the hero is on a ground of
+ * `TITLED`, its name is shown for a while. the camera does not move for it
+ */
+export function CastleGroundTitle({ map, shown }: { map: WalkMap; shown: boolean }) {
+  const [title, setTitle] = useState<GroundName | null>(null);
+  const greeted = useRef(new Set<GroundName>());
+
+  useEffect(
+    () =>
+      map.watch((f) => {
+        const ground = f.place === "world" ? f.ground : null;
+        if (!ground || !TITLED.includes(ground) || greeted.current.has(ground)) return;
+        greeted.current.add(ground);
+        setTitle(ground);
+      }),
+    [map],
+  );
+
+  useEffect(() => {
+    if (!title) return;
+    const timer = window.setTimeout(() => setTitle(null), TITLE_STAYS);
+    return () => window.clearTimeout(timer);
+  }, [title]);
+
+  return title && shown ? (
+    <GameToast data-game="place.title" data-kind="title" data-ground={title} role="status">
+      {hud(`place.${title}`)}
+    </GameToast>
+  ) : null;
+}
 
 export function CastleMiniMap({ map, night, shown, large = false, onPress }: { map: WalkMap; night: boolean; shown: boolean; /** the menu's page of the map is open: outside the castle this map is shown large */ large?: boolean; onPress: () => void }) {
   const handle = useRef<MiniMapHandle>(null);

@@ -145,7 +145,8 @@
       "names": {
         "addition": "addition",
         "subtraction": "subtraction",
-        "multiplication": "multiplication"
+        "multiplication": "multiplication",
+        "division": "division"
       },
       "lesson": "Lesson: {{topic}}",
       "houseA": "House for the lesson: {{topic}}",
@@ -163,7 +164,8 @@
         "pairs": "Pairs to ten",
         "add": "Addition across ten",
         "sub": "Subtraction across ten",
-        "mult": "Multiplication"
+        "mult": "Multiplication",
+        "div": "Division"
       },
       "splits": "Ways to split numbers",
       "met": "Came up",

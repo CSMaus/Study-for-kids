@@ -74,6 +74,15 @@ export const CAMERA_UNDER = 0.3;
 /** a room whose walls are lower than this is open to the sky (the nest): the camera may rise over it; in any other room it stays this far under the top of the walls (the rooms have no ceiling) */
 export const OPEN_BELOW = 4;
 export const CAMERA_UNDER_TOP = 0.4;
+/**
+ * the camera of the third person comes round behind the hero's back while it goes: this many seconds after the look was last turned by hand (the finger, the mouse, the arrow keys), it
+ * turns toward the way the body faces by this part a second of what is left, and never faster than this many radians a second. a hero that goes toward the camera (more than this many
+ * radians from the look) is not come round to, and a hero that stands is not either.
+ */
+export const CAMERA_FOLLOW_DELAY = 0.8;
+export const CAMERA_FOLLOW_RATE = 2.5;
+export const CAMERA_FOLLOW_MOST = 1.2;
+export const CAMERA_FOLLOW_WITHIN = 2;
 /** the one switch of the camera of the third person: false leaves the first person only (the setting and the key are then hidden by `enabled` in src/game/settings.json and actions.json) */
 export const THIRD_PERSON = true;
 /** the look up and down is held to this many degrees */

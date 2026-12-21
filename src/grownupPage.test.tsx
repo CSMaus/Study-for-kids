@@ -505,8 +505,8 @@ describe("The table of examples by group", () => {
     expect(panel).not.toBeNull();
     expect(within(panel).getByText(text.examples.title)).toBeTruthy();
     const { groups } = registryTable();
-    // the examples of each group of the agreement: 9 pairs to ten, 20 sums across ten, 36 differences across ten, 17 products
-    const expected = { pairs: 9, add: 20, sub: 36, mult: 17 };
+    // the examples of each group of the agreement: 9 pairs to ten, 20 sums across ten, 36 differences across ten, 17 products; and 24 quotients of the camp's division
+    const expected = { pairs: 9, add: 20, sub: 36, mult: 17, div: 24 };
     for (const group of groups) {
       if (group.kind) expect(group.examples.length, group.name).toBe(expected[group.kind]);
     }

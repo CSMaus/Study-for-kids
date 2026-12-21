@@ -149,7 +149,7 @@ describe("The panel of the castle", () => {
     expect(story().textContent).toContain("Почти");
     expect(document.querySelector('[data-castle="next"]')).toBeNull();
     fireEvent.click(story().querySelector('[data-task="hint"]') as HTMLElement);
-    expect(story().querySelector('[data-part="hint"]')?.textContent).toContain("Сложи 8 и 7");
+    expect(story().querySelector('[data-part="hint"]')?.textContent).toContain("обе части");
     // the right number: the button that builds comes, and the press of it opens the step
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "15" } });
     fireEvent.click(story().querySelector('[data-task="submit"]') as HTMLElement);

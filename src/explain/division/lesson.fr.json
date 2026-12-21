@@ -1,0 +1,13 @@
+{
+  "lines": {
+    "div.record": "{{p}} : {{r}} = ?",
+    "div.visible.condition": "Les blocs ont été partagés en rangées égales.\nBlocs en tout : {{p}}. Rangées : {{r}}.",
+    "div.covered.condition": "Les blocs ont été partagés en rangées égales. Toutes les rangées sont sous un couvercle.\nBlocs en tout : {{p}}. Rangées : {{r}}.",
+    "div.numbers.condition": "Les blocs ont été partagés en rangées égales. Tous les blocs sont dans un coffre, on ne les voit pas.\nBlocs en tout : {{p}}. Rangées : {{r}}.",
+    "div.question": "Combien de blocs y a-t-il dans chaque rangée ?",
+    "div.note": "{{p}} : {{r}} se lit ainsi : {{p}} divisé par {{r}}",
+    "div.visible.hint": "Blocs en tout : {{p}}. Rangées : {{r}}. Chaque rangée a autant de blocs. Compte les blocs d'une rangée. Vérifie avec une multiplication : {{r}} · ? = {{p}}",
+    "div.covered.hint": "Les rangées sont découvertes. Blocs en tout : {{p}}. Rangées : {{r}}. Range les blocs dans les rangées : un dans chaque, chacune son tour, jusqu'au dernier. Combien y en a-t-il dans une rangée ? Vérifie avec une multiplication : {{r}} · ? = {{p}}",
+    "div.summary": "{{p}} : {{r}} = {{c}}, car {{r}} · {{c}} = {{p}}"
+  }
+}

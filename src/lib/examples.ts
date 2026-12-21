@@ -13,8 +13,8 @@ import { useStore } from "@/lib/store";
  * no mark and no percent: a number of times, and the examples that have not come at all.
  */
 
-/** the four groups of the agreement, told by the way their examples are written; null for a group the page has no name for (it is shown by its own name) */
-export type GroupKind = "pairs" | "add" | "sub" | "mult";
+/** the groups of the agreement (and division, of the camp's training), told by the way their examples are written; null for a group the page has no name for (it is shown by its own name) */
+export type GroupKind = "pairs" | "add" | "sub" | "mult" | "div";
 
 export type ExampleItem = { readonly id: string; readonly label: string };
 export type ExampleGroup = { readonly name: string; readonly kind: GroupKind | null; readonly examples: readonly ExampleItem[] };
@@ -40,7 +40,7 @@ function kindOf(step: StepSpec): GroupKind | null {
   const entry = step.entry;
   if (!entry) return null;
   if (entry.op === "+" && entry.right === "?" && entry.result === 10) return "pairs";
-  return entry.op === "·" ? "mult" : null;
+  return entry.op === "·" ? "mult" : entry.op === ":" ? "div" : null;
 }
 
 const splitLabel = (split: Split): string => {

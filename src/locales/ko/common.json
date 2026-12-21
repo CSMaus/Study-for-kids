@@ -145,7 +145,8 @@
       "names": {
         "addition": "덧셈",
         "subtraction": "뺄셈",
-        "multiplication": "곱셈"
+        "multiplication": "곱셈",
+        "division": "나눗셈"
       },
       "lesson": "수업: {{topic}}",
       "houseA": "수업 시간 집: {{topic}}",
@@ -163,7 +164,8 @@
         "pairs": "10 만들기 짝",
         "add": "10을 넘는 덧셈",
         "sub": "10을 넘는 뺄셈",
-        "mult": "곱셈"
+        "mult": "곱셈",
+        "div": "나눗셈"
       },
       "splits": "수 가르기",
       "met": "나온 예제",

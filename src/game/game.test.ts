@@ -258,11 +258,16 @@ describe("The settings", () => {
     for (const s of SETTINGS) expect(cleanValue(s, s.default), s.id).toBe(s.default);
   });
 
+  it("begin the walk in the first person, and keep the view a player chose", () => {
+    expect(defaultValues().camera).toBe("first");
+    expect(cleanValues({ camera: "third" }).camera).toBe("third");
+  });
+
   it("hold a value to what the setting can be, and read a record that is wrong as the values to begin with", () => {
     expect(withValue(defaultValues(), "sensitivity", 1.234).sensitivity).toBe(1.2);
     expect(withValue(defaultValues(), "sensitivity", -3).sensitivity).toBe(0.3);
-    expect(withValue(defaultValues(), "camera", "side").camera).toBe("third");
-    expect(cleanValues({ sensitivity: "fast", camera: "first", other: 1 })).toEqual({ ...defaultValues(), camera: "first" });
+    expect(withValue(defaultValues(), "camera", "side").camera).toBe("first");
+    expect(cleanValues({ sensitivity: "fast", camera: "third", other: 1 })).toEqual({ ...defaultValues(), camera: "third" });
     expect(cleanValues(null)).toEqual(defaultValues());
   });
 

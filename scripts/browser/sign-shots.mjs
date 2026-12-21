@@ -1,19 +1,20 @@
 // the signs of the world in the walk: node scripts/browser/sign-shots.mjs [width...]
 // starts the headless shell by the common rules (browser.mjs), needs the dev server on :1273. it puts the hero at the sign of a site of the village and at the sign of the castle (the hook
 // __walkTo of development), opens the task by the key of action, answers the tasks (the answers of the castle are on the page in development; a house is answered by its examples) and
-// looks whether the house and the step of the castle are built. out: shots/signs/<name>-w<width>.png
+// looks whether the house and the step of the castle are built. out: shots/signs/<name>-w<width>x<height>.png
 import { mkdirSync } from "node:fs";
 import { launchBrowser } from "./browser.mjs";
 import { limit, openTab, pause } from "./castle-cdp.mjs";
+import { dialogFit, dialogSize } from "./dialog-fit.mjs";
 
 limit(420000, "sign-shots");
 const OUT = new URL("../../shots/signs/", import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
-// a size is a width (the height is 800) or "width x height", e.g. 844x390 for a phone on its side
+// a size is a width (the height is 800) or "width x height", e.g. 844x390 for a phone on its side; an "m" at its end opens the tab as a phone (360x780m)
 const sizes = process.argv.slice(2).filter(Boolean);
 const SIZES = (sizes.length ? sizes : ["480", "1280"]).map((s) => {
-  const [w, h] = s.split("x").map(Number);
-  return [w, h || 800];
+  const [w, h] = s.replace(/m$/, "").split("x").map(Number);
+  return [w, h || 800, s.endsWith("m")];
 });
 const browser = await launchBrowser();
 let red = 0;
@@ -22,8 +23,8 @@ const say = (ok, text) => {
   console.log(`${ok ? "ok " : "RED"} ${text}`);
 };
 
-for (const [w, h] of SIZES) {
-  const tab = await openTab(w, h);
+for (const [w, h, mobile] of SIZES) {
+  const tab = await openTab(w, h, { mobile });
   const state = () => tab.evaluate(`window.__game?.state() ?? "none"`);
   const has = (sel) => tab.evaluate(`!!document.querySelector(${JSON.stringify(sel)})`);
   const click = async (sel) => {
@@ -49,9 +50,12 @@ for (const [w, h] of SIZES) {
     tab.evaluate(`[...document.querySelectorAll('[data-slot="game"] [data-part="dialog"], [data-slot="game"] [data-part="prompt"]')].filter((el) => { const r = el.getBoundingClientRect(); return r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1; }).length`);
   const shoot = async (name) => {
     await pause(300);
-    await tab.shoot(`${OUT}${name}-w${w}.png`);
+    await tab.shoot(`${OUT}${name}-w${w}x${h}.png`);
     const bad = await outside();
     say(bad === 0, `${name} w${w} [${await state()}]${bad ? ": диалог или подсказка за окном" : ""}`);
+    // every word of the open dialogue is seen or reached by scrolling its body, and nothing is cut at the side
+    const cut = await dialogFit(tab);
+    say(cut.length === 0, `${name} ${w}x${h}: ${cut.length ? "не весь текст окна читается" : "весь текст окна читается"} (${await dialogSize(tab)})${cut.length ? "\n      " + cut.join("\n      ") : ""}`);
   };
 
   await tab.send("Emulation.setUserAgentOverride", { userAgent: await tab.evaluate("navigator.userAgent"), acceptLanguage: "ru" });

@@ -115,8 +115,8 @@ describe("The river", () => {
 describe("The bridges", () => {
   const bridges = bridgesOf();
 
-  it("are two: one carries the path of tiles and is as wide as it, one is a footbridge in the wood", () => {
-    expect(bridges.map((b) => b.name)).toEqual(["path", "wood"]);
+  it("are three: one carries the path of tiles and is as wide as it, one is a footbridge in the wood, one leads to the training camp", () => {
+    expect(bridges.map((b) => b.name)).toEqual(["path", "wood", "camp"]);
     expect(bridges[0].deck.x1 - bridges[0].deck.x0).toBe(PATH.width);
     expect(bridges[1].deck.x1 - bridges[1].deck.x0).toBeGreaterThanOrEqual(2);
     expect(plan.bridges).toEqual(bridges);

@@ -17,6 +17,8 @@ export type GameLessonProps = {
   occasion: string;
   onDone: () => void;
   doneLabel: string;
+  /** what the end says, when it is not the end of a house (a training of the camp): its title and its line */
+  done?: { title: string; text: string };
   /**
    * what stands round the task: given the view of the lesson (which step is on, the picture of the house as it is built, the end with its examples) and the task itself, it gives the
    * whole of what is shown: the picture of the building behind, and the dialogue with the task in it. the picture is the heart of the lesson (it shows how many blocks are put and why),
@@ -25,7 +27,7 @@ export type GameLessonProps = {
   frame: (view: View, lesson: Lesson, task: ReactNode) => ReactNode;
 };
 
-export function GameLesson({ spec, occasion, onDone, doneLabel, frame }: GameLessonProps) {
+export function GameLesson({ spec, occasion, onDone, doneLabel, done, frame }: GameLessonProps) {
   const { t } = useTranslation();
   const [state, setState] = useState<{ lesson: Lesson; run: Run }>(() => resume(storedProgress(), occasion, spec, { freshSeed: browserSeed(), account: storedAccount() }));
   const { lesson, run } = state;
@@ -56,9 +58,9 @@ export function GameLesson({ spec, occasion, onDone, doneLabel, frame }: GameLes
       view,
       lesson,
       <div data-slot="game-lesson" data-phase="finished">
-        <Heading level={3}>{t("task.done.house.title")}</Heading>
+        <Heading level={3}>{done?.title ?? t("task.done.house.title")}</Heading>
         <Text kind="body" as="p">
-          {t("task.done.house.text")}
+          {done?.text ?? t("task.done.house.text")}
         </Text>
         <Actions>
           <Button data-game="lesson.done" autoFocus onClick={onDone}>

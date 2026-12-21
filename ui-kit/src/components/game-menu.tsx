@@ -348,6 +348,96 @@ export function GameRow({ label, labelId, stacked, className, children, ...props
   );
 }
 
+/** the cards to choose from in a dialogue (the trainings of the camp, the examples of a training): a grid that is two across where there is room, one across on a narrow window */
+export function GameCards({ className, ...props }: Div) {
+  return <div data-slot="game-menu" data-part="cards" role="group" className={className} {...props} />;
+}
+
+/**
+ * a card to choose: what it shows large (`face`: the glowing sign of a kind of task, or a small picture), its name, and a short line under it. a card that cannot be chosen yet is shut (`disabled`) and has
+ * its `soon` mark in the corner
+ */
+export function GameCard({ face, name, note, soon, className, children, ...props }: ButtonProps & { face?: React.ReactNode; name?: React.ReactNode; note?: React.ReactNode; soon?: React.ReactNode }) {
+  return (
+    <button type="button" data-slot="game-menu" data-part="card" data-ui="button" data-soon={soon ? "" : undefined} className={className} {...props}>
+      {face !== undefined ? (
+        <span data-part="card-face" aria-hidden={typeof face === "string" ? undefined : true}>
+          {face}
+        </span>
+      ) : null}
+      {name ? <span data-part="card-name">{name}</span> : null}
+      {note ? <span data-part="card-note">{note}</span> : null}
+      {soon ? <span data-part="card-soon">{soon}</span> : null}
+      {children}
+    </button>
+  );
+}
+
+/** the signs of the kinds of task, on a field of 48: the lines of each, drawn as thick strokes with round ends (the colon of division is two dots) */
+const SIGNS = {
+  add: "M24 9v30 M9 24h30",
+  subtract: "M9 24h30",
+  multiply: "M13 13l22 22 M35 13l-22 22",
+  divide: "M24 14.5v.01 M24 33.5v.01",
+} as const;
+export type GameSignKind = keyof typeof SIGNS;
+
+/**
+ * the sign of a kind of task (+, −, ×, :) drawn large and glowing, the face of a card that chooses it. it says nothing itself: the card it is on is named by the page. its light breathes
+ * softly while the card is pointed at or focused, and stands still where the motion is reduced
+ */
+export function GameSign({ kind, className, ...props }: Omit<React.ComponentProps<"svg">, "children"> & { kind: GameSignKind }) {
+  const id = React.useId();
+  return (
+    <svg data-slot="game-menu" data-part="sign" data-kind={kind} viewBox="0 0 48 48" aria-hidden="true" className={className} {...props}>
+      <defs>
+        {/* on the field, not on the line's own box: a flat line (the minus) or a dot has a box of no height, where a gradient of its box draws nothing */}
+        <linearGradient id={`${id}-ink`} gradientUnits="userSpaceOnUse" x1="9" y1="9" x2="39" y2="39">
+          <stop offset="0" data-stop="light" />
+          <stop offset="0.55" data-stop="ink" />
+          <stop offset="1" data-stop="glow" />
+        </linearGradient>
+      </defs>
+      <path data-part="sign-halo" d={SIGNS[kind]} />
+      <path data-part="sign-line" d={SIGNS[kind]} stroke={`url(#${id}-ink)`} />
+    </svg>
+  );
+}
+
+/** the small pictures of the kinds of training, on a field of 48: a few stacked blocks, a bowl with a carrot, a dummy with a magic star. each part is a path with the colour of its role */
+const PICTURES: Record<"build" | "feed" | "battle", readonly { d: string; role: "main" | "ink" | "glow" | "line" }[]> = {
+  build: [
+    { d: "M7 27h16v16H7z", role: "main" },
+    { d: "M25 27h16v16H25z", role: "main" },
+    { d: "M16 9h16v16H16z", role: "glow" },
+  ],
+  feed: [
+    { d: "M28 25l7-17c1.2-2.8 5-1.6 4.3 1.3L33 25z", role: "glow" },
+    { d: "M36.5 8c0-3 1.5-5 3.5-6 M37.5 9c2-2 4.5-2.5 6.5-2", role: "line" },
+    { d: "M5 25h38c0 9.5-8.5 16-19 16S5 34.5 5 25z", role: "main" },
+    { d: "M9 30h30", role: "line" },
+  ],
+  battle: [
+    { d: "M17 28h2v15h-2z", role: "ink" },
+    { d: "M13 18h10v12H13z", role: "main" },
+    { d: "M18 8.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8z", role: "main" },
+    { d: "M7 21h22", role: "line" },
+    { d: "M37 5l2.2 6.8L46 14l-6.8 2.2L37 23l-2.2-6.8L28 14l6.8-2.2z", role: "glow" },
+  ],
+};
+export type GamePictureKind = keyof typeof PICTURES;
+
+/** the small picture of a kind of training, in the style of the signs; it says nothing itself, the card it is on is named by its name */
+export function GamePicture({ kind, className, ...props }: Omit<React.ComponentProps<"svg">, "children"> & { kind: GamePictureKind }) {
+  return (
+    <svg data-slot="game-menu" data-part="picture" data-kind={kind} viewBox="0 0 48 48" aria-hidden="true" className={className} {...props}>
+      {PICTURES[kind].map((part) => (
+        <path key={part.d} data-role={part.role} d={part.d} />
+      ))}
+    </svg>
+  );
+}
+
 export function GameChoice({ className, ...props }: Div) {
   return <div data-slot="game-menu" data-part="choice" role="group" className={className} {...props} />;
 }

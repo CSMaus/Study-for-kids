@@ -3,7 +3,7 @@ import { mountains } from "@/world/sky";
 import { blocked as castleBlocked } from "../castle/court";
 import { DRAGON_PERCH } from "../castle/data";
 import { CASTLE_AT } from "../place";
-import { BENCH, BENCHES, BLADES, CROWN, GAPS, LANTERN, LAWN, REACH, RING, RIVER, SEEDS, TREES_APART, WOOD, WOOD_BLOOMS, WOOD_BUSHES, WOOD_TREES, WORLD_SEED, type Kind, type Vec2, type Vec3 } from "./data";
+import { CAMP_GROUND, BENCH, BENCHES, BLADES, CROWN, GAPS, LANTERN, LAWN, REACH, RING, RIVER, SEEDS, TREES_APART, WOOD, WOOD_BLOOMS, WOOD_BUSHES, WOOD_TREES, WORLD_SEED, type Kind, type Vec2, type Vec3 } from "./data";
 import { bridgesOf, type Bridge } from "./river";
 import { gapBetween, pathAt, pathCells, pathLength, type Box, type Cell } from "./route";
 
@@ -249,6 +249,7 @@ export function sitePlan(seed: number = SEEDS.wood): SitePlan {
   const bridges = bridgesOf();
   for (const r of RIVER) ground.add("water", r);
   for (const b of bridges) ground.add("bridge", b.deck);
+  ground.add("camp", CAMP_GROUND);
   const path = pathCells();
   for (const [x, z] of path) ground.add("path", { x0: x - 0.5, x1: x + 0.5, z0: z - 0.5, z1: z + 0.5 });
   const cells = path.filter(([x, z]) => !bridges.some((b) => x > b.deck.x0 && x < b.deck.x1 && z > b.deck.z0 && z < b.deck.z1));

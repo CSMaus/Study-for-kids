@@ -1,6 +1,6 @@
 import type { Driver, DriverFrame } from "@/world/guest";
 import { GROUND_TOP } from "@/world/vocabulary";
-import { cameraOf, inside, newRig, type Blocker, type CameraMode, type CameraView } from "./camera";
+import { cameraOf, followBehind, inside, newRig, type Blocker, type CameraMode, type CameraView } from "./camera";
 import { advance, type Session } from "./session";
 import { CAMERA_DISTANCE, CAMERA_FARTHEST, CAMERA_NEAREST, CAMERA_NOTCH, FAR, FOV_TALL, FOV_WIDE, NEAR, THIRD_PERSON } from "./tuning";
 import { type Intent } from "./walker";
@@ -29,7 +29,7 @@ export type Control = {
   view: CameraMode;
 };
 
-export const newControl = (): Control => ({ forward: 0, right: 0, turn: 0, lookX: 0, lookY: 0, stand: false, runKey: false, runStick: false, jump: false, jumped: false, zoom: 0, view: THIRD_PERSON ? "third" : "first" });
+export const newControl = (): Control => ({ forward: 0, right: 0, turn: 0, lookX: 0, lookY: 0, stand: false, runKey: false, runStick: false, jump: false, jumped: false, zoom: 0, view: "first" });
 
 /** what the page's handlers call to write a `Control` (they hold these and not the object, which only the driver reads) */
 export type Controls = {
@@ -137,6 +137,8 @@ export function createWalkDriver(session: Session, control: Control, hooks: Driv
       if (!stands && zoom !== 0) rig.asked = Math.max(CAMERA_NEAREST, Math.min(CAMERA_FARTHEST, rig.asked + zoom * CAMERA_NOTCH));
       const before = view;
       const moved = stands ? false : advance(session, intent, tick.dt, tick.still);
+      // behind the hero, the camera comes round to its back as it goes (not while the eye is in the head for want of room, and not under the pause)
+      if (!stands && control.view === "third" && !rig.close && session.phase === "walk") followBehind(session.walker, rig, intent.lookX !== 0 || intent.lookY !== 0 || intent.turn !== 0, tick.dt, tick.still);
       hooks.after?.(session);
       const now = place(stands ? 0 : tick.dt);
       hooks.shown?.(session, now, stands ? 0 : tick.dt, tick.still);

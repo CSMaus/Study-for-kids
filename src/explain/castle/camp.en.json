@@ -1,0 +1,30 @@
+{
+  "lines": {
+    "prompt.board": "Choose a training",
+    "prompt.build": "Training: building",
+    "prompt.feed": "Feed the animals — soon",
+    "prompt.battle": "Battle — soon",
+    "choice.title": "Trainings",
+    "card.build": "Building",
+    "card.build.note": "We build step by step and count the blocks",
+    "card.feed": "Feed the animals",
+    "card.feed.note": "Share treats with the bunnies and the cats",
+    "card.battle": "Battle",
+    "card.battle.note": "Attack the dummies with magic",
+    "soon": "soon",
+    "build.title": "Building",
+    "example.addition": "+",
+    "example.subtraction": "−",
+    "example.multiplication": "×",
+    "example.division": ":",
+    "kind.addition": "Addition",
+    "kind.subtraction": "Subtraction",
+    "kind.multiplication": "Multiplication",
+    "kind.division": "Division",
+    "done.title": "Training complete!",
+    "done.text": "You can pick another example",
+    "back": "Back",
+    "done.back": "Back to the camp",
+    "close": "Close"
+  }
+}

@@ -2,6 +2,7 @@ import type { Progress } from "@/lessons/engine";
 import { villagePicture } from "@/lessons/topics/plots";
 import { GROUND_TOP, type BuildPart, type Picture, type Vec2, type Word } from "@/world/vocabulary";
 import { emptySandbox, place, plant, sandboxPicture, type Sandbox, type SandboxMaterial } from "./sandbox";
+import { campYard } from "./campYard";
 
 /**
  * the yard of the sandbox in the village, as the walk of the castle sees it: the place where blocks are tried out and flowers are sown (the page /sandbox) stands in the village as a
@@ -75,5 +76,6 @@ export function sandboxYard(): Picture {
 
 /** the village as the walk of the castle is given it: the village of the child's progress (`villagePicture`, which the village's own page shows), and the yard of the sandbox in it */
 export function walkVillage(progress: Progress, night: boolean): Picture {
-  return [...villagePicture(progress, undefined, night), ...sandboxYard()];
+  // the training camp north of the river stands in the same picture (src/lib/campYard.ts)
+  return [...villagePicture(progress, undefined, night), ...sandboxYard(), ...campYard()];
 }
