@@ -1,0 +1,222 @@
+/* the editor of the hero (GameLook, GamePixels, GameField in game-menu.tsx; GameLookGroup, GameDrops, GameDrop, GameDropOption in game-look.tsx): the hero in a window of deep glass,
+   which a drag across turns, and the choices in two groups (main: the name, a girl, a boy or another, the colours and the beard; pictures: the cards of the hairstyles and of the pictures on the top), then
+   the large button "done". a sheet wide enough (a desk, a phone on its side) shows them in three columns: the hero with "done" under it, then the two groups. a narrow one (a phone held
+   upright) puts the hero over the choices, a low window that stays at the top while they are scrolled. the buttons and cards are the lit glass of the cards of the menu (game-menu.css),
+   the chosen one filled and glowing; everything a finger presses is at least 44 pixels high, and a name always stays inside its button */
+
+/* the sheet of the editor is wider than a sheet of the menu, and still clear of the column of the menu at the left of a wide window */
+[data-slot="game-menu"][data-part="book"][data-kind="sheet"]:has(> [data-part="page"][data-page="hero"]) { width: min(800px, calc(100% - 470px)); height: min(640px, 92%); }
+@media (max-width: 980px), (max-height: 560px) {
+  [data-slot="game-menu"][data-part="book"][data-kind="sheet"]:has(> [data-part="page"][data-page="hero"]) { width: calc(100% - 24px); max-width: 940px; height: calc(100% - 24px); }
+}
+/* the layout follows the width of the sheet, not of the window */
+[data-slot="game-menu"][data-part="page"][data-page="hero"] { container: look / inline-size; }
+
+[data-slot="game-menu"][data-part="look"] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+[data-slot="game-menu"][data-part="look-preview"] {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 200px;
+  overflow: hidden;
+  border: 1.5px solid var(--g-line-soft);
+  border-radius: 16px;
+  background: radial-gradient(ellipse at 50% 70%, rgba(122, 104, 220, 0.45), rgba(18, 14, 52, 0.7) 70%), var(--g-glass-2);
+}
+/* the picture the page draws in fills the window: its first child, and the canvas in it. a drag to the side turns the hero; a drag up or down scrolls the sheet */
+[data-slot="game-menu"][data-part="look-preview"] > :first-child { position: absolute; inset: 0; touch-action: pan-y; cursor: grab; }
+[data-slot="game-menu"][data-part="look-preview"] > [data-turning] { cursor: grabbing; }
+[data-slot="game-menu"][data-part="look-preview"] canvas { display: block; width: 100%; height: 100%; }
+[data-slot="game-menu"][data-part="look-preview"] > [data-part="look-hello"] {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  margin: 0;
+  font-family: var(--g-font);
+  font-size: 18px;
+  font-weight: 700;
+  text-align: center;
+  color: var(--g-ink);
+  text-shadow: 0 0 8px var(--g-glow-soft), 0 1px 4px rgba(10, 6, 40, 0.9);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+[data-slot="game-menu"][data-part="look-choices"] { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+[data-slot="game-menu"][data-part="look-group"] { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+/* a row of the choices does not wrap: a column that wraps measures a grid of cards at its narrowest, and the cards came out as tall as a column of them */
+[data-slot="game-menu"][data-part="look-group"] > [data-part="row"] { flex-wrap: nowrap; }
+
+/* a girl, a boy or another: three buttons in one row, each a third of it */
+[data-slot="game-menu"][data-part="row"][data-row="sex"] > [data-part="choice"] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+[data-slot="game-menu"][data-part="row"][data-row="sex"] > [data-part="choice"] > [data-part="option"] { min-width: 0; padding-left: 4px; padding-right: 4px; }
+
+/* the small cards: the picture drawn by squares over the name; the chosen one is lit. the hairstyles four across, the pictures of the top three across. a long name wraps inside its card */
+[data-slot="game-menu"][data-part="cards"][data-small] { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+[data-slot="game-menu"][data-part="row"][data-row="print"] > [data-part="cards"][data-small] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+[data-slot="game-menu"][data-part="cards"][data-small] > [data-part="card"] { min-width: 0; min-height: 78px; padding: 8px 4px; gap: 4px; }
+[data-slot="game-menu"][data-part="cards"][data-small] > [data-part="card"] > [data-part="card-name"] { max-width: 100%; font-size: 14px; line-height: 1.15; overflow-wrap: break-word; }
+[data-slot="game-menu"][data-part="card"][aria-pressed="true"] { border-color: var(--g-glow); background: linear-gradient(var(--g-main-1), var(--g-main-2)); box-shadow: 0 0 10px var(--g-glow-soft); }
+[data-slot="game-menu"][data-part="pixels"] { display: block; width: 40px; height: 40px; }
+/* a picture of the top is drawn on the colour of the top, in a small frame of it */
+[data-slot="game-menu"][data-part="pixels"][data-ground] { padding: 5px; border-radius: 6px; background: var(--swatch); }
+
+/* ---- the four colours: two across, each a lit card with its colour, the name of the part over the name of the colour ---- */
+[data-slot="game-menu"][data-part="drops"] { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+[data-slot="game-menu"][data-part="drop"] { min-width: 0; }
+[data-slot="game-menu"][data-part="drop"] > [data-part="drop-button"] {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 100%;
+  min-height: 56px;
+  padding: 6px 10px;
+  border: 1.5px solid var(--g-line);
+  border-radius: 14px;
+  background: var(--g-glass-2);
+  color: var(--g-ink);
+  font-family: var(--g-font);
+  text-align: left;
+  cursor: pointer;
+}
+[data-slot="game-menu"][data-part="drop"] > [data-part="drop-button"]:hover { border-color: var(--g-glow); filter: brightness(1.12) drop-shadow(0 0 6px var(--g-glow-soft)); }
+[data-slot="game-menu"][data-part="drop"] > [data-part="drop-button"]:focus-visible { outline: 2px solid var(--g-glow); outline-offset: 3px; }
+[data-slot="game-menu"][data-part="drop"][data-open] > [data-part="drop-button"] { border-color: var(--g-glow); background: linear-gradient(var(--g-main-1), var(--g-main-2)); box-shadow: 0 0 10px var(--g-glow-soft); }
+/* the colour itself: a round drop of it in a ring of the light line */
+[data-slot="game-menu"] [data-part="drop-swatch"] { flex: none; box-sizing: border-box; width: 30px; height: 30px; border: 2px solid var(--g-line); border-radius: 50%; background: var(--swatch); box-shadow: 0 0 6px var(--g-glow-soft); }
+/* a beard: the small picture of the face with it, where a colour has its drop, in a ring of the light line */
+[data-slot="game-menu"] [data-part="drop-face"] { flex: none; box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; padding: 2px; border: 2px solid var(--g-line); border-radius: 8px; background: var(--g-deep); box-shadow: 0 0 6px var(--g-glow-soft); }
+[data-slot="game-menu"] [data-part="drop-face"] > [data-part="pixels"] { width: 100%; height: 100%; }
+[data-slot="game-menu"][data-part="drop"] [data-part="drop-words"] { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+[data-slot="game-menu"][data-part="drop"] [data-part="drop-label"] { font-size: 14px; font-weight: 600; color: var(--g-soft); }
+[data-slot="game-menu"][data-part="drop"] [data-part="drop-words"] > [data-part="drop-name"] { font-size: 17px; font-weight: 700; color: var(--g-text); overflow-wrap: break-word; }
+
+/* the list of the colours: under the button, as wide as the two columns, over what is under it; over the button where there is no room under it */
+[data-slot="game-menu"][data-part="drop"] > [data-part="drop-list"] {
+  position: absolute;
+  /* over the cards under it, under the cross of the sheet */
+  z-index: 1;
+  left: 0;
+  right: 0;
+  margin-top: 6px;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 6px;
+  padding: 8px;
+  border: 1.5px solid var(--g-line);
+  border-radius: 16px;
+  background: linear-gradient(rgba(52, 46, 120, 0.97), rgba(30, 26, 78, 0.97));
+  box-shadow: 0 0 0 1px rgba(14, 10, 40, 0.7), 0 0 14px var(--g-glow-soft), 0 12px 30px rgba(10, 6, 40, 0.6);
+}
+[data-slot="game-menu"][data-part="drop"][data-up] > [data-part="drop-list"] { transform: translateY(calc(-100% - var(--drop-h, 56px) - 12px)); }
+[data-slot="game-menu"][data-part="drop-option"] {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 4px 8px;
+  border: 1.5px solid var(--g-line-soft);
+  border-radius: 12px;
+  background: var(--g-glass-2);
+  color: var(--g-ink);
+  font-family: var(--g-font);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: left;
+  cursor: pointer;
+}
+[data-slot="game-menu"][data-part="drop-option"] > [data-part="drop-name"] { min-width: 0; overflow-wrap: break-word; }
+[data-slot="game-menu"][data-part="drop-option"]:hover { border-color: var(--g-glow); filter: brightness(1.12) drop-shadow(0 0 6px var(--g-glow-soft)); }
+[data-slot="game-menu"][data-part="drop-option"]:focus-visible { outline: 2px solid var(--g-glow); outline-offset: 2px; }
+[data-slot="game-menu"][data-part="drop-option"][aria-pressed="true"] { border-color: var(--g-glow); background: linear-gradient(var(--g-main-1), var(--g-main-2)); box-shadow: 0 0 10px var(--g-glow-soft); color: var(--g-text); }
+
+/* the name: one line of the same lit glass as the cards, the letters of the game */
+[data-slot="game-menu"][data-part="field"] {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 320px;
+  height: 48px;
+  padding: 0 14px;
+  border: 1.5px solid var(--g-line);
+  border-radius: 14px;
+  background: var(--g-glass-2);
+  color: var(--g-ink);
+  font: inherit;
+  font-family: var(--g-font);
+  font-size: 20px;
+  font-weight: 700;
+}
+[data-slot="game-menu"][data-part="field"]::placeholder { color: var(--g-soft); opacity: 0.8; font-weight: 600; }
+[data-slot="game-menu"][data-part="field"]:focus-visible { outline: 2px solid var(--g-glow); outline-offset: 2px; border-color: var(--g-glow); box-shadow: 0 0 10px var(--g-glow-soft); }
+
+/* "done": the large button of the game, at the end of the choices */
+[data-slot="game-menu"][data-part="look-choices"] > [data-part="item"][data-main] {
+  align-self: flex-start;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 200px;
+  height: 54px;
+  min-height: 54px;
+  padding: 0 var(--g-pad);
+  border-style: solid;
+  border-color: transparent;
+  border-width: var(--g-ends);
+  border-image: var(--g-shape-on) var(--g-cut) fill / var(--g-ends) stretch;
+  background: none;
+  color: var(--g-text);
+  filter: drop-shadow(0 0 8px rgba(246, 193, 220, 0.7));
+  font-family: var(--g-font);
+  font-size: 22px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* a narrow sheet (a phone held upright): the hairstyles two across, so a name never has to break inside a word; the colours keep a little more room for their names */
+@container look (max-width: 639px) {
+  [data-slot="game-menu"][data-part="row"][data-row="style"] > [data-part="cards"][data-small] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  [data-slot="game-menu"][data-part="drop"] > [data-part="drop-button"] { gap: 8px; padding: 6px 8px; }
+  [data-slot="game-menu"][data-part="drop"] [data-part="drop-words"] > [data-part="drop-name"] { font-size: 16px; }
+  [data-slot="game-menu"] [data-part="drop-swatch"] { width: 26px; height: 26px; }
+  [data-slot="game-menu"] [data-part="drop-face"] { width: 26px; height: 26px; padding: 1px; border-width: 1.5px; }
+  [data-slot="game-menu"][data-part="drop-option"] { font-size: 15px; }
+  [data-slot="game-menu"][data-part="row"][data-row="sex"] > [data-part="choice"] > [data-part="option"] { padding: 0; border-width: 0 18px 0 14px; border-image-width: 0 18px 0 14px; font-size: 15px; }
+}
+/* a sheet wide enough: the hero at the left with "done" under it; at its right the name, a girl, a boy or another, then the colours and the beard, then the hairstyles in one row and the
+   pictures of the top in one row, so every card has room for its name */
+@container look (min-width: 640px) {
+  [data-slot="game-menu"][data-part="look"] {
+    grid-template-columns: minmax(150px, 23%) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas: "preview name name" "preview sex sex" "preview drops drops" "preview style style" "done print print";
+    align-items: start;
+    gap: 10px 14px;
+  }
+  [data-slot="game-menu"]:is([data-part="look-choices"], [data-part="look-group"]) { display: contents; }
+  [data-slot="game-menu"][data-part="look-preview"] { grid-area: preview; position: relative; align-self: stretch; height: auto; min-height: 150px; }
+  [data-slot="game-menu"][data-part="row"][data-row="name"] { grid-area: name; }
+  [data-slot="game-menu"][data-part="row"][data-row="sex"] { grid-area: sex; }
+  [data-slot="game-menu"][data-part="drops"] { grid-area: drops; }
+  [data-slot="game-menu"][data-part="row"][data-row="style"] { grid-area: style; }
+  [data-slot="game-menu"][data-part="row"][data-row="print"] { grid-area: print; }
+  [data-slot="game-menu"][data-part="row"][data-row] { flex-wrap: nowrap; }
+  [data-slot="game-menu"][data-part="row"][data-row="print"] > [data-part="cards"][data-small] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  [data-slot="game-menu"][data-part="look-choices"] > [data-part="item"][data-main] { grid-area: done; align-self: end; min-width: 0; width: 100%; }
+  [data-slot="game-menu"][data-part="field"] { max-width: none; }
+}
+/* a phone on its side: the colours three across, and the title and the gaps take less room; the buttons and cards keep their size */
+@media (max-height: 460px) and (orientation: landscape) {
+  [data-slot="game-menu"][data-part="page"][data-page="hero"] > [data-part="title"] { margin: 0; }
+  [data-slot="game-menu"][data-part="look-group"] { gap: 8px; }
+  [data-slot="game-menu"][data-part="row"][data-row][data-stacked] { gap: 4px; }
+  @container look (min-width: 640px) {
+    [data-slot="game-menu"][data-part="look"] { gap: 8px 12px; }
+    [data-slot="game-menu"][data-part="drops"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+}

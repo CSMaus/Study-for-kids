@@ -82,8 +82,8 @@ function letGoUnder(root: THREE.Object3D, lib: Library): void {
     }
     const drawn = o as THREE.Mesh;
     if ((o as THREE.InstancedMesh).isInstancedMesh) (o as THREE.InstancedMesh).dispose();
-    // a sprite's geometry is one for every sprite of the page (three.js makes it once): it is not the room's
-    if (drawn.geometry && !(o as THREE.Sprite).isSprite) once(drawn.geometry);
+    // a sprite's geometry is one for every sprite of the page (three.js makes it once): it is not the room's; nor is one marked shared (the view of a side, the dragon's model), whose owner lets go of it
+    if (drawn.geometry && !(o as THREE.Sprite).isSprite && drawn.geometry.userData.shared !== true) once(drawn.geometry);
     const materials = Array.isArray(drawn.material) ? drawn.material : drawn.material ? [drawn.material] : [];
     for (const material of materials) {
       if (lib.owns(material) || material.userData.shared === true) continue;
@@ -248,6 +248,8 @@ export function* realizeRoomSteps(module: RoomModule, first: Library, outlook: O
       const [w, h] = it.size;
       const spot = data.windows.find((s) => s.id === it.spot);
       const faces: Wall = spot?.faces ?? "n";
+      // the view of the side is made ahead a part at a time, when the outlook can (a room made ahead never makes a whole view in one step)
+      if (outlook.warm) yield* outlook.warm(data.id, faces, data.grid);
       g.add(outlook.view({ axis: it.axis, pos: it.pos, dir: it.dir, centre: it.centre, sill: it.sill, size: it.size, shift: it.shift, faces, room: data.id, grid: data.grid }, archPts(w, h)));
       const ys = h - w * 0.8;
       const sq = Math.min(0.8, w * 0.21);
@@ -307,6 +309,21 @@ export function* realizeRoomSteps(module: RoomModule, first: Library, outlook: O
       root.add(light);
       lights.push({ light, layer: it.layer, weight: it.weight, reach: it.reach });
     } else if (it.kind === "custom") {
+      // what the thing may make ahead is made a part at each step, with the room's outlook lent as while it is made (a dragon's model, the views of the glass)
+      if (it.warm) {
+        const ahead = it.warm();
+        for (;;) {
+          lendOutlook(outlook);
+          let step: IteratorResult<void, void>;
+          try {
+            step = ahead.next();
+          } finally {
+            lendOutlook(null);
+          }
+          if (step.done) break;
+          yield;
+        }
+      }
       // a thing of the room that shows the outside takes the room's outlook while it is made (kit/outlook.ts, `lendOutlook`)
       lendOutlook(outlook);
       let made: ReturnType<typeof it.make>;

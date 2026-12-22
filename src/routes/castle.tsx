@@ -3,13 +3,15 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useS
 import { useTranslation } from "react-i18next";
 import { StageTitle } from "@kit/index";
 import { CastleStage } from "@kit/components/castle-view";
-import { GameClose, GameScreen, GameWorldMap } from "@kit/components/game-menu";
-import { RIVER_SHARE, WORLD_WAYS, onSheet, placeNear, worldPlaces } from "@/lib/worldPlaces";
+import { GameCastlePlan, GameClose, GameScreen, GameWorldMap, type GamePlanRoom } from "@kit/components/game-menu";
+import { SHEET_RATIO, onSheet, placeNear, worldPlaces, worldSheet } from "@/lib/worldPlaces";
 import type { RoomId } from "@/castle/ids";
 import { CastleGameMenus, CastleOpened } from "@/components/CastleGame";
 import { CastleOverview } from "@/components/CastleOverview";
 import { CastleSigns, SignTask } from "@/components/CastleSigns";
-import { castleSpot, signsOf, spotAt, type WorldSign } from "@/lib/castleSigns";
+import { castleSpot, pageOf, signsOf, spotAt, type WorldSign } from "@/lib/castleSigns";
+import { VILLAGE_GATES } from "@/lib/villageMap";
+import { backOf, leaveGame } from "@/lib/walkReturn";
 import { houseDone, plotOf } from "@/lessons/topics/plots";
 import { actionOfKey } from "@/game/actions";
 import { useCastleAmbience } from "@/lib/castleAmbience";
@@ -29,8 +31,10 @@ import { lookOf, type Look } from "@/castle/plan/aim";
 import { chosenPart, chosenRoom, type Chosen } from "@/castle/plan/chosen";
 import type { InputAxis } from "@/castle/plan/orbit-input";
 import type { PartId } from "@/castle/outer/castle/data";
-import { mapOf, roomToEnter } from "@/castle/state/map";
-import { roomName } from "@/castle/state/notice";
+import { MAP_COLUMNS, MAP_LINKS, MAP_PLACES, MAP_ROWS, centreOf, mapOf, roomToEnter } from "@/castle/state/map";
+import { MAP_FILL } from "@/castle/state/palette";
+import { mapLine, roomName } from "@/castle/state/notice";
+import { cssOf } from "@/world/palette";
 import type { CastleState } from "@/castle/types";
 import type { BuildMade } from "@/castle/plan/BuildView";
 import { counterOf, say } from "@/castle/plan/counter";
@@ -70,7 +74,7 @@ const SLOTS: CastleSlots = {};
  */
 function forScripts(made: BuildMade | null): void {
   const hook = window as unknown as { __castle?: unknown };
-  hook.__castle = made ? { built: () => made.castle.built(), marks: () => made.site.standing(), room: () => made.shown(), stats: () => made.castle.stats(), view: () => made.view() } : undefined;
+  hook.__castle = made ? { built: () => made.castle.built(), marks: () => made.site.standing(), room: () => made.shown(), stats: () => made.castle.stats(), view: () => made.view(), aim: () => made.fly.aimed() } : undefined;
 }
 
 /** the keys that bring the camera of the view nearer and take it farther; the keys that move and turn it are those of the actions "move" and "turn" of the game's own list */
@@ -83,8 +87,40 @@ function viewAxis(code: string): { axis: InputAxis; sign: number } | null {
   return code in VIEW_ZOOM ? { axis: "zoom", sign: VIEW_ZOOM[code] } : null;
 }
 
+/**
+ * the rooms of the castle on the plan the map of the world unfolds, every room of the plan: one that can be gone into (built, its door passable) is open; one that is built (its stage stands)
+ * but whose door does not let one in yet is shut, "the door is still shut"; any other is not built yet
+ */
+function castleRooms(state: CastleState): GamePlanRoom[] {
+  const built = new Map(mapOf(state, null, isHard).map((room) => [room.room, room.status]));
+  return MAP_PLACES.map((place) => {
+    const status = built.get(place.room);
+    const now = status === "open" ? "open" : status === "locked" ? "shut" : "unbuilt";
+    return {
+      id: place.room,
+      label: roomName(place.room),
+      col: place.col,
+      span: place.span,
+      row: place.row,
+      shape: place.form,
+      fill: cssOf(MAP_FILL[place.room]),
+      state: now,
+      note: now === "shut" ? lineText("castle/game", "map.door") : now === "unbuilt" ? lineText("castle/game", "map.shut") : undefined,
+    };
+  });
+}
+
+/** the doors between the rooms of the plan, as lines between their middles (made when the plan is drawn: the file of the route names nothing of the castle outside a function) */
+function planDoors(): { id: string; from: { x: number; y: number }; to: { x: number; y: number } }[] {
+  return MAP_LINKS.flatMap((link) => {
+    const from = MAP_PLACES.find((place) => place.room === link.from);
+    const to = MAP_PLACES.find((place) => place.room === link.to);
+    return from && to ? [{ id: link.door, from: centreOf(from), to: centreOf(to) }] : [];
+  });
+}
+
 /** where a walk begins: the place and the door, and the very point when a walk is continued */
-type WalkStart = { place: PlaceId; by: string; at?: { x: number; z: number; floor: number; yaw: number; pitch: number } };
+type WalkStart = { place: PlaceId; by: string; at?: { x: number; z: number; floor: number; yaw: number; pitch: number; free?: boolean } };
 
 /** the item the picture was last turned to, and whether it came into the picture (done) or went out of it (taken back) */
 type Turn = { item: Item; adds: boolean };
@@ -240,6 +276,8 @@ export function Castle() {
   // the village that is drawn is the child's own, as on the front page, so the castle stands where it stands for the child
   const progress = useProgress();
   const picture = useMemo(() => walkVillage(progress, night), [progress, night]);
+  // the walk draws the doors of the houses itself, so they open and shut: its picture has them left out
+  const walkPicture = useMemo(() => walkVillage(progress, night, false), [progress, night]);
   const { text } = counterOf(items, state, steps);
   // the record of the child's castle was saved by a newer app: the page reads it as an empty castle and says so (the owner's view reads no record)
   const newer = mode === "play" && castleNewer();
@@ -321,10 +359,11 @@ export function Castle() {
     setArrival((n) => n + 1);
   }, [press, castle]);
   // the hero is taken to a point of the world outside (a place pressed on the map of the world): the walk begins again there
+  // (with `free`, where the hero cannot stand it is set down at the nearest point it can)
   const walkTo = useCallback(
-    (x: number, z: number, yaw = 0) => {
+    (x: number, z: number, yaw = 0, free = false) => {
       arrived.current = false;
-      setStart({ place: "world", by: "village", at: { x, z, floor: 0, yaw, pitch: 0 } });
+      setStart({ place: "world", by: "village", at: { x, z, floor: 0, yaw, pitch: 0, free } });
       setArrival((n) => n + 1);
       press({ type: "travel" });
     },
@@ -332,6 +371,8 @@ export function Castle() {
   );
   // the places the map of the world names, and the one the hero is in (asked for when the map is opened)
   const places = useMemo(() => worldPlaces(), []);
+  // the world from above, as the sheet of the map draws it: the sites of the houses stand where the child's progress puts them
+  const sheet = useMemo(() => worldSheet(progress), [progress]);
   const mapOpen = game.id === "pause" && game.page === "map";
   const heroAt = useMemo(() => {
     const hero = mapOpen ? castle.hero() : null;
@@ -364,19 +405,26 @@ export function Castle() {
   // whether it is night is asked of the one place that knows (the owner's switch is given to it): the page only passes the answer to the pictures
   const dark = useCastleAmbience(castle.hold.game, { night }).night;
 
-  // the first loading is the bringing of the walk's own code, so that "play" has only the world to make
+  // the first loading does not wait for anything: the start screen (its title is the largest thing of the first paint) comes at once, and the walk's own code (three and the world, the
+  // most of the page) is only begun to be brought behind it, so that "play" has mostly the world to make. a "play" pressed before it has come waits on the loading screen of the walk
   const firstLoad = game.id === "loading" && game.to === "start";
   useEffect(() => {
     if (!firstLoad) return;
-    let gone = false;
-    const done = () => {
-      if (!gone) press({ type: "ready" });
-    };
-    import("@/components/CastleWalkScreen").then(done, done);
-    return () => {
-      gone = true;
-    };
+    press({ type: "ready" });
+    import("@/components/CastleWalkScreen").catch(() => {});
   }, [firstLoad, press]);
+
+  // a page the game opened (a training, the sandbox) leads back with `?back=`: the walk again where the hero stood, or the view from above. the address is then made plain, so a reload
+  // opens on the main menu as always
+  const backTo = backOf(raw);
+  const atStart = game.id === "start";
+  const hasSave = castle.hasSave;
+  useEffect(() => {
+    if (!backTo || !atStart) return;
+    if (backTo === "walk" && hasSave) press({ type: "play" });
+    else if (backTo === "above") press({ type: "overview", owner: false });
+    void navigate({ search: (() => ({})) as never, replace: true });
+  }, [backTo, atStart, hasSave, press, navigate]);
 
   if (fillsWindow(game)) {
     return (
@@ -385,7 +433,7 @@ export function Castle() {
           <StageTitle>{t("nav.castle")}</StageTitle>
           {walking ? (
             <WorldFrame>
-              <WalkScreen key={arrival} picture={picture} state={state} night={dark} reducedMotion={still} start={start} paused={!isPlaying(game)} onReady={onReady} onChest={onChest} onWhere={onWhere} label={text} />
+              <WalkScreen key={arrival} picture={walkPicture} gates={VILLAGE_GATES} state={state} night={dark} reducedMotion={still} start={start} paused={!isPlaying(game)} onReady={onReady} onChest={onChest} onWhere={onWhere} label={text} />
             </WorldFrame>
           ) : null}
           {walking ? <CastleOpened state={state} game={castle.hold.game} /> : null}
@@ -408,13 +456,25 @@ export function Castle() {
                   data-game="map.world"
                   title={lineText("castle/game", "map.where")}
                   here={lineText("castle/game", "map.here")}
-                  river={RIVER_SHARE}
-                  ways={WORLD_WAYS}
-                  places={places.map((place) => ({ id: place.id, kind: place.id, label: lineText("castle/game", `map.place.${place.id}`), ...onSheet(place.x, place.z), here: place.id === heroAt }))}
+                  shapes={sheet}
+                  ratio={SHEET_RATIO}
+                  places={places.map((place) => ({
+                    id: place.id,
+                    kind: place.id,
+                    label: lineText("castle/game", `map.place.${place.id}`),
+                    ...onSheet(place.label.x, place.label.z),
+                    side: place.label.side,
+                    here: place.id === heroAt,
+                  }))}
+                  // the hero is set down at the place, or at the nearest point to it it can stand on
                   onGo={(id) => {
                     const to = places.find((place) => place.id === id);
-                    if (to) walkTo(to.land.x, to.land.z, to.land.yaw);
+                    if (to) walkTo(to.land.x, to.land.z, to.land.yaw, true);
                   }}
+                  // the plan of the castle unfolds over the sheet: an open room is gone into at its door, as the map inside the castle does
+                  planLabel={mapLine("map.title")}
+                  worldLabel={lineText("castle/game", "map.world")}
+                  plan={<GameCastlePlan title={mapLine("map.title")} columns={MAP_COLUMNS} rows={MAP_ROWS} rooms={castleRooms(state)} doors={planDoors()} onRoom={(id) => goTo(id as RoomId)} />}
                 >
                   <GameClose data-game="map.return" autoFocus aria-label={lineText("castle/game", "map.return")} onClick={() => press({ type: "resume" })} />
                 </GameWorldMap>
@@ -438,6 +498,13 @@ export function Castle() {
   const tools = mode === "view" || (game.id === "overview" && game.owner);
   const openSpot = (sign: WorldSign | null) => {
     if (!sign) return;
+    // a house of a training and the sandbox open their pages, and the page's way back comes to the view from above again
+    const page = pageOf(sign);
+    if (page) {
+      leaveGame("above");
+      void navigate(page.to === "/sandbox" ? { to: page.to } : { to: page.to, params: { topic: page.topic } });
+      return;
+    }
     const plot = sign.kind === "house" ? plotOf(sign.plot) : null;
     setSpot({ sign, stood: sign.kind === "house" && plot !== null && houseDone(progress, plot, sign.which) });
   };

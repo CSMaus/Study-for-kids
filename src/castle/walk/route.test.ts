@@ -5,7 +5,8 @@ import type { CastleState, RoomModule } from "../types";
 import { zoneReached } from "@/test/walkCheck";
 import { roomOpen, stateAt } from "./access";
 import { layersFor, roomPlace, type Place, type PlaceId } from "./place";
-import { reach } from "./grid";
+import { cellOfNode, centreX, centreZ, reach, surfaceOfNode } from "./grid";
+import { TOUCH } from "./tuning";
 import { worldPlace } from "./world";
 
 /**
@@ -22,7 +23,10 @@ const placeOf = (id: PlaceId, state: CastleState): Place => {
   return roomPlace(module, layersFor(module.data, state), state);
 };
 
-/** the places that can be walked to from a place by the doors that are open, with the way each was come by */
+/** a sign is used from within this of it, on the floor it stands over (the touch of the key of action, `TOUCH` in tuning.ts) */
+const SIGN_REACH = TOUCH;
+
+/** the places that can be walked to from a place by the doors that are open and by the signs that take one on (the statuette of the dragon), with the way each was come by */
 function walkFrom(state: CastleState, first: PlaceId, spawn: string): Map<PlaceId, string[]> {
   const places = new Map<PlaceId, Place>();
   const get = (id: PlaceId): Place => {
@@ -35,8 +39,12 @@ function walkFrom(state: CastleState, first: PlaceId, spawn: string): Map<PlaceI
     const here = queue.shift() as { id: PlaceId; spawn: string };
     const place = get(here.id);
     const seen = reach(place.cells, place.spawns[here.spawn]);
-    for (const d of place.doors) {
-      if (d.state !== "open" || found.has(d.to) || !zoneReached(place.cells, seen, d.zone, d.floor)) continue;
+    const ways = [
+      ...place.doors.filter((d) => d.state === "open" && zoneReached(place.cells, seen, d.zone, d.floor)).map((d) => ({ id: d.id, to: d.to })),
+      ...(place.signs ?? []).filter((s) => [...seen].some((node) => surfaceOfNode(place.cells, node) === 0 && Math.hypot(centreX(place.cells, cellOfNode(node)) - s.at[0], centreZ(place.cells, cellOfNode(node)) - s.at[2]) < SIGN_REACH)).map((s) => ({ id: s.door, to: s.to })),
+    ];
+    for (const d of ways) {
+      if (found.has(d.to)) continue;
       const by = d.to === "world" ? "entry" : d.id;
       if (!get(d.to).spawns[by]) continue;
       found.set(d.to, [...(found.get(here.id) as string[]), `${d.id}>${d.to}`]);

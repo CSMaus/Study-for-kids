@@ -23,6 +23,10 @@ export const REWARD_BLUSH = 0xff8fb8;
 export const REWARD_FUR_BLACK = 0x2e2c38;
 export const REWARD_FUR_GINGER = 0xe98f3a;
 export const REWARD_EYE_BRIGHT = 0xf6d65a;
+/** the coats and the scarf of the small animals of the houses of the village (shapes.ts, `petParts`) */
+export const PET_GREY = 0xa9adb9;
+export const PET_CREAM = 0xf3dcb4;
+export const PET_SCARF = 0x6fb7e8;
 export const SUN = 0xffffff;
 export const LAMP_LIGHT = 0xffb347;
 

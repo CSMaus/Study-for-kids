@@ -37,9 +37,14 @@ export type OutlookWindow = {
  */
 export const RELEASE = "release";
 
+/** the mark in the `userData` of what is seen behind the glass of a deep view (surround/): the picture of the small map, taken from above, leaves it out (walk/mapshot.ts) */
+export const OUTSIDE_VIEW = "outsideView";
+
 export type Outlook = {
   /** what stands behind the glass of a window, in the room's own coordinates; `outline` is the window's pointed shape from the left foot to the right. what it makes is the room's: the room lets go of the geometries and materials under it, and calls its `RELEASE` */
   view(window: OutlookWindow, outline: readonly Vec2[]): THREE.Object3D;
+  /** the view of a side of a room made ahead, a part at each step, so that `view` finds it made (a room made ahead of time, kit/prepare.ts); an outlook that has nothing to make ahead leaves it out */
+  warm?(room: RoomId, dir: Wall, grid: { w: number; h: number }): Generator<void, void, void>;
   update(tick: Tick, camera: THREE.Camera, night: number): void;
   dispose(): void;
   /** true for the deep view of the walk (surround/): the things of a room that make their own sky (glass walls, the entrance, the nest's round view) ask it for theirs and keep their picture when it is not */

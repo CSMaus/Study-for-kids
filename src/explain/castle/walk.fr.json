@@ -6,6 +6,11 @@
     "walk.sit": "S'asseoir",
     "walk.stand": "Se lever",
     "walk.open": "Ouvrir",
-    "walk.to.dragon": "Vers le dragon"
+    "walk.to.dragon": "Vers le dragon",
+    "walk.to.castle": "Entrer dans le château",
+    "walk.door.open": "Ouvrir la porte",
+    "walk.door.close": "Fermer la porte",
+    "sign.lesson": "Entraînement : {{name}}",
+    "sign.sandbox": "Construire dans le bac à sable"
   }
 }

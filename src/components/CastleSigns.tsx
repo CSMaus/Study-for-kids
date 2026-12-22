@@ -20,7 +20,9 @@ import { occasionKey } from "@/lessons/engine";
 import { houseOf } from "@/lessons/topics";
 import { houseDone, plotOf } from "@/lessons/topics/plots";
 import { isTouch } from "@/lib/castleGame";
-import { signNear, signsOf, type WorldSign } from "@/lib/castleSigns";
+import { pageOf, signNear, signsOf, type WorldSign } from "@/lib/castleSigns";
+import { leaveGame } from "@/lib/walkReturn";
+import { useNavigate } from "@tanstack/react-router";
 import type { Offer } from "@/lib/castleTasks";
 import type { CastleGame } from "@/lib/useCastleGame";
 
@@ -47,9 +49,26 @@ const World = lazy(() => import("@/world/World").then((m) => ({ default: m.World
 const LOOK_EVERY = 200;
 const say = (id: string): string => lineText("castle/game", id);
 
+/** the line over the foot of the screen at a sign: what the key of action does there (the name of a training is the camp's own name of it) */
+function promptOf(sign: WorldSign): string {
+  switch (sign.kind) {
+    case "camp":
+      return lineText("castle/camp", `prompt.${sign.station}`);
+    case "lesson":
+      return lineText("castle/walk", "sign.lesson", { name: lineText("castle/camp", `kind.${sign.topic}`) });
+    case "sandbox":
+      return lineText("castle/walk", "sign.sandbox");
+    case "castle":
+      return say("sign.castle.prompt");
+    default:
+      return say("sign.house.prompt");
+  }
+}
+
 export function CastleSigns({ castle, offer, onRebuilt, onCastleSign }: CastleSignsProps) {
   // the words are read when it is drawn, so a change of the language draws it again
   useTranslation();
+  const navigate = useNavigate();
   const progress = useProgress();
   const signs = useMemo(() => signsOf(progress), [progress]);
   const { state, press, hold } = castle;
@@ -83,6 +102,15 @@ export function CastleSigns({ castle, offer, onRebuilt, onCastleSign }: CastleSi
 
   const open = useCallback(() => {
     if (!near) return;
+    // the board of a house of a training and the sign of the sandbox lead out of the game to their pages; the pause keeps where the hero stands, and the page's way back returns to it
+    const page = pageOf(near);
+    if (page) {
+      hold.game.bus.emit({ type: "menu.press", id: `sign.${near.id}` });
+      press({ type: "pause" });
+      leaveGame("walk");
+      void navigate(page.to === "/sandbox" ? { to: page.to } : { to: page.to, params: { topic: page.topic } });
+      return;
+    }
     // the sign of the castle leads to the view from above, where the castle is built before the eyes
     if (near.kind === "castle") {
       hold.game.bus.emit({ type: "menu.press", id: `sign.${near.id}` });
@@ -94,7 +122,7 @@ export function CastleSigns({ castle, offer, onRebuilt, onCastleSign }: CastleSi
     setStood(near.kind === "house" && plot !== null && houseDone(progress, plot, near.which));
     hold.game.bus.emit({ type: "menu.press", id: `sign.${near.id}` });
     press({ type: "task" });
-  }, [near, press, hold, progress, onCastleSign]);
+  }, [near, press, hold, progress, onCastleSign, navigate]);
 
   /* the key of action at a sign opens its task (the walk itself has nothing to do with the key there) */
   useEffect(() => {
@@ -118,7 +146,7 @@ export function CastleSigns({ castle, offer, onRebuilt, onCastleSign }: CastleSi
   if (walking && near) {
     return (
       <GamePrompt data-game="sign.prompt" data-sign={near.id} keyLabel={isTouch() ? null : keyLabel("interact")} onClick={open}>
-        {near.kind === "camp" ? lineText("castle/camp", `prompt.${near.station}`) : say(near.kind === "castle" ? "sign.castle.prompt" : "sign.house.prompt")}
+        {promptOf(near)}
       </GamePrompt>
     );
   }
@@ -191,6 +219,8 @@ export function SignTask({ sign: read, stood, offer, onCastle, onAim, onHouse: o
     );
   }
 
+  // a training and the sandbox have pages of their own and no task here
+  if (read.kind !== "house") return null;
   const plot = plotOf(read.plot);
   const spec = plot ? houseOf(plot.houses, read.which) : null;
   const name = `${t(`topic.plot.${read.plot}`)}. ${t(`pages.house.${read.which}`)}`;

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Guest, Rect, Tick } from "@/world/guest";
+import { cellsOf, mergeBoxes, neighbourTable, underFloor, type Laid } from "@/world/merge";
 import { GROUND_TOP } from "@/world/vocabulary";
 import { CASTLE_AT } from "../place";
 import * as P from "../palette";
@@ -23,6 +24,11 @@ const HIDDEN = 0;
 /** the material that carries the batch of every flat colour: white, so the colour of a block is its own */
 const FLAT_BATCH: MatId = "white";
 const TRIANGLES_OF_A_BOX = 12;
+const CORNERS_OF_A_TRIANGLE = 3;
+/** the ground in the castle's own blocks: a face that looks down from it or from lower is under the ground, where no camera goes */
+const GROUND_LEVEL = 0;
+/** the faces of a block */
+const FACES = 6;
 /** the stage that lays the moat */
 const MOAT_PART: PartId = "moat";
 /** the grass is drawn while the camera is within this of the middle of the castle: the distance the camera sees blades at, and the half-width of the ground they cover */
@@ -31,8 +37,9 @@ const GRASS_VISIBLE = GRASS.seen + GRASS.x / 2;
 const NIGHT_LIGHT_GAIN = 12;
 const FLAG_POLE = { height: 3, thick: 0.14, flag: [2.2, 1.1, 0.1], rise: 2.4, reach: 1.15, small: [0.9, 0.6, 0.1], smallReach: 2.6 } as const;
 
-type Slot = { mesh: THREE.InstancedMesh; index: number; piece: Piece; f: number };
-type Built = { slots: Slot[]; progress: number; built: boolean; growing: boolean; seconds: number };
+/** a block of a part: the instanced mesh it rises in while its part grows (none when the part stands whole or is not built), and where its foot is in the rise of its part (0 to 1) */
+type Slot = { mesh: THREE.InstancedMesh | null; index: number; piece: Piece; f: number };
+type Built = { slots: Slot[]; progress: number; built: boolean; growing: boolean; seconds: number; meshes: THREE.InstancedMesh[] };
 
 export type OuterCastle = Guest & {
   /** the parts that stand now; with `animate` the ones that are new grow from their feet, and without it they stand at once */
@@ -60,28 +67,14 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
   const BOX = new THREE.BoxGeometry(1, 1, 1);
   const owned: { dispose(): void }[] = [BOX];
 
-  /* ---------- the blocks: one instanced mesh for each material ---------- */
-  const parts = new Map<PartId, Built>(PART_IDS.map((id) => [id, { slots: [], progress: 0, built: false, growing: false, seconds: GROW_SECONDS.least }]));
-  const meshes: THREE.InstancedMesh[] = [];
+  /* ---------- the blocks. the parts that stand whole are one shape for each material, laid once when what stands changes, with the faces two whole blocks press together left out (world/merge.ts);
+     a part that is growing is one instanced mesh for each of its materials while it grows, each block rising by itself; a part that is not built is not drawn at all ---------- */
+  const parts = new Map<PartId, Built>(PART_IDS.map((id) => [id, { slots: [], progress: 0, built: false, growing: false, seconds: GROW_SECONDS.least, meshes: [] }]));
   // the flat colours are one batch (the white material, a colour on each block); every other material is a batch of its own
-  const byMaterial = new Map<MatId, Piece[]>();
-  for (const p of plan.pieces) {
-    if (inChannel(p)) continue;
-    const batch: MatId = FLAT[p.mat] === undefined ? p.mat : FLAT_BATCH;
-    byMaterial.set(batch, [...(byMaterial.get(batch) ?? []), p]);
-  }
-  const tint = new THREE.Color();
-  for (const [id, list] of byMaterial) {
-    const mesh = new THREE.InstancedMesh(BOX, materials.get(id), list.length);
-    mesh.frustumCulled = false;
-    if (materials.transparent.includes(id)) mesh.renderOrder = 2;
-    meshes.push(mesh);
-    root.add(mesh);
-    list.forEach((piece, index) => {
-      if (id === FLAT_BATCH) mesh.setColorAt(index, tint.set(FLAT[piece.mat] as number));
-      (parts.get(piece.part) as Built).slots.push({ mesh, index, piece, f: 0 });
-    });
-  }
+  const batchOf = (p: Piece): MatId => (FLAT[p.mat] === undefined ? p.mat : FLAT_BATCH);
+  const pieces = plan.pieces.filter((p) => !inChannel(p));
+  const batches = [...new Set(pieces.map(batchOf))];
+  for (const piece of pieces) (parts.get(piece.part) as Built).slots.push({ mesh: null, index: 0, piece, f: 0 });
   for (const part of parts.values()) {
     const bottoms = part.slots.map((s) => s.piece.at[1]);
     const lo = Math.min(...bottoms);
@@ -89,11 +82,68 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
     part.slots.forEach((s) => (s.f = (s.piece.at[1] - lo) / range));
     part.seconds = growSeconds(part.slots.length);
   }
+  const tint = new THREE.Color();
+  // the flat batch laid as one shape has its colours on its corners: the same white material, reading them
+  const flatLaid = materials.get(FLAT_BATCH).clone();
+  flatLaid.vertexColors = true;
+  owned.push(flatLaid);
+  const laidMaterial = (id: MatId): THREE.Material => (id === FLAT_BATCH ? flatLaid : materials.get(id));
+  /** every block as it is laid: its middle, its size, and its colour (linear, as an instance's colour is) when it is of the flat batch */
+  const boxes: Laid[] = pieces.map((p) => ({ at: [p.at[0], p.at[1] + p.size[1] / 2, p.at[2]], size: p.size, colour: FLAT[p.mat] === undefined ? undefined : new THREE.Color(FLAT[p.mat] as number) }));
+  const partOf = pieces.map((p) => PART_IDS.indexOf(p.part));
+  const pieceIndex = new Map<Piece, number>(pieces.map((p, i) => [p, i]));
+  const byBatch = new Map<MatId, number[]>(batches.map((id) => [id, []]));
+  pieces.forEach((p, i) => (byBatch.get(batchOf(p)) as number[]).push(i));
+  /** for each face of each block, the block of the same size that lies against it and is not seen through (-1 for none): found once, as the plan does not change */
+  let against: Int32Array | null = null;
+  const againstOf = (): Int32Array => {
+    if (against) return against;
+    against = neighbourTable(boxes, cellsOf(boxes, (i) => !materials.transparent.includes(pieces[i].mat)));
+    return against;
+  };
+
+  /** the shapes of what stands whole, one for each material, and the parts they were laid for */
+  const standing = new THREE.Group();
+  root.add(standing);
+  let laidFor = "";
+  const layStanding = () => {
+    const whole = PART_IDS.map((id) => {
+      const part = parts.get(id) as Built;
+      return part.built && !part.growing;
+    });
+    const key = whole.join(",");
+    if (key === laidFor) return;
+    laidFor = key;
+    standing.children.forEach((m) => (m as THREE.Mesh).geometry.dispose());
+    standing.clear();
+    const next = againstOf();
+    for (const id of batches) {
+      const list = (byBatch.get(id) as number[]).filter((i) => whole[partOf[i]]);
+      if (list.length === 0) continue;
+      // a face is left out when it looks down from the ground, or when a block that stands whole lies against it
+      const hidden = (b: number, face: number): boolean => {
+        const i = list[b];
+        const n = next[i * FACES + face];
+        return underFloor(boxes[i], face, GROUND_LEVEL) || (n >= 0 && whole[partOf[n]]);
+      };
+      const laid = mergeBoxes(
+        list.map((i) => boxes[i]),
+        hidden,
+        undefined,
+        id === FLAT_BATCH,
+      );
+      const mesh = new THREE.Mesh(laid.geometry, laidMaterial(id));
+      if (materials.transparent.includes(id)) mesh.renderOrder = 2;
+      standing.add(mesh);
+    }
+  };
+
   const m4 = new THREE.Matrix4();
   const quat = new THREE.Quaternion();
   const pos = new THREE.Vector3();
   const scl = new THREE.Vector3();
   const place = (s: Slot, t: number) => {
+    if (!s.mesh) return;
     const [sx, sy, sz] = s.piece.size;
     if (t <= HIDDEN) scl.set(0, 0, 0);
     else scl.set(sx, sy * t, sz);
@@ -101,17 +151,43 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
     m4.compose(pos, quat, scl);
     s.mesh.setMatrixAt(s.index, m4);
   };
-  /** the blocks of a part at the progress it has: a block begins to rise when the rise has reached its foot, and takes the rest of the time to rise */
-  const apply = (part: Built) => {
-    const touched = new Set<THREE.InstancedMesh>();
-    for (const s of part.slots) {
-      const t = !part.built ? 0 : part.progress >= 1 ? 1 : ease(Math.min(1, Math.max(0, (part.progress - s.f * GROW_SPREAD) / (1 - GROW_SPREAD))));
-      place(s, t);
-      touched.add(s.mesh);
+  /** the instanced meshes of a part that grows: one for each of its materials, made when it begins to grow */
+  const growMeshes = (part: Built) => {
+    if (part.meshes.length > 0) return;
+    for (const id of batches) {
+      const slots = part.slots.filter((s) => batchOf(s.piece) === id);
+      if (slots.length === 0) continue;
+      const mesh = new THREE.InstancedMesh(BOX, materials.get(id), slots.length);
+      mesh.frustumCulled = false;
+      if (materials.transparent.includes(id)) mesh.renderOrder = 2;
+      slots.forEach((s, index) => {
+        s.mesh = mesh;
+        s.index = index;
+        const c = boxes[pieceIndex.get(s.piece) as number].colour;
+        if (c) mesh.setColorAt(index, tint.copy(c));
+      });
+      part.meshes.push(mesh);
+      root.add(mesh);
     }
-    touched.forEach((m) => (m.instanceMatrix.needsUpdate = true));
   };
-  parts.forEach(apply);
+  const dropMeshes = (part: Built) => {
+    part.meshes.forEach((m) => {
+      m.removeFromParent();
+      m.dispose();
+    });
+    part.meshes = [];
+    part.slots.forEach((s) => (s.mesh = null));
+  };
+  /** the blocks of a part at the progress it has: a block begins to rise when the rise has reached its foot, and takes the rest of the time to rise. a part that stands whole is laid with the others */
+  const apply = (part: Built) => {
+    if (!part.built || !part.growing) {
+      dropMeshes(part);
+      return;
+    }
+    growMeshes(part);
+    for (const s of part.slots) place(s, part.progress >= 1 ? 1 : ease(Math.min(1, Math.max(0, (part.progress - s.f * GROW_SPREAD) / (1 - GROW_SPREAD)))));
+    part.meshes.forEach((m) => (m.instanceMatrix.needsUpdate = true));
+  };
 
   /* ---------- what moves: the flags (a pole, a flag and its little tail, each flag with its own colour and its own turn) and the smoke of the kitchen (white blocks that rise slowly and melt away),
    all of them one batch with a colour on each, so they are one call to the screen ---------- */
@@ -260,6 +336,7 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
           apply(part);
         }
       }
+      layStanding();
       refresh();
       flood();
       shine();
@@ -275,7 +352,9 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
         if (!mesh.isMesh) return;
         if (mesh.parent === moat.object) return;
         draws++;
-        triangles += TRIANGLES_OF_A_BOX * (mesh.isInstancedMesh ? mesh.count : 1);
+        // a batch of blocks is twelve triangles a block; a shape laid from blocks is as many as it has
+        const laid = mesh.isInstancedMesh ? null : mesh.geometry.getIndex();
+        triangles += laid ? laid.count / CORNERS_OF_A_TRIANGLE : TRIANGLES_OF_A_BOX * (mesh.isInstancedMesh ? mesh.count : 1);
       });
       if (moat.object.visible) {
         draws += moat.draws;
@@ -288,13 +367,19 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
       clock = tick.time;
       still = tick.still;
       let moving = false;
+      let whole = false;
       for (const id of growingList()) {
         const part = parts.get(id) as Built;
         part.progress = tick.still ? 1 : Math.min(1, part.progress + tick.dt / part.seconds);
-        if (part.progress >= 1) part.growing = false;
+        if (part.progress >= 1) {
+          part.growing = false;
+          whole = true;
+        }
         apply(part);
         moving = true;
       }
+      // a part that has finished growing stands with the others: what stands is laid again
+      if (whole) layStanding();
       shine();
       if (!tick.still) {
         refresh();
@@ -306,7 +391,9 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
     },
     dispose() {
       root.removeFromParent();
-      meshes.forEach((m) => m.dispose());
+      parts.forEach(dropMeshes);
+      standing.children.forEach((m) => (m as THREE.Mesh).geometry.dispose());
+      standing.clear();
       movers.dispose();
       grass.forEach((g) => g.lod.levels.forEach((l) => (l.object as THREE.InstancedMesh).dispose?.()));
       lamps.forEach((l) => l.light.dispose());

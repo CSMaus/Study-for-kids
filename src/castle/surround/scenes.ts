@@ -10,7 +10,7 @@ import { WORLD_SEED } from "../outer/site/data";
 import { pathCells } from "../outer/site/route";
 import { sitePlan } from "../outer/site/scatter";
 import type { Wall } from "../types";
-import { Mesher, type Tinted } from "./mesher";
+import { Mesher, type Away, type Tinted } from "./mesher";
 import * as P from "./palette";
 import { CONE, CONE_PLUS, NEAREST, SKY_AT, SKY_WIDTH, SPOTS } from "./spots";
 import type { RoomId } from "../ids";
@@ -66,11 +66,29 @@ const skyAt = (t: number, night: boolean): Rgb => mix(ch(night ? P.SKY.nightLow 
 
 const colourOf = (material: string): number => (material in P.HOUSE ? P.HOUSE[material as keyof typeof P.HOUSE] : material === "roofPink" ? P.HOUSE.roofPink : material === "window" ? P.HOUSE.plaster : P.HOUSE.stone);
 
+/** how many trees of the wood and how many things of the village are made between two pauses of a view made a step at a time */
+const TREES_PER_STEP = 12;
+const ITEMS_PER_STEP = 40;
+
+/** the side of the room a view lies on, for the faces of its blocks that are turned away from the room (mesher.ts) */
+function awayOf(dir: Wall, grid: { w: number; h: number }): Away {
+  if (dir === "s" || dir === "n") return { axis: 2, sign: dir === "s" ? 1 : -1, beyond: grid.h / 2 + NEAREST };
+  return { axis: 0, sign: dir === "e" ? 1 : -1, beyond: grid.w / 2 + NEAREST };
+}
+
 /** the view out of the `dir` wall of a room, for a world: one geometry, coloured by day and by night */
 export function backdropOf(room: RoomId, dir: Wall, grid: { w: number; h: number }, world: SurroundWorld): Tinted {
+  const steps = backdropSteps(room, dir, grid, world);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+/** the same view made a part at a time: each `next` makes a part of it (the sky, the ground, the castle, some trees, some houses) and the last gives the view (a view made ahead, surround.ts) */
+export function* backdropSteps(room: RoomId, dir: Wall, grid: { w: number; h: number }, world: SurroundWorld): Generator<void, Tinted, void> {
   const spot = SPOTS[room];
   const f = frameOf(dir, room, grid.w, grid.h);
-  const m = new Mesher();
+  const m = new Mesher(awayOf(dir, grid));
   /** the blocks of the room that are one block of the castle (1 for every room but the nest) */
   const scale = spot.scale ?? 1;
   const ground = -spot.floor * scale;
@@ -121,6 +139,7 @@ export function backdropOf(room: RoomId, dir: Wall, grid: { w: number; h: number
     const y = ground + 70 + hs(i, 23) * 60;
     m.box(f.x(u, v), y, f.z(u, v), 22 + hs(i, 24) * 24, 5, 10 + hs(i, 25) * 8, P.CLOUD.day, P.CLOUD.night);
   }
+  yield;
 
   /* ---------- the ground: the meadow near, the hills farther, the haze at the end ---------- */
   const strips: readonly [number, number, number, number][] = [
@@ -144,6 +163,7 @@ export function backdropOf(room: RoomId, dir: Wall, grid: { w: number; h: number
     const [cx, cz] = world3(s.x, s.z);
     putFar(cx, s.y - s.h / 2, cz, s.w, s.h, s.d, s.tone === "snow" ? P.MOUNTAIN.snow : P.MOUNTAIN.rock, s.tone === "snow" ? P.MOUNTAIN.snowNight : P.MOUNTAIN.rockNight);
   }
+  yield;
 
   /* ---------- the middle: the castle's court and walls, the moat and the bridge, the wood, the path, the village, the annexes ---------- */
   /** a flat piece of ground at a height, the rectangle of the castle's blocks cut where it would come into the room */
@@ -189,18 +209,24 @@ export function backdropOf(room: RoomId, dir: Wall, grid: { w: number; h: number
     put(32, TERRACE_TOP, -6, 5, 30, 5, P.WALL.stone, P.WALL.seam);
     put(32, TERRACE_TOP + 30, -6, 6, 4, 6, P.HOUSE.roofBlue, P.WATER.night);
   }
+  yield;
+  let made = 0;
   for (const t of sitePlan().trees) {
     for (const b of treeBlocks(t)) {
       const [cx, cz] = world3(b.at[0], b.at[2]);
       put(cx, b.at[1] - 1, cz, 1, 1, 1, b.material === "log" ? P.TREE.trunkDay : b.material === "blossom" ? P.TREE.pink : P.TREE.day, b.material === "log" ? P.TREE.trunkNight : P.TREE.night);
     }
+    if (++made % TREES_PER_STEP === 0) yield;
   }
   for (const [x, z] of pathCells()) {
     const [cx, cz] = world3(x, z);
     put(cx, 0, cz, 1, 0.05, 1, P.GROUND.path, P.MEADOW.night);
   }
+  yield;
+  made = 0;
   for (const item of describe(world.picture).items) {
     if (item.kind !== "block" && item.kind !== "box") continue;
+    if (++made % ITEMS_PER_STEP === 0) yield;
     const material = item.material;
     const lit = material === "window";
     for (const b of boxesOf(item)) {

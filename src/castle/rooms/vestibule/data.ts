@@ -21,20 +21,23 @@ const BAY = { west: 11, east: 18, north: 20, south: 22 } as const;
 
 /** the height of the floor of the gallery */
 export const GALLERY = 6.5;
-/** where the doors stand: the portal and the entrance at the middle of their walls, the gallery doors in the west and east walls, the niche doors, the door of the nest */
+/** where the doors stand: the portal and the entrance at the middle of their walls, the gallery doors in the west and east walls, the niche doors */
 const PORTAL_Z = -11.5;
 const ENTRY_Z = 11.5;
 const GALLERY_X = 10.5;
 const GALLERY_Z = -9.5;
 const NICHE_X = 14.5;
 const NICHE_Z = 2;
-/** the door of the nest is in the north wall of the gallery, beside the big picture, not under it: the picture hangs from 7.4 and a door is 4 high from the gallery floor at 6.5, so the middle of the wall has no room for it */
-export const NEST_X = 8.55;
 /**
- * the emblem of the dragon hangs on the same wall of the gallery, as far to the west of the big picture as the door of the nest is to the east of it, at the height of the eyes of the one
- * who stands on the gallery: its middle, its side on the wall, and how far its face stands off the wall (the wall's face is at -11)
+ * the one way to the top of the dragon's tower (the owner's word of 22.12.2026: no door on the gallery, no picture, only this): a pedestal in the middle of the compass star on the floor
+ * (build-fittings.ts, the row of the chandelier and the star), with a still statuette of the red dragon on it, made from the dragon's own model. the key of action at it takes the one who
+ * stands by it to the nest, and the one who comes back by the door of the little tower stands beside it, on the side of the entrance, facing it. the middle of the pedestal on the floor, its
+ * side and height (it is higher than the hero jumps onto, so no one stands on it), the length of the statuette from the tip of its nose to the tip of its tail, and where its touch is
  */
-export const EMBLEM = { x: -NEST_X, y: GALLERY + 2.1, side: 1.5, z: PORTAL_Z + 0.5 + 0.14 } as const;
+export const PEDESTAL = { x: 0, z: 14.2 - 11.5, side: 1.3, height: 1.25 } as const;
+export const STATUETTE = { length: 1.5, touch: PEDESTAL.height + 0.3 } as const;
+/** where the one who comes back from the nest stands: this far from the middle of the pedestal toward the entrance */
+const BESIDE = 2.2;
 
 export const data: RoomData = {
   id: "vestibule",
@@ -60,15 +63,13 @@ export const data: RoomData = {
     // the niches have a sealed door each, with a picture over it: the kitchen in the west, the library in the east
     { id: "niche-west", to: "kitchen", wall: "w", at: [-NICHE_X, 0, NICHE_Z], size: [2, 4], sealed: true, picture: "kitchen-rabbits" },
     { id: "niche-east", to: "library", wall: "e", at: [NICHE_X, 0, NICHE_Z], size: [2, 4], sealed: true, picture: "library-books" },
-    // the door of the nest: there is no door in the wall until the platform of the dragon's tower is built
-    { id: "gallery-nest", to: "nest", wall: "n", at: [NEST_X, GALLERY, PORTAL_Z], size: [1.8, 4], sealed: false },
   ],
   chests: [],
   seats: [],
   finds: [],
-  // the emblem of the dragon: the one who touches it is taken to the nest, as by the door of the nest
-  signs: [{ id: "dragon", door: "gallery-nest", at: [EMBLEM.x, EMBLEM.y, EMBLEM.z], say: "walk.to.dragon" }],
-  // the one who comes in stands just inside the door, facing the room; on the gallery the one who comes in stands on its floor
+  // the statuette of the dragon: the key of action at it takes one to the nest by the link of the nest, which has no doorway in this room
+  signs: [{ id: "dragon", door: "gallery-nest", at: [PEDESTAL.x, STATUETTE.touch, PEDESTAL.z], say: "walk.to.dragon" }],
+  // the one who comes in stands just inside the door, facing the room; on the gallery the one who comes in stands on its floor; the one who comes back from the nest stands by the statuette
   spawn: {
     entry: { at: [0, 0, 9.2], look: [0, 3, -6] },
     portal: { at: [0, 0, -9], look: [0, 3, 4] },
@@ -76,7 +77,7 @@ export const data: RoomData = {
     "gallery-east": { at: [8.9, GALLERY, GALLERY_Z], look: [-4, 8, -4] },
     "niche-west": { at: [-12.2, 0, NICHE_Z], look: [0, 3, NICHE_Z] },
     "niche-east": { at: [12.2, 0, NICHE_Z], look: [0, 3, NICHE_Z] },
-    "gallery-nest": { at: [NEST_X, GALLERY, -9.4], look: [4, 8, 0] },
+    "gallery-nest": { at: [PEDESTAL.x, 0, PEDESTAL.z + BESIDE], look: [PEDESTAL.x, STATUETTE.touch, PEDESTAL.z] },
   },
   views: {
     main: { position: [0, 32, 34], target: [0, 3, 0] },

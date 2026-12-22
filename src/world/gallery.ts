@@ -138,9 +138,22 @@ export const VIEW_IDS = [
   "cats",
   "plots",
   "blocks",
+  "pets",
   "village-day",
   "village-night",
 ] as const;
+
+/** the small animals of the houses of the village: the cats in the row behind and the rabbits in front, each coat, trim and pose once */
+const PETS: Picture = [
+  { word: "pet", animal: "cat", at: [-3, 1], fur: "ginger", pose: "lie", trim: "none" },
+  { word: "pet", animal: "cat", at: [-1, 1], fur: "black", trim: "bow" },
+  { word: "pet", animal: "cat", at: [1, 1], fur: "white", trim: "patches" },
+  { word: "pet", animal: "cat", at: [3, 1], fur: "grey", trim: "scarf" },
+  { word: "pet", animal: "bunny", at: [-3, 3], fur: "cream", trim: "scarf" },
+  { word: "pet", animal: "bunny", at: [-1, 3], fur: "grey", trim: "bow" },
+  { word: "pet", animal: "bunny", at: [1, 3], fur: "white", pose: "lie" },
+  { word: "pet", animal: "bunny", at: [3, 3], fur: "ginger", trim: "patches" },
+];
 export type ViewId = (typeof VIEW_IDS)[number];
 
 export type View = { picture: Picture; camera: CameraName; animals: AnimalMode };
@@ -185,6 +198,7 @@ export const VIEWS: Record<ViewId, View> = {
     animals: "walk",
   },
   blocks: { picture: [{ word: "blocks", list: sandboxBlocks() }], camera: "sandbox", animals: "walk" },
+  pets: { picture: PETS, camera: "lesson", animals: "walk" },
   "village-day": { picture: [{ word: "build", parts: HOUSE, placed: HOUSE.length, building: 0 }, { word: "decor", flowers: GARDEN, posts: FENCE, lamps: LAMPS }], camera: "village", animals: "walk" },
   "village-night": {
     picture: [{ word: "build", parts: HOUSE, placed: HOUSE.length, building: 0 }, { word: "decor", flowers: GARDEN, posts: FENCE, lamps: LAMPS }, { word: "finale", cat: [0, 3] }],

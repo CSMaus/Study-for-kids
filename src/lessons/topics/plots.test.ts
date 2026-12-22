@@ -4,7 +4,7 @@ import type { Progress } from "@/lessons/engine";
 import { cameraFor, screenOf } from "@/world/cameras";
 import { KERB_WIDTH, PLOT_MOST, describe as sceneOf, extentOf } from "@/world/vocabulary";
 import type { Item, Picture, Vec2, Word } from "@/world/vocabulary";
-import { HOUSE_WHICH, LAWN_WIDTH, PLOTS, ROW_GAP, SITE_GAP, builtCount, builtOf, houseDone, housePartsOf, lawnId, layoutOf, lessonDone, onSite, plotAnchors, plotOf, plotOfTap, siteOf, siteSizeOf, topicSize, villagePicture } from "./plots";
+import { HOUSE_WHICH, LAWN_WIDTH, PLOTS, ROW_GAP, SITE_GAP, SITE_PLACES, VILLAGE_SQUARE, builtCount, builtOf, houseDone, housePartsOf, lawnId, layoutOf, lessonDone, onSite, plotAnchors, plotOf, plotOfTap, siteOf, siteSizeOf, topicSize, villagePicture } from "./plots";
 import type { HouseWhich, PartsOf } from "./plots";
 
 /**
@@ -377,10 +377,56 @@ describe("The lawns", () => {
     expect(scene.items.filter((i) => i.kind === "turf")).toHaveLength(2);
     expect(scene.items.filter((i) => i.kind === "flower").length).toBeGreaterThanOrEqual(8);
     expect(scene.items.some((i) => i.kind === "kerb" || i.kind === "sign")).toBe(false);
-    // the lawn is after the second site, with a gap, and the rows are a gap apart
-    const [a, b, lawn] = [layout.site(0, "a"), layout.site(0, "b"), layout.lawn(0)];
-    expect(b[0] - a[0]).toBe(layout.size[0] + SITE_GAP);
-    expect(lawn[0] - b[0]).toBe(layout.size[0] / 2 + SITE_GAP + LAWN_WIDTH / 2);
-    expect(layout.site(1, "a")[1] - a[1]).toBe(layout.size[1] + ROW_GAP);
+    // the lawn of a row is beside its first site, further out from the middle of the village, with a gap, and level with it
+    for (const row of PLOTS.keys()) {
+      const [a, lawn] = [layout.site(row, "a"), layout.lawn(row)];
+      const side = Math.sign(a[0]);
+      expect(side).not.toBe(0);
+      expect((lawn[0] - a[0]) * side).toBe(layout.size[0] / 2 + SITE_GAP + LAWN_WIDTH / 2);
+      expect(lawn[1]).toBe(a[1]);
+    }
+  });
+});
+
+describe("The places of the sites in the village", () => {
+  it("are in four different parts of the village (the owner's decision of 22.12.2026): a site on each side of the square for each plot, the plots one north and one south of the main road", () => {
+    const layout = layoutOf(siteSizeOf(emptyProgress()));
+    for (const row of PLOTS.keys()) {
+      const [a, b] = [layout.site(row, "a"), layout.site(row, "b")];
+      // the two sites of a plot face each other across the middle of the village, at one depth
+      expect(a[0]).toBeLessThan(0);
+      expect(b[0]).toBeGreaterThan(0);
+      expect(a[0]).toBeCloseTo(-b[0], 9);
+      expect(a[1]).toBe(b[1]);
+      expect(Math.abs(a[0]) - layout.size[0] / 2).toBe(SITE_PLACES[row].a.inner);
+      // the front of each site, where its sign stands, is where SITE_PLACES says, whatever the size of the site
+      expect(a[1] + layout.size[1] / 2).toBe(SITE_PLACES[row].a.front);
+    }
+    // the first plot north of the square's middle, the second south of it, more than a site apart
+    expect(layout.site(0, "a")[1]).toBeLessThan(VILLAGE_SQUARE.z);
+    expect(layout.site(1, "a")[1]).toBeGreaterThan(VILLAGE_SQUARE.z);
+    expect(layout.site(1, "a")[1] - layout.site(0, "a")[1]).toBeGreaterThan(layout.size[1] + ROW_GAP);
+  });
+
+  it("keep their fronts and their inner edges when a site grows: a bigger site grows away from the square and back from its sign", () => {
+    const small = layoutOf([10, 8]);
+    const big = layoutOf([18, 14]);
+    for (const row of PLOTS.keys()) {
+      for (const which of HOUSE_WHICH) {
+        const edge = (l: typeof small) => {
+          const [x, z] = l.site(row, which);
+          return [Math.abs(x) - l.size[0] / 2, z + l.size[1] / 2];
+        };
+        expect(edge(big)).toEqual(edge(small));
+      }
+    }
+  });
+
+  it("are given for a plot to come, south of the village, one row of sites further for each, none on another", () => {
+    const layout = layoutOf(siteSizeOf(emptyProgress()));
+    const rows = [0, 1, 2, 3];
+    const boxes = rows.flatMap((row) => HOUSE_WHICH.map((which) => box(layout.site(row, which), layout.size)));
+    boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(apart(a, b)).toBe(true)));
+    expect(layout.site(3, "a")[1] - layout.site(2, "a")[1]).toBe(layout.size[1] + ROW_GAP);
   });
 });

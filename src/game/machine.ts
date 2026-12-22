@@ -3,7 +3,8 @@
  * state and sends what was pressed; what comes next is decided here and nowhere else. one rule holds in every state: Escape (`back`) always does something. in the walk it opens the pause; in a
  * menu, a mode or an action it goes one step back; on the start screen, which has nothing behind it, it leaves for the village. nothing here reads the page or draws.
  *
- *   loading   the game is being brought: to the start screen, to the walk, or to the walk with the pause open (the mouse was let go while the walk was brought)
+ *   loading   the game is being brought: to the start screen, to the walk, to the walk with the pause open (the mouse was let go while the walk was brought), or to the walk with the
+ *             editor of the hero open (a new game: the child first chooses how its hero looks, with the walk already under it)
  *   start     the start screen, alone or with its settings open
  *   walk      the hero walks
  *   action    the hero does something it has to leave (it sits)
@@ -15,17 +16,20 @@
 /** the page the menu over the game opens on: the menu alone, with no sheet beside it */
 export const PAUSE_HOME = "menu";
 
-/** the sheets the menu has on the start screen: how the game is played, the settings, the controls, the saves */
-export const START_PAGES: readonly string[] = ["how", "settings", "controls", "saves"];
+/** the sheet of the editor of the hero: how the hero looks and its name */
+export const HERO = "hero";
+/** the sheets the menu has on the start screen: the editor of the hero, the settings, the controls, the saves. there is no sheet of how the game is played: the game shows it by
+ * its play and its story (the owner, 22.12.2026) */
+export const START_PAGES: readonly string[] = [HERO, "settings", "controls", "saves"];
 /** the sheets the menu has over the game: the same, and the map of where the hero is */
-export const PAUSE_PAGES: readonly string[] = ["map", "how", "settings", "controls", "saves"];
+export const PAUSE_PAGES: readonly string[] = ["map", HERO, "settings", "controls", "saves"];
 /** the page of the pause that is the quick menu, a circle round the hero: it lies over the walk alone, opened and shut by its own key */
 export const WHEEL = "wheel";
 /** the page of the pause that is a task of a sign in the world: the hero stands at the sign and the task is read and answered at the foot of the screen */
 export const TASK = "task";
 
 export type GameState =
-  | { id: "loading"; to: "start" | "walk" | "pause" }
+  | { id: "loading"; to: "start" | "walk" | "pause" | "hero" }
   | { id: "start"; page: string | null }
   | { id: "walk" }
   | { id: "action" }
@@ -37,8 +41,8 @@ export type GameInput =
   | { type: "ready" }
   /** Escape, and every button that says "back" */
   | { type: "back" }
-  /** "play", "continue", "into the game" */
-  | { type: "play" }
+  /** "play", "continue", "into the game"; `fresh` when the game is new (nothing was played yet): the walk opens with the editor of the hero over it */
+  | { type: "play"; fresh?: boolean }
   /** a page of a menu: the settings of the start screen, a page of the pause */
   | { type: "open"; page: string }
   /** the fly-round of the castle, from the start screen or the pause; `owner` when the walk that is left was the view of a grown-up */
@@ -102,11 +106,11 @@ export function step(s: GameState, input: GameInput): Step {
     case "ready":
       if (s.id !== "loading") return to(s);
       if (s.to === "start") return to({ id: "start", page: null });
-      return to(s.to === "walk" ? { id: "walk" } : { id: "pause", page: PAUSE_HOME, over: "walk" });
+      return to(s.to === "walk" ? { id: "walk" } : { id: "pause", page: s.to === "hero" ? HERO : PAUSE_HOME, over: "walk" });
     case "play":
       // over the game the first item of the menu is "continue"
       if (s.id === "pause") return to({ id: s.over });
-      return s.id === "start" || s.id === "overview" ? to({ id: "loading", to: "walk" }) : to(s);
+      return s.id === "start" || s.id === "overview" ? to({ id: "loading", to: input.fresh ? "hero" : "walk" }) : to(s);
     case "open":
       if (s.id === "start") return to({ id: "start", page: START_PAGES.includes(input.page) ? input.page : null });
       if (s.id === "pause") return PAUSE_PAGES.includes(input.page) ? to({ ...s, page: input.page }) : to(s);

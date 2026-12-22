@@ -402,6 +402,13 @@ async function runDevice(device, seed, full) {
   async function wayTo(goal) {
     if (goal.door) {
       const d = ((await dbg("doors")) ?? []).find((x) => x.id === goal.door);
+      // a link with no doorway here (the statuette of the dragon in the vestibule): the way goes to the place beside its sign, which is the place one comes back to by that link
+      const sign = d ? null : ((await dbg("signs")) ?? []).find((x) => x.door === goal.door);
+      if (sign) {
+        const p = ((await dbg("spawns")) ?? {})[goal.door];
+        const way = p ? await dbg("route", p[0], p[1], p[2], 1) : null;
+        return way ? { way, sign } : { why: `к знаку ${sign.id} нет пути по полу` };
+      }
       if (!d) return { why: `двери ${goal.door} здесь нет` };
       if (d.state !== "open") return { why: `дверь ${goal.door}: ${d.state === "sealed" ? "запечатана" : "её нет (не построено)"}` };
       const c = [];
@@ -432,10 +439,12 @@ async function runDevice(device, seed, full) {
     stairFrom = { place: start.place, floor: start.floor };
     let planned = 0;
     let doorSpot = null;
+    let signSpot = null;
     for (;;) {
-      const { way, why, door } = await wayTo(goal);
+      const { way, why, door, sign } = await wayTo(goal);
       if (!way) { await mover.stop(); return why; }
       doorSpot = door ?? null;
+      signSpot = sign ?? null;
       let done = true;
       for (const [x, z] of way) {
         done = await goTo(x, z, { until: stop, radius: 0.3 });
@@ -460,6 +469,8 @@ async function runDevice(device, seed, full) {
     // the way ends at the edge of the doorway: the last steps are straight into it, as a player walks into a door
     if (doorSpot && !stop(await hero())) await goTo(doorSpot.at[0], doorSpot.at[2], { until: stop, radius: 0.08, limit: 3500 });
     await mover.stop();
+    // the castle's entrance from the court and the statuette of the dragon take the hero on only with the key of action, as a player presses it there
+    if ((doorSpot?.key || signSpot) && !stop(await hero())) await tapKey("KeyF");
     if (goal.door && !(until && until(await hero()))) {
       const at = await hero();
       const waits = at && at.place === was && at.phase === "walk" ? 1500 : 12000;

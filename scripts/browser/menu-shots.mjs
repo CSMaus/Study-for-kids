@@ -58,6 +58,13 @@ for (const [w, h] of SIZES) {
   await tab.evaluate(`localStorage.clear(); "ok"`);
   await tab.goto("/", 7000);
   say((await state()) === "start", `первая страница — меню [${await state()}]`);
+  // the page did not open: what the browser said is all there is to see, and nothing after this can be checked
+  if ((await state()) !== "start") {
+    for (const l of [...new Set(tab.lines)]) console.log(`console ${l.slice(0, 600)}`);
+    await shoot("start");
+    await tab.close();
+    continue;
+  }
   console.log(`    название: ${await text('[data-game="start"] [data-part="title"]')} / ${await text('[data-game="start"] [data-part="text"]')}`);
   console.log(`    пункты: ${await items()}`);
   await shoot("start");
@@ -124,12 +131,62 @@ for (const [w, h] of SIZES) {
   say((await state()) === "pause.map", `карта [${await state()}]`);
   say(await has('[data-part="world-map"]'), "вне замка карта — карта мира с местами");
   console.log(`    места: ${await tab.evaluate(`[...document.querySelectorAll('[data-part="world-place"]')].map((el) => el.textContent.trim() + (el.dataset.here !== undefined ? "*" : "")).join(" | ")`)}`);
+  // the labels (with the mark "you are here") and the button of the castle's plan: none meets another, and each is whole inside the panel of the map
+  const layout = async (sel) =>
+    JSON.parse(
+      await tab.evaluate(`JSON.stringify((() => {
+        const panel = document.querySelector('[data-part="world-map"]').getBoundingClientRect();
+        const boxes = [...document.querySelectorAll(${JSON.stringify(sel)})].map((el) => { const r = el.getBoundingClientRect(); return { id: el.dataset.place || el.dataset.room || el.dataset.part || el.textContent.trim(), l: r.left, t: r.top, r: r.right, b: r.bottom, cut: el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1 }; });
+        const meet = [];
+        for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const a = boxes[i], b = boxes[j]; if (a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b) meet.push(a.id + "/" + b.id); }
+        const out = boxes.filter((x) => x.l < panel.left || x.r > panel.right || x.t < panel.top || x.b > panel.bottom || x.cut).map((x) => x.id);
+        return { meet, out };
+      })())`),
+    );
+  const labels = await layout('[data-part="world-place"], [data-part="world-here"], [data-part="world-unfold"], [data-part="world-title"], [data-game="map.return"]');
+  say(labels.meet.length === 0 && labels.out.length === 0, `подписи карты мира не наезжают и не обрезаны [${labels.meet.join(", ")} | ${labels.out.join(", ")}]`);
   await shoot("map-world");
+  // the plan of the castle unfolds from the map; in a new game every room is shown and none is open
+  await click('[data-part="world-unfold"]');
+  await pause(600);
+  const fresh = await tab.evaluate(`JSON.stringify([...document.querySelectorAll('[data-part="castle-plan-room"]')].map((el) => [el.dataset.room, el.dataset.state]))`).then((s) => JSON.parse(s));
+  console.log(`    комнаты: ${fresh.map(([id, st]) => `${id}(${st})`).join(" ")}`);
+  say(fresh.length === 9 && fresh.every(([, st]) => st === "unbuilt"), "в новой игре все 9 комнат показаны и не построены");
+  await shoot("map-castle-new");
+  await click('[data-part="world-unfold"]');
+  say(!(await has('[data-part="castle-plan"]')), "та же кнопка сворачивает карту замка");
   await click('[data-place="castle"]');
   for (let i = 0; i < 40 && (await state()) !== "walk"; i++) await pause(500);
   say((await state()) === "walk", `нажатие на «Замок» переносит героя и возвращает в игру [${await state()}]`);
   await pause(1500);
   await shoot("map-went-castle");
+
+  const where = () => tab.evaluate(`JSON.stringify(window.__walk?.where?.() ?? null)`).then((s) => JSON.parse(s));
+  const openMap = async () => {
+    await press("KeyM", "m");
+    for (let i = 0; i < 10 && (await state()) !== "pause.map"; i++) await pause(300);
+  };
+
+  // a room: the whole castle with every seal still on and the tower of music not built: open rooms, rooms built with a shut door, a room not built; a press on an open one takes the hero inside
+  await tab.evaluate(`(async () => { const c = await import("/src/lib/castle.ts"); const s = await import("/src/castle/plan/series.ts"); const p = await import("/src/castle/plan/plan.ts"); const ids = await import("/src/castle/ids.ts"); const whole = s.startOf(s.seriesOf(p.PLAN), s.seriesOf(p.PLAN).length); c.storeCastle({ ...whole, built: whole.built.filter((x) => x !== ids.ROOM_STAGE.music), unsealed: [] }); return "ok"; })()`);
+  await pause(1500);
+  await openMap();
+  say((await state()) === "pause.map", `карта открыта снова [${await state()}]`);
+  await click('[data-part="world-unfold"]');
+  await pause(600);
+  const rooms = await tab.evaluate(`JSON.stringify([...document.querySelectorAll('[data-part="castle-plan-room"]')].map((el) => [el.dataset.room, el.dataset.state, el.textContent.trim()]))`).then((s) => JSON.parse(s));
+  console.log(`    комнаты: ${rooms.map(([id, st, t]) => `${id}(${st}: ${t})`).join(" ")}`);
+  const kinds = new Set(rooms.map(([, st]) => st));
+  say(kinds.has("open") && kinds.has("shut") && kinds.has("unbuilt"), "на карте замка есть открытые, построенные с закрытой дверью и не построенные комнаты");
+  const plan = await layout('[data-part="castle-plan-room"], [data-part="world-unfold"], [data-part="world-title"], [data-game="map.return"]');
+  say(plan.meet.length === 0 && plan.out.length === 0, `комнаты карты замка не наезжают и не обрезаны [${plan.meet.join(", ")} | ${plan.out.join(", ")}]`);
+  await shoot("map-castle");
+  await click('[data-part="castle-plan-room"][data-room="throne"]');
+  for (let i = 0; i < 40 && (await state()) !== "walk"; i++) await pause(500);
+  await pause(2500);
+  const inRoom = await where();
+  say((await state()) === "walk" && inRoom?.place === "throne", `нажатие на комнату переносит героя в неё [${inRoom?.place}]`);
+  await shoot("map-went-room");
   for (const l of [...new Set(tab.lines)]) console.log(`console ${l.slice(0, 300)}`);
   await tab.close();
 }

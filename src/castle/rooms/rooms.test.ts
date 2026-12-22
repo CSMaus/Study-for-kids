@@ -43,13 +43,14 @@ describe("The registry of rooms", () => {
 describe.each(modules)("The room $id", ({ id, module }) => {
   const data = module.data;
 
-  it("is the room its folder says, with a name, the cameras of the fly-round, and a place to stand for each door", () => {
+  it("is the room its folder says, with a name, the cameras of the fly-round, and a place to stand for each door and for each link of a sign that has no doorway here", () => {
     expect(data.id).toBe(id);
     expect(data.name).toBe(`room.${id}`);
     expect(data.third).toBe(`view.${id}`);
     for (const view of VIEW_NAMES) expect(data.views[view], view).toBeDefined();
     for (const door of data.doors) expect(data.spawn[door.id], door.id).toBeDefined();
-    expect(Object.keys(data.spawn).sort()).toEqual(data.doors.map((d) => d.id).sort());
+    const ways = new Set([...data.doors.map((d) => d.id), ...(data.signs ?? []).map((s) => s.door)]);
+    expect(Object.keys(data.spawn).sort()).toEqual([...ways].sort());
   });
 
   it("has a set named by its chest, and no chest when it has no set", () => {

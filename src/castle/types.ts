@@ -59,8 +59,10 @@ export type Seat = {
 export type FindSpot = { id: string; at: Vec3; layer: "finds" };
 export type SpawnSpot = { at: Vec3; look: Vec3 };
 /**
- * a sign on a wall that takes the one who touches it through a door of the room, to the place the door leads to (the dragon's emblem on the gallery of the vestibule): the middle of the
- * sign, the door, and the id of the line that says where it takes one. it is there, and can be touched, only while that door is open
+ * a thing that takes the one who touches it (with the key of action) by a link of the castle to the room at the other end of that link, where one comes out by that link's door (the
+ * statuette of the dragon in the vestibule, which takes one to the top of the dragon's tower): the middle of the thing, the link, and the id of the line that says where it takes one. the
+ * link has no doorway in this room: the one who comes back by it stands where the room's `spawn` under the link's id says. it is there, and what is drawn with it (the parts
+ * `open.<link>`), only while the room it leads to is open
  */
 export type SignSpot = { id: string; door: DoorId; at: Vec3; say: string };
 
@@ -209,6 +211,8 @@ export type Live = { object: THREE.Object3D; frame?: (tick: Tick, camera?: THREE
 export type CustomItem = Slot & {
   kind: "custom";
   make: (three: typeof THREE) => THREE.Object3D | Live;
+  /** what may be made ahead of `make`, a part at each step (a room made ahead of time is made a little in each free moment, kit/prepare.ts): `make` then finds it made */
+  warm?: () => Iterator<void, void, void>;
   /** the object turns about the vertical with time, as the prototype's SPINS: radians a second */
   spin?: number;
   bodies: readonly Body[] | "none";

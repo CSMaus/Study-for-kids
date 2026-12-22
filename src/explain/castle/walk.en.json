@@ -6,6 +6,11 @@
     "walk.sit": "Sit",
     "walk.stand": "Stand up",
     "walk.open": "Open",
-    "walk.to.dragon": "To the dragon"
+    "walk.to.dragon": "To the dragon",
+    "walk.to.castle": "Enter the castle",
+    "walk.door.open": "Open the door",
+    "walk.door.close": "Close the door",
+    "sign.lesson": "Training: {{name}}",
+    "sign.sandbox": "Build in the sandbox"
   }
 }

@@ -1,5 +1,7 @@
 import * as React from "react";
 import "./game-menu.css";
+import "./game-turn.css";
+import "./game-look.css";
 
 /**
  * the elements of the game's own screens (docs/story-pack-k2-cas-fix/20-MENU.md; the page is src/components/CastleGame.tsx): the screen that takes the whole window, the loading screen, the
@@ -23,7 +25,10 @@ import "./game-menu.css";
  *   GameTouch    the small picture of how a finger does an action
  *   GameHud      a block of the walk's controls in a corner; GameRound is a button with an icon in it (and its key under it), GameIcon the icon, GameAim the diamond in the middle
  *   GameToast    a short message over the picture of the walk
+ *   GameTurn     the hint to turn a phone sideways, over the whole walk
  *   GameBar      the row of buttons that lies over a picture (the fly-round)
+ *   GameLook     the editor of the hero: the picture of the hero that a drag turns (`preview`) beside or over its choices; GamePixels a small picture drawn by squares (the face
+ *                of a card), GameField a line of text to type (the name); the colours to choose and the groups of the choices are in game-look.tsx
  *   GamePet      the ornament: a rabbit or a cat
  */
 
@@ -91,6 +96,11 @@ const ICONS = {
   open: {
     path: "M3 5h9v2.5H5.5v11h11V12H19v9H3z M14 3h7v7h-2.5V7.3l-6.2 6.2-1.8-1.8 6.2-6.2H14z",
     rows: ["....WWW", "WWW..WW", "W...W.W", "W..W..W", "W.....W", "W.....W", "WWWWWWW"],
+  },
+  /* a small figure: the editor of the hero */
+  hero: {
+    path: "M12 2.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M4.5 21.5c0-5.2 3.2-9 7.5-9s7.5 3.8 7.5 9z",
+    rows: ["..WWW..", "..WWW..", "...W...", ".WWWWW.", "W.WPW.W", "..WWW..", "..W.W.."],
   },
   /* a question mark: how the game is played */
   how: {
@@ -235,37 +245,134 @@ export function GameWheel({ things, onPick, onClose, className, ...props }: Omit
   );
 }
 
-/** a place on the map of the world: where it lies (shares of the map, 0 to 1), its colour by its kind, and whether the hero is there */
-export type GameMapPlace = { id: string; label: string; kind: string; x: number; y: number; here?: boolean };
+/**
+ * a place on the map of the world: where its label stands (shares of the sheet, 0 to 1), on which side of that point (in its middle, or beside it to the left or to the right, so labels
+ * that stand near one another never meet), its colour by its kind, and whether the hero is there
+ */
+export type GameMapPlace = { id: string; label: string; kind: string; x: number; y: number; side?: "middle" | "left" | "right"; here?: boolean };
+/** a thing drawn on the sheet: its kind (the sheet's style colours it) and its outline as a path of svg on a field of 100 by 100 */
+export type GameMapShape = { kind: string; d: string };
+
+type WorldMapProps = {
+  title: string;
+  here: string;
+  places: readonly GameMapPlace[];
+  /** what the sheet shows under the places, and its width for its height, so that the drawing is not stretched */
+  shapes?: readonly GameMapShape[];
+  ratio?: number;
+  onGo?: (id: string) => void;
+  /** the plan of the castle that unfolds over the sheet when the button `planLabel` is pressed; the same button, then named `worldLabel`, folds it back */
+  plan?: React.ReactNode;
+  planLabel?: string;
+  worldLabel?: string;
+};
+
+const HUNDRED = 100;
 
 /**
- * the map of the world as a drawn sheet: the river, the ways between the places as dashed lines, and each place as a label that is pressed to go there. the place the hero is in has the
- * mark "you are here" over it. `ways` are pairs of ids of places joined by a way
+ * the map of the world as a drawn sheet: the world from above (`shapes`), and each place as a label that is pressed to go there. the place the hero is in has the mark "you are here" over
+ * it. with `plan` a button by the title unfolds the plan of the castle over the sheet (it opens as a folded sheet does, and at once where the motion is reduced), and folds it back
  */
-export function GameWorldMap({ title, here, places, ways = [], river, onGo, children, className, ...props }: Div & { title: string; here: string; places: readonly GameMapPlace[]; ways?: readonly (readonly [string, string])[]; river?: number; onGo?: (id: string) => void }) {
-  const at = (id: string) => places.find((place) => place.id === id);
-  const HUNDRED = 100;
+export function GameWorldMap({ title, here, places, shapes = [], ratio = 1, onGo, plan, planLabel, worldLabel, children, className, ...props }: Div & WorldMapProps) {
+  const [unfolded, setUnfolded] = React.useState(false);
+  const canUnfold = plan !== undefined && plan !== null && planLabel !== undefined;
   return (
-    <div data-slot="game-menu" data-part="world-map" data-ui="panel" role="dialog" aria-label={title} className={className} {...props}>
-      <b data-slot="game-menu" data-part="world-title">{title}</b>
-      <div data-slot="game-menu" data-part="world-sheet">
-        <svg data-slot="game-menu" data-part="world-ways" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          {river !== undefined ? <path data-part="river" d={`M0 ${river * HUNDRED + 3} L38 ${river * HUNDRED} L62 ${river * HUNDRED - 2} L100 ${river * HUNDRED + 1}`} /> : null}
-          {ways.map(([from, to]) => {
-            const a = at(from);
-            const b = at(to);
-            return a && b ? <path key={`${from}-${to}`} data-part="way" d={`M${a.x * HUNDRED} ${a.y * HUNDRED} L${b.x * HUNDRED} ${b.y * HUNDRED}`} /> : null;
-          })}
-        </svg>
-        {places.map((place) => (
-          <button key={place.id} type="button" data-slot="game-menu" data-part="world-place" data-kind={place.kind} data-here={place.here ? "" : undefined} data-place={place.id} style={{ left: `${place.x * HUNDRED}%`, top: `${place.y * HUNDRED}%` }} onClick={() => onGo?.(place.id)}>
-            {place.here ? <em data-part="world-here">{here}</em> : null}
-            <i aria-hidden="true" />
-            {place.label}
+    <div data-slot="game-menu" data-part="world-map" data-ui="panel" role="dialog" aria-label={title} data-unfolded={unfolded ? "" : undefined} className={className} {...props}>
+      <div data-slot="game-menu" data-part="world-head">
+        <b data-slot="game-menu" data-part="world-title">{title}</b>
+        {canUnfold ? (
+          <button type="button" data-slot="game-menu" data-part="world-unfold" data-ui="button" aria-expanded={unfolded} onClick={() => setUnfolded((was) => !was)}>
+            {unfolded ? (worldLabel ?? planLabel) : planLabel}
+          </button>
+        ) : null}
+      </div>
+      <div data-slot="game-menu" data-part="world-body">
+        <div data-slot="game-menu" data-part="world-sheet" inert={unfolded} style={{ "--ratio": ratio } as React.CSSProperties}>
+          <div data-slot="game-menu" data-part="world-ground" aria-hidden="true">
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none">
+              {shapes.map((shape, at) => (
+                <path key={`${shape.kind}-${at}`} data-kind={shape.kind} d={shape.d} />
+              ))}
+            </svg>
+          </div>
+          {places.map((place) => (
+            <button
+              key={place.id}
+              type="button"
+              data-slot="game-menu"
+              data-part="world-place"
+              data-kind={place.kind}
+              data-side={place.side ?? "middle"}
+              data-here={place.here ? "" : undefined}
+              data-place={place.id}
+              style={{ left: `${place.x * HUNDRED}%`, top: `${place.y * HUNDRED}%` }}
+              onClick={() => onGo?.(place.id)}
+            >
+              {place.here ? <em data-part="world-here">{here}</em> : null}
+              <i aria-hidden="true" />
+              {place.label}
+            </button>
+          ))}
+        </div>
+        {canUnfold && unfolded ? (
+          <div data-slot="game-menu" data-part="world-plan">
+            {plan}
+          </div>
+        ) : null}
+      </div>
+      <div data-slot="game-menu" data-part="world-foot">{children}</div>
+    </div>
+  );
+}
+
+/** a room on the plan of the castle: where it stands on the grid (its first column, how many it takes, its row, all from 1), its shape and colour, and what it is now */
+export type GamePlanRoom = {
+  id: string;
+  label: string;
+  col: number;
+  span: number;
+  row: number;
+  shape: "box" | "cross" | "octagon" | "circle";
+  fill: string;
+  /** open: it is pressed to go into it; shut: it is built, but its door does not let one in yet; unbuilt: not built yet */
+  state: "open" | "shut" | "unbuilt";
+  /** the short line under the name of a room that is not open */
+  note?: string;
+};
+/** a door between two rooms, as a line between their middles (shares of the plan, 0 to 1) */
+export type GamePlanDoor = { id: string; from: { x: number; y: number }; to: { x: number; y: number } };
+
+/**
+ * the plan of the castle's rooms as the map of the world unfolds it: the rooms on a grid that fills the room it is given, with the doors between them as lines under them. an open room is a
+ * button that takes the hero into it; a room that is built but shut and a room that is not built are shown, not pressed, each with its own line
+ */
+export function GameCastlePlan({ title, columns, rows, rooms, doors = [], onRoom, className, ...props }: Omit<Div, "title" | "children"> & { title: string; columns: readonly number[]; rows: number; rooms: readonly GamePlanRoom[]; doors?: readonly GamePlanDoor[]; onRoom?: (id: string) => void }) {
+  return (
+    <div data-slot="game-menu" data-part="castle-plan" role="group" aria-label={title} className={className} {...props}>
+      <svg data-part="castle-plan-doors" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        {doors.map((door) => (
+          <line key={door.id} x1={door.from.x * HUNDRED} y1={door.from.y * HUNDRED} x2={door.to.x * HUNDRED} y2={door.to.y * HUNDRED} />
+        ))}
+      </svg>
+      <div data-part="castle-plan-grid" style={{ gridTemplateColumns: columns.map((share) => `${share}fr`).join(" "), gridTemplateRows: `repeat(${rows}, 1fr)` }}>
+        {rooms.map((room) => (
+          <button
+            key={room.id}
+            type="button"
+            data-slot="game-menu"
+            data-part="castle-plan-room"
+            data-room={room.id}
+            data-shape={room.shape}
+            data-state={room.state}
+            disabled={room.state !== "open"}
+            style={{ gridColumn: `${room.col} / span ${room.span}`, gridRow: room.row, "--fill": room.fill } as React.CSSProperties}
+            onClick={() => onRoom?.(room.id)}
+          >
+            <span data-part="castle-plan-name">{room.label}</span>
+            {room.note ? <small>{room.note}</small> : null}
           </button>
         ))}
       </div>
-      <div data-slot="game-menu" data-part="world-foot">{children}</div>
     </div>
   );
 }
@@ -294,8 +401,12 @@ export function GameAim({ className, ...props }: Div) {
   return <div data-slot="game-menu" data-part="aim" aria-hidden="true" className={className} {...props} />;
 }
 
-export function GameCover({ kind = "start", className, ...props }: Div & { kind?: "start" | "loading" }) {
-  return <div data-slot="game-menu" data-part="cover" data-kind={kind} className={className} {...props} />;
+/**
+ * the dusk that covers the window: the ground of the start screen, the loading screen, and the passage of the walk (the castle's entrance, the way to the dragon's tower), which fades in and
+ * out over the picture (`shown`) and is at once there and gone with `still`
+ */
+export function GameCover({ kind = "start", shown, still, className, ...props }: Div & { kind?: "start" | "loading" | "passage"; shown?: boolean; still?: boolean }) {
+  return <div data-slot="game-menu" data-part="cover" data-kind={kind} data-state={shown === undefined ? undefined : shown ? "shown" : "hidden"} data-still={still ? "" : undefined} className={className} {...props} />;
 }
 
 export function GameScrim({ className, ...props }: Div) {
@@ -349,8 +460,8 @@ export function GameRow({ label, labelId, stacked, className, children, ...props
 }
 
 /** the cards to choose from in a dialogue (the trainings of the camp, the examples of a training): a grid that is two across where there is room, one across on a narrow window */
-export function GameCards({ className, ...props }: Div) {
-  return <div data-slot="game-menu" data-part="cards" role="group" className={className} {...props} />;
+export function GameCards({ small, className, ...props }: Div & { /** small cards, several across (the pictures and the hairstyles of the editor of the hero) */ small?: boolean }) {
+  return <div data-slot="game-menu" data-part="cards" data-small={small ? "" : undefined} role="group" className={className} {...props} />;
 }
 
 /**
@@ -502,8 +613,68 @@ export function GameToast({ className, ...props }: Div) {
   return <div data-slot="game-menu" data-part="toast" data-ui="panel" role="status" className={className} {...props} />;
 }
 
+/**
+ * the gentle hint over the whole walk to turn a phone sideways (the game is held sideways on a phone and the browser could not fix the screen so): a phone drawn upright that leans onto its side,
+ * and one short line under it. it goes when the phone is turned; the look is in game-turn.css
+ */
+export function GameTurn({ className, children, ...props }: Div) {
+  return (
+    <div data-slot="game-menu" data-part="turn" data-ui="panel" role="status" className={className} {...props}>
+      <svg data-part="turn-phone" viewBox="0 0 64 64" aria-hidden="true">
+        <path data-part="turn-arc" d="M14 22a22 22 0 0 1 26-12" />
+        <path data-part="turn-arc" d="M36 6l5 4-6 3" />
+        <g data-part="turn-body">
+          <rect x="22" y="14" width="20" height="36" rx="4" />
+          <path d="M29 18h6 M30 45h4" />
+        </g>
+      </svg>
+      <p data-part="turn-line">{children}</p>
+    </div>
+  );
+}
+
 export function GameBar({ className, ...props }: Div) {
   return <div data-slot="game-menu" data-part="bar" className={className} {...props} />;
+}
+
+/**
+ * the editor of the hero (the look is in game-look.css, its other parts in game-look.tsx): the picture of the hero (`preview`, a canvas the page draws in, which a drag across turns)
+ * and, beside it on a wide sheet or under it on a narrow one, the choices. the picture stays in sight while the choices are scrolled
+ */
+export function GameLook({ preview, hello, className, children, ...props }: Div & { preview: React.ReactNode; /** a line over the foot of the picture: the greeting with the hero's name */ hello?: React.ReactNode }) {
+  return (
+    <div data-slot="game-menu" data-part="look" className={className} {...props}>
+      <div data-slot="game-menu" data-part="look-preview">
+        {preview}
+        {hello ? (
+          <p data-part="look-hello" data-ui="label">
+            {hello}
+          </p>
+        ) : null}
+      </div>
+      <div data-slot="game-menu" data-part="look-choices">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** a small picture drawn by squares: rows of marks, each mark a colour of `inks` (a dot, or a mark with no colour, is empty), on a square field; with `ground`, on a small square of that colour */
+export function GamePixels({ rows, inks, ground, className, ...props }: Omit<React.ComponentProps<"svg">, "children"> & { rows: readonly string[]; inks: Readonly<Record<string, string>>; ground?: string }) {
+  const wide = Math.max(1, ...rows.map((row) => row.length));
+  const side = Math.max(wide, rows.length);
+  const dx = (side - wide) / 2;
+  const dy = (side - rows.length) / 2;
+  return (
+    <svg data-slot="game-menu" data-part="pixels" data-ground={ground ? "" : undefined} viewBox={`0 0 ${side} ${side}`} shapeRendering="crispEdges" aria-hidden="true" className={className} style={ground ? ({ "--swatch": ground } as React.CSSProperties) : undefined} {...props}>
+      {rows.flatMap((row, y) => [...row].map((mark, x) => (inks[mark] ? <rect key={`${x}-${y}`} x={x + dx} y={y + dy} width={SQUARE} height={SQUARE} fill={inks[mark]} /> : null)))}
+    </svg>
+  );
+}
+
+/** a line of text to type (the name of the hero), in the glass of the game */
+export function GameField({ className, ...props }: Omit<React.ComponentProps<"input">, "type">) {
+  return <input type="text" data-slot="game-menu" data-part="field" data-ui="button" className={className} {...props} />;
 }
 
 const PETS = {

@@ -16,8 +16,9 @@ import { createSite, type Site } from "../outer/site/site";
 import { loadRoom } from "../rooms/registry";
 import type { RoomId } from "../ids";
 import type { CastleState } from "../types";
+import { signOpen } from "../walk/access";
 import { lookKey, type Look } from "./aim";
-import { groundAt, inSight, outerLimits, partAt, WORLD_AIM, rayOf, revealAim, roomLimits, roomView, wholeAim, type Chosen } from "./chosen";
+import { buildAim, CASTLE_BUILD_AIM, groundAt, inSight, outerLimits, partAt, WORLD_AIM, rayOf, revealAim, roomLimits, roomView, wholeAim, type Chosen } from "./chosen";
 import { createDirector, type Director } from "./director";
 import { createEditorCamera, type CameraState, type EditorCamera } from "./editor-camera";
 import { cornersOf, framerOf, outOfFrame, seenShare, type Framer } from "./frame";
@@ -257,12 +258,15 @@ export function BuildView({ picture = NO_PICTURE, state, look, inside = null, ch
     director.onSettled(() => {
       if (look.kind === "outer" && look.parts.length > 1 && !steady) flyTo(made, aimAt(look.parts, castle.built()), reducedMotion);
     });
-    if (look.kind === "site") flyTo(made, SITE_AIM, reducedMotion);
+    // in the view from above a step of building is seen from over the castle: the camera moves a little to the parts it builds, never out over the whole world nor far out for a wide part
+    if (world && look.kind === "site") flyTo(made, CASTLE_BUILD_AIM, reducedMotion);
+    else if (world && look.kind === "outer") flyTo(made, buildAim(aimAt(look.parts, parts)), reducedMotion);
+    else if (look.kind === "site") flyTo(made, SITE_AIM, reducedMotion);
     else if (look.kind === "whole") flyTo(made, whole(parts, castle), reducedMotion);
     else if (look.kind === "outer") flyTo(made, aimAt(look.parts, parts), reducedMotion);
     // a look into a room leaves the camera outside where it is
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the look is read through its key
-  }, [made, key, wholeKey, reducedMotion, wantsMeadow, steady]);
+  }, [made, key, wholeKey, reducedMotion, wantsMeadow, steady, world]);
 
   // the camera is kept out of the blocks that stand
   useEffect(() => {
@@ -413,6 +417,8 @@ export function BuildView({ picture = NO_PICTURE, state, look, inside = null, ch
           roomShown.current = { room, layers: setting.layers, sealed: setting.sealed };
           scene.setLayers(setting.layers, animate);
           for (const door of scene.data.doors) if (door.sealed) scene.setSealed(door.id, setting.sealed[door.id] ?? true);
+          // what is drawn with a sign (the statuette of the dragon on its pedestal) is there with the room the sign leads to, as in the walk
+          for (const sign of scene.data.signs ?? []) scene.setSealed(sign.door, !signOpen(sign, scene.data.id, state));
         };
         set(before, false);
         made.roomCamera.setLimits(roomLimits(scene.data));

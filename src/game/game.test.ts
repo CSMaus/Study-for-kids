@@ -4,8 +4,9 @@ import { createBus } from "./bus";
 import { createGame } from "./game";
 import { PAUSE_HOME, PAUSE_PAGES, START_PAGES, WHEEL, fillsWindow, hasWalk, initialState, isPlaying, nameOf, step, type GameInput, type GameState } from "./machine";
 import { MENU, PAUSE_MENU, START_MENU, WHEEL_MENU, pagesOf } from "./menu";
+import { BEARDS, DEFAULT_LOOK, LENGTHS, LOOK_PARTS, MOUSTACHES, NAME_LENGTH, OWN_INK, PRINTS, SEXES, STYLES, cleanLook, colourOf, colourTextId, inkedRows, lookTextIds, paletteOf, printMain, withLook } from "./look";
 import { SAVE_VERSION, createSaves, emptySave, parseSave, type SaveDoc } from "./save";
-import { SETTINGS, cleanValue, cleanValues, defaultValues, settingTextIds, shownSettings, storedValues, withValue } from "./settings";
+import { SETTINGS, cleanValue, cleanValues, defaultValues, isPhoneScreen, settingTextIds, shownSettings, storedValues, withValue } from "./settings";
 import { textsOf } from "@/explain/texts";
 import { APPROVED_LANGUAGES, approvedTextProblems, type Approved } from "@/test/approved";
 
@@ -17,6 +18,7 @@ function everyState(): GameState[] {
     { type: "ready" },
     { type: "back" },
     { type: "play" },
+    { type: "play", fresh: true },
     ...pagesOf().map((page): GameInput => ({ type: "open", page })),
     ...START_PAGES.map((page): GameInput => ({ type: "open", page })),
     { type: "task" },
@@ -254,7 +256,7 @@ describe("The actions and their keys", () => {
 
 describe("The settings", () => {
   it("are the settings of the description, each with a value to begin with that it can hold", () => {
-    expect(SETTINGS.map((s) => s.id)).toEqual(["camera", "time", "cycle", "sensitivity", "music", "effects", "quality", "fullscreen", "icons", "buttons"]);
+    expect(SETTINGS.map((s) => s.id)).toEqual(["camera", "time", "cycle", "sensitivity", "music", "effects", "quality", "fullscreen", "orientation", "icons", "buttons"]);
     for (const s of SETTINGS) expect(cleanValue(s, s.default), s.id).toBe(s.default);
   });
 
@@ -278,12 +280,32 @@ describe("The settings", () => {
     expect(shownSettings({ touch: false, fullscreen: true }, SETTINGS).every((s) => s.enabled)).toBe(true);
     expect("fullscreen" in storedValues(defaultValues())).toBe(false);
   });
+
+  it("hold a phone sideways to begin with, keep the choice, and show the setting of it on a phone only", () => {
+    expect(defaultValues().orientation).toBe("landscape");
+    expect(cleanValues({ orientation: "any" }).orientation).toBe("any");
+    expect(cleanValues({ orientation: "upside" }).orientation).toBe("landscape");
+    expect(storedValues(defaultValues()).orientation).toBe("landscape");
+    const ids = (device: Parameters<typeof shownSettings>[0]) => shownSettings(device).map((s) => s.id);
+    expect(ids({ touch: true, fullscreen: true, phone: true })).toContain("orientation");
+    expect(ids({ touch: true, fullscreen: true, phone: false })).not.toContain("orientation");
+    expect(ids({ touch: false, fullscreen: true })).not.toContain("orientation");
+  });
+
+  it("tell a phone from a tablet and a computer by the finger and the short side of the screen", () => {
+    expect(isPhoneScreen(true, 390, 844)).toBe(true);
+    expect(isPhoneScreen(true, 915, 412)).toBe(true);
+    expect(isPhoneScreen(true, 820, 1180)).toBe(false);
+    expect(isPhoneScreen(false, 390, 844)).toBe(false);
+    expect(isPhoneScreen(false, 1920, 1080)).toBe(false);
+  });
 });
 
 describe("The menus", () => {
-  it("are one list of data, shown on the start screen and over the game alike: play, the view from above, how to play, the settings, the controls, the saves; over the game the map as well", () => {
-    expect(START_MENU.map((i) => i.id)).toEqual(["start.play", "start.overview", "start.how", "start.settings", "pause.controls", "start.saves"]);
-    expect(PAUSE_MENU.map((i) => i.id)).toEqual(["start.play", "start.overview", "pause.map", "start.how", "start.settings", "pause.controls", "start.saves"]);
+  it("are one list of data, shown on the start screen and over the game alike: play, the view from above, the hero, the settings, the controls, the saves; over the game the map as well", () => {
+    // no sheet of how the game is played: the game shows it by its play and its story (the owner, 22.12.2026)
+    expect(START_MENU.map((i) => i.id)).toEqual(["start.play", "start.overview", "start.hero", "start.settings", "pause.controls", "start.saves"]);
+    expect(PAUSE_MENU.map((i) => i.id)).toEqual(["start.play", "start.overview", "pause.map", "start.hero", "start.settings", "pause.controls", "start.saves"]);
     // the menu alone is no sheet of it, and every sheet an item opens is one the rules know
     expect(pagesOf()).not.toContain(PAUSE_HOME);
     expect(pagesOf().every((page) => PAUSE_PAGES.includes(page))).toBe(true);
@@ -308,11 +330,12 @@ describe("The menus", () => {
 
 describe("The words of the game", () => {
   it("are in the approved file castle/game in the four languages, no more and no fewer: every item of a menu, every setting with its options (shown yet or not), every action and the way a mouse and a finger do it", () => {
-    const own = ["game.title", "game.loading", "start.continue", "start.line", "pause.title", "pause.button", "menu.back", "settings.title", "settings.help", "controls.title", "map.title", "overview.play", "overview.child", "overview.outside", "overview.inside", "overview.rooms", "overview.prev", "overview.next", "overview.menu", "overview.hint", "map.world", "map.where", "map.here", "map.return", "map.place.village", "map.place.sandbox", "map.place.river", "map.place.castle", "map.place.meadow", "wheel.title", "pause.resume", "pause.settings", "pause.overview", "how.title", "how.what", "how.start", "how.build", "how.menu", "saves.title", "saves.note", "saves.all", "saves.all.note", "saves.houses", "saves.houses.note", "saves.castle", "saves.castle.note", "saves.sure", "saves.cancel", "saves.more", "saves.file", "saves.grownup", "settings.language", "start.exit", "sign.castle", "sign.castle.prompt", "sign.house.prompt", "sign.house.done", "sign.house.rebuild", "sign.back", "sign.close"];
+    const own = ["game.title", "game.loading", "start.continue", "start.line", "pause.title", "pause.button", "menu.back", "settings.title", "settings.help", "controls.title", "map.title", "overview.play", "overview.child", "overview.outside", "overview.inside", "overview.rooms", "overview.prev", "overview.next", "overview.menu", "overview.hint", "map.world", "map.where", "map.here", "map.return", "map.place.village", "map.place.castle", "map.shut", "map.door", "wheel.title", "pause.resume", "pause.settings", "pause.overview", "saves.title", "saves.note", "saves.all", "saves.all.note", "saves.houses", "saves.houses.note", "saves.castle", "saves.castle.note", "saves.sure", "saves.cancel", "saves.more", "saves.file", "saves.grownup", "settings.language", "start.exit", "sign.castle", "sign.castle.prompt", "sign.house.prompt", "sign.house.done", "sign.house.rebuild", "sign.back", "sign.close", "turn.hint"];
     const ids = [
       ...own,
       ...[...START_MENU, ...PAUSE_MENU, ...WHEEL_MENU].map((i) => i.id),
       ...settingTextIds(),
+      ...lookTextIds(),
       ...ACTIONS.flatMap((a) => [`action.${a.id}`, ...(a.pointer ? [`how.${a.pointer}`] : []), ...(a.touch ? [`how.${a.touch}`] : [])]),
     ];
     const files: Approved = Object.fromEntries(APPROVED_LANGUAGES.map((code) => [code, textsOf("castle/game", code) ?? undefined]));
@@ -334,12 +357,23 @@ describe("The save of the game", () => {
     let kept: unknown = undefined;
     const saves = createSaves({ read: () => kept, write: (doc) => ((kept = JSON.parse(JSON.stringify(doc))), true) });
     expect(saves.load()).toEqual(emptySave());
-    const doc: SaveDoc = { version: SAVE_VERSION, hero, settings: { ...defaultValues(), sensitivity: 1.6 } };
+    const look = { ...DEFAULT_LOOK, hair: "brown", skin: "tone4", top: "mint", trousers: "navy", print: "star", style: "short", name: "Миша" };
+    const doc: SaveDoc = { version: SAVE_VERSION, hero, settings: { ...defaultValues(), sensitivity: 1.6 }, look };
     expect(saves.save(doc)).toBe(true);
     const back = saves.load();
     expect(back.hero).toEqual(hero);
     expect(back.settings.sensitivity).toBe(1.6);
+    expect(back.look).toEqual(look);
     expect("fullscreen" in (kept as SaveDoc).settings).toBe(false);
+  });
+
+  it("reads a document kept before the editor of the hero (no look) with the hero as it always was, and puts a part of a look it does not know back", () => {
+    const old = { version: SAVE_VERSION, hero, settings: { camera: "third" } };
+    const read = parseSave(JSON.parse(JSON.stringify(old)));
+    expect(read.hero).toEqual(hero);
+    expect(read.settings.camera).toBe("third");
+    expect(read.look).toEqual(DEFAULT_LOOK);
+    expect(parseSave({ ...old, look: { hair: "green", top: "red", print: 5, name: 7 } }).look).toEqual({ ...DEFAULT_LOOK, top: "red" });
   });
 
   it("reads a broken document, one of another version, and a backend that throws, as the empty one", () => {
@@ -356,5 +390,143 @@ describe("The save of the game", () => {
     });
     expect(broken.load()).toEqual(emptySave());
     expect(broken.save(emptySave())).toBe(false);
+  });
+});
+
+describe("The look of the hero", () => {
+  it("begins as the hero always was: pink hair in a ponytail, a white top with a cat, violet trousers, no beard, no name, and 'other'", () => {
+    expect(DEFAULT_LOOK).toEqual({ hair: "pink", skin: "tone2", top: "white", trousers: "violet", print: "cat", style: "ponytail", ink: "own", name: "", sex: "other", beard: "none", moustache: "none", beardLength: "medium", beardColour: "same" });
+    expect(cleanLook(undefined)).toEqual(DEFAULT_LOOK);
+    expect(paletteOf("hair").find(([id]) => id === "pink")?.[1]).toBe("#f39cc4");
+  });
+
+  it("has a few pictures for the top and a few hairstyles, each named in the four languages", () => {
+    // the dark cat the hero always wore is kept (now named a little devil), and a cute ginger kitty comes first
+    expect(PRINTS).toEqual(["kitty", "bunny", "heart", "star", "cat", "none"]);
+    expect(STYLES).toEqual(["ponytail", "short", "long", "pigtails"]);
+    for (const part of ["hair", "skin", "top", "trousers"] as const) expect(paletteOf(part).length, part).toBeGreaterThanOrEqual(12);
+  });
+
+  it("names every colour, picture and hairstyle of look.json in every language: no name is shown as its key", () => {
+    const keys = [
+      ...LOOK_PARTS.flatMap((part) => paletteOf(part).map(([id]) => colourTextId(part, id))),
+      ...LOOK_PARTS.map((part) => `look.${part}`),
+      ...PRINTS.map((p) => `look.print.${p}`),
+      ...STYLES.map((s) => `look.style.${s}`),
+    ];
+    for (const code of APPROVED_LANGUAGES) {
+      const lines = textsOf("castle/game", code)?.lines ?? {};
+      for (const key of keys) {
+        expect(typeof lines[key] === "string" && lines[key].trim().length > 0, `${code} ${key}`).toBe(true);
+        expect(lines[key].includes("look."), `${code} ${key}`).toBe(false);
+      }
+    }
+  });
+
+  it("keeps every colour of an old save: the ids of before are still in the palettes", () => {
+    const before = { hair: ["pink", "brown", "black", "golden", "orange", "lilac"], skin: ["tone1", "tone2", "tone3", "tone4", "tone5"], top: ["white", "pink", "yellow", "mint", "blue", "red"], trousers: ["violet", "navy", "green", "brown", "grey", "pink"] } as const;
+    for (const [part, ids] of Object.entries(before) as [keyof typeof before, readonly string[]][]) {
+      const now = paletteOf(part).map(([id]) => id);
+      for (const id of ids) expect(now, `${part}.${id}`).toContain(id);
+    }
+    expect(cleanLook({ ...DEFAULT_LOOK, print: "cat", skin: "tone5" })).toMatchObject({ print: "cat", skin: "tone5" });
+  });
+
+  it("colours the picture on the top: a save of before (no colour) keeps each picture in its own colour; a colour chosen recolours the main mark only", () => {
+    const old = { hair: "brown", skin: "tone4", top: "mint", trousers: "navy", print: "star", style: "short", name: "Миша" };
+    expect(cleanLook(old)).toEqual({ ...DEFAULT_LOOK, ...old, ink: OWN_INK });
+    const hero = { place: "throne", by: "portal", x: 1.5, z: -2, floor: 0, yaw: 0.7, pitch: -0.1 };
+    expect(parseSave({ version: SAVE_VERSION, hero, settings: {}, look: old }).look).toEqual({ ...DEFAULT_LOOK, ...old, ink: OWN_INK });
+    expect(cleanLook({ ...old, ink: "plaid" }).ink).toBe(OWN_INK);
+    expect(withLook(DEFAULT_LOOK, "ink", "pink").ink).toBe("pink");
+    for (const print of PRINTS) {
+      const main = printMain(print);
+      if (!main) continue;
+      const inked = inkedRows(print, "pink").join("");
+      expect(inked, print).not.toContain(main);
+      expect(inked.replaceAll("C", main), print).toBe(inkedRows(print, OWN_INK).join(""));
+    }
+    // the eyes and the nose of the kitty keep their colours
+    expect(inkedRows("kitty", "pink").join("")).toMatch(/P.*N/);
+  });
+
+  it("keeps a girl, a boy or another as a name only, and a beard, a moustache, their length and colour for everyone", () => {
+    const old = { hair: "brown", skin: "tone4", top: "mint", trousers: "navy", print: "star", style: "short", ink: "own", name: "Миша" };
+    const none = { beard: "none", moustache: "none", beardLength: "medium", beardColour: "same" };
+    const hero = { place: "throne", by: "portal", x: 1.5, z: -2, floor: 0, yaw: 0.7, pitch: -0.1 };
+    // a save of before has no choice and no beard: "other" and none; a save of the time of `body` keeps that choice as the sex, and `body` itself is gone
+    expect(parseSave({ version: SAVE_VERSION, hero, settings: {}, look: old }).look).toEqual({ ...old, sex: "other", ...none });
+    for (const body of ["girl", "boy"]) {
+      const read = parseSave({ version: SAVE_VERSION, hero, settings: {}, look: { ...old, body } }).look;
+      expect(read).toEqual({ ...old, sex: body, ...none });
+      expect("body" in read).toBe(false);
+    }
+    expect(cleanLook({ ...old, sex: "dragon", beard: "plaid", moustache: "plaid", beardLength: "plaid", beardColour: "plaid" })).toMatchObject({ sex: "other", ...none });
+    // a save of the time the beard was one choice: its shape, moustache and length; the colour is kept
+    const before = { short: ["wide", "none", "short"], goatee: ["goatee", "thin", "short"], full: ["bushy", "brush", "medium"], long: ["bushy", "brush", "long"] };
+    for (const [beard, [shape, moustache, beardLength]] of Object.entries(before)) {
+      expect(parseSave({ version: SAVE_VERSION, hero, settings: {}, look: { ...old, beard, beardColour: "golden" } }).look).toMatchObject({ beard: shape, moustache, beardLength, beardColour: "golden" });
+    }
+    expect(SEXES).toEqual(["girl", "boy", "other"]);
+    expect(BEARDS).toEqual(["none", "narrow", "wide", "bushy", "sparse", "goatee", "chinstrap", "square"]);
+    expect(MOUSTACHES).toEqual(["none", "thin", "brush", "handlebar", "droopy", "pencil"]);
+    expect(LENGTHS).toEqual(["short", "medium", "long"]);
+    // the choice changes nothing else: every hairstyle, picture, beard, moustache, length and colour is for every choice, in any pair
+    for (const sex of SEXES) {
+      const look = withLook(DEFAULT_LOOK, "sex", sex);
+      expect(look).toEqual({ ...DEFAULT_LOOK, sex });
+      for (const style of STYLES) expect(withLook(look, "style", style).style).toBe(style);
+      for (const beard of BEARDS) {
+        for (const moustache of MOUSTACHES) {
+          for (const beardLength of LENGTHS) expect(withLook(withLook(withLook(look, "beard", beard), "moustache", moustache), "beardLength", beardLength)).toMatchObject({ beard, moustache, beardLength });
+        }
+      }
+      for (const print of PRINTS) expect(withLook(look, "print", print).print).toBe(print);
+      for (const part of LOOK_PARTS) for (const [id] of paletteOf(part)) expect(withLook(look, part, id)[part]).toBe(id);
+    }
+    // the colour of the beard is that of the hair, or one of the colours of the hair
+    expect(paletteOf("beardColour").map(([id]) => id)).toEqual(["same", ...paletteOf("hair").map(([id]) => id)]);
+    expect(colourOf(withLook(DEFAULT_LOOK, "hair", "black"), "beardColour")).toBe(colourOf(withLook(DEFAULT_LOOK, "hair", "black"), "hair"));
+    expect(colourOf(withLook(DEFAULT_LOOK, "beardColour", "golden"), "beardColour")).toBe("#f2d27a");
+  });
+
+  it("changes one part at a time and refuses what it cannot hold", () => {
+    expect(withLook(DEFAULT_LOOK, "style", "pigtails").style).toBe("pigtails");
+    expect(withLook(DEFAULT_LOOK, "style", "short")).toMatchObject({ style: "short", hair: "pink" });
+    expect(withLook(DEFAULT_LOOK, "hair", "plaid")).toBe(DEFAULT_LOOK);
+    expect(withLook(DEFAULT_LOOK, "hair", "pink")).toBe(DEFAULT_LOOK);
+  });
+
+  it("keeps a name of a few letters: no spaces before it and no longer than the longest name", () => {
+    expect(withLook(DEFAULT_LOOK, "name", "  Аня").name).toBe("Аня");
+    expect(withLook(DEFAULT_LOOK, "name", "Анна Мария").name).toBe("Анна Мария");
+    expect([...withLook(DEFAULT_LOOK, "name", "Абвгдеёжзийклмнопр").name].length).toBe(NAME_LENGTH);
+    expect(NAME_LENGTH).toBe(14);
+  });
+
+  it("is a part of the game: changed, it is said on the bus once", () => {
+    const bus = createBus();
+    const game = createGame({ state: { id: "walk" }, settings: defaultValues() }, bus);
+    expect(game.get().look).toEqual(DEFAULT_LOOK);
+    game.setLook({ ...DEFAULT_LOOK, hair: "black" });
+    game.setLook({ ...DEFAULT_LOOK, hair: "black" });
+    expect(game.get().look.hair).toBe("black");
+    expect(bus.count("look")).toBe(1);
+  });
+});
+
+describe("A new game", () => {
+  it("opens with the editor of the hero over the walk, and 'done' goes into the walk; a game that is continued goes straight into the walk", () => {
+    let s = step({ id: "start", page: null }, { type: "play", fresh: true }).state;
+    expect(s).toEqual({ id: "loading", to: "hero" });
+    expect(hasWalk(s)).toBe(true);
+    s = step(s, { type: "ready" }).state;
+    expect(s).toEqual({ id: "pause", page: "hero", over: "walk" });
+    expect(step(s, { type: "resume" }).state).toEqual({ id: "walk" });
+    expect(step({ id: "start", page: null }, { type: "play" }).state).toEqual({ id: "loading", to: "walk" });
+    // the editor is a sheet of the menu, on the start screen and over the game
+    expect(START_PAGES).toContain("hero");
+    expect(PAUSE_PAGES).toContain("hero");
+    expect(step({ id: "start", page: null }, { type: "open", page: "hero" }).state).toEqual({ id: "start", page: "hero" });
   });
 });

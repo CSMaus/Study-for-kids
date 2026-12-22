@@ -93,6 +93,9 @@ span[data-slot="language"] > select {
   min-width: 0;
   min-height: 0;
   display: grid;
+  /* one cell exactly the size of the place: in a row of its own size the canvas pushed the row to its own height (its width by the shape of its picture), and a phone turned on its side
+     kept the canvas as tall as it was upright */
+  grid-template: 100% / 100%;
   place-items: center;
   overflow: hidden;
   overflow: clip;

@@ -1,4 +1,5 @@
 import { gameBus, type GameBus } from "./bus";
+import { DEFAULT_LOOK, cleanLook, sameLook, type Look } from "./look";
 import { nameOf, step, type GameEffect, type GameInput, type GameState } from "./machine";
 import { withValue, type SettingValue, type SettingValues } from "./settings";
 
@@ -8,7 +9,8 @@ import { withValue, type SettingValue, type SettingValues } from "./settings";
  * closed, that a setting was changed. it keeps nothing across a reload (that is save.ts) and reads nothing of the page.
  */
 
-export type GameSnapshot = { readonly state: GameState; readonly settings: SettingValues };
+/** `look`: how the hero looks (look.ts), changed by the editor of the hero and kept by the save as the settings are */
+export type GameSnapshot = { readonly state: GameState; readonly settings: SettingValues; readonly look: Look };
 
 export type Game = {
   get(): GameSnapshot;
@@ -17,11 +19,14 @@ export type Game = {
   send(input: GameInput): GameEffect[];
   /** changes a setting; a value the setting cannot hold is put right, an unknown name changes nothing */
   set(id: string, value: SettingValue): void;
+  /** changes how the hero looks; a part it cannot hold is the part to begin with */
+  setLook(look: Look): void;
   readonly bus: GameBus;
 };
 
-export function createGame(first: GameSnapshot, bus: GameBus = gameBus): Game {
-  let now = first;
+/** the game begins with the state and the settings it is given, and the look it is given (left out, the hero as it always was) */
+export function createGame(first: Omit<GameSnapshot, "look"> & { look?: Look }, bus: GameBus = gameBus): Game {
+  let now: GameSnapshot = { ...first, look: cleanLook(first.look ?? DEFAULT_LOOK) };
   const listeners = new Set<() => void>();
   const tell = (): void => {
     for (const listener of [...listeners]) listener();
@@ -54,6 +59,13 @@ export function createGame(first: GameSnapshot, bus: GameBus = gameBus): Game {
       if (settings === now.settings) return;
       now = { ...now, settings };
       bus.emit({ type: "setting", id, value: settings[id] });
+      tell();
+    },
+    setLook(given) {
+      const look = cleanLook(given);
+      if (sameLook(look, now.look)) return;
+      now = { ...now, look };
+      bus.emit({ type: "look" });
       tell();
     },
   };

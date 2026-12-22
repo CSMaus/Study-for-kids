@@ -1,9 +1,9 @@
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useId, useState } from "react";
+import { Suspense, lazy, useEffect, useId, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { GameWheel, type GameIconName } from "@kit/components/game-menu";
-import { GameAim, GameBook, GameChoice, GameClose, GameCover, GameHelp, GameHud, GameIcon, GameItem, GameKey, GameKeys, GameOption, GameMain, GamePage, GameRound, GameRow, GameScrim, GameSlider, GameSwitch, GameText, GameTitle, GameToast, GameTouch } from "@kit/components/game-menu";
+import { GameAim, GameBook, GameChoice, GameClose, GameCover, GameHelp, GameHud, GameIcon, GameItem, GameKey, GameKeys, GameOption, GameMain, GamePage, GameRound, GameRow, GameScrim, GameSlider, GameSwitch, GameText, GameTitle, GameToast, GameTouch, GameTurn } from "@kit/components/game-menu";
 import { noticeOf } from "@/castle/state/notice";
 import type { CastleState } from "@/castle/types";
 import { lineText } from "@/explain/texts";
@@ -12,7 +12,7 @@ import type { Game } from "@/game/game";
 import { PAUSE_HOME, TASK, WHEEL, isPlaying, type GameInput } from "@/game/machine";
 import { PAUSE_MENU, START_MENU, WHEEL_MENU, type MenuItem } from "@/game/menu";
 import { optionTitle, shownSettings, titleOf, type SettingDef, type SettingValues } from "@/game/settings";
-import { canFullscreen, changeSetting, isTouch } from "@/lib/castleGame";
+import { canFullscreen, changeSetting, holdLandscape, isPhone, isTouch, isUpright, needsTurn } from "@/lib/castleGame";
 import { startOver, type StartOver } from "@/lib/gameReset";
 import { LANGUAGES } from "@/lib/site";
 import type { CastleGame } from "@/lib/useCastleGame";
@@ -24,14 +24,17 @@ import type { CastleGame } from "@/lib/useCastleGame";
  * (src/game/machine.ts): nothing here decides a state.
  */
 
-const say = (id: string): string => lineText("castle/game", id);
+const say = (id: string, values?: Record<string, string>): string => lineText("castle/game", id, values);
 
-type ItemsProps = { items: readonly MenuItem[]; game: Game; press: (input: GameInput) => void; page: string | null; owner: boolean; labelOf?: (item: MenuItem) => string; idOf?: (item: MenuItem) => string };
+/** the editor of the hero draws the hero with three, which the start screen does not wait for: it is brought when it is opened */
+const HeroEditor = lazy(() => import("./HeroEditor").then((m) => ({ default: m.HeroEditor })));
 
-/** the items of a menu, from its list: each says on the bus that the pointer came over it and that it was pressed, and sends the game what its line of data says */
-function Items({ items, game, press, page, owner, labelOf, idOf }: ItemsProps) {
+type ItemsProps = { items: readonly MenuItem[]; game: Game; press: (input: GameInput) => void; page: string | null; owner: boolean; labelOf?: (item: MenuItem) => string; idOf?: (item: MenuItem) => string; fresh?: boolean };
+
+/** the items of a menu, from its list: each says on the bus that the pointer came over it and that it was pressed, and sends the game what its line of data says. `fresh`: "play" begins a new game */
+function Items({ items, game, press, page, owner, labelOf, idOf, fresh = false }: ItemsProps) {
   const inputOf = (item: MenuItem): GameInput =>
-    item.do === "play" ? { type: "play" } : item.do === "overview" ? { type: "overview", owner } : { type: "open", page: item.page ?? "" };
+    item.do === "play" ? { type: "play", fresh } : item.do === "overview" ? { type: "overview", owner } : { type: "open", page: item.page ?? "" };
   return (
     <>
       {items.map((item) => {
@@ -45,6 +48,8 @@ function Items({ items, game, press, page, owner, labelOf, idOf }: ItemsProps) {
             onPointerEnter={() => game.bus.emit({ type: "menu.hover", id })}
             onClick={() => {
               game.bus.emit({ type: "menu.press", id });
+              // Play is the press a browser wants before it fills the screen and fixes it sideways: a phone held sideways by the setting is held so from here
+              if (item.do === "play" && game.get().settings.orientation === "landscape") holdLandscape();
               press(inputOf(item));
             }}
           >
@@ -79,7 +84,7 @@ function SettingsPage({ game, settings }: { game: Game; settings: SettingValues 
   const base = useId();
   const [helped, setHelped] = useState<string | null>(null);
   const touch = isTouch();
-  const shown = shownSettings({ touch, fullscreen: canFullscreen() });
+  const shown = shownSettings({ touch, fullscreen: canFullscreen(), phone: isPhone() });
   const change = (def: SettingDef, value: string | number | boolean) => {
     game.bus.emit({ type: "menu.press", id: `settings.${def.id}` });
     changeSetting(game, def.id, value);
@@ -171,21 +176,6 @@ function ControlsPage() {
   );
 }
 
-/** how the game is played, in four short lines (what it is, where to begin, the view from above, the menu), and under them the list of the controls */
-function HowPage() {
-  return (
-    <>
-      <GameTitle>{say("how.title")}</GameTitle>
-      {["how.what", "how.start", "how.build", "how.menu"].map((id) => (
-        <GameText key={id} data-how={id}>
-          {say(id)}
-        </GameText>
-      ))}
-      <ControlsPage />
-    </>
-  );
-}
-
 const STARTS: readonly StartOver[] = ["all", "houses", "castle"];
 
 /**
@@ -260,6 +250,32 @@ export function CastleOpened({ state, game }: { state: CastleState; game: Game }
     return () => window.clearTimeout(timer);
   }, [notice, game]);
   return notice ? <GameToast data-game="opened">{notice}</GameToast> : null;
+}
+
+/** whether the screen is held upright, drawn again when the phone is turned */
+function useUpright(): boolean {
+  return useSyncExternalStore(
+    (listener) => {
+      const query = typeof window !== "undefined" ? window.matchMedia?.("(orientation: portrait)") : undefined;
+      query?.addEventListener?.("change", listener);
+      window.addEventListener("resize", listener);
+      return () => {
+        query?.removeEventListener?.("change", listener);
+        window.removeEventListener("resize", listener);
+      };
+    },
+    isUpright,
+  );
+}
+
+/**
+ * the hint to turn the phone sideways, over the walk: the game is held sideways on a phone (the setting "orientation"), and where the browser could not fix the screen so (the iPhone, a
+ * refusal) the phone may still be held upright. it goes when the phone is turned; nothing else of the game stops
+ */
+export function CastleTurnHint({ orientation }: { orientation: unknown }) {
+  const upright = useUpright();
+  if (!needsTurn(isPhone(), upright, orientation)) return null;
+  return <GameTurn data-game="turn">{say("turn.hint")}</GameTurn>;
 }
 
 export type CastleGameMenusProps = {
@@ -338,12 +354,15 @@ export function CastleGameMenus({ castle, owner, map, world }: CastleGameMenusPr
         <GameMain data-game={over ? "pause" : "start"} data-beside={page === "map" && world ? "map" : undefined} data-open={page ? "" : undefined} role="group" aria-label={say("game.title")}>
           <GameTitle size="large">{say("game.title")}</GameTitle>
           <GameText>{say("start.line")}</GameText>
+          {/* the greeting, when the hero has a name (the editor of the hero) */}
+          {game.get().look.name.trim() ? <GameText data-game="hello">{say("look.hello", { name: game.get().look.name.trim() })}</GameText> : null}
           <Items
             items={over ? PAUSE_MENU : START_MENU}
             game={game}
             press={press}
             page={page}
             owner={owner}
+            fresh={!going}
             idOf={(item) => (item.do === "play" && going ? "start.continue" : item.id)}
             labelOf={(item) => say(item.do === "play" && going ? "start.continue" : item.id)}
           />
@@ -357,8 +376,6 @@ export function CastleGameMenus({ castle, owner, map, world }: CastleGameMenusPr
             <GamePage side="right" data-page={page} data-game={page}>
               {page === "settings" ? (
                 <SettingsPage game={game} settings={settings} />
-              ) : page === "how" ? (
-                <HowPage />
               ) : page === "controls" ? (
                 <ControlsPage />
               ) : page === "map" ? (
@@ -366,6 +383,11 @@ export function CastleGameMenus({ castle, owner, map, world }: CastleGameMenusPr
                   <GameTitle>{say("map.title")}</GameTitle>
                   {map}
                 </>
+              ) : page === "hero" ? (
+                // "done" goes back into the walk over the game (a new game begins with it), and back to the menu on the start screen
+                <Suspense fallback={<GameTitle>{say("look.title")}</GameTitle>}>
+                  <HeroEditor game={game} look={game.get().look} onDone={() => press(over ? { type: "resume" } : { type: "back" })} />
+                </Suspense>
               ) : (
                 <SavesPage game={game} />
               )}
@@ -404,6 +426,7 @@ export function CastleGameMenus({ castle, owner, map, world }: CastleGameMenusPr
           />
         </GameHud>
         <GameAim />
+        <CastleTurnHint orientation={settings.orientation} />
       </>
     );
   }

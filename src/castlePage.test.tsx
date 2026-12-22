@@ -9,11 +9,13 @@ import { counterOf } from "@/castle/plan/counter";
 import { PLAN } from "@/castle/plan/plan";
 import { seriesOf, startOf } from "@/castle/plan/series";
 import { doorInto } from "@/castle/state/rules";
+import { MAP_PLACES } from "@/castle/state/map";
+import { ROOM_STAGE } from "@/castle/ids";
 import { CASTLE_NAME, storeCastle, storedCastle } from "@/lib/castle";
 import { GAME_NAME } from "@/lib/castleGame";
 import { STORE_KEY, emptyStored, useStore } from "@/lib/store";
 import { createAppRouter } from "@/router";
-import { buildNext, inState, pressItem, pressKey, toOverview } from "@/test/castleGame";
+import { buildNext, inState, pressItem, pressKey, startNewGame, toOverview } from "@/test/castleGame";
 import type { WorldProps } from "@/world/World";
 
 // the world is drawn by WebGL, which a test has not got: what the page hands to it is kept, so a test presses the picture where the camera shows the castle
@@ -280,7 +282,7 @@ describe("The small map on the page of the castle", () => {
       render(<RouterProvider router={router} />);
       await router.load();
     });
-    await pressItem("start.play");
+    await startNewGame();
     await inState("walk");
     await settle();
     const place = (id: string) => document.querySelector(`[data-game="map.world"] [data-place="${id}"]`) as HTMLElement | null;
@@ -294,7 +296,13 @@ describe("The small map on the page of the castle", () => {
       await inState("pause.map");
       expect(document.querySelector('[data-slot="castle-map"]'), way).toBeNull();
       expect(document.querySelector('[data-game="pause.page"]'), way).toBeNull();
-      for (const id of ["village", "sandbox", "river", "castle", "meadow"]) expect(place(id), `${way}: ${id}`).not.toBeNull();
+      // only the two places the hero can be taken to: the village (its houses and its plots of sand are one village) and the castle; no river, no meadow, no press anywhere on the sheet
+      expect([...document.querySelectorAll('[data-game="map.world"] [data-place]')].map((el) => el.getAttribute("data-place")), way).toEqual(["village", "castle"]);
+      // (the label of the place the child is in begins with the mark "you are here")
+      expect([place("village"), place("castle")].map((el) => el?.textContent?.replace("Ты здесь", "")), way).toEqual(["Деревня", "Замок"]);
+      expect(document.querySelector('[data-game="map.world"] [data-part="world-anywhere"], [data-game="map.world"] [data-part="world-rooms"]'), way).toBeNull();
+      // the sheet is the world from above: the castle, the water, the bridge, the sites of the houses, the houses of the villagers, the sand, the roads and the wood
+      for (const kind of ["court", "water", "bridge", "site", "house", "sand", "path", "wood"]) expect(document.querySelector(`[data-game="map.world"] [data-part="world-ground"] [data-kind="${kind}"]`), `${way}: ${kind}`).not.toBeNull();
       // the walk begins in the village: that is the place marked as the child's
       expect([...document.querySelectorAll('[data-game="map.world"] [data-here]')].map((el) => el.getAttribute("data-place")), way).toEqual(["village"]);
       // the way back to the game is on the map itself
@@ -310,6 +318,64 @@ describe("The small map on the page of the castle", () => {
     await inState("walk");
     await settle();
     expect(document.querySelector('[data-game="map.world"]')).toBeNull();
+  });
+
+  it("unfolds from the map of the world the plan of the castle: an open room takes the child into it, a built room with a shut door and a room not built say which they are", async () => {
+    // the whole castle with every seal still on and the tower of music not built: the throne room is open, the kitchen is built but its door is sealed, the music room is not built
+    const whole = startOf(items, items.length);
+    storeCastle({ ...whole, built: whole.built.filter((stage) => stage !== ROOM_STAGE.music), unsealed: [] });
+    useStore.getState().setProgress(GAME_NAME, { version: 1, hero: { place: "world", by: "village", x: 0, z: 0, floor: 0, yaw: 0, pitch: 0 }, settings: {} });
+    const router = createAppRouter({ history: createMemoryHistory({ initialEntries: ["/castle"] }) });
+    await act(async () => {
+      render(<RouterProvider router={router} />);
+      await router.load();
+    });
+    await pressItem("start.continue");
+    await inState("walk");
+    await settle();
+    const roomOf = (id: string) => document.querySelector(`[data-game="map.world"] [data-part="castle-plan-room"][data-room="${id}"]`) as HTMLButtonElement | null;
+    const unfold = () => document.querySelector('[data-game="map.world"] [data-part="world-unfold"]') as HTMLButtonElement | null;
+    await pressKey("KeyM");
+    await inState("pause.map");
+    // the plan is folded at first: the button names it, and no room is on the screen
+    expect(unfold()?.textContent).toBe("Карта замка");
+    expect(unfold()?.getAttribute("aria-expanded")).toBe("false");
+    expect(roomOf("throne")).toBeNull();
+    await act(async () => {
+      fireEvent.click(unfold() as HTMLElement);
+    });
+    // unfolded: every room of the plan, and the button now folds it back to the map of the world
+    expect(unfold()?.textContent).toBe("Карта мира");
+    expect(unfold()?.getAttribute("aria-expanded")).toBe("true");
+    expect([...document.querySelectorAll('[data-game="map.world"] [data-part="castle-plan-room"]')].map((el) => el.getAttribute("data-room"))).toEqual(MAP_PLACES.map((place) => place.room));
+    expect([roomOf("throne")?.dataset.state, roomOf("throne")?.disabled]).toEqual(["open", false]);
+    expect([roomOf("kitchen")?.dataset.state, roomOf("kitchen")?.disabled]).toEqual(["shut", true]);
+    expect(roomOf("kitchen")?.querySelector("small")?.textContent).toBe("дверь пока закрыта");
+    expect(roomOf("throne")?.querySelector("small")).toBeNull();
+    expect([roomOf("music")?.dataset.state, roomOf("music")?.disabled]).toEqual(["unbuilt", true]);
+    expect(roomOf("music")?.querySelector("small")?.textContent).toBe("ещё не построена");
+    // folded back and unfolded again
+    await act(async () => {
+      fireEvent.click(unfold() as HTMLElement);
+    });
+    expect(roomOf("throne")).toBeNull();
+    await act(async () => {
+      fireEvent.click(unfold() as HTMLElement);
+    });
+    await act(async () => {
+      fireEvent.click(roomOf("kitchen") as HTMLElement);
+    });
+    expect(document.querySelector('[data-game="map.world"]')).not.toBeNull();
+    await act(async () => {
+      fireEvent.click(roomOf("throne") as HTMLElement);
+    });
+    await inState("walk");
+    await settle();
+    // the child is in the room now: the map of the menu is the plan of the castle, with the throne room as the child's
+    await pressKey("KeyM");
+    await inState("pause.map");
+    await vi.waitFor(() => expect(document.querySelector('[data-game="map.world"]')).toBeNull(), { timeout: 8000 });
+    expect(document.querySelector('[data-slot="castle-map"]')).not.toBeNull();
   });
 });
 
@@ -329,18 +395,20 @@ describe("The game on the page of the castle", () => {
     await inState("start");
     expect(item("start.play")?.textContent).toBe("Играть");
     expect(item("start.continue")).toBeNull();
-    for (const id of ["start.settings", "start.overview", "start.how", "start.saves"]) expect(item(id), id).not.toBeNull();
+    for (const id of ["start.settings", "start.overview", "start.saves"]) expect(item(id), id).not.toBeNull();
+    // no sheet of how the game is played (the owner, 22.12.2026)
+    expect(item("start.how")).toBeNull();
     // the game is the whole app: there is no way out of it to a site
     expect(item("start.exit")).toBeNull();
     expect(panel()).toBeNull();
-    await pressItem("start.play");
+    await startNewGame();
     await inState("walk");
     expect(document.querySelector('[data-game="pause.button"]')).not.toBeNull();
   });
 
   it("opens the pause by Escape and by its button, shows the items of the list, and comes back to the walk by continue and by Escape, ten times over", async () => {
     await openGame("/castle");
-    await pressItem("start.play");
+    await startNewGame();
     await inState("walk");
     for (let n = 0; n < 10; n++) {
       if (n % 2) await pressItem("pause.button");
@@ -368,7 +436,7 @@ describe("The game on the page of the castle", () => {
     await inState("start");
     for (const where of ["start", "pause"] as const) {
       if (where === "pause") {
-        await pressItem("start.play");
+        await startNewGame();
         await inState("walk");
         await pressKey("Escape");
         await inState("pause.menu");
@@ -390,7 +458,7 @@ describe("The game on the page of the castle", () => {
 
   it("opens the quick menu round the hero by its key and by its button in the corner, shuts it by the same key and by Escape, and does what its things say", async () => {
     await openGame("/castle");
-    await pressItem("start.play");
+    await startNewGame();
     await inState("walk");
     const thing = (id: string) => document.querySelector(`[data-game="wheel"] [data-wheel="${id}"]`) as HTMLElement | null;
     await pressKey("KeyC");
@@ -437,7 +505,7 @@ describe("The game on the page of the castle", () => {
     await inState("start.settings");
     await pressKey("Escape");
     await inState("start");
-    await pressItem("start.play");
+    await startNewGame();
     await inState("walk");
     await pressKey("Escape");
     await pressItem("pause.controls");
@@ -460,7 +528,7 @@ describe("The game on the page of the castle", () => {
 
   it("shows on the screen of the controls the keys of the actions that are in the game, by their Latin letters, and no action that is not in the game yet", async () => {
     await openGame("/castle");
-    await pressItem("start.play");
+    await startNewGame();
     await inState("walk");
     await pressKey("Escape");
     await pressItem("pause.controls");
@@ -484,7 +552,8 @@ describe("The game on the page of the castle", () => {
     expect(slider().value).toBe("1");
     // what is shown is what the list of data switches on (a task switches a setting on when it acts), and nothing else: a setting that is off has no control, one that is on has its own
     for (const s of SETTINGS) {
-      if (s.needs === "fullscreen") continue;
+      // a setting for one kind of device (fullscreen, the turning of a phone) is checked where that device is (src/components/CastleGame.test.tsx): the page here is a desktop
+      if (s.needs === "fullscreen" || s.devices === "phone") continue;
       for (const id of s.kind === "choice" ? s.options.map((o) => `${s.id}.${o}`) : [s.id]) expect(document.querySelector(`[data-setting="${id}"]`) !== null, id).toBe(s.enabled);
     }
     expect(document.querySelector('[data-setting="music"]'), "music").toBeNull();
@@ -507,7 +576,7 @@ describe("The game on the page of the castle", () => {
     Object.defineProperty(document.body, "requestPointerLock", { configurable: true, value: asked });
     try {
       await openGame("/castle");
-      await pressItem("start.play");
+      await startNewGame();
       expect(asked).toHaveBeenCalledTimes(1);
       await inState("walk");
       await act(async () => lock(true));
@@ -536,7 +605,7 @@ describe("The game on the page of the castle", () => {
 
   it("keeps where the child is and offers to continue from there when the page is opened again; the view of a grown-up keeps nothing", async () => {
     await openGame("/castle");
-    await pressItem("start.play");
+    await startNewGame();
     await inState("walk");
     await pressKey("Escape");
     await inState("pause.menu");

@@ -6,6 +6,11 @@
     "walk.sit": "앉기",
     "walk.stand": "일어나기",
     "walk.open": "열기",
-    "walk.to.dragon": "용에게 가기"
+    "walk.to.dragon": "용에게 가기",
+    "walk.to.castle": "성에 들어가기",
+    "walk.door.open": "문 열기",
+    "walk.door.close": "문 닫기",
+    "sign.lesson": "훈련: {{name}}",
+    "sign.sandbox": "모래놀이터에서 짓기"
   }
 }

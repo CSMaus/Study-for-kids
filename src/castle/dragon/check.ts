@@ -19,17 +19,43 @@ export function poseNow(d: Dragon): void {
   d.root.updateMatrixWorld(true);
 }
 
-/** every point of the meshes under an object, in the world, as a flat list of vectors; hidden things are left out */
+/**
+ * the corners of the faces that follow a part's joint (model.ts draws the faces of all the parts in a few skinned meshes, each corner on the bone of its part), in the units of the body in
+ * the joint's own frame, with their normals: four for each face, as they were drawn. the meshes that are hidden are left out
+ */
+export function cornersOf(group: THREE.Object3D): { at: THREE.Vector3[]; normal: THREE.Vector3[] } {
+  let top = group;
+  while (top.parent) top = top.parent;
+  const at: THREE.Vector3[] = [];
+  const normal: THREE.Vector3[] = [];
+  top.traverse((o) => {
+    const m = o as THREE.SkinnedMesh;
+    if (!m.isSkinnedMesh || !m.visible) return;
+    const n = m.skeleton.bones.indexOf(group as THREE.Bone);
+    if (n < 0) return;
+    const pos = m.geometry.getAttribute("position");
+    const nor = m.geometry.getAttribute("normal");
+    const bone = m.geometry.getAttribute("skinIndex");
+    for (let c = 0; c < pos.count; c++) {
+      if (bone.getX(c) !== n) continue;
+      at.push(V(pos.getX(c), pos.getY(c), pos.getZ(c)).applyMatrix4(m.skeleton.boneInverses[n]));
+      normal.push(V(nor.getX(c), nor.getY(c), nor.getZ(c)));
+    }
+  });
+  return { at, normal };
+}
+
+/** every point of the meshes under an object, in the world, as a flat list of vectors; hidden things are left out (the faces of a part are its joint's, `cornersOf`) */
 export function pointsOf(root: THREE.Object3D, skip?: THREE.Object3D): THREE.Vector3[] {
   const out: THREE.Vector3[] = [];
   root.updateMatrixWorld(true);
   const walk = (o: THREE.Object3D): void => {
     if (!o.visible || o === skip) return;
     const m = o as THREE.Mesh;
-    if (m.isMesh && m.geometry) {
+    if (m.isMesh && m.geometry && !(m as THREE.SkinnedMesh).isSkinnedMesh) {
       const pos = m.geometry.getAttribute("position");
       if (pos) for (let i = 0; i < pos.count; i++) out.push(V(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(m.matrixWorld));
-    }
+    } else if (!m.isMesh) for (const p of cornersOf(o).at) out.push(p.applyMatrix4(o.matrixWorld));
     o.children.forEach(walk);
   };
   walk(root);

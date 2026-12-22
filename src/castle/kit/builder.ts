@@ -122,9 +122,10 @@ export class Builder {
    * a thing the kit has no word for. it is made when the room is drawn; it says its solids (`bodies`), or "none" when it is no solid. what moves by itself
    * (not the turn of `spin`) is made as a `Live`: the object with a `frame` that is given the world's tick, and a `release` that frees what it made
    */
-  custom(make: (three: typeof THREE) => THREE.Object3D | Live, bodies: readonly Body[] | "none", o: { spin?: number; flats?: Extract<Item, { kind: "custom" }>["flats"] } = {}): void {
+  custom(make: (three: typeof THREE) => THREE.Object3D | Live, bodies: readonly Body[] | "none", o: { spin?: number; flats?: Extract<Item, { kind: "custom" }>["flats"]; warm?: () => Iterator<void, void, void> } = {}): void {
     const item: Item = { kind: "custom", make, bodies, flats: o.flats ?? [], ...this.slot() };
     if (o.spin !== undefined) item.spin = o.spin;
+    if (o.warm) item.warm = o.warm;
     this.items.push(item);
   }
 }

@@ -131,6 +131,22 @@ const VILLAGE_SOUTH = 60;
 /** the whole world from above, the village in front and the castle behind it: what the view from above opens on */
 export const WORLD_AIM: Aim = { at: [CASTLE_AT.x / 2, GROUND_TOP, -12], radius: 26, dir: [0.1, 0.88, 0.46] };
 
+/**
+ * the castle being built, in the view from above: over the castle and its ground, and not over the whole world (WORLD_AIM is what the view opens on). the step of building that names no
+ * part (the empty site) is seen from here; the farthest a step of building is seen from (the owner, 22.12.2026)
+ */
+export const CASTLE_BUILD_AIM: Aim = { at: [CASTLE_AT.x, GROUND_TOP + 4, CASTLE_AT.z + 4], radius: 30, dir: [0.1, 0.8, 0.59] };
+/** the least radius a step of building is seen with from above: a tower alone does not fill the picture */
+const BUILD_AIM_LEAST = 12;
+
+/**
+ * a step of building in the view from above: the camera moves a little to the parts it builds, from above the castle, and never farther out than over the whole castle nor nearer than
+ * the least radius. the aim of a part alone kept its parts wholly in the frame from its own side, and flew far out for a part as wide as the terrace (the owner, 22.12.2026)
+ */
+export function buildAim(part: Aim): Aim {
+  return { at: part.at, radius: Math.min(CASTLE_BUILD_AIM.radius, Math.max(BUILD_AIM_LEAST, part.radius)), dir: CASTLE_BUILD_AIM.dir };
+}
+
 /** how little a ray may go down and still be taken as meeting the ground: less than this, it looks along it */
 const ALONG = 1e-6;
 

@@ -1,12 +1,15 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { ROOM_IDS, type RoomId } from "../ids";
+import type { Picture } from "@/world/vocabulary";
 import { Library } from "../kit/library";
+import { OUTSIDE_VIEW, RELEASE } from "../kit/outlook";
 import type { Wall } from "../types";
 import { ROOM_DATA } from "../rooms/registry";
+import { Mesher, NIGHT_COLOUR, tintAt } from "./mesher";
 import { backdropOf } from "./scenes";
 import { SKY_AT, SPOTS } from "./spots";
-import { createSurround } from "./surround";
+import { SPARE_VIEWS, createSurround } from "./surround";
 
 /**
  * the view out of the windows is geometry at real depths (40-WALK.md, section 5): a step to the side moves a near thing in the picture much more than a far one, what is seen depends on the wall
@@ -16,6 +19,10 @@ import { createSurround } from "./surround";
 const GRID = { w: 30, h: 24 };
 const SIDES: readonly Wall[] = ["n", "s", "w", "e"];
 const WORLD = { picture: [], annexes: ["greenhouse", "tower"] as const };
+/** the view of the vestibule's south side, in triangles: it was some 48 000 with every face of every block */
+const MOST_VIEW_TRIANGLES = 36000;
+/** the most triangles of the view of one side of any room, the faces between blocks left out (a side was up to 35 000 before) */
+const MOST_SIDE_TRIANGLES = 9000;
 
 /** how far a vertex is out from the wall of a side, in the room */
 const outOf = (dir: Wall, p: THREE.Vector3): number => (dir === "s" ? p.z - GRID.h / 2 : dir === "n" ? -p.z - GRID.h / 2 : dir === "e" ? p.x - GRID.w / 2 : -p.x - GRID.w / 2);
@@ -186,21 +193,145 @@ describe("The view out of a window", () => {
     }
   });
 
-  it("is one thing to draw for each side, coloured by day and by night, and is made again for a new world", () => {
+  it("is one thing to draw for each side, coloured by day and by night in its shader (nothing is coloured again on the page), and is made again only for a new world", () => {
     const lib = new Library();
-    const surround = createSurround(lib);
+    const picture: Picture = [];
+    const surround = createSurround(lib, { picture, annexes: [] });
     const window = { axis: "z" as const, pos: -11.5, dir: 1 as const, centre: 0, sill: 1, size: [2, 4] as const, shift: 0, faces: "n" as const, room: "throne" as const, grid: GRID };
     const outline = [[-1, 0], [1, 0], [1, 3], [0, 4], [-1, 3]] as const;
     surround.outlook.view(window, outline);
     surround.outlook.view({ ...window, centre: 4 }, outline);
     expect(surround.views()).toHaveLength(1);
-    const day = Array.from((surround.views()[0].geometry.getAttribute("color") as THREE.BufferAttribute).array);
+    const [view] = surround.views();
+    const day = Array.from(view.geometry.getAttribute("color").array);
+    const dark = Array.from(view.geometry.getAttribute(NIGHT_COLOUR).array);
+    expect(dark).not.toEqual(day);
+    // the shader mixes the two by the night the outlook is told
+    const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: "#include <color_vertex>", fragmentShader: "" };
+    view.material.onBeforeCompile(shader as never, null as never);
+    expect(shader.vertexShader).toContain(`mix( color.rgb, ${NIGHT_COLOUR}, night )`);
     surround.outlook.update({ time: 0, dt: 0.016, still: false, night: 1 }, new THREE.PerspectiveCamera(), 1);
-    const night = Array.from((surround.views()[0].geometry.getAttribute("color") as THREE.BufferAttribute).array);
-    expect(night).not.toEqual(day);
-    surround.setWorld({ picture: [], annexes: [] });
+    expect(shader.uniforms.night.value).toBe(1);
+    expect(Array.from(view.geometry.getAttribute("color").array)).toEqual(day);
+    const mixed = tintAt(view.geometry, 1);
+    expect(Math.max(...dark.map((v, i) => Math.abs(v - mixed[i])))).toBeLessThan(1e-6);
+    // one material seen from both sides is drawn in one pass
+    expect((view.material as THREE.MeshBasicMaterial).forceSinglePass).toBe(true);
+    // the same world again makes nothing; a new one makes the view again
+    surround.setWorld({ picture, annexes: [] });
+    expect(surround.views()[0].geometry).toBe(view.geometry);
+    surround.setWorld({ picture: [], annexes: ["tower"] });
     expect(surround.views()).toHaveLength(1);
+    expect(surround.views()[0].geometry).not.toBe(view.geometry);
     surround.dispose();
     lib.dispose();
+  });
+
+  it("draws the view of a side once in a drawing, whatever the number of its windows, and not at all when no window of the side is seen from the room", () => {
+    const lib = new Library();
+    const surround = createSurround(lib, WORLD);
+    const grid = ROOM_DATA.vestibule?.grid as { w: number; h: number };
+    const scene = new THREE.Scene();
+    // the six windows of the vestibule and its entrance: all in the south wall
+    for (const centre of [-12, -5.5, -2.4, 0, 2.4, 5.5, 12]) {
+      const window = { axis: "z" as const, pos: grid.h / 2, dir: -1 as const, centre, sill: 1, size: [2, 9.5] as const, shift: 0, faces: "s" as const, room: "vestibule" as const, grid };
+      scene.add(surround.outlook.view(window, [[-1, 0], [-1, 9], [1, 9], [1, 0]]));
+    }
+    scene.updateMatrixWorld(true);
+    const meshes: THREE.Mesh[] = [];
+    scene.traverse((o) => void ((o as THREE.Mesh).isMesh && meshes.push(o as THREE.Mesh)));
+    const views = meshes.filter((m) => m.userData[OUTSIDE_VIEW] === true);
+    const marks = meshes.filter((m) => (m.material as THREE.Material).stencilFunc === THREE.AlwaysStencilFunc);
+    expect(views).toHaveLength(7);
+    expect(marks).toHaveLength(7);
+    // the windows of the side share one number of the stencil
+    expect(new Set(marks.map((m) => (m.material as THREE.Material).stencilRef)).size).toBe(1);
+    let frame = 0;
+    /** one drawing as three.js makes it: the masks three.js finds in the camera's sight, then the views; how many views draw */
+    const draw = (eye: readonly [number, number, number], look: readonly [number, number, number]): number => {
+      const camera = new THREE.PerspectiveCamera(60, 1.5, 0.1, 700);
+      camera.position.set(...eye);
+      camera.lookAt(...look);
+      camera.updateMatrixWorld();
+      const sight = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      const renderer = { info: { render: { frame: ++frame } } } as unknown as THREE.WebGLRenderer;
+      for (const m of marks) if (sight.intersectsObject(m)) m.onBeforeRender(renderer, scene, camera, m.geometry, m.material as THREE.Material, null as never);
+      let drawn = 0;
+      for (const v of views) {
+        v.onBeforeRender(renderer, scene, camera, v.geometry, v.material as THREE.Material, null as never);
+        if (v.geometry.drawRange.count > 0) drawn++;
+        v.onAfterRender(renderer, scene, camera, v.geometry, v.material as THREE.Material, null as never);
+      }
+      return drawn;
+    };
+    expect(draw([0, 1.6, 0], [0, 1.6, 10]), "facing the south wall").toBe(1);
+    expect(draw([0, 1.6, 0], [0, 1.6, -10]), "facing the north wall").toBe(0);
+    expect(draw([0, 1.6, grid.h], [0, 1.6, 0]), "from outside, behind the windows").toBe(0);
+    surround.dispose();
+    lib.dispose();
+  });
+
+  it("makes a view ahead a part at a time, and a window then finds it made; a side no window shows any more is kept for the room that comes back", () => {
+    const lib = new Library();
+    const surround = createSurround(lib, WORLD);
+    const grid = ROOM_DATA.vestibule?.grid as { w: number; h: number };
+    const warm = surround.outlook.warm?.("vestibule", "s", grid);
+    let parts = 0;
+    while (warm && !warm.next().done) parts++;
+    expect(parts).toBeGreaterThan(4);
+    expect(surround.spares()).toEqual([{ room: "vestibule", dir: "s" }]);
+    const window = { axis: "z" as const, pos: grid.h / 2, dir: -1 as const, centre: 2.4, sill: 1, size: [1.5, 9.5] as const, shift: 0, faces: "s" as const, room: "vestibule" as const, grid };
+    const first = surround.outlook.view(window, [[-1, 0], [1, 0], [0, 3]]);
+    expect(surround.spares()).toHaveLength(0);
+    const made = surround.views()[0].geometry;
+    (first.userData[RELEASE] as () => void)();
+    expect(surround.views()).toHaveLength(0);
+    expect(surround.spares()).toHaveLength(1);
+    surround.outlook.view(window, [[-1, 0], [1, 0], [0, 3]]);
+    expect(surround.views()[0].geometry).toBe(made);
+    // no more are kept than the number says
+    for (const room of ROOM_IDS) for (const dir of SIDES) {
+      const w = surround.outlook.warm?.(room, dir, GRID);
+      while (w && !w.next().done);
+    }
+    expect(surround.spares().length).toBeLessThanOrEqual(SPARE_VIEWS);
+    surround.dispose();
+    lib.dispose();
+  });
+
+  it("leaves out the faces no one in the room sees: the bottom of a block on the floor and the face turned away from the room beyond the wall", () => {
+    const m = new Mesher({ axis: 2, sign: 1, beyond: 13.5 });
+    m.box(0, 0, 40, 2, 2, 2, 0, 0);
+    expect(m.count, "on the floor, far beyond the south wall").toBe(4);
+    m.box(0, 3, 40, 2, 2, 2, 0, 0);
+    expect(m.count - 4, "above the floor: its bottom is seen").toBe(5);
+    const all = new Mesher();
+    all.box(0, 0, 40, 2, 2, 2, 0, 0);
+    expect(all.count, "with no side given, only the bottom on the floor").toBe(5);
+    // the view of the vestibule's south side is lighter for it
+    const grid = ROOM_DATA.vestibule?.grid as { w: number; h: number };
+    const triangles = (backdropOf("vestibule", "s", grid, WORLD).geometry.index?.count ?? 0) / 3;
+    expect(triangles).toBeLessThan(MOST_VIEW_TRIANGLES);
+  });
+
+  it("leaves out the face of a cube that lies against a cube of its size (the ground, a tree, a house are blocks side by side), and no view of any room is heavy", () => {
+    const m = new Mesher();
+    m.box(0, 2, 40, 2, 2, 2, 0, 0);
+    m.box(2, 2, 40, 2, 2, 2, 0, 0);
+    m.box(0, 4, 40, 2, 2, 2, 0, 0);
+    // three cubes in an L: 3 x 6 faces less the two sides met, each made of two faces, and nothing on the floor
+    expect(m.count).toBe(3 * 6 - 2 * 2);
+    // a cube of another size beside it hides nothing
+    const mixed = new Mesher();
+    mixed.box(0, 2, 40, 2, 2, 2, 0, 0);
+    mixed.box(1.5, 2, 40, 1, 1, 1, 0, 0);
+    expect(mixed.count).toBe(12);
+    for (const [room, data] of Object.entries(ROOM_DATA)) {
+      if (!data?.grid) continue;
+      for (const dir of SIDES) {
+        const t = (backdropOf(room as RoomId, dir, data.grid, WORLD).geometry.index?.count ?? 0) / 3;
+        expect(t, `${room} ${dir}`).toBeLessThan(MOST_SIDE_TRIANGLES);
+      }
+    }
   });
 });

@@ -28,6 +28,13 @@ export async function pressItem(id: string): Promise<void> {
   });
 }
 
+/** begins a new game from the start screen: "play" opens the walk with the editor of the hero over it, and its "done" goes into the walk */
+export async function startNewGame(): Promise<void> {
+  await pressItem("start.play");
+  await inState("pause.hero");
+  await pressItem("look.done");
+}
+
 /**
  * when the page stands on the game's own screens (the child's page does), goes to the view from above by the item of the start screen; a page that is there already is left alone. the
  * child's view from above is the world alone, with the bar of the view over it and no panel; the panel (`data-slot="castle"`) is the view of a grown-up's

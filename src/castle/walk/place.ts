@@ -1,10 +1,11 @@
-import type { PictureId, RoomId } from "../ids";
+import type { DoorId, PictureId, RoomId } from "../ids";
 import { recordRoom, solidsShown } from "../kit/builder";
 import { onFloorOf } from "../kit/check";
 import { cellsOf, takenNear, CELL, HIGH, LOW, type Cells } from "../kit/reach";
 import type { CastleState, ChestSpot, Door, FindSpot, Layer, Layers, RoomData, RoomModule, Seat, SignSpot, Solid, Vec3 } from "../types";
 import { settingOf } from "../plan/setting";
-import { doorState, sealDrawn, type DoorState } from "./access";
+import { doorState, shutWays, signLeadsTo, type DoorState } from "./access";
+import type { PlaceGate } from "./gates";
 import { cellOf, centreX, centreZ, settle, surfaceFrom, type Stand } from "./grid";
 import { STOP_HEIGHT, CAMERA_UNDER_TOP, EJECT_REACH, OPEN_BELOW, PERCH_MOST, RADIUS } from "./tuning";
 
@@ -30,7 +31,12 @@ export type DoorSpot = {
   floor: number;
   state: DoorState;
   picture?: PictureId;
+  /** the door is gone through with the key of action, not by walking into its doorway (the castle's entrance from the court): in the doorway the line of the key says so */
+  key?: true;
 };
+
+/** a sign as the walk has it: the thing to touch, and the place its link leads to */
+export type PlaceSign = SignSpot & { to: PlaceId };
 
 /** the space of a place, for the camera that follows the hero: the ground a camera may be over, and the height it stays under (Infinity where the place is open to the sky) */
 export type Shell = { inside(x: number, z: number): boolean; top: number };
@@ -49,12 +55,14 @@ export type Place = {
   seats: readonly Seat[];
   chests: readonly ChestSpot[];
   finds: readonly FindSpot[];
-  /** the signs that take the one who touches them through an open door of the place; a place that has none leaves this out */
-  signs?: readonly SignSpot[];
+  /** the signs that take the one who touches them by their link to another place; a place that has none leaves this out */
+  signs?: readonly PlaceSign[];
   /** what the grid was made from: the checks hold the walk against these, which are not the grid */
   solids: readonly Solid[];
   /** the grounds of the place that have a name of their own on the small map (the training camp, the village, the sandbox, the river); the first that holds the hero is the one named. a place that has none leaves this out */
   grounds?: readonly Ground[];
+  /** the doors of the houses of the village, opened and shut with the key of action (gates.ts); a place that has none leaves this out */
+  gates?: readonly PlaceGate[];
 };
 
 /** the names of the grounds of the world outside; the ground that has none is the castle's */
@@ -223,24 +231,27 @@ export function heightsOf(cells: Cells, solids: readonly Solid[], radius: number
   return { perch, roof };
 }
 
+/** the place of the walk a door or a link leads to: a room, or the world for the outside */
+const toPlace = (to: RoomId | "outside"): PlaceId => (to === "outside" ? "world" : to);
+
 /** the walking place of a room: its grid with the layers that are shown, the doors with what each is for the state, the places one comes in */
 export function roomPlace(module: RoomModule, layers: readonly Layer[], state: CastleState, radius: number = RADIUS): Place {
   const data: RoomData = module.data;
   // only what is drawn stops the hero: the seal of a door that was unsealed is gone (and so are its leaf, its chains and its candlesticks), and what stands in an open doorway is not
   // there while the door is sealed (kit/realize.ts shows the parts `seal.<door>` and `open.<door>` by the same rule). the class this closes: the body of a thing that is not drawn
-  const sealed = settingOf(state, data).sealed;
+  // the link of a sign has no doorway: what is drawn with the sign (the pedestal and the statuette, `open.<link>`) is there while the room it leads to is open
+  const shut = new Map(shutWays(data, state, settingOf(state, data).sealed));
   const hidden = (part: string): boolean => {
     const [kind, door] = [part.slice(0, part.indexOf(".")), part.slice(part.indexOf(".") + 1)];
-    const known = data.doors.find((d) => d.id === door);
-    if (!known || (kind !== "seal" && kind !== "open")) return false;
-    const isSealed = sealDrawn(known, state, sealed[known.id]);
+    const isSealed = shut.get(door as DoorId);
+    if (isSealed === undefined || (kind !== "seal" && kind !== "open")) return false;
     return kind === "seal" ? !isSealed : isSealed;
   };
   const solids: Solid[] = solidsShown(recordRoom(module).items, layers).filter((s) => !hidden(s.part));
   const onFloor = onFloorOf(data);
   const cells = cellsOf([data.grid.w / 2, data.grid.h / 2], solids, radius, onFloor);
   closeLow(cells, solids, radius);
-  const doors: DoorSpot[] = data.doors.map((d) => ({ id: d.id, to: d.to === "outside" ? "world" : d.to, at: d.at, zone: zoneOf(d), floor: d.at[1], state: doorState(d, state), ...(d.picture ? { picture: d.picture } : {}) }));
+  const doors: DoorSpot[] = data.doors.map((d) => ({ id: d.id, to: toPlace(d.to), at: d.at, zone: zoneOf(d), floor: d.at[1], state: doorState(d, state), ...(d.picture ? { picture: d.picture } : {}) }));
   return {
     id: data.id,
     cells,
@@ -252,8 +263,8 @@ export function roomPlace(module: RoomModule, layers: readonly Layer[], state: C
     seats: data.seats.filter((s) => layers.includes(s.layer)),
     chests: data.chests,
     finds: data.finds.filter((f) => layers.includes(f.layer)),
-    // a sign is there with its door: before the room it leads to is built the wall is bare
-    signs: (data.signs ?? []).filter((sign) => doors.some((d) => d.id === sign.door && d.state === "open")),
+    // a sign is there with the room its link leads to: before that room is built the place of the sign is bare
+    signs: (data.signs ?? []).filter((sign) => !shut.get(sign.door)).map((sign): PlaceSign => ({ ...sign, to: toPlace(signLeadsTo(sign, data.id)) })),
     solids,
   };
 }

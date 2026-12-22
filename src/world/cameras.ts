@@ -85,8 +85,9 @@ export const PRESETS: Record<CameraName, Preset> = {
       { x: [-3.5, 3.5], y: [0.5, 8], z: [-2.5, 2.5] },
       { x: [-7.5, 7.5], y: [0.5, 2], z: [2, 7.5] },
     ],
-    // the house camera holds what stands and is going up now, with room round it, and moves out as the building grows
-    room: { pad: [1.5, 1, 1.5], least: [7, 4, 7] },
+    // the house camera holds the whole house the picture names, with room round it, and does not move while it is built
+    // a little room round the house: the camera comes a little nearer than with [1.5, 1, 1.5] (the owner, 22.12.2026)
+    room: { pad: [0.9, 0.6, 0.9], least: [7, 4, 7] },
   },
   village: {
     target: [0, 1.5, 0],
@@ -190,12 +191,23 @@ function withNamed(p: Preset, named: Keep | null | undefined): Preset {
   return { ...p, keep, target: [across("x"), p.target[1], across("z")] };
 }
 
+/** the side the camera looks from, in the words of a preset: the yaw round the vertical, and the pitch above the ground (the player turned the camera there) */
+export type Side = { yaw: number; pitch: number };
+
+/** the side a camera at `position` looking at `target` looks from, in the words of the preset `name` (its pitch is the way it looks turned back down by the preset's tilt) */
+export function sideOf(name: CameraName, position: Vec3, target: Vec3): Side {
+  const d = sub(position, target);
+  const length = Math.hypot(d[0], d[1], d[2]) || 1;
+  return { yaw: Math.atan2(d[0], d[2]), pitch: Math.asin(Math.max(-1, Math.min(1, d[1] / length))) + PRESETS[name].tilt };
+}
+
 /**
  * where the camera stands and what it looks at, so the preset's boxes, and the box of what the picture names when it is
- * given, are wholly in a picture of the given width over height, and clear of the part the reserve names
+ * given, are wholly in a picture of the given width over height, and clear of the part the reserve names. with a side, it
+ * looks from that side (the one the player turned it to) and not from the preset's
  */
-export function cameraFor(name: CameraName, aspect: number, named?: Keep | null, reserve: Reserve = NO_RESERVE): CameraPose {
-  const p = withNamed(PRESETS[name], named);
+export function cameraFor(name: CameraName, aspect: number, named?: Keep | null, reserve: Reserve = NO_RESERVE, side: Side | null = null): CameraPose {
+  const p = { ...withNamed(PRESETS[name], named), ...(side ?? {}) };
   const tanV = Math.tan(radians(FOV) / 2);
   const fit = nearestFit(p, aspect, reserve);
   const distance = p.tight ? fit : Math.max(fit, p.span / (2 * tanV * aspect), p.spanV / (2 * tanV));

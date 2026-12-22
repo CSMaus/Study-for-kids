@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { cornersOf } from "./check";
 import type { Dragon } from "./dragon";
 import { VS } from "./voxel";
 
@@ -15,46 +16,50 @@ const STEP = 1024;
 const SLAB = 1048576;
 const SHIFT = 512;
 const key = (i: number, j: number, k: number): number => i + SHIFT + (j + SHIFT) * STEP + (k + SHIFT) * SLAB;
+/** a little of a block, so a corner that lies on the edge of a block is counted in the block the face covers */
+const EDGE = 0.01;
 
-/** the meshes that are the direct children of a group and are drawn */
-const meshesOf = (g: THREE.Object3D): THREE.Mesh[] => g.children.filter((c): c is THREE.Mesh => (c as THREE.Mesh).isMesh === true && c.visible);
-
-export function solidOf(name: string, group: THREE.Object3D, skip: ReadonlySet<THREE.Object3D> = new Set()): Solid | null {
-  const meshes = meshesOf(group).filter((m) => !skip.has(m));
+export function solidOf(name: string, group: THREE.Object3D): Solid | null {
   // a part is drawn only when every group above it is
   for (let up: THREE.Object3D | null = group; up; up = up.parent) if (!up.visible) return null;
-  if (!meshes.length) return null;
+  const faces = cornersOf(group);
+  if (!faces.at.length) return null;
   group.updateWorldMatrix(true, true);
   const inverse = group.matrixWorld.clone().invert();
   const cells = new Set<number>();
   const columns = new Map<number, number[]>();
   const local: THREE.Vector3[] = [];
   const points: THREE.Vector3[] = [];
-  for (const m of meshes) {
-    const pos = m.geometry.getAttribute("position");
-    const nor = m.geometry.getAttribute("normal");
-    // the meshes of one part lie in the frame of their group: the faces are four vertices each
-    for (let f = 0; f + 3 < pos.count; f += 4) {
-      let cx = 0;
-      let cy = 0;
-      let cz = 0;
-      for (let q = 0; q < 4; q++) {
-        cx += pos.getX(f + q) / 4;
-        cy += pos.getY(f + q) / 4;
-        cz += pos.getZ(f + q) / 4;
-        const v = new THREE.Vector3(pos.getX(f + q), pos.getY(f + q), pos.getZ(f + q));
-        local.push(v);
-        points.push(v.clone().applyMatrix4(m.matrixWorld));
-      }
-      const i = Math.floor((cx - nor.getX(f) * VS * 0.5) / VS);
-      const j = Math.floor((cy - nor.getY(f) * VS * 0.5) / VS);
-      const k = Math.floor((cz - nor.getZ(f) * VS * 0.5) / VS);
-      cells.add(key(i, j, k));
-      const col = key(i, 0, k);
-      const list = columns.get(col);
-      if (list) list.push(j);
-      else columns.set(col, [j]);
-    }
+  const pos = faces.at;
+  // the faces of one part lie in the frame of its joint, four corners each; a face of many blocks (a rectangle) gives every block it covers
+  for (let f = 0; f + 3 < pos.length; f += 4) {
+    const nor = faces.normal[f];
+    const lo = pos[f].clone().min(pos[f + 2]);
+    const hi = pos[f].clone().max(pos[f + 2]);
+    // the corners of every block's face the rectangle covers, as when each face was drawn by itself
+    const steps = [0, 1, 2].map((a) => Math.round((hi.getComponent(a) - lo.getComponent(a)) / VS));
+    for (let a = 0; a <= steps[0]; a++)
+      for (let b = 0; b <= steps[1]; b++)
+        for (let c = 0; c <= steps[2]; c++) {
+          const v = new THREE.Vector3(lo.x + a * VS, lo.y + b * VS, lo.z + c * VS);
+          local.push(v);
+          points.push(v.clone().applyMatrix4(group.matrixWorld));
+        }
+    const i0 = Math.floor((lo.x - nor.x * VS * 0.5) / VS + EDGE);
+    const i1 = Math.floor((hi.x - nor.x * VS * 0.5) / VS - EDGE);
+    const j0 = Math.floor((lo.y - nor.y * VS * 0.5) / VS + EDGE);
+    const j1 = Math.floor((hi.y - nor.y * VS * 0.5) / VS - EDGE);
+    const k0 = Math.floor((lo.z - nor.z * VS * 0.5) / VS + EDGE);
+    const k1 = Math.floor((hi.z - nor.z * VS * 0.5) / VS - EDGE);
+    for (let i = i0; i <= i1; i++)
+      for (let j = j0; j <= j1; j++)
+        for (let k = k0; k <= k1; k++) {
+          cells.add(key(i, j, k));
+          const col = key(i, 0, k);
+          const list = columns.get(col);
+          if (list) list.push(j);
+          else columns.set(col, [j]);
+        }
   }
   for (const [col, list] of columns) {
     const lo = Math.min(...list);
@@ -105,10 +110,9 @@ export function deepest(a: Solid, b: Solid): number {
 /** the parts of the dragon that are limbs of their own: each bone of each leg, the open or folded wing (shoulder and hand), the head and the tip of the tail */
 export function limbs(d: Dragon): Solid[] {
   const out: Solid[] = [];
-  // the puffs of smoke and the lids are not blocks of the body
-  const apart = new Set<THREE.Object3D>([...d.rig.smoke, ...d.rig.lids]);
+  // the puffs of smoke and the lids are not blocks of the body: they are meshes of their own, and a part is the faces on its joint
   const add = (name: string, g: THREE.Object3D | undefined): void => {
-    const s = g ? solidOf(name, g, apart) : null;
+    const s = g ? solidOf(name, g) : null;
     if (s) out.push(s);
   };
   d.rig.legs.forEach((l, i) => l.j.forEach((j, k) => add(`${l.front ? "front" : "back"}${i >> 1 ? "R" : "L"}.${k}`, j.children[0])));

@@ -15,7 +15,8 @@ type Common = {
   enabled: boolean;
   /** the value is kept across a reload */
   stored: boolean;
-  devices: "all" | "mouse" | "touch";
+  /** phone: a touched screen whose short side is a phone's (not a tablet, not a computer) */
+  devices: "all" | "mouse" | "touch" | "phone";
   /** what the device must be able to do for the setting to be shown */
   needs?: "fullscreen";
   /** a "?" with the text `settings.<id>.help` stands beside it */
@@ -31,7 +32,13 @@ export type SettingDef = ChoiceSetting | ToggleSetting | SliderSetting;
 export const SETTINGS: readonly SettingDef[] = (data as { settings: SettingDef[] }).settings;
 
 /** what the device is, as far as the settings care */
-export type Device = { touch: boolean; fullscreen: boolean };
+export type Device = { touch: boolean; fullscreen: boolean; /** the device is a phone (src/lib/castleGame.ts, isPhone) */ phone?: boolean };
+
+/** the short side of the screen of a phone at most, in the points of a page: a tablet's is larger */
+export const PHONE_SIDE = 500;
+
+/** whether a device is a phone: it is touched (a coarse pointer) and the short side of its screen is no longer than a phone's */
+export const isPhoneScreen = (coarse: boolean, width: number, height: number): boolean => coarse && Math.min(width, height) > 0 && Math.min(width, height) <= PHONE_SIDE;
 
 export function defaultValues(list: readonly SettingDef[] = SETTINGS): SettingValues {
   return Object.fromEntries(list.map((s) => [s.id, s.default]));
@@ -83,5 +90,6 @@ export function settingTextIds(list: readonly SettingDef[] = SETTINGS): string[]
 
 /** the settings the menu shows on a device: those that act in the game, are for the device and that the device is able to do */
 export function shownSettings(device: Device, list: readonly SettingDef[] = SETTINGS): SettingDef[] {
-  return list.filter((s) => s.enabled && (s.devices === "all" || (s.devices === "touch") === device.touch) && (s.needs !== "fullscreen" || device.fullscreen));
+  const fits = (s: SettingDef): boolean => (s.devices === "all" ? true : s.devices === "phone" ? device.phone === true : (s.devices === "touch") === device.touch);
+  return list.filter((s) => s.enabled && fits(s) && (s.needs !== "fullscreen" || device.fullscreen));
 }

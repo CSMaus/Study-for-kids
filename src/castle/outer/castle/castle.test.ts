@@ -13,6 +13,7 @@ import { isLawn, inGarden } from "./court";
 import { annexesOf, outerSearch, partsOf } from "./search";
 import type { Piece } from "./plan";
 import { overRects } from "@/world/guest";
+import budgets from "@/world/budgets.json";
 import { CASTLE_AT } from "../place";
 
 /**
@@ -267,6 +268,37 @@ describe("How a part stands up", () => {
     const s = guest.stats();
     expect(s.draws).toBeLessThanOrEqual(220);
     expect(s.triangles).toBeLessThanOrEqual(500000);
+    guest.dispose();
+  });
+
+  it("keeps within its budget (world/budgets.json): the whole castle laid without the faces blocks press together, and nothing drawn of a part not built", () => {
+    const guest = createOuterCastle(castle);
+    const none = guest.stats();
+    expect(none.draws).toBeLessThanOrEqual(budgets.castleNone.draws);
+    expect(none.triangles).toBeLessThanOrEqual(budgets.castleNone.triangles);
+    guest.setBuilt(PART_IDS, false);
+    const whole = guest.stats();
+    expect(whole.draws).toBeLessThanOrEqual(budgets.castleWhole.draws);
+    expect(whole.triangles).toBeLessThanOrEqual(budgets.castleWhole.triangles);
+    // every block of a whole castle as a box of twelve triangles is far more
+    expect(whole.triangles).toBeLessThan(castle.plan.pieces.length * 12 * 0.7);
+    guest.dispose();
+  });
+
+  it("draws a growing part block by block and lays it with the rest when it is whole", () => {
+    const guest = createOuterCastle(castle);
+    guest.setBuilt(["moat", "wall-front"], false);
+    const before = guest.stats();
+    guest.setBuilt(["moat", "wall-front", "walls"], true);
+    const growing = guest.stats();
+    const blocks = castle.plan.pieces.filter((p) => p.part === "walls").length;
+    // while it grows, the part is a batch of its blocks besides what stands
+    expect(growing.triangles).toBeGreaterThanOrEqual(before.triangles + blocks * 12 * 0.9);
+    guest.advance({ time: 0, dt: 0, still: true, night: 0 });
+    expect(guest.growing()).toBeNull();
+    const after = guest.stats();
+    expect(after.triangles).toBeLessThan(growing.triangles);
+    expect(after.draws).toBeLessThanOrEqual(growing.draws);
     guest.dispose();
   });
 });

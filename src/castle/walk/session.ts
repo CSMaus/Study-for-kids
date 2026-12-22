@@ -1,7 +1,8 @@
 import type { PictureId } from "../ids";
-import { takenNear } from "../kit/reach";
-import { EJECT_REACH, EYE, FOG_IN, FOG_OUT, POCKET_CELLS, SAFE_CLEAR, SAFE_EVERY, SAID_SECONDS, STUCK_MOVE, STUCK_SECONDS } from "./tuning";
-import { canStand, cellOfNode, centreX, centreZ, reach, type Stand } from "./grid";
+import { CELL, takenNear } from "../kit/reach";
+import { COVERED } from "./access";
+import { COVER_IN, COVER_OUT, EJECT_REACH, EYE, FOG_IN, FOG_OUT, LAND_REACH, POCKET_CELLS, SAFE_CLEAR, SAFE_EVERY, SAID_SECONDS, STUCK_MOVE, STUCK_SECONDS } from "./tuning";
+import { canStand, cellOfNode, centreX, centreZ, floorAtPoint, reach, surfaces, type Stand } from "./grid";
 import { inZone, type DoorSpot, type Place, type PlaceId, type Spawn } from "./place";
 import { eject, putAt, sit, standsOn, stepWalker, walkerAt, type Intent, type WalkEvent, type Walker } from "./walker";
 import type { Seat } from "../types";
@@ -26,6 +27,8 @@ export type Session = {
   fog: number;
   /** the door the child went into: where it leads and by which door one comes out of there */
   going: { to: PlaceId; door: string } | null;
+  /** the screen of the last passage is the cover of a long one (the castle's entrance, the way to the dragon's tower), not the fog of a door; it stays while that screen clears */
+  cover: boolean;
   said: Said | null;
   /** the sealed door the child is in the doorway of now, so it is told once for each time it comes to it */
   at: string | null;
@@ -53,7 +56,7 @@ const spawnOf = (place: Place, by: string): Spawn => place.spawns[by] ?? place.s
 /** a session in a place, with the child at the place where one comes in by `by` (or the first the place has) */
 export function createSession(place: Place, by: string): Session {
   const spawn = spawnOf(place, by);
-  const s: Session = { place, walker: walkerAt(spawn), phase: "walk", fog: 0, going: null, said: null, at: null, home: spawn, safe: null, safeClock: 0, stuck: { t: 0, x: spawn.x, z: spawn.z }, rescued: 0, events: [] };
+  const s: Session = { place, walker: walkerAt(spawn), phase: "walk", fog: 0, going: null, cover: false, said: null, at: null, home: spawn, safe: null, safeClock: 0, stuck: { t: 0, x: spawn.x, z: spawn.z }, rescued: 0, events: [] };
   markSafe(s);
   return s;
 }
@@ -109,6 +112,39 @@ export function inPocket(place: Place, at: Stand): boolean {
   return true;
 }
 
+/**
+ * where the hero is set down for a point pressed on the map of the world: the point itself when it may be stood on safely (open ground, clear of walls and doorways, not a pocket), else
+ * the nearest such point within `most` blocks (the bank by the water, the yard by a house); a point off the grid is taken to its edge first. null when there is none that near.
+ */
+export function landOn(place: Place, x: number, z: number, most: number = LAND_REACH): Stand | null {
+  const c = place.cells;
+  const half = CELL / 2;
+  const px = Math.min(Math.max(x, c.x0 + half), c.x0 + c.w * CELL - half);
+  const pz = Math.min(Math.max(z, c.z0 + half), c.z0 + c.h * CELL - half);
+  const good = (at: Stand): boolean => isSafe(place, at) && !inPocket(place, at);
+  const exact: Stand = { x: px, z: pz, floor: floorAtPoint(c, px, pz, 0) };
+  if (good(exact)) return exact;
+  const i0 = Math.floor((px - c.x0) / CELL);
+  const j0 = Math.floor((pz - c.z0) / CELL);
+  const span = Math.ceil(most / CELL);
+  const near: { n: number; gap: number }[] = [];
+  for (let a = Math.max(0, i0 - span); a <= Math.min(c.w - 1, i0 + span); a++) {
+    for (let b = Math.max(0, j0 - span); b <= Math.min(c.h - 1, j0 + span); b++) {
+      const n = b * c.w + a;
+      const gap = Math.hypot(centreX(c, n) - px, centreZ(c, n) - pz);
+      if (gap <= most && surfaces(c, n).length > 0) near.push({ n, gap });
+    }
+  }
+  near.sort((p, q) => p.gap - q.gap || p.n - q.n);
+  for (const { n } of near) {
+    const cx = centreX(c, n);
+    const cz = centreZ(c, n);
+    const at: Stand = { x: cx, z: cz, floor: floorAtPoint(c, cx, cz, 0) };
+    if (good(at)) return at;
+  }
+  return null;
+}
+
 /** the watch over a hero that walks: the safe point is kept, and a hero that fell out of the ground or cannot leave a pocket is put back; true when it was */
 function keepFree(s: Session, intent: Intent, dt: number): boolean {
   const w = s.walker;
@@ -151,26 +187,26 @@ export function advance(s: Session, intent: Intent, dt: number, still: boolean):
     if (s.said.left <= 0) s.said = null;
   }
   if (s.phase === "in") {
-    s.fog = still ? 1 : Math.min(1, s.fog + dt / FOG_IN);
+    s.fog = still ? 1 : Math.min(1, s.fog + dt / (s.cover ? COVER_IN : FOG_IN));
     if (s.fog >= 1) s.phase = "wait";
     return true;
   }
   if (s.phase === "wait") return false;
   if (s.phase === "out") {
-    s.fog = still ? 0 : Math.max(0, s.fog - dt / FOG_OUT);
+    s.fog = still ? 0 : Math.max(0, s.fog - dt / (s.cover ? COVER_OUT : FOG_OUT));
     if (s.fog <= 0) s.phase = "walk";
     return true;
   }
   let changed = stepWalker(s.place, s.walker, intent, dt, still, s.events);
-  const door = s.walker.sitting ? null : doorAt(s.place, s.walker);
+  const found = s.walker.sitting ? null : doorAt(s.place, s.walker);
+  // a door that is gone through with the key is no doorway to walk through: the hero stands in it and is told what the key does (WalkView.tsx, `actOf`)
+  const door = found?.key && found.state === "open" ? null : found;
   // a hero in a doorway is the door's (it goes through, or is told the door is sealed); anywhere else it is watched over
   if (door === null) {
     s.at = null;
     if (keepFree(s, intent, dt)) changed = true;
   } else if (door.state === "open" && s.going === null) {
-    s.going = { to: door.to, door: door.id };
-    s.phase = "in";
-    s.fog = still ? 1 : s.fog;
+    begin(s, door.to, door.id, still);
     return true;
   } else if (door.state === "sealed" && s.at !== door.id) {
     s.at = door.id;
@@ -180,16 +216,23 @@ export function advance(s: Session, intent: Intent, dt: number, still: boolean):
   return changed;
 }
 
-/**
- * the child touched a sign that takes one through a door of the place (the dragon's emblem): it goes by that door as if it had walked into its doorway, with the same fog; the answer is
- * whether it went (the door is there and open, and the child walks and is not on its way through another)
- */
-export function goBy(s: Session, door: string, still: boolean): boolean {
-  const spot = s.place.doors.find((d) => d.id === door);
-  if (!spot || spot.state !== "open" || s.phase !== "walk" || s.going !== null || s.walker.sitting) return false;
-  s.going = { to: spot.to, door: spot.id };
+/** the passage begins: where it leads, by which link, and the screen it is gone with (the cover of a long passage, else the fog of a door) */
+function begin(s: Session, to: PlaceId, door: string, still: boolean): void {
+  s.going = { to, door };
+  s.cover = (COVERED as readonly string[]).includes(door);
   s.phase = "in";
   s.fog = still ? 1 : s.fog;
+}
+
+/**
+ * the child pressed the key of action at a door that is gone through with the key (the castle's entrance), or touched a sign that takes one by its link (the statuette of the dragon): it
+ * goes by that door or link as if it had walked into a doorway; the answer is whether it went (the door is open, or the sign is there, and the child walks and is not on its way through
+ * another)
+ */
+export function goBy(s: Session, door: string, still: boolean): boolean {
+  const spot = s.place.doors.find((d) => d.id === door && d.state === "open") ?? s.place.signs?.find((x) => x.door === door);
+  if (!spot || s.phase !== "walk" || s.going !== null || s.walker.sitting) return false;
+  begin(s, spot.to, door, still);
   return true;
 }
 

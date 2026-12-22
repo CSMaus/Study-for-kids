@@ -1,11 +1,11 @@
 {
   "version": 3,
-  "note": "Одно меню игры: на стартовом экране и поверх игры (по Esc) рисуется один и тот же список `menu`, по порядку. do: что делает пункт. play: в игру (на стартовом экране при сохранении подпись start.continue вместо start.play; поверх игры это «продолжить»). overview: обзор мира сверху. page: открыть лист справа (settings, how, saves, controls, map). in: где пункт показан: start (только на стартовом экране), game (только поверх игры); без in — везде. main: true значит яркую главную кнопку. icon: значок перед подписью (у главной кнопки значка нет; open — пункт открывает отдельный экран). Подписи: <id> в src/explain/castle/game.<язык>.json. Списки start и pause собраны из menu и оставлены для чтения.",
+  "note": "Одно меню игры: на стартовом экране и поверх игры (по Esc) рисуется один и тот же список `menu`, по порядку. do: что делает пункт. play: в игру (на стартовом экране при сохранении подпись start.continue вместо start.play; поверх игры это «продолжить»). overview: обзор мира сверху. page: открыть лист справа (settings, saves, controls, map, hero — редактор героя). Листа «Как играть» нет (владелец, 22.12.2026): игра показывает, как играть, самим ходом игры и историей. in: где пункт показан: start (только на стартовом экране), game (только поверх игры); без in — везде. main: true значит яркую главную кнопку. icon: значок перед подписью (у главной кнопки значка нет; open — пункт открывает отдельный экран). Подписи: <id> в src/explain/castle/game.<язык>.json. Списки start и pause собраны из menu и оставлены для чтения.",
   "menu": [
     { "id": "start.play", "do": "play", "main": true },
     { "id": "start.overview", "do": "overview", "icon": "open" },
     { "id": "pause.map", "do": "page", "page": "map", "in": "game", "icon": "map" },
-    { "id": "start.how", "do": "page", "page": "how", "icon": "how" },
+    { "id": "start.hero", "do": "page", "page": "hero", "icon": "hero" },
     { "id": "start.settings", "do": "page", "page": "settings", "icon": "settings" },
     { "id": "pause.controls", "do": "page", "page": "controls", "icon": "controls" },
     { "id": "start.saves", "do": "page", "page": "saves", "icon": "save" }

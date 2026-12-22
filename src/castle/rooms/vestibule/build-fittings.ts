@@ -1,7 +1,10 @@
+import { makeStatuette, warmStatuette } from "../../dragon/statuette";
+import type { DoorId } from "../../ids";
 import type { Builder } from "../../kit/builder";
 import { RUGS } from "../../kit/furnish";
 import { M } from "../../kit/materials";
 import { DOME, STAR, makeDome, makeEntrance, makeStar } from "./build-round";
+import { PEDESTAL, STATUETTE, data } from "./data";
 import * as C from "./palette";
 
 /**
@@ -22,6 +25,21 @@ const CHANDELIER = { lift: 3.4, row: 14.2, links: 12, candles: 16, turn: 6.283, 
 /** the doorway of the entrance: where its sky hangs (a block and a half past the wall cell's middle) */
 const SKY_ROW = 23;
 const SKY_OUT = 0.45;
+/** the link the statuette takes one by: the one sign of the room */
+const STATUETTE_LINK: DoorId = data.signs?.[0]?.door ?? "gallery-nest";
+/**
+ * the tiers of the pedestal, from the floor up: the material, the foot and the height as parts of the pedestal's height, the side as a part of its side: a stone foot, an ivory shaft with
+ * a gold band near its top, a gold slab and an ivory cap the statuette stands on
+ */
+const PEDESTAL_TIERS: readonly (readonly ["stone" | "ivory" | "goldPlain" | "gold" | "ivoryPlain", number, number, number])[] = [
+  ["stone", 0, 0.16, 1],
+  ["ivory", 0.16, 0.64, 0.72],
+  ["goldPlain", 0.68, 0.07, 0.78],
+  ["gold", 0.8, 0.08, 0.92],
+  ["ivoryPlain", 0.88, 0.12, 0.84],
+];
+/** the statuette shows its side to the one who comes in from the entrance, its head a little toward the entrance and to the east */
+const STATUETTE_TURN = -Math.PI / 6;
 
 export function buildFittings(b: Builder): void {
   const X = (gx: number) => b.X(gx);
@@ -117,6 +135,13 @@ export function buildFittings(b: Builder): void {
   b.custom(() => makeStar(0, cz), "none", { flats: [{ shape: "rect", axis: "y", facing: [1], at: STAR.lift, a: [-STAR.size / 2, STAR.size / 2], b: [cz - STAR.size / 2, cz + STAR.size / 2] }] });
   b.into("always", undefined, DOME.height - 0.2).as("dome");
   b.custom(() => makeDome(0, cz), "none");
+
+  /* ---------- the pedestal in the middle of the star with the statuette of the dragon on it: the one way to the nest, there with the nest (the parts `open.<link>`) ---------- */
+  b.into("always").as(`open.${STATUETTE_LINK}`);
+  const { x: px, z: pz, side, height } = PEDESTAL;
+  for (const [mat, y, h, s] of PEDESTAL_TIERS) P(M[mat], px, y * height, pz, s * side, h * height, s * side);
+  // the statuette stands on the top of the pedestal, made from the dragon's own model, still; the pedestal under it is its body
+  b.custom(() => makeStatuette([px, height, pz], STATUETTE.length, STATUETTE_TURN), "none", { warm: warmStatuette });
 
   /* ---------- the sky in the open entrance ---------- */
   b.into("always", "s").as("entrance-sky");

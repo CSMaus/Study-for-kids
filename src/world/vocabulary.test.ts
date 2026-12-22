@@ -13,6 +13,13 @@ import {
   SIGN_OUT,
   countItems,
   describe as describePicture,
+  extentOf,
+  yardsOf,
+  PET_ANIMALS,
+  PET_FURS,
+  PET_POSES,
+  PET_TRIMS,
+  PET_TOP,
   lidFootprint,
   plotAnchor,
   rowPlace,
@@ -401,12 +408,48 @@ describe("The gallery of the world", () => {
 
   it("shows each word of the vocabulary", () => {
     const words = new Set(VIEW_IDS.flatMap((id) => VIEWS[id].picture.map((w) => w.word)));
-    expect([...words].sort()).toEqual(["blocks", "build", "bush", "chest", "decor", "finale", "frame10", "lid", "pile", "plot", "rows"]);
+    expect([...words].sort()).toEqual(["blocks", "build", "bush", "chest", "decor", "finale", "frame10", "lid", "pet", "pile", "plot", "rows"]);
   });
 
   it("reads the address, keeping what it knows and dropping the rest", () => {
     expect(gallerySearch({})).toEqual({ view: VIEW_IDS[0], cam: undefined, light: "auto", still: false });
     expect(gallerySearch({ view: "rows", cam: "village", light: "night", still: true })).toEqual({ view: "rows", cam: "village", light: "night", still: true });
     expect(gallerySearch({ view: "nope", cam: 3, light: "dusk", still: "x" })).toEqual({ view: VIEW_IDS[0], cam: undefined, light: "auto", still: false });
+  });
+});
+
+describe("The word pet", () => {
+  it("is one still small animal of a house, a cat or a rabbit in a coat, trim and pose of its own, standing where it is put and as high as it is lifted", () => {
+    for (const animal of PET_ANIMALS) {
+      for (const fur of PET_FURS) {
+        for (const trim of PET_TRIMS) {
+          for (const pose of PET_POSES) {
+            const items = describePicture([{ word: "pet", animal, fur, trim, pose, at: [2, -3], on: 0.4, facing: 1 }]).items;
+            expect(items).toHaveLength(1);
+            const pet = items[0];
+            expect(pet.kind === "pet" && pet.animal === animal && pet.fur === fur && pet.trim === trim && pet.pose === pose && pet.facing === 1).toBe(true);
+            expect(pet.at).toEqual([2, GROUND_TOP + 0.4, -3]);
+          }
+        }
+      }
+    }
+    // left out, the trim is none, the pose sitting and the animal looks south
+    const plain = describePicture([{ word: "pet", animal: "cat", fur: "white", at: [0, 0] }]).items[0];
+    expect(plain.kind === "pet" && plain.trim === "none" && plain.pose === "sit" && plain.facing === 0).toBe(true);
+    const box = extentOf([{ word: "pet", animal: "bunny", fur: "grey", at: [0, 0] }]);
+    expect(box?.y).toEqual([GROUND_TOP, GROUND_TOP + PET_TOP]);
+  });
+
+  it("keeps the yards of a picture apart: things far from each other are yards of their own, things that meet are one", () => {
+    const far: Picture = [
+      { word: "pet", animal: "cat", fur: "white", at: [0, 0] },
+      { word: "pet", animal: "cat", fur: "white", at: [20, 0] },
+    ];
+    expect(yardsOf(far, 1)).toHaveLength(2);
+    const near: Picture = [
+      { word: "pet", animal: "cat", fur: "white", at: [0, 0] },
+      { word: "pet", animal: "cat", fur: "white", at: [1, 0] },
+    ];
+    expect(yardsOf(near, 1)).toHaveLength(1);
   });
 });

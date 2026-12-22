@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { CELL } from "../kit/reach";
 import { liftOf } from "./driver";
+import type { HeroLook } from "./heroBody";
 import { routeOver, canStand } from "./grid";
 import { inZone, type PlaceId } from "./place";
 import type { Session } from "./session";
-import { sitOn } from "./session";
+import { goBy, sitOn } from "./session";
 import { BODY_HEIGHT, EYE } from "./tuning";
 import { standUp } from "./walker";
 
@@ -30,9 +31,93 @@ export type HookApi = {
   camera(): { mode: string; wanted: string; distance: number; asked: number; position: readonly [number, number, number]; inside: boolean };
   /** the body of the hero in the scene that is shown */
   hero(): THREE.Object3D;
+  /** the hero is given a look, as the editor of the hero gives it (scripts/browser/hero-colours.mjs measures its colours in the village and the rooms) */
+  look(look: HeroLook): void;
   /** the bodies of the dragon where the hero is, in this frame */
   bodies(): readonly { a: readonly [number, number, number]; b: readonly [number, number, number]; radius: number; part: string }[];
+  /** the renderer of the page and the scene it drew last with the hero in it (mapshot.ts learns them), or nulls before the first drawing */
+  seen(): { renderer: THREE.WebGLRenderer | null; scene: THREE.Scene | null };
 };
+
+/** the bytes of a point of a picture, and the share the smaller copies of a picture add to it */
+const TEXEL_BYTES = 4;
+const MIP_SHARE = 4 / 3;
+/** how many of the heaviest meshes are told */
+const HEAVY_TOLD = 10;
+const CORNERS_PER_TRIANGLE = 3;
+
+/**
+ * what the scene that is shown asks of the screen and keeps in memory, counted on its objects: the triangles and meshes that are drawn (shown), the meshes drawn through (transparent),
+ * the lights, the materials, the geometries with their bytes, the pictures with their bytes (a point is four bytes, and a third more with smaller copies); and what the renderer holds
+ */
+function weigh(api: HookApi): Record<string, number | string[]> {
+  const { renderer, scene } = api.seen();
+  if (!scene) return {};
+  let tris = 0;
+  let meshes = 0;
+  let clear = 0;
+  let lights = 0;
+  const materials = new Set<THREE.Material>();
+  const geometries = new Set<THREE.BufferGeometry>();
+  const textures = new Set<THREE.Texture>();
+  const take = (value: unknown): void => {
+    if ((value as THREE.Texture | null)?.isTexture) textures.add(value as THREE.Texture);
+  };
+  scene.traverse((o) => {
+    if ((o as THREE.Light).isLight) lights++;
+    const m = o as THREE.Mesh;
+    if (!m.isMesh && !(o as THREE.Points).isPoints && !(o as THREE.Sprite).isSprite) return;
+    geometries.add(m.geometry);
+    for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+      materials.add(mat);
+      for (const value of Object.values(mat)) take(value);
+      const uniforms = (mat as THREE.ShaderMaterial).uniforms;
+      if (uniforms) for (const u of Object.values(uniforms)) take(u.value);
+    }
+  });
+  const heavy: { tris: number; what: string }[] = [];
+  const p = new THREE.Vector3();
+  scene.traverseVisible((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh) return;
+    meshes++;
+    const mats = Array.isArray(m.material) ? m.material : [m.material];
+    if (mats.some((x) => x.transparent)) clear++;
+    const corners = m.geometry.index ? m.geometry.index.count : (m.geometry.getAttribute("position")?.count ?? 0);
+    const many = (m as THREE.InstancedMesh).isInstancedMesh ? (m as THREE.InstancedMesh).count : 1;
+    const drawn = (corners / CORNERS_PER_TRIANGLE) * many;
+    tris += drawn;
+    m.getWorldPosition(p);
+    heavy.push({ tris: Math.round(drawn), what: `${m.name || m.geometry.type} x${many} ${mats[0].type}${mats[0].transparent ? " clear" : ""} at ${p.toArray().map((v) => Math.round(v)).join(",")}` });
+  });
+  heavy.sort((a, b) => b.tris - a.tris);
+  let geometryBytes = 0;
+  for (const g of geometries) {
+    for (const a of Object.values(g.attributes)) geometryBytes += (a as THREE.BufferAttribute).array?.byteLength ?? 0;
+    geometryBytes += g.index?.array.byteLength ?? 0;
+  }
+  let textureBytes = 0;
+  for (const t of textures) {
+    const image = t.image as { width?: number; height?: number } | null;
+    const points = (image?.width ?? 0) * (image?.height ?? 0) * TEXEL_BYTES;
+    textureBytes += t.generateMipmaps ? points * MIP_SHARE : points;
+  }
+  return {
+    tris: Math.round(tris),
+    meshes,
+    clear,
+    lights,
+    materials: materials.size,
+    geometries: geometries.size,
+    geometryBytes,
+    textures: textures.size,
+    textureBytes: Math.round(textureBytes),
+    heldGeometries: renderer?.info.memory.geometries ?? 0,
+    heldTextures: renderer?.info.memory.textures ?? 0,
+    programs: renderer?.info.programs?.length ?? 0,
+    heavy: heavy.slice(0, HEAVY_TOLD).map((h) => `${h.tris} ${h.what}`),
+  };
+}
 
 type Pose = { place: PlaceId; x: number; z: number; floor: number; yaw: number; pitch: number; phase: string; fog: number; sitting: string | null; lift: number; gait: string; perched: boolean; rescued: number };
 
@@ -134,7 +219,11 @@ export function installHook(api: HookApi): () => void {
     /** the bodies of the dragon where the hero is (none when there is no dragon there) */
     dragon: () => api.bodies().map((c) => ({ a: c.a, b: c.b, radius: c.radius, part: c.part })),
     spawns: () => Object.fromEntries(Object.entries(s().place.spawns).map(([name, p]) => [name, [p.x, p.z, p.floor, p.yaw]])),
-    doors: () => s().place.doors.map((d) => ({ id: d.id, to: d.to, state: d.state, at: d.at, zone: d.zone, floor: d.floor })),
+    doors: () => s().place.doors.map((d) => ({ id: d.id, to: d.to, state: d.state, at: d.at, zone: d.zone, floor: d.floor, key: d.key === true })),
+    /** the signs of the place that take one on with the key of action (the statuette of the dragon): where each is and where it leads */
+    signs: () => (s().place.signs ?? []).map((x) => ({ id: x.id, door: x.door, to: x.to, at: x.at })),
+    /** the screen of the passage: its thickness and whether it is the cover of a long one */
+    passage: () => ({ phase: s().phase, fog: s().fog, cover: s().cover }),
     seats: () => s().place.seats.map((x) => ({ id: x.id, at: x.at, height: x.height })),
     chests: () => s().place.chests.map((c) => ({ id: c.id, at: c.at })),
     /** the way to a point, every `every`-th middle of the cells and the last; null when there is none */
@@ -169,9 +258,13 @@ export function installHook(api: HookApi): () => void {
       return seat ? sitOn(s(), seat) : false;
     },
     stand: () => standUp(s().walker),
+    /** the hero goes by a door that is open (or a sign) as if it walked into its doorway; true when it went */
+    go: (door: string) => goBy(s(), door, false),
     open: () => api.open(),
     libs: () => api.libs(),
     draws: () => api.draws(),
+    weigh: () => weigh(api),
+    look: (look: HeroLook) => api.look(look),
   };
   return () => {
     delete w.__walk;

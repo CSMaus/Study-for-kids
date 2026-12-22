@@ -4,7 +4,8 @@
 import { writeFileSync } from "node:fs";
 import { refuseWindowed } from "./browser.mjs";
 
-export const PORT = 9391;
+// CDP_PORT: another port, for a second run beside one that already holds 9391
+export const PORT = Number(process.env.CDP_PORT) || 9391;
 export const SITE = "http://localhost:1273";
 // the folder of the output: shots/<CASTLE_OUT> (default castle-q1)
 export const DIR = new URL(`../../shots/${process.env.CASTLE_OUT ?? "castle-q1"}/`, import.meta.url).pathname;

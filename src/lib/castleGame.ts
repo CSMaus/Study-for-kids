@@ -1,7 +1,7 @@
 import { createContext, useContext, useSyncExternalStore } from "react";
 import type { Game, GameSnapshot } from "@/game/game";
 import { createSaves, type HeroSave, type Saves } from "@/game/save";
-import type { SettingValue } from "@/game/settings";
+import { isPhoneScreen, type SettingValue } from "@/game/settings";
 import { useStore } from "@/lib/store";
 
 /**
@@ -68,6 +68,56 @@ export function useGameSnapshot(game: Game | null | undefined): GameSnapshot | n
 /** whether the screen is touched (a coarse pointer): the game then shows its buttons for a finger, and takes no mouse */
 export const isTouch = (): boolean => typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches === true;
 
+/** whether the device is a phone (a finger, and the short side of the screen is a phone's): only there is the game held sideways, and only there is the setting of it shown */
+export const isPhone = (): boolean => typeof window !== "undefined" && isPhoneScreen(isTouch(), window.screen?.width ?? 0, window.screen?.height ?? 0);
+
+/** whether the screen is held upright (taller than wide) now */
+export const isUpright = (): boolean => typeof window !== "undefined" && window.matchMedia?.("(orientation: portrait)").matches === true;
+
+/** the turning of the screen, as a browser may let a page fix it (Chrome on Android, and only while the page fills the screen; Safari on the iPhone has none) */
+type Turning = { lock?: (to: string) => Promise<void>; unlock?: () => void };
+const turningOf = (): Turning | null => (typeof screen !== "undefined" ? ((screen as unknown as { orientation?: Turning }).orientation ?? null) : null);
+
+/**
+ * holds a phone sideways (the setting "orientation" is "landscape"): the page fills the screen and the screen is fixed sideways. a browser does both only in answer to a press (Play), and
+ * may do neither (Safari on the iPhone; a refusal): nothing is said to the child then, and the game shows the hint to turn the phone while it is held upright (CastleTurnHint).
+ */
+export function holdLandscape(): void {
+  if (!isPhone()) return;
+  const turning = turningOf();
+  if (!turning?.lock) return;
+  const fix = () => {
+    try {
+      turning.lock?.("landscape").catch(() => {});
+    } catch {
+      // refused: the hint asks the child to turn the phone
+    }
+  };
+  if (isFullscreen() || !canFullscreen()) {
+    fix();
+    return;
+  }
+  try {
+    const asked = document.documentElement.requestFullscreen() as unknown;
+    if (asked instanceof Promise) asked.then(fix, () => {});
+    else fix();
+  } catch {
+    // refused: the screen turns as the phone is held
+  }
+}
+
+/** lets the screen turn as the phone is held again (the full screen is left as it is) */
+export function freeOrientation(): void {
+  try {
+    turningOf()?.unlock?.();
+  } catch {
+    // nothing was fixed
+  }
+}
+
+/** whether the hint to turn the phone stands over the walk: a phone, held upright, while the game asks for it sideways (when the screen could be fixed sideways, it is not upright) */
+export const needsTurn = (phone: boolean, upright: boolean, orientation: unknown): boolean => phone && upright && orientation === "landscape";
+
 /** whether the device can fill its screen with a page (a phone of one maker cannot) */
 export const canFullscreen = (): boolean => typeof document !== "undefined" && document.fullscreenEnabled === true;
 
@@ -123,4 +173,9 @@ export function changeSetting(game: Game, id: string, value: SettingValue): void
   const system = SYSTEM_SETTINGS[id];
   if (system) system(value);
   else game.set(id, value);
+  // the turning of a phone is the game's setting and the browser's doing: "landscape" holds it sideways again (the press in the menu lets the browser), "any" lets it turn
+  if (id === "orientation") {
+    if (value === "landscape") holdLandscape();
+    else freeOrientation();
+  }
 }

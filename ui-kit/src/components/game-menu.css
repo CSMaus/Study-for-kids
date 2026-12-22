@@ -199,7 +199,14 @@ html[data-theme="game"] body { background: var(--c-background); color: var(--c-f
   background: radial-gradient(ellipse 120% 90% at 50% 112%, var(--g-rose) 0, var(--g-main-1) 34%, var(--g-main-2) 52%, var(--g-night) 82%);
 }
 [data-slot="game-menu"][data-part="cover"][data-kind="loading"] { z-index: 8; }
-[data-slot="game-menu"][data-part="cover"][data-kind="loading"] > [data-part="plate"] {
+/* the passage of the walk: the same dusk and plate over the picture, coming in 0.5 of a second and going in 0.5 (castle/walk/tuning.ts, COVER_IN and COVER_OUT); with less motion at once */
+[data-slot="game-menu"][data-part="cover"][data-kind="passage"] { z-index: 4; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 0.5s ease-in-out, visibility 0s linear 0.5s; }
+[data-slot="game-menu"][data-part="cover"][data-kind="passage"][data-state="shown"] { opacity: 1; visibility: visible; transition: opacity 0.5s ease-in-out, visibility 0s; }
+[data-slot="game-menu"][data-part="cover"][data-kind="passage"][data-still] { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="game-menu"][data-part="cover"][data-kind="passage"] { transition: none; }
+}
+[data-slot="game-menu"][data-part="cover"]:is([data-kind="loading"], [data-kind="passage"]) > [data-part="plate"] {
   display: grid;
   justify-items: center;
   gap: 10px;
@@ -484,6 +491,18 @@ html[data-theme="game"] [data-slot="stage"] > :is([data-slot="task"], [data-slot
   [data-slot="game-menu"][data-part="main"] > [data-part="text"] { display: none; }
   [data-slot="game-menu"][data-part="main"] > [data-part="item"], [data-slot="game-menu"][data-part="main"] > [data-part="item"]:is([data-main], [data-active]) { height: 44px; min-height: 44px; font-size: 18px; }
 }
+@media (max-height: 460px) and (orientation: landscape) {
+  /* a phone on its side: seven items in one column with the name over them are taller than the screen (the name went off the top, the last item onto the bottom edge). the name and the
+     main item (play, continue) take the whole width, the other items stand in two columns under them, and the whole is in the middle of the height */
+  [data-slot="game-menu"][data-part="main"] {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; align-content: center;
+    top: 10px; bottom: 10px; left: clamp(12px, 4vw, 48px); width: min(620px, calc(100% - 24px));
+  }
+  [data-slot="game-menu"][data-part="main"] > :is([data-part="title"], [data-part="text"]), [data-slot="game-menu"][data-part="main"] > [data-part="item"][data-main] { grid-column: 1 / -1; }
+  [data-slot="game-menu"][data-part="main"] > [data-part="title"] { font-size: 30px; margin-bottom: 2px; }
+  [data-slot="game-menu"][data-part="main"] > [data-part="item"], [data-slot="game-menu"][data-part="main"] > [data-part="item"]:is([data-main], [data-active]) { height: 42px; min-height: 42px; font-size: 17px; }
+  [data-slot="game-menu"][data-part="main"] > [data-part="item"][data-main] { width: min(300px, 100%); justify-self: start; }
+}
 
 /* the dialogue at the foot of the screen (a task of a sign): a strip of the same glass as the book, the name of who speaks on its upper edge, the words on the left and the small window of
    the answer with its buttons under them; the picture of the walk stays in sight above it */
@@ -633,30 +652,106 @@ html[data-theme="game"] [data-slot="stage"] > :is([data-slot="task"], [data-slot
   position: absolute; z-index: 30; inset: max(14px, 3vh) max(14px, 4vw); display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; padding: 16px 20px;
   border: 1.5px solid var(--g-line); border-radius: 22px; background: var(--g-rim, #1d1a48); color: var(--g-text, var(--g-ink)); font-family: var(--g-font, var(--font-display));
 }
+/* the head: the title, and beside it the button that unfolds the plan of the castle (it leaves room for the cross in the corner) */
+[data-slot="game-menu"][data-part="world-head"] { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 44px; padding-right: 52px; }
 [data-slot="game-menu"][data-part="world-title"] { font-size: 26px; color: var(--g-line); }
-[data-slot="game-menu"][data-part="world-sheet"] { position: relative; flex: 1 1 auto; align-self: stretch; width: 100%; min-height: 120px; border-radius: 16px; overflow: hidden; background: #cfe6b8; }
-[data-slot="game-menu"][data-part="world-ways"] { position: absolute; inset: 0; width: 100%; height: 100%; }
-[data-slot="game-menu"][data-part="world-ways"] [data-part="river"] { fill: none; stroke: #a9d3ee; stroke-width: 5; vector-effect: non-scaling-stroke; stroke-width: 22px; stroke-linejoin: round; }
-[data-slot="game-menu"][data-part="world-ways"] [data-part="way"] { fill: none; stroke: #b89a6a; stroke-width: 3px; stroke-dasharray: 10 9; vector-effect: non-scaling-stroke; }
+[data-slot="game-menu"][data-part="world-unfold"] {
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 16px; border: 1.5px solid var(--g-line); border-radius: 12px; background: var(--g-glass-2); color: var(--g-ink);
+  font: 700 16px/1.1 var(--g-font, var(--font-display)); cursor: pointer;
+}
+/* a small folded sheet before the word; it turns when the plan is open */
+[data-slot="game-menu"][data-part="world-unfold"]::before { content: ""; width: 14px; height: 14px; border: 2px solid currentColor; border-radius: 2px; transform: skewY(-12deg); transition: transform 0.3s; }
+[data-slot="game-menu"][data-part="world-unfold"][aria-expanded="true"]::before { transform: skewY(12deg); }
+[data-slot="game-menu"][data-part="world-unfold"]:hover { filter: brightness(1.14); }
+[data-slot="game-menu"][data-part="world-unfold"]:focus-visible { outline: 3px solid var(--g-glow); outline-offset: 2px; }
+/* the room under the head: the sheet keeps the world's own proportions and stands in its middle, so the labels beside the places have room to the left and to the right of it */
+[data-slot="game-menu"][data-part="world-body"] { position: relative; flex: 1 1 auto; align-self: stretch; min-width: 0; min-height: 120px; container-type: size; }
+[data-slot="game-menu"][data-part="world-sheet"] {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(100cqw, calc(100cqh * var(--ratio, 1))); height: min(100cqh, calc(100cqw / var(--ratio, 1)));
+}
+/* while the plan of the castle is unfolded over it, the sheet is not seen through the glass of the plan */
+[data-slot="game-menu"][data-part="world-map"][data-unfolded] [data-part="world-sheet"] { visibility: hidden; }
+[data-slot="game-menu"][data-part="world-ground"] { position: absolute; inset: 0; overflow: hidden; border-radius: 14px; background: #bfe0a6; box-shadow: 0 0 0 2px rgba(255, 253, 248, 0.5); }
+[data-slot="game-menu"][data-part="world-ground"] > svg { display: block; width: 100%; height: 100%; }
+[data-slot="game-menu"][data-part="world-ground"] path { vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+[data-slot="game-menu"][data-part="world-ground"] [data-kind="wood"] { fill: #8fc27a; }
+[data-slot="game-menu"][data-part="world-ground"] [data-kind="water"] { fill: #7fbfe6; }
+[data-slot="game-menu"][data-part="world-ground"] [data-kind="terrace"] { fill: #d9cdb4; }
+[data-slot="game-menu"][data-part="world-ground"] [data-kind="court"] { fill: #ece3cf; stroke: #8a7fb8; stroke-width: 3px; }
+[data-slot="game-menu"][data-part="world-ground"] [data-kind="tower"] { fill: #a99ddc; stroke: #6e63a6; stroke-width: 1.5px; }
+[data-slot="game-menu"][data-part="world-ground"] [data-kind="village"] { fill: #e8dfc6; }
+[data-slot="game-menu"][data-part="world-ground"] [data-kind="path"] { fill: none; stroke: #c9a978; stroke-width: 4px; stroke-linecap: round; }
+[data-slot="game-menu"][data-part="world-ground"] [data-kind="bridge"] { fill: #a7784a; stroke: #6f4b2a; stroke-width: 1px; }
+[data-slot="game-menu"][data-part="world-ground"] [data-kind="house"] { fill: #f2b8cc; stroke: #b9748f; stroke-width: 1.5px; }
+[data-slot="game-menu"][data-part="world-ground"] [data-kind="sand"] { fill: #f0d58c; stroke: #b98f3e; stroke-width: 1.5px; }
+[data-slot="game-menu"][data-part="world-ground"] [data-kind="site"] { fill: #b9dd9c; stroke: #c98f5a; stroke-width: 1.5px; stroke-dasharray: 3 2; }
 [data-slot="game-menu"][data-part="world-place"] {
   --c: #9a8fd8;
-  position: absolute; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 8px; padding: 8px 16px 8px 10px; border: 3px solid var(--c); border-radius: 999px;
+  position: absolute; z-index: 1; transform: translate(-50%, -50%); display: flex; align-items: center; gap: 8px; padding: 8px 16px 8px 10px; border: 3px solid var(--c); border-radius: 999px;
   background: #fffdf8; color: #2a2440; font: 700 17px/1.1 var(--g-font, var(--font-display)); white-space: nowrap; cursor: pointer; box-shadow: 0 3px 10px rgba(16, 10, 44, 0.25);
 }
+/* a label beside its point: to the left it ends at the point (its mark at its right end, by the place), to the right it begins there */
+[data-slot="game-menu"][data-part="world-place"][data-side="left"] { flex-direction: row-reverse; padding: 8px 10px 8px 16px; transform: translate(calc(-100% - 6px), -50%); }
+[data-slot="game-menu"][data-part="world-place"][data-side="right"] { transform: translate(6px, -50%); }
 [data-slot="game-menu"][data-part="world-place"] > i { width: 18px; height: 18px; border-radius: 4px; background: var(--c); }
 [data-slot="game-menu"][data-part="world-place"][data-kind="village"] { --c: #e7a3bd; }
 [data-slot="game-menu"][data-part="world-place"][data-kind="sandbox"] { --c: #d9a04a; }
-[data-slot="game-menu"][data-part="world-place"][data-kind="river"] { --c: #6aaedb; }
 [data-slot="game-menu"][data-part="world-place"][data-kind="castle"] { --c: #9a8fd8; }
-[data-slot="game-menu"][data-part="world-place"][data-kind="nest"] { --c: #c8453f; }
 [data-slot="game-menu"][data-part="world-place"]:hover,
 [data-slot="game-menu"][data-part="world-place"]:focus-visible { outline: 3px solid var(--g-glow); outline-offset: 2px; }
 [data-slot="game-menu"][data-part="world-place"] [data-part="world-here"] {
   position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); padding: 3px 10px; border-radius: 8px; background: #2a2440; color: #fff; font: 700 13px/1.2 var(--g-font, var(--font-display)); font-style: normal;
 }
 [data-slot="game-menu"][data-part="world-foot"] { display: flex; flex-wrap: wrap; gap: 10px; }
+/* the plan of the castle over the sheet: it unfolds from the top as a folded sheet of paper does, and is there at once where the motion is reduced */
+[data-slot="game-menu"][data-part="world-plan"] {
+  position: absolute; inset: 0; z-index: 2; display: flex; border-radius: 16px; background: var(--g-rim, #1d1a48);
+  transform-origin: 50% 0; animation: world-unfold 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes world-unfold {
+  from { opacity: 0; transform: perspective(900px) rotateX(-70deg) scaleY(0.3); }
+  60% { opacity: 1; }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="game-menu"][data-part="world-plan"] { animation: none; }
+  [data-slot="game-menu"][data-part="world-unfold"]::before { transition: none; }
+}
+html[data-motion="reduced"] [data-slot="game-menu"][data-part="world-plan"] { animation: none; }
+/* the plan: the rooms on a grid as large as the room allows (never wider than a page), the doors as lines under them */
+[data-slot="game-menu"][data-part="castle-plan"] { position: relative; flex: 1 1 auto; align-self: center; width: 100%; max-width: 860px; height: 100%; max-height: 560px; margin: 0 auto; }
+[data-slot="game-menu"][data-part="castle-plan"] > [data-part="castle-plan-doors"] { position: absolute; inset: 0; width: 100%; height: 100%; }
+[data-slot="game-menu"][data-part="castle-plan"] line { stroke: var(--g-line); stroke-width: 3px; vector-effect: non-scaling-stroke; opacity: 0.7; }
+[data-slot="game-menu"][data-part="castle-plan"] > [data-part="castle-plan-grid"] { position: relative; display: grid; gap: 12px 0; width: 100%; height: 100%; }
+[data-slot="game-menu"][data-part="castle-plan-room"] {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-width: 0; min-height: 0; padding: 4px 8px; overflow: hidden;
+  border: 2.5px solid #fffdf8; border-radius: 14px; background: var(--fill, #fffdf8); color: #2a2440; text-align: center; font: 700 16px/1.1 var(--g-font, var(--font-display)); cursor: pointer;
+  box-shadow: 0 3px 10px rgba(16, 10, 44, 0.3);
+}
+[data-slot="game-menu"][data-part="castle-plan-room"][data-shape="octagon"] { border-radius: 30%; }
+[data-slot="game-menu"][data-part="castle-plan-room"][data-shape="circle"] { border-radius: 999px; }
+[data-slot="game-menu"][data-part="castle-plan-room"][data-shape="cross"] { border-radius: 6px; }
+[data-slot="game-menu"][data-part="castle-plan-room"] > small { font-size: 12px; font-weight: 600; }
+[data-slot="game-menu"][data-part="castle-plan-room"]:hover:not(:disabled),
+[data-slot="game-menu"][data-part="castle-plan-room"]:focus-visible { outline: 3px solid var(--g-glow); outline-offset: 2px; }
+/* built but its door still shut: its outline in the light of the glass, its name in it; not built yet: a dashed outline, dimmed */
+[data-slot="game-menu"][data-part="castle-plan-room"][data-state="shut"] { border-color: var(--g-line); background: #3a3478; color: var(--g-ink); cursor: default; box-shadow: none; }
+[data-slot="game-menu"][data-part="castle-plan-room"][data-state="unbuilt"] { border: 2px dashed #8f88b8; background: #1d1a48; color: #a9a3cc; cursor: default; box-shadow: none; }
 @media (max-width: 720px) {
   [data-slot="game-menu"][data-part="world-place"] { font-size: 14px; padding: 6px 10px 6px 8px; }
+  [data-slot="game-menu"][data-part="world-place"][data-side="left"] { padding: 6px 8px 6px 10px; }
+}
+@media (max-height: 480px) {
+  [data-slot="game-menu"][data-part="world-map"] { gap: 6px; padding: 10px 14px; }
+  [data-slot="game-menu"][data-part="world-title"] { font-size: 20px; }
+  [data-slot="game-menu"][data-part="world-unfold"] { min-height: 34px; padding: 4px 12px; font-size: 14px; }
+  [data-slot="game-menu"][data-part="world-place"] { font-size: 14px; padding: 5px 10px 5px 8px; }
+  [data-slot="game-menu"][data-part="world-place"][data-side="left"] { padding: 5px 8px 5px 10px; }
+  [data-slot="game-menu"][data-part="world-place"] > i { width: 14px; height: 14px; }
+  [data-slot="game-menu"][data-part="castle-plan"] > [data-part="castle-plan-grid"] { row-gap: 8px; }
+  [data-slot="game-menu"][data-part="castle-plan-room"] { padding: 2px 6px; font-size: 14px; border-radius: 10px; }
+  [data-slot="game-menu"][data-part="castle-plan-room"] > small { font-size: 11px; }
 }
 
 /* the name of the map of the world and the way back from it: over the dimmed walk, beside the large map */

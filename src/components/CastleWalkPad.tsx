@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PointerEvent } from "react";
 import { Button } from "@kit/index";
-import { GameKey } from "@kit/components/game-menu";
+import { GameCover, GameKey, GamePrompt, GameText, GameTitle } from "@kit/components/game-menu";
 import { WalkPad } from "@kit/components/walk-pad";
 import { lineText } from "@/explain/texts";
 import type { Controls } from "@/castle/walk/driver";
@@ -315,6 +315,34 @@ export function CastleWalkMark({ mark }: { mark: { nx: number; ny: number; half:
 /** the screen of a door: thick while one goes through, clear after; at once with less motion */
 export function CastleWalkFog({ thick, still }: { thick: boolean; still: boolean }) {
   return <WalkPad part="fog" state={thick ? "thick" : "clear"} still={still} aria-hidden="true" />;
+}
+
+/**
+ * the screen of a long passage (the castle's entrance, the way to the dragon's tower and back): the dusk of the loading screen with its plate, the name of the game and "loading" on it, which
+ * comes over the picture while the next place is brought and goes when it is there; at once with less motion
+ */
+export function CastleWalkCover({ shown, still }: { shown: boolean; still: boolean }) {
+  return (
+    <GameCover kind="passage" shown={shown} still={still} data-walk="cover" role="status" aria-hidden={!shown}>
+      <div data-part="plate">
+        <GameTitle size="large">{lineText("castle/game", "game.title")}</GameTitle>
+        <GameText>{lineText("castle/game", "game.loading")}</GameText>
+      </div>
+    </GameCover>
+  );
+}
+
+/**
+ * the line of the key of action where it takes the hero on (at the castle's entrance, at the statuette of the dragon): the same line as at a sign on a post, with the key on it on a screen
+ * with keys; a press on it does what the key does. nothing when there is no such way here
+ */
+export function CastleWalkGo({ id, keyed, onAct }: { id: string | null; keyed: boolean; onAct: () => void }) {
+  if (!id) return null;
+  return (
+    <GamePrompt data-walk="go" data-go={id} keyLabel={keyed ? keyLabel("interact") : null} onClick={onAct}>
+      {say(id)}
+    </GamePrompt>
+  );
 }
 
 /** the line over the picture, when there is one (the door is sealed) */

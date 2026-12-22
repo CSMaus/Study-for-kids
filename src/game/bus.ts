@@ -30,7 +30,9 @@ export type GameEvent =
   /** something was opened for the player: a room, a set, a find */
   | { type: "opened"; what: string }
   /** a setting was changed */
-  | { type: "setting"; id: string; value: string | number | boolean };
+  | { type: "setting"; id: string; value: string | number | boolean }
+  /** how the hero looks was changed (the editor of the hero) */
+  | { type: "look" };
 
 export type GameEventType = GameEvent["type"];
 type Of<T extends GameEventType> = Extract<GameEvent, { type: T }>;

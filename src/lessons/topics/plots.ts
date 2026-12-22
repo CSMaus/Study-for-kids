@@ -56,11 +56,31 @@ export function plotOf(name: string): Plot | null {
 export const YARD_PAD = KERB_WIDTH + 0.2;
 export const SITE_GAP = 1;
 export const ROW_GAP = 2;
-/** the width of a lawn that waits for a theme, and the middle of the village across the picture */
+/** the width of a lawn that waits for a theme */
 export const LAWN_WIDTH = 6;
-export const VILLAGE_Z = 2;
+/**
+ * the square in the middle of the village (the owner's decisions of 22.12.2026): its middle and how many cells its tiles reach from it each way (x, z). the houses of the trainings and of
+ * the villagers stand round it with their doors on it (src/lib/villageMap.ts), and the roads of the village go out of it
+ */
+export const VILLAGE_SQUARE = { x: 0, z: 6, half: [9, 6] as const } as const;
+/** the middle of the village across the picture: the square */
+export const VILLAGE_Z = VILLAGE_SQUARE.z;
 /** the size of a site when no house says what it needs */
 export const SITE_LEAST: Vec2 = [5, 5];
+
+/**
+ * where the site of each house of the village stands (src/lib/villageMap.ts draws the village round them): by the plot's row and the house, the side of the square it is on (-1 west, 1
+ * east), how far from the middle of the village across its inner edge is, and where its front is (the edge with the sign, to the south, `z` of the scene). the sites stand west and east
+ * of the houses round the square (22.12.2026, when the houses of the trainings and of the villagers were set round it): those of the first plot to the north-west and the north-east,
+ * their fronts on the roads in front of them, those of the second to the south-west and the south-east, their fronts toward the lane of the south. a site grows away from the middle
+ * (west or east) and back from its front (north), so its sign stays by its road whatever its size
+ */
+export const SITE_PLACES: readonly Readonly<Record<HouseWhich, { side: -1 | 1; inner: number; front: number }>>[] = [
+  { a: { side: -1, inner: 19, front: 3.5 }, b: { side: 1, inner: 19, front: 3.5 } },
+  { a: { side: -1, inner: 19, front: 25 }, b: { side: 1, inner: 19, front: 25 } },
+];
+/** a plot beyond those placed (a topic to come) stands south of the building plots of the village, a row of sites deeper each */
+const BEYOND_FRONT = 58;
 
 /** the id of the lawn after the plots, counted from the plots there are: the third plot of the village, the fourth */
 export const lawnId = (row: number): string => `lawn-${PLOTS.length + 1 + row}`;
@@ -74,7 +94,7 @@ export function yardSize(house: Picture): Vec2 | null {
   return [Math.ceil(round(box.x[1] - box.x[0] + 2 * YARD_PAD)), Math.ceil(round(box.z[1] - box.z[0] + 2 * YARD_PAD))];
 }
 
-/** where the sites and the lawns of the village stand for a size of site: a row for each plot, the sites a and b, and after them the lawn */
+/** where the sites and the lawns of the village stand for a size of site: each site in its own part of the village (`SITE_PLACES`), and the lawn of a plot beside its first site, further out */
 export type Layout = {
   readonly size: Vec2;
   readonly lawnSize: Vec2;
@@ -84,16 +104,24 @@ export type Layout = {
 
 export function layoutOf(size: Vec2): Layout {
   const [w, d] = size;
-  const across = 2 * w + LAWN_WIDTH + 2 * SITE_GAP;
-  const deep = PLOTS.length * d + (PLOTS.length - 1) * ROW_GAP;
-  const left = -across / 2;
-  const siteX: Record<HouseWhich, number> = { a: left + w / 2, b: left + w + SITE_GAP + w / 2 };
-  const z = (row: number): number => VILLAGE_Z - deep / 2 + d / 2 + row * (d + ROW_GAP);
+  const placeOf = (row: number, which: HouseWhich) => {
+    const known = SITE_PLACES[row]?.[which];
+    if (known) return known;
+    const last = SITE_PLACES[SITE_PLACES.length - 1][which];
+    return { ...last, front: BEYOND_FRONT + (row - SITE_PLACES.length) * (d + ROW_GAP) };
+  };
+  const site = (row: number, which: HouseWhich): Vec2 => {
+    const p = placeOf(row, which);
+    return [p.side * (p.inner + w / 2), p.front - d / 2];
+  };
   return {
     size,
     lawnSize: [LAWN_WIDTH, d],
-    site: (row, which) => [siteX[which], z(row)],
-    lawn: (row) => [left + 2 * w + 2 * SITE_GAP + LAWN_WIDTH / 2, z(row)],
+    site,
+    lawn: (row) => {
+      const p = placeOf(row, "a");
+      return [p.side * (p.inner + w + SITE_GAP + LAWN_WIDTH / 2), site(row, "a")[1]];
+    },
   };
 }
 

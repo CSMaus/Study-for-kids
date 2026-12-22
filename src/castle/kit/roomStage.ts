@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import type { Driver, Stage, Tick } from "@/world/guest";
 import * as P from "../palette";
+import type { RoomId } from "../ids";
 import type { Layers, RoomModule, View, ViewName } from "../types";
 import { raw, type Library } from "./library";
 import { skyOutlook, type Outlook } from "./outlook";
@@ -24,9 +25,10 @@ const DAMPING = 0.12;
 const NEAREST = 3;
 const FARTHEST = 140;
 const POLAR_MOST = 1.5;
-const AMBIENT_DAY_LEVEL = 0.46;
+/** the light of a room by day, in parts of π (the hero is lit to these in a room, walk/heroBody.ts HERO_ROOM_GAIN) */
+export const AMBIENT_DAY_LEVEL = 0.46;
 const AMBIENT_EVE_DROP = 0.14;
-const SUN_DAY_LEVEL = 0.42;
+export const SUN_DAY_LEVEL = 0.42;
 const SUN_EVE_DROP = 0.36;
 const MOON_LEVEL = 0.3;
 const PIXEL_RATIO = 1.5;
@@ -48,6 +50,16 @@ export type RoomStage = Stage & {
   setLayers(layers: Layers, animate?: boolean): void;
   /** walls hide when the camera passes them (the fly-round); a walk shows them all */
   setCut(on: boolean): void;
+  /**
+   * the rooms to be made ahead while the stage is not shown (the walk outside, near the castle's entrance), with the renderer of the page lent for sending them to the screen (the stage has
+   * its own only while it is shown); an empty list lets them go as the rooms next door are let go of
+   */
+  prepare(rooms: readonly RoomId[], renderer: THREE.WebGLRenderer | null): void;
+  /**
+   * when the room may be shown with `using` without being made in one long step: it is made ahead (begun now when it was not), a little in each free moment and more while this is waited for.
+   * at once when the room is kept with that library, or the library has made something already (the room is made as before)
+   */
+  ready(room: RoomId, using: Library, renderer: THREE.WebGLRenderer | null): Promise<void>;
   /** a driver (the walk) leads the camera in place of the controls of the fly-round, with its own planes, and every wall is shown; null gives the camera back */
   lead(driver: Driver | null): void;
   dispose(): void;
@@ -89,14 +101,17 @@ export function createRoomStage(lib: Library, outlook: Outlook = skyOutlook(lib)
   const kept = new Map<Library, RoomScene>();
   const keptOf = (shown: RoomScene): boolean => [...kept.values()].includes(shown);
   let renderer: THREE.WebGLRenderer | null = null;
+  /** the renderer of the page lent while the stage is not shown, for the rooms made ahead from outside */
+  let lent: THREE.WebGLRenderer | null = null;
   let preparer: Preparer | null = null;
   let sinceWanted = 0;
+  const preparerFor = (anisotropy: number): Preparer => (preparer ??= createPreparer({ outlook, anisotropy, renderer: () => renderer ?? lent, lights: () => [ambient, sun, moon] }));
   const roomWith = (module: RoomModule, using: Library): RoomScene => {
     const known = kept.get(using);
     if (known && known.data.id === module.data.id) return known;
-    preparer ??= createPreparer({ outlook, anisotropy: using.anisotropy, renderer: () => renderer, lights: () => [ambient, sun, moon] });
+    const prep = preparerFor(using.anisotropy);
     // the room made ahead is taken only by a library that made nothing yet (it takes all of the other's); else the room is made now, as before
-    const ahead = using.fresh ? preparer.take(module.data.id) : null;
+    const ahead = using.fresh ? prep.take(module.data.id) : null;
     let made: RoomScene;
     if (ahead && using.adopt(ahead.lib)) {
       ahead.scene.rehome(using);
@@ -274,6 +289,19 @@ export function createRoomStage(lib: Library, outlook: Outlook = skyOutlook(lib)
     setCut(on) {
       cut = on;
       redraw();
+    },
+    prepare(rooms, gl) {
+      lent = gl;
+      if (rooms.length === 0 && !preparer) return;
+      preparerFor(lib.anisotropy).want(rooms);
+    },
+    ready(id, using, gl) {
+      if (gl) lent = gl;
+      const known = kept.get(using);
+      if ((known && known.data.id === id) || !using.fresh) return Promise.resolve();
+      const prep = preparerFor(using.anisotropy);
+      prep.add(id);
+      return prep.ready(id);
     },
     dispose() {
       stage.detach();

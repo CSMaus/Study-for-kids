@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Vec3 } from "../types";
+import { facialBoxes } from "./facial";
 import data from "./hero.json";
 import { BODY_HEIGHT } from "./tuning";
 import type { Gait } from "./walker";
@@ -7,19 +8,59 @@ import type { Gait } from "./walker";
 /**
  * the body of the hero that is drawn (docs/story-pack-k2-cas-fix/21-CONTROLS.md): a child of boxes, the project's own, made from the file of data hero.json (the joints, the boxes, the
  * colours, the numbers of its gait). it is one group that the walk puts in the scene of the world or of a room and moves each frame: it stands, walks, runs, jumps, sits down, sits,
- * stands up and lifts its hand to a thing. it has no rules of its own: where it is and how it goes is the walker's (walker.ts).
+ * stands up and lifts its hand to a thing. it has no rules of its own: where it is and how it goes is the walker's (walker.ts). how it looks (the colours of the hair, the skin, the top
+ * and the trousers, the hairstyle, the beard and the moustache, the picture on the top) is given to it (`HeroLook`, the player's choice made by the page); given nothing, it is the hero as it always was.
  */
 
 type Joint = { id: string; parent: string | null; at: number[] };
-type Box = { joint: string; at: number[]; size: number[]; colour: string };
+export type HeroBox = { joint: string; at: number[]; size: number[]; colour: string };
+/** how the hero looks: the colours of its parts, its hairstyle (a key of `hair` in hero.json), its beard and moustache with their length (facial.ts) and the picture on its top in rows of cells; what is left out is as it always was */
+export type HeroLook = { colours?: Partial<Record<"hair" | "skin" | "shirt" | "trousers" | "ink" | "beard", string>>; style?: string; beard?: string; moustache?: string; beardLength?: string; print?: readonly string[] };
 type Gaits = { rate: number; leg: number; knee: number; arm: number; lean: number; bob: number };
 const HERO = data as unknown as {
   height: number;
   colours: Record<string, string>;
   joints: Joint[];
-  boxes: Box[];
+  boxes: HeroBox[];
+  hair: Record<string, HeroBox[]>;
+  print: { joint: string; middle: number; top: number; front: number; cell: number; depth: number; inks: Record<string, string> };
+  start: { style: string; print: string[] };
   motion: { walk: Gaits; run: Gaits; jump: { leg: number; knee: number; arm: number }; sit: { hips: number; thigh: number; knee: number; arm: number }; act: { arm: number; seconds: number }; blend: number; shadow: { radius: number; opacity: number; above: number; colour: string } };
 };
+
+const HALF = 0.5;
+const EMPTY = ".";
+
+/** the colour of the hero each mark of the picture on the top is drawn in (P the dark lines, N the pink, S the gold, O the ginger, C the colour the player chose for the picture) */
+export const PRINT_INKS: Readonly<Record<string, string>> = HERO.print.inks;
+
+/** every colour of the hero by its name: those of hero.json, with the four of the look over them */
+export function heroColours(look: HeroLook = {}): Record<string, string> {
+  return { ...HERO.colours, ...look.colours };
+}
+
+/** the picture on the top as boxes: each run of one mark in a row is one box, the rows from the top down, the cells from the left as the hero is looked at; the picture, of any width, stands in the middle */
+function printBoxes(rows: readonly string[]): HeroBox[] {
+  const p = HERO.print;
+  const left = p.middle - Math.max(0, ...rows.map((row) => row.length)) * p.cell * HALF;
+  return rows.flatMap((row, y) => {
+    const out: HeroBox[] = [];
+    for (let x = 0; x < row.length; ) {
+      const mark = row[x];
+      let end = x + 1;
+      while (end < row.length && row[end] === mark) end++;
+      if (mark !== EMPTY && PRINT_INKS[mark]) out.push({ joint: p.joint, at: [left + (x + (end - x) * HALF) * p.cell, p.top - y * p.cell, p.front], size: [(end - x) * p.cell, p.cell, p.depth], colour: PRINT_INKS[mark] });
+      x = end;
+    }
+    return out;
+  });
+}
+
+/** the boxes of the hero with a look: the body, the hairstyle, the beard and the moustache (none to begin with) and the picture on the top; their colours are names of `heroColours` */
+export function heroBoxes(look: HeroLook = {}): HeroBox[] {
+  const facial = facialBoxes(look.beard, look.moustache, look.beardLength);
+  return [...HERO.boxes, ...(HERO.hair[look.style ?? HERO.start.style] ?? HERO.hair[HERO.start.style]), ...facial, ...printBoxes(look.print ?? HERO.start.print)];
+}
 
 export type HeroPose = {
   /** the point under the feet (the top of the seat when it sits), in the heights of the scene */
@@ -41,15 +82,32 @@ export type HeroBody = {
   update(pose: HeroPose, dt: number, still: boolean): void;
   /** the hand is lifted to a thing, once */
   act(): void;
-  /** the colours as a scene made in the old way of three.js takes them (a room), or as the world does */
+  /** the hero is in a scene made in the old way of three.js (a room): its material turns its colours to the screen's itself and lights them by HERO_ROOM_GAIN more; or in the world's */
   setRaw(on: boolean): void;
+  /** the hero is drawn as it looks now: its colours, its hairstyle and the picture on its top */
+  setLook(look: HeroLook): void;
   dispose(): void;
 };
 
 const SHADOW_SEGMENTS = 20;
+
+/**
+ * the hero in a room (q1-lights, docs/KIDS-WORLD.md): a room is drawn in the old way of three.js (`stage.raw`, kit/library.ts `raw`): the numbers of its colours are written to the screen as
+ * they are, times the light. the boxes of a room were chosen so, but the colours of the hero were chosen in the editor and are seen in the village, both drawn in the way of the world (the colour
+ * made linear, lit, and turned back to the screen's at the end). a colour of the hero times the light of a room as numbers came out dark and grey (a pink top as a dull mauve, a mint one as
+ * grey green: hsl saturation 81 to 23, lightness 81 to 54, measured by scripts/browser/hero-colours.mjs). so in a room the hero alone is drawn in the way of the world: its colour is made
+ * linear as in the village, lit by the room's own lights, and turned to the screen's colour by its own material at the end. the room itself is drawn as before.
+ * the day light of a room is weaker than the village's (ambient 0.46 to 0.72, sun 0.42 to 0.62; kit/roomStage.ts, world/daylight.ts): the hero is lit by this much more in a room, so that a
+ * colour reads as it does in the village (heroLight.test.ts holds both to each other); the evening of the room dims it as it dims the room.
+ */
+export const HERO_ROOM_GAIN = 1.5;
+/** the code put into the material of the hero: after the colour is made the screen's (in a room: nothing, the room writes numbers as they are), the gain of the room and the screen's curve */
+const ROOM_UNIFORMS = "uniform float heroGain;\nuniform float heroEncode;\n";
+const ROOM_FRAGMENT = "#include <colorspace_fragment>\n\tgl_FragColor.rgb *= heroGain;\n\tif ( heroEncode > 0.5 ) gl_FragColor = sRGBTransferOETF( gl_FragColor );";
+const ROOM_KEY = "hero-room";
 const toward = (from: number, to: number, share: number): number => from + (to - from) * share;
 
-export function createHeroBody(): HeroBody {
+export function createHeroBody(first: HeroLook = {}): HeroBody {
   const scale = BODY_HEIGHT / HERO.height;
   const object = new THREE.Group();
   object.name = "hero";
@@ -64,14 +122,40 @@ export function createHeroBody(): HeroBody {
     (j.parent ? joints.get(j.parent) ?? figure : figure).add(g);
   }
   const unit = new THREE.BoxGeometry(1, 1, 1);
+  let colours = heroColours(first);
+  // the colours are always the world's (made linear from the screen's); in a room the material turns them back to the screen's itself (HERO_ROOM_GAIN)
+  const room = { heroGain: { value: 1 }, heroEncode: { value: 0 } };
   const materials = new Map<string, THREE.MeshLambertMaterial>();
-  for (const [name, hex] of Object.entries(HERO.colours)) materials.set(name, new THREE.MeshLambertMaterial({ color: new THREE.Color(hex) }));
-  for (const b of HERO.boxes) {
-    const mesh = new THREE.Mesh(unit, materials.get(b.colour));
-    mesh.position.set(b.at[0], b.at[1], b.at[2]);
-    mesh.scale.set(b.size[0], b.size[1], b.size[2]);
-    joints.get(b.joint)?.add(mesh);
+  for (const [name, hex] of Object.entries(colours)) {
+    const material = new THREE.MeshLambertMaterial({ color: new THREE.Color(hex) });
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, room);
+      shader.fragmentShader = ROOM_UNIFORMS + shader.fragmentShader.replace("#include <colorspace_fragment>", ROOM_FRAGMENT);
+    };
+    material.customProgramCacheKey = () => ROOM_KEY;
+    materials.set(name, material);
   }
+  const paint = () => {
+    for (const [name, hex] of Object.entries(colours)) materials.get(name)?.color.setStyle(hex, THREE.SRGBColorSpace);
+  };
+  /** the boxes of the body as it looks now: made again when the look changes */
+  let meshes: THREE.Mesh[] = [];
+  let built = "";
+  const build = (look: HeroLook) => {
+    const boxes = heroBoxes(look);
+    const key = JSON.stringify(boxes);
+    if (key === built) return;
+    built = key;
+    for (const mesh of meshes) mesh.removeFromParent();
+    meshes = boxes.map((b) => {
+      const mesh = new THREE.Mesh(unit, materials.get(b.colour));
+      mesh.position.set(b.at[0], b.at[1], b.at[2]);
+      mesh.scale.set(b.size[0], b.size[1], b.size[2]);
+      joints.get(b.joint)?.add(mesh);
+      return mesh;
+    });
+  };
+  build(first);
   const shade = HERO.motion.shadow;
   const shadowMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(shade.colour), transparent: true, opacity: shade.opacity, depthWrite: false });
   const shadowShape = new THREE.CircleGeometry(shade.radius * scale, SHADOW_SEGMENTS);
@@ -122,7 +206,13 @@ export function createHeroBody(): HeroBody {
       state.act = 1;
     },
     setRaw(on) {
-      for (const [name, hex] of Object.entries(HERO.colours)) materials.get(name)?.color.setStyle(hex, on ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace);
+      room.heroGain.value = on ? HERO_ROOM_GAIN : 1;
+      room.heroEncode.value = on ? 1 : 0;
+    },
+    setLook(look) {
+      colours = heroColours(look);
+      paint();
+      build(look);
     },
     dispose() {
       object.removeFromParent();

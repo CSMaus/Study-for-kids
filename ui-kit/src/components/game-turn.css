@@ -1,0 +1,51 @@
+/* the hint to turn a phone sideways (GameTurn in game-menu.tsx): the dusk of the game over the whole walk, a phone drawn in the beige line that leans onto its side, one short line under it.
+   it stands over the controls of the walk and goes when the phone is turned */
+[data-slot="game-menu"][data-part="turn"] {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 14px;
+  padding: 24px;
+  background: rgba(20, 14, 56, 0.72);
+  -webkit-backdrop-filter: blur(10px) saturate(1.08);
+  backdrop-filter: blur(10px) saturate(1.08);
+  color: var(--g-ink, #f3dfc0);
+  text-align: center;
+}
+[data-slot="game-menu"][data-part="turn"] > svg[data-part="turn-phone"] {
+  width: 112px;
+  height: 112px;
+  fill: none;
+  stroke: var(--g-ink, #f3dfc0);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 8px var(--g-glow-soft, rgba(246, 193, 220, 0.4)));
+}
+[data-slot="game-menu"][data-part="turn"] [data-part="turn-arc"] { stroke: var(--g-glow, #f6c1dc); }
+[data-slot="game-menu"][data-part="turn"] [data-part="turn-body"] {
+  transform-box: view-box;
+  transform-origin: 32px 32px;
+  animation: game-turn-lean 2.4s ease-in-out infinite;
+}
+[data-slot="game-menu"][data-part="turn"] > [data-part="turn-line"] {
+  margin: 0;
+  max-width: 280px;
+  font-family: var(--g-font, serif);
+  font-size: 22px;
+  letter-spacing: 0.02em;
+  text-shadow: 0 0 10px var(--g-glow-soft, rgba(246, 193, 220, 0.4));
+}
+
+/* the phone stands, leans onto its side, stays there a moment and stands again */
+@keyframes game-turn-lean {
+  0%, 20% { transform: rotate(0deg); }
+  55%, 80% { transform: rotate(-90deg); }
+  100% { transform: rotate(0deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="game-menu"][data-part="turn"] [data-part="turn-body"] { animation: none; transform: rotate(-90deg); }
+}

@@ -49,7 +49,7 @@ for (const [w, h] of SIZES) {
   await tab.goto("/", 7000);
   say((await state()) === "start", `первая страница — главное меню игры [${await state()}] w${w}`);
   await shoot("start");
-  for (const page of ["how", "settings", "saves"]) {
+  for (const page of ["settings", "saves"]) {
     await click(`[data-game="start.${page}"]`);
     await shoot(`start-${page}`);
     await click('[data-game="menu.back"]');

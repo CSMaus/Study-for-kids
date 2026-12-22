@@ -15,7 +15,7 @@ export type WorldProps = {
   night?: boolean;
   /** less motion: blocks stand at once, nothing drifts or walks, day and night change at once. the world also stands whole at once while its clock stands, so it is never left half grown */
   reducedMotion: boolean;
-  /** each new number brings the camera back to its home place */
+  /** each new number (a new step) brings the camera gently back to what is built, from the side the player turned it to */
   resetCamera?: number;
   /** when the world is first shown the camera flies in to its home (a training begins) instead of standing there at once; with less motion it stands there at once */
   flyIn?: boolean;
@@ -97,10 +97,18 @@ export function World({ picture, camera, night, reducedMotion, resetCamera = 0, 
     view.current?.setStill(still);
   }, [still]);
 
-  // a new number from the step, or from the button that sets the camera as it was at the start, brings the camera home
+  // the button that sets the camera as it was at the start, or another camera, brings the camera home, from the preset's side
   useEffect(() => {
     view.current?.setCamera(camera, true);
-  }, [camera, resetCamera, recall]);
+  }, [camera, recall]);
+
+  // a new number from the step brings the camera gently back to what is built, from the side the player turned it to (a new step never throws the turn away)
+  const stepWas = useRef(resetCamera);
+  useEffect(() => {
+    if (stepWas.current === resetCamera) return;
+    stepWas.current = resetCamera;
+    view.current?.nextStep();
+  }, [resetCamera]);
 
   useEffect(() => {
     view.current?.setNight(night ?? null);

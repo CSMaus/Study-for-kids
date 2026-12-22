@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "Настройки игры (docs/story-pack-k2-cas-fix/20-MENU.md), по порядку показа. kind: choice (кнопки из options), toggle (переключатель), slider (ползунок от min до max с шагом step). default: значение, пока игрок не менял. enabled: true ставит задача, у которой настройка уже что-то меняет в игре; с false настройка в меню не показывается (нет настроек-заглушек). stored: false значит, что значение не сохраняется (полный экран после обновления страницы вернуть нельзя). devices: all, mouse или touch. needs: что должно уметь устройство (fullscreen). help: true значит, что рядом стоит «?» с пояснением settings.<id>.help. Подписи: settings.<id> и settings.<id>.<option> в src/explain/castle/game.<язык>.json; titles задаёт свои подписи для мыши и для пальца (чувствительность).",
+  "note": "Настройки игры (docs/story-pack-k2-cas-fix/20-MENU.md), по порядку показа. kind: choice (кнопки из options), toggle (переключатель), slider (ползунок от min до max с шагом step). default: значение, пока игрок не менял. enabled: true ставит задача, у которой настройка уже что-то меняет в игре; с false настройка в меню не показывается (нет настроек-заглушек). stored: false значит, что значение не сохраняется (полный экран после обновления страницы вернуть нельзя). devices: all, mouse, touch или phone (только телефон: палец и короткая сторона экрана до 500 точек; планшет и компьютер — нет). needs: что должно уметь устройство (fullscreen). help: true значит, что рядом стоит «?» с пояснением settings.<id>.help. Подписи: settings.<id> и settings.<id>.<option> в src/explain/castle/game.<язык>.json; titles задаёт свои подписи для мыши и для пальца (чувствительность).",
   "settings": [
     { "id": "camera", "kind": "choice", "options": ["third", "first"], "default": "first", "enabled": true, "stored": true, "devices": "all" },
     { "id": "time", "kind": "choice", "options": ["day", "night"], "default": "day", "enabled": true, "stored": true, "devices": "all" },
@@ -10,6 +10,7 @@
     { "id": "effects", "kind": "slider", "min": 0, "max": 1, "step": 0.1, "default": 0.7, "enabled": true, "stored": true, "devices": "all" },
     { "id": "quality", "kind": "choice", "options": ["low", "high"], "default": "high", "enabled": false, "stored": true, "devices": "all" },
     { "id": "fullscreen", "kind": "toggle", "default": false, "enabled": true, "stored": false, "devices": "all", "needs": "fullscreen" },
+    { "id": "orientation", "kind": "choice", "options": ["landscape", "any"], "default": "landscape", "enabled": true, "stored": true, "devices": "phone" },
     { "id": "icons", "kind": "choice", "options": ["silhouette", "pixel"], "default": "silhouette", "enabled": true, "stored": true, "devices": "all" },
     { "id": "buttons", "kind": "choice", "options": ["leaf", "frame"], "default": "leaf", "enabled": true, "stored": true, "devices": "all" }
   ]

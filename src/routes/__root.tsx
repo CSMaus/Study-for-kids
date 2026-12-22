@@ -7,6 +7,7 @@ import { lineText } from "@/explain/texts";
 import { useGameLook } from "@/lib/gameTheme";
 import { ErrorNotice, NotFoundNotice } from "@/components/Notices";
 import { useMotionAttribute } from "@/lib/motion";
+import { takeBack } from "@/lib/walkReturn";
 
 export const Route = createRootRoute({
   component: Shell,
@@ -30,7 +31,16 @@ function Shell() {
       <SkipLink>{t("nav.skip")}</SkipLink>
       {inGame ? null : (
         <GameHud corner="top-left" data-home="">
-          <GameRound icon="menu" data-game="home" aria-label={lineText("castle/game", "pause.menu")} onClick={() => void navigate({ to: "/" })} />
+          {/* a page the game opened (a training, the sandbox) leads back to where the child was in the game; any other page to the main menu */}
+          <GameRound
+            icon="menu"
+            data-game="home"
+            aria-label={lineText("castle/game", "pause.menu")}
+            onClick={() => {
+              const back = takeBack();
+              void navigate({ to: "/", search: back ? { back } : {} });
+            }}
+          />
         </GameHud>
       )}
       <div id="content" tabIndex={-1}>

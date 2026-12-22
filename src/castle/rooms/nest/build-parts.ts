@@ -192,6 +192,15 @@ let own: Surround | null = null;
 const NO_CAMERA = new THREE.PerspectiveCamera();
 const NIGHT_SKY_ORDER = 1;
 
+/** the deep views of the four openings made ahead, a part at each step, while the nest is made ahead of time with the walk's outlook lent (kit/realize.ts) */
+export function* warmAround(): Generator<void, void, void> {
+  for (const side of OPENINGS) {
+    const deep = deepOutlook();
+    if (!deep?.warm) return;
+    yield* deep.warm("nest", side.faces, data.grid);
+  }
+}
+
 /**
  * the sky as two cylinders (the night one fades in with the evening), and the castle's deep view all round (surround/): the court, the wood and the village far below
  */

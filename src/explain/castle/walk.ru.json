@@ -6,6 +6,11 @@
     "walk.sit": "Сесть",
     "walk.stand": "Встать",
     "walk.open": "Открыть",
-    "walk.to.dragon": "К дракону"
+    "walk.to.dragon": "К дракону",
+    "walk.to.castle": "Войти в замок",
+    "walk.door.open": "Открыть дверь",
+    "walk.door.close": "Закрыть дверь",
+    "sign.lesson": "Тренировка «{{name}}»",
+    "sign.sandbox": "Строить в песочнице"
   }
 }

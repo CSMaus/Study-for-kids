@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { bushShape } from "./bush";
-import { FAR, FOV, NARROW_PAGE, NEAR, anchorSpots, cameraFor, makeProjector, pixelsPerBlock, thinBoost, toolsReserve, type CameraName, type CameraPose } from "./cameras";
+import { FAR, FOV, NARROW_PAGE, NEAR, anchorSpots, cameraFor, makeProjector, pixelsPerBlock, sideOf, thinBoost, toolsReserve, type CameraName, type CameraPose, type Side } from "./cameras";
 import { TAP_PIXELS, actionOf, applyCommand, commandOf, gestureAt, groundAt, keysReach, type Gesture, type Point, type Pose } from "./cameraMove";
 import { catAt, catPlan, previewCats, type CatPlan, type CatPose } from "./cat";
 import { createCreatures, type CatRig, type RewardRig } from "./creatures";
@@ -15,14 +15,16 @@ import { BADGE, GROW, LEAVE_PAUSE, STAGGER, glowAt, opacityAt, planLabels, shown
 import { insideRects, overRects, touchesRects, type Driver, type Guest, type Rect, type Stage, type Tick } from "./guest";
 import { PLATFORM, plantFootprints, plants, treeBlocks, visiblePlants, wildflowers, type Bush } from "./layout";
 import { MATERIALS, faceTextures, paint, TILE, type MaterialId } from "./materials";
+import { cellsOf, groupsBy, hiddenBy, mergeBoxes, sidedUnitBox, type Laid } from "./merge";
+import { layStanding, standingOf, type Standing } from "./standing";
 import * as P from "./palette";
 import { cssOf } from "./palette";
-import { BUNNY, flowerParts, wildParts, type Part } from "./shapes";
+import { BUNNY, flowerParts, petParts, wildParts, type Part } from "./shapes";
 import { SKY_BODY_SIZE, clouds, drift, mountains, skyBodyAt, stars } from "./sky";
 import { CHEST_BASE, CHEST_LOCK, CHEST_LOCK_FRONT, CHEST_LOCK_RISE, CHEST_TOP, CHEST_TOP_RISE, GLOW_GROWTH, KNOB_SIZE, LAMP_BULB_RISE, LAMP_BULB_SIZE, LAMP_POST_RISE, LAMP_POST_SIZE, POST_SIZE, SIGN_BOARD_SIZE, SIGN_POST, SLAB_SIZE, boxesOf, highlightBoxes, middleOf } from "./solids";
-import { FLOWER_VARIETIES, GROUND_TOP, LID_KNOB_HEIGHT, PLATE_SIZE, SIGN_HEIGHT, describe, extentOf, leaveWaves, sameTap, yardOf, type Anchor, type AnchorSpot, type Footprint, type Highlight, type Item, type Picture, type PlotWord, type Scene, type Tap, type Vec3 } from "./vocabulary";
+import { FLOWER_VARIETIES, GROUND_TOP, LID_KNOB_HEIGHT, PLATE_SIZE, SIGN_HEIGHT, describe, extentOf, leaveWaves, sameTap, yardOf, yardsOf, type Anchor, type AnchorSpot, type Footprint, type Highlight, type Item, type Picture, type PlotWord, type Scene, type Tap, type Vec3 } from "./vocabulary";
 import { bunnyAt, bunnyPlan, type BunnyPlan } from "./roam";
-import { GROUND_LIFT, YARD_MARGIN, blockedBy, evict, lift, spawnAnimals, yardBlocked, type Animal, type Blocked } from "./wander";
+import { GROUND_LIFT, YARD_MARGIN, blockedBy, evict, lift, spawnAnimals, type Animal, type Blocked } from "./wander";
 
 /**
  * the picture of the world: a three.js scene made from the pure parts of this folder. blocks of one material are one
@@ -98,6 +100,8 @@ export type WorldView = {
   setAnchors(list: readonly Anchor[]): void;
   setPicture(picture: Picture): void;
   setCamera(name: CameraName, reset?: boolean): void;
+  /** a new step of building: the camera glides back to what is built, keeping the side the player turned it to */
+  nextStep(): void;
   /** the camera flies to its home from farther off and turned round it (a training begins); while another leads the camera it stays as it is */
   flyIn(): void;
   setNight(goal: boolean | null): void;
@@ -147,6 +151,8 @@ function meanColour(id: string): number {
 type Kit = {
   /** the six materials of a box, in the order three.js gives a box's faces: right, left, top, bottom, front, back */
   faces: Record<MaterialId, THREE.Material[]>;
+  /** what a box of a material is drawn with: its one material when its six faces are one (one call to the screen for a batch), else the six (three calls with a sided box) */
+  drawn: Record<MaterialId, THREE.Material | THREE.Material[]>;
   window: THREE.MeshLambertMaterial;
   /** the grass of the ground, with no border on it; the top of a block of grass is another texture */
   ground: THREE.MeshLambertMaterial;
@@ -175,11 +181,14 @@ function makeKit(anisotropy: number): Kit {
     const side = get(f.side);
     faces[id] = [side, side, get(f.top), get(f.bottom), side, side];
   }
+  const drawn = {} as Record<MaterialId, THREE.Material | THREE.Material[]>;
+  for (const id of MATERIALS) drawn[id] = faces[id].every((m) => m === faces[id][0]) ? faces[id][0] : faces[id];
   const pane = get("window");
   pane.emissive = new THREE.Color(P.GLASS_GLOW);
   pane.emissiveIntensity = 0;
   return {
     faces,
+    drawn,
     window: pane,
     ground: get("grass.top"),
     dispose() {
@@ -243,6 +252,7 @@ type Entry = { at: Vec3; born: number | null; done: boolean; gone?: number; item
 type Batch = { mesh: THREE.InstancedMesh; entries: Entry[] };
 /** the things of one picture, drawn: batches of instances, single solids, and what they need to be let go of */
 type Layer = { group: THREE.Group; batches: Batch[]; solids: THREE.Object3D[]; disposables: { dispose(): void }[]; since: number };
+const UNIT_SIZE: Vec3 = [1, 1, 1];
 
 /** the whole number nearest a coordinate, as the cell of the ground it lies in */
 const cellOf = (x: number, z: number): readonly [number, number] => [Math.round(x), Math.round(z)];
@@ -269,7 +279,9 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   scene.add(ambient, sun, lamp);
 
   const BOX = new THREE.BoxGeometry(1, 1, 1);
-  const disposables: { dispose(): void }[] = [BOX, kit];
+  /** the box of the world's blocks: the six materials of a block ([side, side, top, bottom, side, side]) are three calls to the screen with it, not six (world/merge.ts) */
+  const SIDED = sidedUnitBox();
+  const disposables: { dispose(): void }[] = [BOX, SIDED, kit];
 
   /* the guests: parts of the scene that others make; their ground is clear of plants, animals and clouds */
   const guestGroup = new THREE.Group();
@@ -485,7 +497,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     for (const pink of [false, true]) {
       const lumps = list.filter((b) => b.pink === pink).flatMap((b) => bushShape(b.at, b.tall).leaves.map((l) => ({ b, l })));
       if (lumps.length === 0) continue;
-      const mesh = new THREE.InstancedMesh(BOX, kit.faces[pink ? "blossom" : "leaves"], lumps.length);
+      const mesh = new THREE.InstancedMesh(SIDED, kit.drawn[pink ? "blossom" : "leaves"], lumps.length);
       lumps.forEach(({ b, l }, i) => {
         dummy.position.set(b.at[0] + l.at[0], GROUND_TOP + l.at[1], b.at[1] + l.at[2]);
         dummy.scale.set(...l.size);
@@ -539,22 +551,18 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   };
   /** the plants made for the ground a picture names: none with a block or a lump inside it, so no leaf lies in a roof */
   const dress = (named: Footprint | null) => {
-    plantGroup.children.forEach((c) => (c as THREE.InstancedMesh).dispose());
+    plantGroup.children.forEach((c) => (c instanceof THREE.InstancedMesh ? c.dispose() : (c as THREE.Mesh).geometry.dispose()));
     plantGroup.clear();
     // the ground of the guests is a second list of named ground: no tree and no bush has a block or a lump inside it
     const open = visiblePlants(dressing, named);
     const set = guestRects.length === 0 ? open : { trees: open.trees.filter((t) => !plantFootprints(t).some(touchesGuests)), bushes: open.bushes.filter((b) => !plantFootprints(b).some(touchesGuests)) };
+    // the trees stand: their blocks are laid into one shape for each material, without the faces that lie against another block (world/merge.ts)
     const blocks = set.trees.flatMap(treeBlocks);
+    const cells = cellsOf(blocks.map((b): Laid => ({ at: b.at, size: UNIT_SIZE })));
     for (const m of ["log", "leaves", "blossom"] as const) {
-      const at = blocks.filter((b) => b.material === m).map((b) => b.at);
+      const at = blocks.filter((b) => b.material === m).map((b): Laid => ({ at: b.at, size: UNIT_SIZE }));
       if (at.length === 0) continue;
-      const mesh = new THREE.InstancedMesh(BOX, kit.faces[m], at.length);
-      at.forEach((p, i) => {
-        dummy.position.set(...p);
-        dummy.updateMatrix();
-        mesh.setMatrixAt(i, dummy.matrix);
-      });
-      plantGroup.add(mesh);
+      plantGroup.add(new THREE.Mesh(mergeBoxes(at, hiddenBy(at, cells, GROUND_TOP), groupsBy(kit.faces[m])).geometry, kit.faces[m]));
     }
     makeBushes(set.bushes, plantGroup, []);
   };
@@ -568,7 +576,9 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   disposables.push(bunnyGeometry, ...flowerGeometry, creatures);
   /** the cells things of the picture stand on, and the yard the picture names with a margin: animals keep off both */
   let yard: ReturnType<typeof yardOf> = null;
-  const free: Blocked = (x, z) => occupied.has(`${Math.round(x)},${Math.round(z)}`) || yardBlocked(yard)(x, z) || inGuests(x, z) || insideRects(guestKeep, x, z);
+  /** the yards the animals keep out of: one for each thing of the picture with its own ground (a village of houses far apart has the open ground between them) */
+  let yards: readonly Footprint[] = [];
+  const free: Blocked = (x, z) => occupied.has(`${Math.round(x)},${Math.round(z)}`) || insideRects(yards, x, z) || inGuests(x, z) || insideRects(guestKeep, x, z);
   const walls = blockedBy(dressing, free);
   /** the rabbits hop about by their own steps; the cats follow a plan that is a function of the time */
   let animals: Animal[] = spawnAnimals(WORLD_SEED, walls).filter((a) => a.kind === "bunny");
@@ -589,7 +599,9 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   let animalMode: AnimalMode = "walk";
   let bunnyPlans: BunnyPlan[] = [];
   const makePlans = () => {
-    plans = cats.slice(0, WALKERS).map((_, i) => catPlan(WORLD_SEED, i, dressing.trees, walls));
+    // a cat goes from tree to tree among those that are drawn: a tree the picture's ground leaves out is not there to sit in
+    const trees = visiblePlants(dressing, yard).trees.filter((t) => !plantFootprints(t).some(touchesGuests));
+    plans = cats.slice(0, WALKERS).map((_, i) => catPlan(WORLD_SEED, i, trees, walls));
     bunnyPlans = animals.map((_, i) => bunnyPlan(WORLD_SEED, i, walls));
   };
   const stillCat = (x: number, z: number): CatPose => ({ x, y: 0, z, heading: 0, mode: "stand", phase: 0 });
@@ -729,6 +741,19 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     layer.group.add(mesh);
     layer.batches.push(batch);
   };
+  /**
+   * the things of a layer that stand whole (blocks, plates, boxes), laid into one shape for each material (world/merge.ts): no face that lies against a box of the same size, and none that
+   * looks down from the ground. a tap finds the thing by the triangle it hit (`owners`)
+   */
+  const layInto = (layer: Layer, list: readonly Standing[]) => {
+    for (const s of list) if (s.item.kind !== "flower" && "order" in s.item && s.item.order !== undefined && !known.has(s.item.key)) addGlow(s.item, clockTime + s.item.order * STAGGER);
+    for (const shape of layStanding(list, GROUND_TOP, (m) => groupsBy(kit.faces[m]))) {
+      layer.disposables.push(shape.geometry);
+      const mesh = new THREE.Mesh(shape.geometry, kit.faces[shape.material]);
+      mesh.userData = { owners: shape.owners, items: shape.items };
+      layer.group.add(mesh);
+    }
+  };
   /** a single solid thing of a layer, with the item it stands for, and the size it has when it is whole */
   const addSolid = (layer: Layer, mesh: THREE.Object3D, item: Item, whole = 1) => {
     mesh.userData = { item, whole };
@@ -783,32 +808,40 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       layer.disposables.push(thing);
       return thing;
     };
-    for (const m of MATERIALS) addBatch(layer, BOX, kit.faces[m], of("block").filter((i) => i.material === m), leaving);
+    // the blocks that grow in now are a batch, each growing by itself; the blocks that stand are laid into one shape for each material, without the faces that lie against a block
+    // or look down from the ground (world/merge.ts): the same picture with far fewer triangles. a block that goes is in the layer of what is going, a batch that shrinks
+    // (the same for the plates and the boxes of any size: a standing one is laid with the blocks of its material)
+    const grows = (item: Item): boolean => !leaving && !stillNow && "order" in item && item.order !== undefined && !known.has(item.key);
+    const moving = <T extends Item>(list: readonly T[]): readonly T[] => (leaving ? list : list.filter(grows));
+    if (!leaving) layInto(layer, standingOf(items.filter((i) => !grows(i))));
+    const blocks = of("block");
+    for (const m of MATERIALS) addBatch(layer, SIDED, kit.drawn[m], moving(blocks).filter((i) => i.material === m), leaving);
     // the plates of the frame, and the flat plates of a building (a tile of the path) of their own material and size
-    addBatch(layer, owned(new THREE.BoxGeometry(...SLAB_SIZE)), kit.faces.slab, of("slab").filter((i) => i.material === undefined), leaving);
-    const plate = owned(new THREE.BoxGeometry(...PLATE_SIZE));
-    for (const m of MATERIALS) addBatch(layer, plate, kit.faces[m], of("slab").filter((i) => i.material === m), leaving);
+    addBatch(layer, owned(sidedUnitBox(...SLAB_SIZE)), kit.drawn.slab, moving(of("slab").filter((i) => i.material === undefined)), leaving);
+    const plate = owned(sidedUnitBox(...PLATE_SIZE));
+    const plates = moving(of("slab").filter((i) => i.material !== undefined));
+    for (const m of MATERIALS) addBatch(layer, plate, kit.drawn[m], plates.filter((i) => i.material === m), leaving);
     // boxes of any size, one batch for each material and size
-    const boxes = of("box");
+    const boxes = moving(of("box"));
     for (const group of new Set(boxes.map((b) => `${b.material}:${b.size.join(",")}`))) {
       const same = boxes.filter((b) => `${b.material}:${b.size.join(",")}` === group);
-      addBatch(layer, owned(new THREE.BoxGeometry(...same[0].size)), kit.faces[same[0].material], same, leaving);
+      addBatch(layer, owned(sidedUnitBox(...same[0].size)), kit.drawn[same[0].material], same, leaving);
     }
     const rails = of("rail");
     for (const size of new Set(rails.map((r) => r.size.join(",")))) {
       const same = rails.filter((r) => r.size.join(",") === size);
-      addBatch(layer, owned(new THREE.BoxGeometry(...same[0].size)), kit.faces.log, same, leaving);
+      addBatch(layer, owned(sidedUnitBox(...same[0].size)), kit.drawn.log, same, leaving);
     }
     FLOWER_VARIETIES.forEach((variety) => addBatch(layer, flowerGeometry[variety], modelMaterial, of("flower").filter((f) => (f.variety ?? FLOWER_VARIETIES[0]) === variety), leaving));
-    addBatch(layer, owned(new THREE.BoxGeometry(...POST_SIZE)), kit.faces.log, of("post"), leaving);
+    addBatch(layer, owned(sidedUnitBox(...POST_SIZE)), kit.drawn.log, of("post"), leaving);
     const planted = of("bush");
     if (!leaving && planted.length > 0) makeBushes(planted.map((b) => ({ at: [b.at[0], b.at[2]], tall: b.tall, pink: b.pink })), layer.group, layer.disposables);
-    const lampPost = owned(new THREE.BoxGeometry(...LAMP_POST_SIZE));
+    const lampPost = owned(sidedUnitBox(...LAMP_POST_SIZE));
     const lampBulb = owned(new THREE.BoxGeometry(...LAMP_BULB_SIZE));
-    addBatch(layer, lampPost, kit.faces.log, of("lamp"), leaving, [0, LAMP_POST_RISE, 0]);
+    addBatch(layer, lampPost, kit.drawn.log, of("lamp"), leaving, [0, LAMP_POST_RISE, 0]);
     addBatch(layer, lampBulb, lampMaterial, of("lamp"), leaving, [0, LAMP_BULB_RISE, 0]);
     for (const l of of("lid")) {
-      const body = new THREE.Mesh(owned(new THREE.BoxGeometry(...l.size)), kit.faces.lid);
+      const body = new THREE.Mesh(owned(sidedUnitBox(...l.size)), kit.drawn.lid);
       body.position.set(...l.at);
       const knob = new THREE.Mesh(owned(new THREE.BoxGeometry(...KNOB_SIZE)), owned(new THREE.MeshLambertMaterial({ color: P.LID_KNOB })));
       knob.position.set(l.at[0], LID_KNOB_HEIGHT, l.at[2]);
@@ -817,9 +850,9 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     }
     for (const c of of("chest")) {
       const gold = owned(new THREE.MeshLambertMaterial({ color: P.GOLD }));
-      const base = new THREE.Mesh(owned(new THREE.BoxGeometry(...CHEST_BASE)), kit.faces.chest);
+      const base = new THREE.Mesh(owned(sidedUnitBox(...CHEST_BASE)), kit.drawn.chest);
       base.position.set(c.at[0], c.at[1] + CHEST_BASE[1] / 2, c.at[2]);
-      const top = new THREE.Mesh(owned(new THREE.BoxGeometry(...CHEST_TOP)), kit.faces.chest);
+      const top = new THREE.Mesh(owned(sidedUnitBox(...CHEST_TOP)), kit.drawn.chest);
       top.position.set(c.at[0], c.at[1] + CHEST_TOP_RISE, c.at[2]);
       const lock = new THREE.Mesh(owned(new THREE.BoxGeometry(...CHEST_LOCK)), gold);
       lock.position.set(c.at[0], c.at[1] + CHEST_LOCK_RISE, c.at[2] + CHEST_LOCK_FRONT);
@@ -840,7 +873,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       addSolid(layer, mesh, t);
     }
     for (const s of of("sign")) {
-      const post = new THREE.Mesh(owned(new THREE.BoxGeometry(SIGN_POST, SIGN_HEIGHT, SIGN_POST)), kit.faces.log);
+      const post = new THREE.Mesh(owned(sidedUnitBox(SIGN_POST, SIGN_HEIGHT, SIGN_POST)), kit.drawn.log);
       post.position.set(s.at[0], s.at[1] + SIGN_HEIGHT / 2, s.at[2]);
       const plank = new THREE.Mesh(owned(new THREE.BoxGeometry(SIGN_BOARD_SIZE[0], SIGN_BOARD_SIZE[1], SIGN_BOARD_SIZE[2])), board);
       plank.position.set(s.at[0], s.at[1] + SIGN_HEIGHT - SIGN_BOARD_SIZE[1] / 2, s.at[2] + SIGN_POST / 2 + SIGN_BOARD_SIZE[2] / 2);
@@ -859,6 +892,20 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
         mesh.visible = stays;
         rewards.push({ mesh, rig, born: stays ? null : clockTime + REWARD_DELAY });
       }
+    }
+    // the small animals of the houses: each a still model of coloured boxes, one geometry for each look
+    const petModels = new Map<string, THREE.BufferGeometry>();
+    for (const p of of("pet")) {
+      const look = `${p.animal}:${p.fur}:${p.trim}:${p.pose}`;
+      let geometry = petModels.get(look);
+      if (!geometry) {
+        geometry = owned(modelOf(petParts(p.animal, p.fur, p.trim, p.pose)));
+        petModels.set(look, geometry);
+      }
+      const mesh = new THREE.Mesh(geometry, modelMaterial);
+      mesh.position.set(...p.at);
+      mesh.rotation.y = p.facing;
+      addSolid(layer, mesh, p);
     }
     scene.add(layer.group);
     return layer;
@@ -898,6 +945,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     occupied = new Set(built.items.filter((i) => i.kind !== "kerb" && i.kind !== "turf").map((i) => `${Math.round(i.at[0])},${Math.round(i.at[2])}`));
     // everything the picture names, with a margin, is yard: animals keep out of it, the wild flowers are not in it, and the camera is set by it
     yard = yardOf(picture, YARD_MARGIN);
+    yards = yardsOf(picture, YARD_MARGIN);
     animals = animals.map((a) => evict(a, walls));
     placeAnimals();
     makePlans();
@@ -908,8 +956,9 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       dressedFor = yardKey;
       dress(yard);
     }
-    // the camera holds what stands and is going up now, and moves out as the building grows
-    named = extentOf(picture, "standing");
+    // the camera holds the whole of what the picture names (the building with the parts still to come, its garden and yard) from the first step: it stands still while the building
+    // grows. it held only what stands and is going up, and moved out with every part that grew, far out at the garden and the yard (the owner, 21.12.2026: "the camera goes far away")
+    named = extentOf(picture, "named");
     const namedKey = JSON.stringify(named);
     if (namedKey !== namedSent) {
       namedSent = namedKey;
@@ -954,11 +1003,20 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   let goal: { position: THREE.Vector3; target: THREE.Vector3 } | null = null;
   /** the camera is flying in (flyIn): until it arrives, a new home (the size of the window, the dialogue beside the picture) is flown to as well, not jumped to */
   let flying = false;
+  /** the side the player turned the camera to: a new step of building is looked at from it, and not from the preset's side; the button that sets the camera as at the start forgets it */
+  let side: Side | null = null;
+  /** the part of the canvas a dialogue covers, at the right and at the foot (followFree reads it from the page) */
+  let freeRight = 0;
+  let freeBottom = 0;
   const goHome = (ease = false) => {
-    const { w, h } = sizeNow();
+    // the camera frames for the part of the canvas a dialogue leaves free (applyLens draws the picture through that part), not for the whole canvas: on a tall phone with the dialogue at
+    // the foot the whole canvas is twice as narrow as the part that is seen, and the camera stood twice as far as it should
+    const { w: cw, h: ch } = sizeNow();
+    const w = Math.max(1, cw - freeRight);
+    const h = Math.max(1, ch - freeBottom);
     // the lesson and the house keep what is done clear of the panel of tools, which lies along the bottom of a wide page and down the right edge of a narrow one
     const narrow = typeof window.matchMedia === "function" && window.matchMedia(`(max-width: ${NARROW_PAGE}px)`).matches;
-    const pose = cameraFor(name, w / h, named, toolsReserve(name, w, h, narrow));
+    const pose = cameraFor(name, w / h, named, toolsReserve(name, w, h, narrow), side);
     controls.minDistance = pose.minDistance;
     controls.maxDistance = pose.maxDistance;
     home = true;
@@ -999,6 +1057,13 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     flying = false;
   });
   goHome();
+  /* development only: the camera of this canvas as it is now, for the scripts that measure it (scripts/browser/build-camera.mjs); a built page has no such hook */
+  if (import.meta.env.DEV) {
+    // what the renderer holds now (geometries, textures, programs) and what the last drawing asked: the scripts that measure the cost of a scene read it (scripts/browser/outside-probe.mjs)
+    (canvas as HTMLCanvasElement & { __info?: unknown }).__info = () => ({ ...renderer.info.memory, programs: renderer.info.programs?.length ?? 0, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles });
+    (canvas as HTMLCanvasElement & { __scene?: unknown }).__scene = () => stage?.scene ?? scene;
+    (canvas as HTMLCanvasElement & { __camera?: unknown }).__camera = () => ({ position: vec3(camera.position), target: vec3(controls.target), named, home, flying, goal: goal ? { position: vec3(goal.position), target: vec3(goal.target) } : null, aspect: camera.aspect, fov: camera.fov, view: camera.view ? [camera.view.fullWidth, camera.view.fullHeight, camera.view.width, camera.view.height] : null, free: [freeRight, freeBottom], size: [sizeW, sizeH], ratio: renderer.getPixelRatio() });
+  }
 
   /* ---------- anchors: where points of the scene lie on the screen ---------- */
   const poseNow = (): CameraPose => ({ position: vec3(camera.position), target: vec3(controls.target), fov: FOV, distance: camera.position.distanceTo(controls.target), minDistance: 0, maxDistance: 0 });
@@ -1055,7 +1120,14 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     const hit = raycaster.intersectObjects(targets, true)[0];
     if (!hit) return null;
     if (hit.object === ground) return plotAt(hit.point.x, hit.point.z) ? { kind: "plot", id: plotAt(hit.point.x, hit.point.z) as string } : { kind: "ground", cell: cellOf(hit.point.x, hit.point.z) };
-    const item: Item | undefined = hit.instanceId !== undefined ? current?.batches.find((b) => b.mesh === hit.object)?.entries[hit.instanceId]?.item : (hit.object.userData.item as Item | undefined);
+    // a thing of a batch is found by its instance, a thing laid into a shape by the triangle that was hit (layStanding), a single solid by itself
+    const laid = hit.object.userData as { owners?: Uint32Array; items?: readonly Item[]; item?: Item };
+    const item: Item | undefined =
+      hit.instanceId !== undefined
+        ? current?.batches.find((b) => b.mesh === hit.object)?.entries[hit.instanceId]?.item
+        : laid.owners && laid.items && hit.faceIndex !== undefined && hit.faceIndex !== null
+          ? laid.items[laid.owners[hit.faceIndex]]
+          : laid.item;
     if (!item) return { kind: "ground", cell: cellOf(hit.point.x, hit.point.z) };
     if ("plot" in item && item.plot !== undefined) return { kind: "plot", id: item.plot };
     const n = hit.face?.normal;
@@ -1307,8 +1379,6 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
 
   /* the part of the canvas a dialogue covers (at the right, or at the foot): the page gives it as the canvas's scroll-margin on that side. the picture is still drawn over the whole
      canvas, with no empty band, but the camera frames for the part left free, and the middle of what it looks at comes to the middle of that part */
-  let freeRight = 0;
-  let freeBottom = 0;
   const applyLens = () => {
     const w = sizeW || 1;
     const h = sizeH || 1;
@@ -1461,9 +1531,16 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     },
     setPicture,
     setCamera(next, reset = true) {
+      // another camera, or the camera set as at the start: the side the player turned it to is forgotten
+      if (reset || next !== name) side = null;
       name = next;
       if (reset || home) goHome();
       dirty = true;
+    },
+    nextStep() {
+      // a new step of building: the camera glides back to what is built, from the side the player turned it to (read now, when the turn has come to rest), as near as what stands lets it
+      if (!home) side = sideOf(name, vec3(camera.position), vec3(controls.target));
+      goHome(!stillNow);
     },
     flyIn() {
       if (driver !== null) return;
@@ -1535,7 +1612,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       current = null;
       clearBadges();
       clearGlows();
-      plantGroup.children.forEach((c) => (c as THREE.InstancedMesh).dispose());
+      plantGroup.children.forEach((c) => (c instanceof THREE.InstancedMesh ? c.dispose() : (c as THREE.Mesh).geometry.dispose()));
       plantGroup.clear();
       controls.dispose();
       disposables.forEach((d) => d.dispose());

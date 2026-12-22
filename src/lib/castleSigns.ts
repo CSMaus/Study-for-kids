@@ -4,6 +4,9 @@ import type { Progress } from "@/lessons/engine";
 import { HOUSE_WHICH, PLOTS, layoutOf, siteSizeOf, type HouseWhich } from "@/lessons/topics/plots";
 import { SIGN_OUT } from "@/world/vocabulary";
 import { CAMP_SPOTS } from "./campYard";
+import { SANDBOX_SIGN } from "./sandboxYard";
+import { BOARD_REACH } from "./villageHouse";
+import { BUILD_PLOTS, TRAINING_HOUSES, boardOf, groundOfHouse, inRect } from "./villageMap";
 
 /**
  * the signs of the world the hero can come up to in the walk (the signs on posts): the sign in front of each site of the village, whose task builds the house of that site, and the sign of
@@ -13,7 +16,17 @@ import { CAMP_SPOTS } from "./campYard";
 export type WorldSign =
   | { kind: "castle"; id: string; x: number; z: number; reach: number }
   | { kind: "house"; id: string; plot: string; which: HouseWhich; x: number; z: number; reach: number }
-  | { kind: "camp"; id: `camp.${CampStation}`; station: CampStation; x: number; z: number; reach: number };
+  | { kind: "camp"; id: `camp.${CampStation}`; station: CampStation; x: number; z: number; reach: number }
+  /** the board inside a house of a training round the square: its page of the training (/topics/<topic>/lesson) */
+  | { kind: "lesson"; id: string; topic: string; x: number; z: number; reach: number }
+  /** the sign of the sandbox by the plots of sand: the page of the sandbox */
+  | { kind: "sandbox"; id: "sandbox"; x: number; z: number; reach: number };
+
+/** the address a sign leads out of the game to, for the signs that open a page of their own (a training, the sandbox); null for the others */
+export function pageOf(sign: WorldSign): { to: "/topics/$topic/lesson"; topic: string } | { to: "/sandbox" } | null {
+  if (sign.kind === "lesson") return { to: "/topics/$topic/lesson", topic: sign.topic };
+  return sign.kind === "sandbox" ? { to: "/sandbox" } : null;
+}
 
 /**
  * the places of the training camp the hero walks up to (docs/KIDS-TRAINING.md, 1.3): the board by the gate, which opens the window that chooses a training; the building plot, which begins
@@ -25,7 +38,7 @@ export type CampStation = (typeof CAMP_STATIONS)[number];
 export const CAMP_OPEN: readonly CampStation[] = ["board", "build"];
 
 /** how near the hero stands to a sign to read it, in blocks: by a sign of a site, by the sign of the castle (it is large), on the road at the gate, at a place of the camp */
-export const SIGN_REACH = { house: 2.6, castle: 4.5, gate: 5, camp: 2.6 } as const;
+export const SIGN_REACH = { house: 2.6, castle: 4.5, gate: 5, camp: 2.6, sandbox: 2.6 } as const;
 /** how far south of the gate the place on the road is where the castle is asked for (past the moat) */
 const GATE_ROAD = 13;
 
@@ -46,6 +59,11 @@ export function signsOf(progress: Progress): WorldSign[] {
     const [x, z] = CAMP_SPOTS[station];
     signs.push({ kind: "camp", id: `camp.${station}`, station, x, z, reach: SIGN_REACH.camp });
   }
+  for (const house of TRAINING_HOUSES) {
+    const [x, z] = boardOf(house);
+    signs.push({ kind: "lesson", id: `lesson.${house.topic}`, topic: house.topic, x, z, reach: BOARD_REACH });
+  }
+  signs.push({ kind: "sandbox", id: "sandbox", x: SANDBOX_SIGN[0], z: SANDBOX_SIGN[1], reach: SIGN_REACH.sandbox });
   return signs;
 }
 
@@ -68,6 +86,11 @@ export function spotAt(progress: Progress, x: number, z: number): WorldSign | nu
     row += 1;
   }
   if (Math.abs(x - CASTLE_AT.x) <= CASTLE_HALF.x && Math.abs(z - CASTLE_AT.z) <= CASTLE_HALF.z) return castleSpot(signs);
+  // a house of a training round the square (its roof and its porch): its page; a plot of sand, or the sign by them: the sandbox
+  const training = TRAINING_HOUSES.find((house) => inRect(groundOfHouse(house), x, z));
+  if (training) return signs.find((sign) => sign.kind === "lesson" && sign.topic === training.topic) ?? null;
+  const sand = BUILD_PLOTS.some((p) => x >= p.x[0] - SITE_ROUND && x <= p.x[1] + SITE_ROUND && z >= p.z[0] - SITE_ROUND && z <= p.z[1] + SITE_ROUND);
+  if (sand || Math.hypot(x - SANDBOX_SIGN[0], z - SANDBOX_SIGN[1]) <= SITE_ROUND) return signs.find((sign) => sign.kind === "sandbox") ?? null;
   return null;
 }
 

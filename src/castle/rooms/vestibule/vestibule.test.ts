@@ -12,9 +12,10 @@ import { realizeRoom } from "../../kit/realize";
 import { Raster } from "../../kit/raster";
 import type { BoxItem, FogItem, Layer } from "../../types";
 import { ENTERING } from "./allowed";
-import { makeEntrance } from "./build-round";
+import { PERCH_MOST } from "../../walk/tuning";
+import { STAR, makeEntrance } from "./build-round";
 import { stairBodies } from "./build-stairs";
-import { GALLERY, NEST_X } from "./data";
+import { GALLERY, PEDESTAL, STATUETTE } from "./data";
 import { room } from "./index";
 import { paintBooks, paintDome, paintKingdom, paintShare, paintSky, paintStar } from "./pictures";
 
@@ -47,11 +48,10 @@ describe("The vestibule", () => {
     expect(data.floor(14, 23)).toBe(false);
   });
 
-  it("has seven doors: the entrance and the portal open, the two of the gallery open, the two of the niches sealed with their pictures, the door of the nest", () => {
+  it("has six doors: the entrance and the portal open, the two of the gallery open, the two of the niches sealed with their pictures; no door of the nest", () => {
     expect(data.doors.map((d) => `${d.id}:${d.wall}:${d.to}:${d.sealed}`).sort()).toEqual([
       "entry:s:outside:false",
       "gallery-east:e:music:false",
-      "gallery-nest:n:nest:false",
       "gallery-west:w:bedroom:false",
       "niche-east:e:library:true",
       "niche-west:w:kitchen:true",
@@ -67,11 +67,8 @@ describe("The vestibule", () => {
     // the west side is the kitchen and the bedroom, the east side the library and the music room, as outside the castle
     for (const id of ["gallery-west", "niche-west"]) expect(data.doors.find((d) => d.id === id)?.at[0], id).toBeLessThan(0);
     for (const id of ["gallery-east", "niche-east"]) expect(data.doors.find((d) => d.id === id)?.at[0], id).toBeGreaterThan(0);
-    // the doors of the gallery and of the nest stand on the gallery floor; the nest door is beside the big picture, in the north wall
-    for (const id of ["gallery-west", "gallery-east", "gallery-nest"]) expect(data.doors.find((d) => d.id === id)?.at[1], id).toBe(GALLERY);
-    const nest = data.doors.find((d) => d.id === "gallery-nest");
-    expect(nest?.at[0]).toBe(NEST_X);
-    expect(Math.abs(NEST_X)).toBeGreaterThan(3.5);
+    // the doors of the gallery stand on the gallery floor
+    for (const id of ["gallery-west", "gallery-east"]) expect(data.doors.find((d) => d.id === id)?.at[1], id).toBe(GALLERY);
   });
 
   it("puts the one who comes in just inside the door, facing the room, on the floor, the one who comes from the entrance first", () => {
@@ -85,7 +82,13 @@ describe("The vestibule", () => {
       expect(Math.hypot(spot.at[0] - x, spot.at[2] - z), door.id).toBeLessThan(4);
     }
     // on the gallery one stands on the gallery's floor
-    for (const id of ["gallery-west", "gallery-east", "gallery-nest"]) expect(data.spawn[id].at[1], id).toBe(GALLERY);
+    for (const id of ["gallery-west", "gallery-east"]) expect(data.spawn[id].at[1], id).toBe(GALLERY);
+    // the one who comes back from the nest stands on the floor of the hall beside the pedestal, on the side of the entrance, looking at the statuette
+    const back = data.spawn["gallery-nest"];
+    expect(back.at[1]).toBe(0);
+    expect(back.at[2]).toBeGreaterThan(PEDESTAL.z);
+    expect(Math.hypot(back.at[0] - PEDESTAL.x, back.at[2] - PEDESTAL.z)).toBeLessThan(3);
+    expect(back.look).toEqual([PEDESTAL.x, STATUETTE.touch, PEDESTAL.z]);
   });
 
   it("has everything there at once: no chest, no set, no finds, no seats, every thing in the layer `always`", () => {
@@ -100,7 +103,9 @@ describe("The vestibule", () => {
     for (const part of ["floor", "wall", "gallery", "balustrade", "gallery-column.0", "gallery-column.3", "stair.west", "stair.east", "arch.west", "arch.east", "armour.0", "armour.1", "vase.0", "vase.1", "chandelier", "carpet", "compass", "dome", "entrance-sky", "fog", "door-leaves"]) {
       expect(always.has(part), part).toBe(true);
     }
-    for (const part of ["seal.niche-west", "seal.niche-east", "open.niche-west", "open.niche-east", "picture.niche-west", "picture.niche-east", "picture.kingdom", "seal.gallery-nest", "open.gallery-nest"]) expect(always.has(part), part).toBe(true);
+    for (const part of ["seal.niche-west", "seal.niche-east", "open.niche-west", "open.niche-east", "picture.niche-west", "picture.niche-east", "picture.kingdom", "open.gallery-nest"]) expect(always.has(part), part).toBe(true);
+    // the way to the nest has no seal of wall blocks any more: there is no doorway to shut
+    expect(always.has("seal.gallery-nest")).toBe(false);
   });
 
   it("has six windows, all in south walls, each looking south, and none in the layers that do not exist here", () => {
@@ -114,14 +119,14 @@ describe("The vestibule", () => {
     ]);
   });
 
-  it("has a way from the entrance up the stairs to both ends of the gallery and to the door of the nest, and the stairs rise by 0.5 at a time", () => {
+  it("has a way from the entrance up the stairs to both ends of the gallery and to the place beside the statuette, and the stairs rise by 0.5 at a time", () => {
     const cells = free();
     const seen = reached(cells, data.spawn.entry.at);
     const cellOf = (x: number, z: number) => Math.floor((z - cells.z0) / 0.25) * cells.w + Math.floor((x - cells.x0) / 0.25);
-    for (const id of ["gallery-west", "gallery-east", "gallery-nest"]) {
+    for (const [id, floor] of [["gallery-west", GALLERY], ["gallery-east", GALLERY], ["gallery-nest", 0]] as const) {
       const at = data.spawn[id].at;
       expect(seen.has(cellOf(at[0], at[2])), id).toBe(true);
-      expect(cells.floor[cellOf(at[0], at[2])], id).toBe(GALLERY);
+      expect(cells.floor[cellOf(at[0], at[2])], id).toBe(floor);
     }
     // the reached cells at the height of the gallery: the middle of the gallery over the portal is not one of them, and the front of it is shut by the balustrade
     // except where the stairs come up (more than 7 from the middle)
@@ -162,22 +167,29 @@ describe("The vestibule", () => {
     for (const id of ["portal", "entry", "niche-west", "niche-east"]) expect(walkReport(room, ["always"]).unreachable, id).toEqual([]);
   });
 
-  it("shuts the hole of the nest door with a plug of wall blocks until the door is there, which fills the hole exactly, and has the frame and the fog only when it is open", () => {
+  it("has the north wall of the gallery whole, with no doorway, no fog and no picture but the big one, and the pedestal with the statuette in the middle of the star", () => {
     const recorded = items();
-    const plug = recorded.filter((i): i is BoxItem => i.kind === "box" && i.part === "seal.gallery-nest");
-    expect(plug.length).toBeGreaterThan(0);
-    let volume = 0;
-    for (const p of plug) volume += p.size[0] * p.size[1] * p.size[2];
-    // 1.8 across, 4 high, one block thick
-    expect(volume).toBeCloseTo(1.8 * 4 * 1, 6);
-    for (const p of plug) {
-      expect(p.wall).toBe("n");
-      expect(Math.abs(p.at[0] - NEST_X)).toBeLessThanOrEqual(0.9 + 1e-6);
-      expect(p.at[1]).toBeGreaterThanOrEqual(GALLERY - 1e-6);
+    // no hole, no fog and no picture on the gallery's north wall but the kingdom (the emblem of the dragon is gone, owner's word of 22.12.2026)
+    expect(recorded.filter((i) => i.kind === "fog" && i.at[2] < -10.5 && i.at[1] > GALLERY)).toEqual([]);
+    expect(recorded.filter((i) => i.kind === "picture" && i.wall === "n").map((i) => (i.kind === "picture" ? i.id : ""))).toEqual(["vestibule.kingdom"]);
+    // the wall over the gallery is wall from end to end: no block of the north wall over the gallery floor is cut for a doorway
+    const north = recorded.filter((i): i is BoxItem => i.kind === "box" && i.part === "wall" && i.wall === "n" && i.at[1] >= GALLERY && i.at[2] < -11);
+    expect(north.length).toBeGreaterThan(40);
+    for (const p of north) expect(p.size, `${p.at}`).toEqual([1, 1, 1]);
+    // the pedestal stands in the middle of the star, under the chandelier, and is there with the nest (the parts of the way to the nest)
+    const pedestal = recorded.filter((i): i is BoxItem => i.kind === "box" && i.part === "open.gallery-nest");
+    expect(pedestal.length).toBeGreaterThanOrEqual(3);
+    for (const p of pedestal) {
+      expect(p.at[0]).toBe(PEDESTAL.x);
+      expect(p.at[2]).toBe(PEDESTAL.z);
+      expect(p.body).toBe(true);
     }
-    const open = recorded.filter((i) => i.part === "open.gallery-nest");
-    expect(open.some((i) => i.kind === "fog")).toBe(true);
-    expect(open.filter((i) => i.kind === "box").length).toBeGreaterThanOrEqual(4);
+    expect(Math.max(...pedestal.map((p) => p.at[1] + p.size[1]))).toBeCloseTo(PEDESTAL.height, 9);
+    // higher than a hero jumps onto: no one stands on the statuette
+    expect(PEDESTAL.height).toBeGreaterThan(PERCH_MOST);
+    const star = recorded.find((i) => i.part === "compass");
+    expect(star?.kind === "custom" ? star.flats[0] : null).toMatchObject({ b: [PEDESTAL.z - STAR.size / 2, PEDESTAL.z + STAR.size / 2] });
+    expect(recorded.filter((i) => i.kind === "custom" && i.part === "open.gallery-nest")).toHaveLength(1);
     // the niche doors: the fog and the candlesticks of the open door, the leaf, the chains and the candlesticks of the sealed one
     expect(recorded.filter((i): i is FogItem => i.kind === "fog" && i.part === "open.niche-west")).toHaveLength(1);
     expect(recorded.filter((i) => i.part === "seal.niche-west").some((i) => i.kind === "bar")).toBe(true);
@@ -287,8 +299,9 @@ describe("The vestibule", () => {
     const scene = realizeRoom(room, lib, skyOutlook(lib));
     const draws = scene.draws();
     expect(draws).toBeGreaterThan(40);
-    // 213 now: the fog of seven doorways and the six windows are three things each, the stairs eight batches; the budget of a room is 260 (90-ACCEPTANCE.md, section 7)
-    expect(draws).toBeLessThanOrEqual(220);
+    // 224 now: the fog of six doorways and the six windows are three things each, the stairs eight batches, the pedestal five and the statuette of the dragon twelve (five meshes and
+    // seven glows); the budget of a room is 260 (90-ACCEPTANCE.md, section 7)
+    expect(draws).toBeLessThanOrEqual(230);
     // the layers that are not there are shown and taken away with no change in what is drawn
     scene.setLayers({ always: true, set: false, finds: false });
     expect(scene.draws()).toBe(draws);

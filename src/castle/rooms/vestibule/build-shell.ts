@@ -5,15 +5,16 @@ import { TX } from "../../kit/textures";
 import type { MaterialSpec, Wall } from "../../types";
 import { MAT } from "../throne/pictures";
 import { archWindow } from "../../kit/window";
-import { EMBLEM, GALLERY, NEST_X, data } from "./data";
+import { GALLERY, data } from "./data";
 import * as C from "./palette";
-import { EMBLEM_SIZE, KINGDOM_SIZE, NICHE_SIZE, paintBooks, paintEmblem, paintKingdom, paintShare } from "./pictures";
+import { KINGDOM_SIZE, NICHE_SIZE, paintBooks, paintKingdom, paintShare } from "./pictures";
 
 /**
  * the shell of the vestibule, placed with the builder: the floor of two colours of marble, the walls (stone at the foot, a white panelled wainscot, a gold
  * ribbon, plaster, a gold frieze, an ivory line under the ceiling), the six windows, the portal in the north wall with its fog, the entrance in the south wall
- * with its two leaves, the two doors of the gallery with their fog, the two sealed doors of the niches with their pictures, the door of the nest, the big picture of the
- * kingdom and the two banners. each wall hides with its side, as the prototype's four groups did.
+ * with its two leaves, the two doors of the gallery with their fog, the two sealed doors of the niches with their pictures, the big picture of the
+ * kingdom and the two banners. each wall hides with its side, as the prototype's four groups did. the north wall of the gallery has no door and no emblem of the dragon: the one way to the
+ * nest is the statuette in the middle of the hall (build-fittings.ts).
  */
 
 const { w: GW, h: GH, wallHeight: WH } = data.grid;
@@ -72,8 +73,6 @@ const EAST_NICHE_WALL: Range = [14, 15];
 /** the gallery doors are 2.3 across and 4 high from the gallery floor; the niche doors 2 across, 4 high; the portal 2 across, 6 high; the entrance 2 across, 7 high */
 const GALLERY_DOOR = { across: 2.3, height: 4, centre: -9.5 } as const;
 const NICHE_DOOR = { across: 2, height: 4, centre: 2 } as const;
-/** the nest door has the least room: between the candlestick at 7.2 and the frame of the east gallery door at 9.73 there are 2.4, so it is 1.8 across with a jamb of 0.25 each side */
-const NEST_DOOR = { across: 1.8, height: 4, jamb: 0.25, stand: 0.14 } as const;
 const centred = (centre: number, across: number): Range => [centre - across / 2, centre + across / 2];
 
 const HOLES: Record<string, Cell> = {
@@ -83,10 +82,7 @@ const HOLES: Record<string, Cell> = {
   "gallery-east": { x: EAST_WALL, y: [GALLERY, GALLERY + GALLERY_DOOR.height], z: centred(GALLERY_DOOR.centre, GALLERY_DOOR.across) },
   "niche-west": { x: WEST_NICHE_WALL, y: [0, NICHE_DOOR.height], z: centred(NICHE_DOOR.centre, NICHE_DOOR.across) },
   "niche-east": { x: EAST_NICHE_WALL, y: [0, NICHE_DOOR.height], z: centred(NICHE_DOOR.centre, NICHE_DOOR.across) },
-  "gallery-nest": { x: centred(NEST_X, NEST_DOOR.across), y: [GALLERY, GALLERY + NEST_DOOR.height], z: NORTH_WALL },
 };
-/** the hole of the nest door is shut by a plug of wall blocks until the door is there (the plug is the seal of that door) */
-const PLUGGED = "gallery-nest";
 
 /** the place and the start of the view of each window, which the prototype wrote into each call: the row of the wall they are in, and where the outside begins */
 const WINDOW_PLACE: Record<string, { row: number; shift: number }> = {
@@ -119,7 +115,6 @@ export function buildShell(b: Builder): void {
   for (let gx = 0; gx < GW; gx++) for (let gy = 0; gy < GH; gy++) if (inside(gx, gy)) P((gx + gy) % 2 ? M.floorA : M.floorB, X(gx), -1, Z(gy));
 
   /* ---------- the wall blocks of a side, with the doors cut through them ---------- */
-  const plug: { mat: MaterialSpec; cell: Cell }[] = [];
   const materialOf = (y: number): MaterialSpec => (y === 0 ? M.stone : y <= 3 ? MAT.panel : y === 4 ? MAT.rail : y === WH - 2 ? M.gold : y === WH - 1 ? M.ivoryPlain : MAT.plaster);
   for (const side of ["n", "s", "w", "e"] as const) {
     b.into("always", side).as("wall");
@@ -129,15 +124,7 @@ export function buildShell(b: Builder): void {
         for (let y = 0; y < WH; y++) {
           const mat = materialOf(y);
           let pieces: Cell[] = [{ x: [X(gx) - 0.5, X(gx) + 0.5], y: [y, y + 1], z: [Z(gy) - 0.5, Z(gy) + 0.5] }];
-          for (const [name, hole] of Object.entries(HOLES)) {
-            const next: Cell[] = [];
-            for (const piece of pieces) {
-              const { kept, cut } = carve(piece, hole);
-              next.push(...kept);
-              if (cut && name === PLUGGED) plug.push({ mat, cell: cut });
-            }
-            pieces = next;
-          }
+          for (const hole of Object.values(HOLES)) pieces = pieces.flatMap((piece) => carve(piece, hole).kept);
           for (const c of pieces) P(mat, (c.x[0] + c.x[1]) / 2, c.y[0], (c.z[0] + c.z[1]) / 2, span(c.x), span(c.y), span(c.z));
         }
       }
@@ -204,17 +191,4 @@ export function buildShell(b: Builder): void {
     b.as(`picture.${niche}`);
     hangPicture(b, { id: `vestibule.${niche}`, xi: xn, d, zc, y: 6.35, paint, canvas: NICHE_SIZE, size: [2.9, 2], hanging: OVER_DOOR });
   }
-
-  /* ---------- the door of the nest, in the north wall of the gallery: wall until it is built, then a doorway with a frame and fog ---------- */
-  b.into("always", "n").as(`seal.${PLUGGED}`);
-  for (const { mat, cell } of plug) P(mat, (cell.x[0] + cell.x[1]) / 2, cell.y[0], (cell.z[0] + cell.z[1]) / 2, span(cell.x), span(cell.y), span(cell.z));
-  b.as(`open.${PLUGGED}`);
-  // the frame is the gallery doors' frame turned to the north wall; it stands 0.01 into the wall, which is under the 0.02 the tests allow
-  const frameZ = zn + NEST_DOOR.stand;
-  P(M.stone, NEST_X, GALLERY + NEST_DOOR.height, frameZ, NEST_DOOR.across + 2 * NEST_DOOR.jamb, 0.5, 0.3);
-  for (const sg of [-1, 1]) P(M.stone, NEST_X + sg * (NEST_DOOR.across + NEST_DOOR.jamb) / 2, GALLERY, frameZ, NEST_DOOR.jamb, NEST_DOOR.height, 0.3);
-  P(M.goldPlain, NEST_X, GALLERY + NEST_DOOR.height - 0.1, zn + 0.2, NEST_DOOR.across + 0.4, 0.06, 0.06);
-  b.fog(NEST_X, GALLERY + NEST_DOOR.height / 2, zn - 0.44, NEST_DOOR.across, NEST_DOOR.height, 0, C.FOG_PORTAL);
-  // the emblem of the dragon, on the same wall west of the big picture: it is there with the door, and the one who touches it is taken to the nest (data.ts, `signs`)
-  hangPictureAcross(b, { id: "vestibule.emblem", zi: zn, d: 1, xc: EMBLEM.x, y: EMBLEM.y, paint: paintEmblem, canvas: EMBLEM_SIZE, size: [EMBLEM.side, EMBLEM.side], hanging: OVER_DOOR });
 }

@@ -4,7 +4,7 @@ import { createGame } from "@/game/game";
 import { WHEEL, initialState, isPlaying, nameOf, takesPointer, type GameInput, type GameState } from "@/game/machine";
 import { SAVE_VERSION, type HeroSave } from "@/game/save";
 import { cleanValues, storedValues, type SettingValues } from "@/game/settings";
-import { changeSetting, createWalkPort, gameSaves, isFullscreen, isLocked, lockPointer, unlockPointer, useGameSnapshot, type GameHold } from "@/lib/castleGame";
+import { changeSetting, createWalkPort, freeOrientation, gameSaves, isFullscreen, isLocked, lockPointer, unlockPointer, useGameSnapshot, type GameHold } from "@/lib/castleGame";
 
 /**
  * the game of the castle held by its page: the hook makes the game (src/game/game.ts) and does for it what only a page can. it hears the keys of the game itself on the window, in every state
@@ -54,7 +54,7 @@ export type CastleGame = {
 export function useCastleGame({ owner, kept, onExit }: { owner: boolean; kept: boolean; onExit: () => void }): CastleGame {
   const [made] = useState(() => {
     const saved = gameSaves.load();
-    const game = createGame({ state: initialState(owner), settings: { ...cleanValues(saved.settings), fullscreen: isFullscreen() } });
+    const game = createGame({ state: initialState(owner), settings: { ...cleanValues(saved.settings), fullscreen: isFullscreen() }, look: saved.look });
     return { game, port: createWalkPort(), saved };
   });
   const { game, port } = made;
@@ -63,7 +63,7 @@ export function useCastleGame({ owner, kept, onExit }: { owner: boolean; kept: b
   /** where the hero was last seen: the child's own (it is saved) and the one of the view of a grown-up (it is not) */
   const heroes = useRef<{ play: HeroSave | null; view: HeroSave | null }>({ play: made.saved.hero, view: null });
   const [hasSave, setHasSave] = useState(made.saved.hero !== null);
-  const written = useRef(JSON.stringify({ hero: made.saved.hero, settings: storedValues(made.saved.settings) }));
+  const written = useRef(JSON.stringify({ hero: made.saved.hero, settings: storedValues(made.saved.settings), look: made.saved.look }));
   const live = useRef({ kept, onExit });
   const lostAt = useRef(-Infinity);
   /** the browser let the mouse go (Escape) and the menu opened: the same Escape, if the page is given it too, is not taken as a second press */
@@ -80,8 +80,8 @@ export function useCastleGame({ owner, kept, onExit }: { owner: boolean; kept: b
 
   /** the document is written when it differs from what was written last */
   const persist = useCallback(() => {
-    const doc = { version: SAVE_VERSION, hero: heroes.current.play, settings: game.get().settings } as const;
-    const text = JSON.stringify({ hero: doc.hero, settings: storedValues(doc.settings) });
+    const doc = { version: SAVE_VERSION, hero: heroes.current.play, settings: game.get().settings, look: game.get().look } as const;
+    const text = JSON.stringify({ hero: doc.hero, settings: storedValues(doc.settings), look: doc.look });
     if (text === written.current) return;
     if (gameSaves.save(doc)) written.current = text;
   }, [game]);
@@ -270,6 +270,8 @@ export function useCastleGame({ owner, kept, onExit }: { owner: boolean; kept: b
       window.removeEventListener("pagehide", leave);
       leave();
       unlockPointer();
+      // the page of the game is left: the screen of a phone turns freely again
+      freeOrientation();
     };
   }, [game, press, capture]);
 
@@ -283,6 +285,8 @@ export function useCastleGame({ owner, kept, onExit }: { owner: boolean; kept: b
 
   /* a setting was changed: it is kept at once */
   useEffect(() => game.bus.on("setting", () => persist()), [game, persist]);
+  /* how the hero looks was changed (the editor of the hero): it is kept at once, as a setting is */
+  useEffect(() => game.bus.on("look", () => persist()), [game, persist]);
 
   /* development only: what the game is in, for the crawler (scripts/browser/castle-crawl.mjs). it reads, and sets a setting (`set`); a built page has no such hook */
   useEffect(() => {

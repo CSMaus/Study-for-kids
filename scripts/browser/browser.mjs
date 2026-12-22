@@ -49,6 +49,16 @@ const version = async (port) => {
   }
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** is a process with this number running? (a signal of 0 asks and sends nothing) */
+const alive = (pid) => {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err?.code === "EPERM";
+  }
+};
 const drop = (dir) => {
   try {
     rmSync(dir, { recursive: true, force: true, maxRetries: 8, retryDelay: 120 });
@@ -80,8 +90,8 @@ export async function launchBrowser({ port = BROWSER_PORT, wait = 20000 } = {}) 
   if (await version(port)) throw new Error(`на порту ${port} уже есть браузер`);
   const file = headlessShellPath();
   mkdirSync(PROFILES, { recursive: true });
-  // the port is free, so no browser of these scripts is alive: the profiles of runs that were killed before they could clean up are taken away
-  for (const name of readdirSync(PROFILES)) if (name.startsWith("run-")) drop(join(PROFILES, name));
+  // the profiles of runs that were killed before they could clean up are taken away; a run whose process is alive (a browser on another port) keeps its own
+  for (const name of readdirSync(PROFILES)) if (name.startsWith("run-") && !alive(Number(name.split("-").at(-1)))) drop(join(PROFILES, name));
   const profile = join(PROFILES, `run-${Date.now()}-${process.pid}`);
   mkdirSync(profile, { recursive: true });
   const child = spawn(file, [`--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, ...BROWSER_KEYS], { stdio: "ignore" });

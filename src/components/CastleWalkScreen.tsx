@@ -1,11 +1,12 @@
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { CameraMode } from "@/castle/walk/camera";
 import { WalkView, type WalkOverlay, type WalkViewProps } from "@/castle/walk/WalkView";
 import type { WalkEvent } from "@/castle/walk/walker";
 import { isPlaying } from "@/game/machine";
 import { changeSetting, isTouch, useGameHold, useGameSnapshot } from "@/lib/castleGame";
+import { heroLookOf } from "@/lib/heroLook";
 import { CastleGroundTitle, CastleMiniMap } from "./CastleMiniMap";
-import { CastleWalkFog, CastleWalkJump, CastleWalkMark, CastleWalkPad, CastleWalkSay, CastleWalkStick, CastleWalkSurface } from "./CastleWalkPad";
+import { CastleWalkCover, CastleWalkFog, CastleWalkGo, CastleWalkJump, CastleWalkMark, CastleWalkPad, CastleWalkSay, CastleWalkStick, CastleWalkSurface } from "./CastleWalkPad";
 
 /**
  * the walk through the castle with its controls: the picture of the walk (src/castle/walk/WalkView.tsx), and over it the places the child presses and the keys it is heard by, the circle under the
@@ -79,14 +80,21 @@ function Overlay(o: WalkOverlay) {
       {sitting ? null : <CastleWalkStick control={o.controls} />}
       {sitting ? null : <CastleWalkJump control={o.controls} />}
       <CastleWalkSay id={o.said} />
+      {/* at the castle's entrance and at the statuette of the dragon the key of action takes the hero on: the line of the key says so, as at a sign on a post */}
+      {playing ? <CastleWalkGo id={o.go} keyed={!isTouch()} onAct={o.onAct} /> : null}
       <CastleWalkPad sitting={o.sitting} canSit={o.canSit} canOpen={o.canOpen} onSit={o.onSit} onStand={o.onStand} onOpen={o.onOpen} act={o.act} keyed={hold !== null && !isTouch()} />
-      <CastleWalkFog thick={o.thick} still={o.still} />
+      {/* a door fogs the screen; a long passage covers it with the dusk of the loading screen */}
+      <CastleWalkFog thick={o.thick && !o.cover} still={o.still} />
+      <CastleWalkCover shown={o.thick && o.cover} still={o.still} />
     </>
   );
 }
 
 export function CastleWalkScreen(props: Omit<WalkViewProps, "overlay" | "onEvent">) {
   const hold = useGameHold();
+  // how the hero looks is the game's (the editor of the hero); a page with no game shows the hero as it always was
+  const chosen = useGameSnapshot(hold?.game)?.look;
+  const look = useMemo(() => (chosen ? heroLookOf(chosen) : undefined), [chosen]);
   /* what the hero did that is heard: said on the bus of the game (the walk itself knows nothing of the game) */
   const onEvent = useCallback(
     (e: WalkEvent) => {
@@ -98,7 +106,7 @@ export function CastleWalkScreen(props: Omit<WalkViewProps, "overlay" | "onEvent
   );
   return (
     <NightContext.Provider value={props.night}>
-      <WalkView overlay={Overlay} onEvent={onEvent} {...props} />
+      <WalkView overlay={Overlay} onEvent={onEvent} look={look} {...props} />
     </NightContext.Provider>
   );
 }

@@ -1,8 +1,13 @@
 import * as THREE from "three";
 
 /**
- * the dragon is made of blocks of 0.2 of a unit of the body, and only the faces that look outward are drawn, one mesh for each material and each part of the
- * body (the prototype's Grid and Grid.build). a grid holds the blocks of one part: a cell has a colour and a glow (0 none, 1 eye, 2 ember, 3 claw, 4 scale).
+ * the dragon is made of blocks of 0.2 of a unit of the body, and only the faces that look outward are drawn (the prototype's Grid and Grid.build). a grid holds the blocks of one part: a cell
+ * has a colour and a glow (0 none, 1 eye, 2 ember, 3 claw, 4 scale).
+ *
+ * the faces are drawn few and large: the faces of one side that lie in one plane and touch are one rectangle (a greedy meshing), whatever their colours. the colour of each block's face is
+ * not on the corners of the rectangle but in a picture of its own, one point for each face of a block (`Atlas`): the material reads the point of the block a pixel is in, so every block keeps
+ * its own colour and shade, and the edge of a block is still drawn on each (its picture repeats once for each block). a part of some ten thousand faces is so some two thousand rectangles.
+ * the corners are kept in whole blocks (small whole numbers): whoever draws the geometry scales it by VS.
  */
 
 /** the side of a block */
@@ -12,13 +17,30 @@ export const G_EYE = 1;
 export const G_EMBER = 2;
 export const G_CLAW = 3;
 export const G_SCALE = 4;
+export const GLOW_KINDS = 5;
 
 const KEY_STEP = 1024;
 const KEY_SLAB = 1048576;
 const KEY_SHIFT = 512;
 const SHADE_LOW = 0.93;
 const SHADE_SPAN = 0.12;
-const GLOW_KINDS = 5;
+/** the most a block's shade lifts its colour: the colours are kept in the picture divided by it, so none is cut at white, and the material multiplies them back */
+export const CELL_GAIN = SHADE_LOW + SHADE_SPAN;
+/** how many blocks are turned into faces between two pauses of a model made a part at a time */
+const CELLS_PER_STEP = 1500;
+/** how many rectangles are made between two pauses */
+const QUADS_PER_STEP = 1500;
+/** the width of the picture of the colours of the faces, in points */
+export const ATLAS_WIDTH = 512;
+const ATLAS_FIRST = 16384;
+const BYTE = 255;
+const RGBA = 4;
+/** the planes of one side of a grid, by the number of their slice, and a face in a plane by its place along the two sides of the plane */
+const PLANE_SHIFT = 4096;
+const FACE_STEP = 8192;
+const FACE_SHIFT = 4096;
+/** a normal is kept in a signed byte read as a part of one: its whole length is this */
+const NORMAL_ONE = 127;
 
 export const V = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
 
@@ -29,6 +51,9 @@ export function hsh(a: number, b: number, c: number): number {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
+/** the shade of a cell: its colour is lifted or dimmed a little by it */
+export const shadeOf = (i: number, j: number, k: number): number => SHADE_LOW + hsh(i, j, k) * SHADE_SPAN;
+
 /** the chequer of blocks two across: 0 or 1 */
 export const chk = (i: number, j: number, k: number): number => ((i >> 1) + (j >> 1) + (k >> 1)) & 1;
 
@@ -38,6 +63,10 @@ export type ColourFn = (x: number, y: number, z: number, i: number, j: number, k
 /** what a grid is drawn with: the material of the coloured blocks, one for each kind of glow, and whether colours are written as they are (a room) or converted (the world) */
 export type Look = { raw: boolean; vox: THREE.Material; glow: readonly (THREE.Material | null)[] };
 
+/** a side of a block: its normal, the corner its face begins at, the two ways along the face (the edge's picture lies along them) */
+type Side = { n: readonly [number, number, number]; c0: readonly [number, number, number]; u: readonly [number, number, number]; v: readonly [number, number, number] };
+
+/** the corners of each face as the prototype wrote them: the first, the one up the second way, the far one, the one along the first way */
 const FACES: readonly (readonly [number, number, number, readonly (readonly [number, number, number])[]])[] = [
   [1, 0, 0, [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]]],
   [-1, 0, 0, [[0, 0, 1], [0, 1, 1], [0, 1, 0], [0, 0, 0]]],
@@ -46,12 +75,93 @@ const FACES: readonly (readonly [number, number, number, readonly (readonly [num
   [0, 0, 1, [[1, 0, 1], [1, 1, 1], [0, 1, 1], [0, 0, 1]]],
   [0, 0, -1, [[0, 0, 0], [0, 1, 0], [1, 1, 0], [1, 0, 0]]],
 ];
-const UVQ: readonly (readonly [number, number])[] = [
-  [0, 0],
-  [0, 1],
-  [1, 1],
-  [1, 0],
-];
+const sub = (a: readonly number[], b: readonly number[]): [number, number, number] => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const SIDES: readonly Side[] = FACES.map((f) => ({ n: [f[0], f[1], f[2]], c0: f[3][0], u: sub(f[3][3], f[3][0]), v: sub(f[3][1], f[3][0]) }));
+const dot = (a: readonly number[], i: number, j: number, k: number): number => a[0] * i + a[1] * j + a[2] * k;
+/** the axis a way runs along (0, 1, 2) */
+const axisOf = (a: readonly number[]): number => (a[0] !== 0 ? 0 : a[1] !== 0 ? 1 : 2);
+
+/**
+ * the colours of the faces of the blocks of a model: one point for each face that is drawn, in runs (a rectangle's faces row after row), kept in sRGB so the shades of a dark red keep their
+ * steps. the material finds the point of a pixel by the first point of its rectangle, the rectangle's width and the block the pixel is in.
+ */
+export class Atlas {
+  private data = new Uint8Array(ATLAS_FIRST * RGBA);
+  private size = 0;
+  private readonly scratch = new THREE.Color();
+
+  /** how many points are taken */
+  get count(): number {
+    return this.size;
+  }
+
+  /** a run of `n` points; the index of the first */
+  take(n: number): number {
+    const at = this.size;
+    this.size += n;
+    if (this.size * RGBA > this.data.length) {
+      const grown = new Uint8Array(Math.max(this.data.length * 2, this.size * RGBA));
+      grown.set(this.data);
+      this.data = grown;
+    }
+    return at;
+  }
+
+  /** the colour of a point, as the material is to show it (in the colours the renderer works in) */
+  put(at: number, colour: THREE.Color): void {
+    const c = this.scratch.copy(colour).multiplyScalar(1 / CELL_GAIN).convertLinearToSRGB();
+    const o = at * RGBA;
+    this.data[o] = Math.round(Math.min(1, Math.max(0, c.r)) * BYTE);
+    this.data[o + 1] = Math.round(Math.min(1, Math.max(0, c.g)) * BYTE);
+    this.data[o + 2] = Math.round(Math.min(1, Math.max(0, c.b)) * BYTE);
+    this.data[o + 3] = BYTE;
+  }
+
+  /** the picture, read point by point (no filtering, no smaller copies) */
+  texture(): THREE.DataTexture {
+    const rows = Math.max(1, Math.ceil(this.size / ATLAS_WIDTH));
+    const data = new Uint8Array(ATLAS_WIDTH * rows * RGBA);
+    data.set(this.data.subarray(0, Math.min(this.data.length, data.length)));
+    const t = new THREE.DataTexture(data, ATLAS_WIDTH, rows, THREE.RGBAFormat, THREE.UnsignedByteType);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.magFilter = THREE.NearestFilter;
+    t.minFilter = THREE.NearestFilter;
+    t.generateMipmaps = false;
+    t.needsUpdate = true;
+    return t;
+  }
+}
+
+/** the colour of a point of a picture of colours made by an `Atlas`, in the colours the renderer works in */
+export function atlasColour(texture: THREE.DataTexture, at: number, into: THREE.Color): THREE.Color {
+  const data = texture.image.data as Uint8Array;
+  const o = at * RGBA;
+  return into.setRGB(data[o] / BYTE, data[o + 1] / BYTE, data[o + 2] / BYTE, THREE.SRGBColorSpace).multiplyScalar(CELL_GAIN);
+}
+
+/** the lists a geometry is made of, grown as rectangles are added */
+type Lists = { p: number[]; n: number[]; u: number[]; c: number[]; i: number[] };
+
+/** a rectangle of faces: four corners from `o`, `w` blocks along the first way and `h` along the second; with the colours of its faces from the point `base` of the picture */
+function addQuad(b: Lists, side: Side, o: readonly [number, number, number], w: number, h: number, base: number | null): void {
+  const at = b.p.length / 3;
+  const { u, v, n } = side;
+  const corners: readonly (readonly [number, number])[] = [
+    [0, 0],
+    [0, h],
+    [w, h],
+    [w, 0],
+  ];
+  for (const [a, c] of corners) {
+    b.p.push(o[0] + u[0] * a + v[0] * c, o[1] + u[1] * a + v[1] * c, o[2] + u[2] * a + v[2] * c);
+    b.n.push(n[0] * NORMAL_ONE, n[1] * NORMAL_ONE, n[2] * NORMAL_ONE);
+    if (base !== null) {
+      b.u.push(a, c);
+      b.c.push(base, w, h);
+    }
+  }
+  b.i.push(at, at + 1, at + 2, at, at + 2, at + 3);
+}
 
 export class Grid {
   readonly m = new Map<number, Cell>();
@@ -136,54 +246,100 @@ export class Grid {
     );
   }
 
-  /** the faces that look outward, as geometry: one for each kind of glow (the first has the colours of the blocks), `null` where there are none */
-  geometries(raw: boolean): (THREE.BufferGeometry | null)[] {
-    const parts = Array.from({ length: GLOW_KINDS }, () => ({ p: [] as number[], n: [] as number[], c: [] as number[], u: [] as number[], i: [] as number[] }));
-    const colour = new THREE.Color();
-    const space = raw ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace;
-    this.m.forEach((v) => {
-      const b = parts[v[4]];
-      const shade = SHADE_LOW + hsh(v[0], v[1], v[2]) * SHADE_SPAN;
-      if (!v[4]) {
-        colour.setHex(v[3], space);
-        colour.multiplyScalar(shade);
-      }
-      for (const f of FACES) {
-        if (this.has(v[0] + f[0], v[1] + f[1], v[2] + f[2])) continue;
-        const o = b.p.length / 3;
-        f[3].forEach((q, n) => {
-          b.p.push((v[0] + q[0]) * VS, (v[1] + q[1]) * VS, (v[2] + q[2]) * VS);
-          b.n.push(f[0], f[1], f[2]);
-          b.u.push(UVQ[n][0], UVQ[n][1]);
-          if (!v[4]) b.c.push(colour.r, colour.g, colour.b);
-        });
-        b.i.push(o, o + 1, o + 2, o, o + 2, o + 3);
-      }
-    });
-    return parts.map((b, gi) => {
-      if (!b.i.length) return null;
-      const g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.Float32BufferAttribute(b.p, 3));
-      g.setAttribute("normal", new THREE.Float32BufferAttribute(b.n, 3));
-      g.setAttribute("uv", new THREE.Float32BufferAttribute(b.u, 2));
-      if (!gi) g.setAttribute("color", new THREE.Float32BufferAttribute(b.c, 3));
-      g.setIndex(b.i);
-      return g;
-    });
+  /** the faces that look outward, as geometry: one for each kind of glow (the first has the colours of the blocks, in `atlas`), `null` where there are none */
+  geometries(raw: boolean, atlas: Atlas): (THREE.BufferGeometry | null)[] {
+    const steps = this.geometrySteps(raw, atlas);
+    let step = steps.next();
+    while (!step.done) step = steps.next();
+    return step.value;
   }
 
-  /** the meshes of the grid in `parent`, and the geometries that were made, for the owner to let go of */
-  build(parent: THREE.Object3D, look: Look, made: THREE.BufferGeometry[]): THREE.Object3D {
-    this.geometries(look.raw).forEach((g, gi) => {
-      if (!g) return;
-      const mat = gi ? look.glow[gi] : look.vox;
-      if (!mat) return;
-      made.push(g);
-      const mesh = new THREE.Mesh(g, mat);
-      mesh.frustumCulled = false;
-      parent.add(mesh);
-    });
-    return parent;
+  /**
+   * the same, a pause after every CELLS_PER_STEP blocks and QUADS_PER_STEP rectangles (a model made ahead a part at a time, model.ts). the faces of a side are gathered by their plane and
+   * their glow; in a plane, a face not yet taken begins a rectangle, which is widened along the first way while the next face is there and not taken, then raised along the second while the
+   * whole next row is
+   */
+  *geometrySteps(raw: boolean, atlas: Atlas): Generator<void, (THREE.BufferGeometry | null)[], void> {
+    /** the faces by plane: the key of the plane (glow, side, slice), then the face by its place in the plane */
+    const planes = new Map<number, Map<number, Cell>>();
+    let done = 0;
+    for (const v of this.m.values()) {
+      if (++done % CELLS_PER_STEP === 0) yield;
+      for (let s = 0; s < SIDES.length; s++) {
+        const side = SIDES[s];
+        if (this.has(v[0] + side.n[0], v[1] + side.n[1], v[2] + side.n[2])) continue;
+        const slice = v[axisOf(side.n)];
+        const plane = (v[4] * SIDES.length + s) * PLANE_SHIFT * 2 + slice + PLANE_SHIFT;
+        let faces = planes.get(plane);
+        if (!faces) {
+          faces = new Map();
+          planes.set(plane, faces);
+        }
+        const a = dot(side.u, v[0], v[1], v[2]);
+        const b = dot(side.v, v[0], v[1], v[2]);
+        faces.set((b + FACE_SHIFT) * FACE_STEP + a + FACE_SHIFT, v);
+      }
+    }
+    const parts: Lists[] = Array.from({ length: GLOW_KINDS }, () => ({ p: [], n: [], u: [], c: [], i: [] }));
+    const colour = new THREE.Color();
+    const space = raw ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace;
+    let quads = 0;
+    for (const [plane, faces] of planes) {
+      const glow = Math.floor(plane / (PLANE_SHIFT * 2 * SIDES.length));
+      const s = Math.floor(plane / (PLANE_SHIFT * 2)) % SIDES.length;
+      const side = SIDES[s];
+      const keys = [...faces.keys()].sort((p, q) => p - q);
+      const taken = new Set<number>();
+      const open = (key: number): boolean => faces.has(key) && !taken.has(key);
+      for (const key of keys) {
+        if (taken.has(key)) continue;
+        let w = 1;
+        while (open(key + w)) w++;
+        let h = 1;
+        for (;;) {
+          let row = true;
+          for (let x = 0; x < w && row; x++) row = open(key + h * FACE_STEP + x);
+          if (!row) break;
+          h++;
+        }
+        let base: number | null = null;
+        if (glow === G_NONE) base = atlas.take(w * h);
+        for (let y = 0; y < h; y++)
+          for (let x = 0; x < w; x++) {
+            const at = key + y * FACE_STEP + x;
+            taken.add(at);
+            if (base === null) continue;
+            const c = faces.get(at) as Cell;
+            colour.setHex(c[3], space).multiplyScalar(shadeOf(c[0], c[1], c[2]));
+            atlas.put(base + x + y * w, colour);
+          }
+        // the first corner of the rectangle: that of the first face's block, whose place in the plane is the least along both ways
+        const first = faces.get(key) as Cell;
+        const o: [number, number, number] = [first[0] + side.c0[0], first[1] + side.c0[1], first[2] + side.c0[2]];
+        addQuad(parts[glow], side, o, w, h, base);
+        if (++quads % QUADS_PER_STEP === 0) yield;
+      }
+    }
+    // the lists are made into the arrays of the geometry with a pause after each (those of a large part are long)
+    const out: (THREE.BufferGeometry | null)[] = [];
+    for (let gi = 0; gi < parts.length; gi++) {
+      const b = parts[gi];
+      if (!b.i.length) {
+        out.push(null);
+        continue;
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Int16BufferAttribute(b.p, 3));
+      g.setAttribute("normal", new THREE.Int8BufferAttribute(b.n, 3, true));
+      if (gi === G_NONE) {
+        g.setAttribute("uv", new THREE.Int16BufferAttribute(b.u, 2));
+        g.setAttribute("cells", new THREE.Float32BufferAttribute(b.c, 3));
+      }
+      g.setIndex(b.i);
+      out.push(g);
+      yield;
+    }
+    return out;
   }
 }
 

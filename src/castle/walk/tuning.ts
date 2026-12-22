@@ -49,6 +49,8 @@ export const SAFE_CLEAR = 0.6;
 export const STUCK_SECONDS = 2.5;
 export const STUCK_MOVE = 0.3;
 export const POCKET_CELLS = 160;
+/** a point pressed on the map of the world that cannot be stood on (water, a wall, a house) is landed at the nearest safe point within this many blocks of it */
+export const LAND_REACH = 24;
 /**
  * the camera behind the hero (the third person): it looks from behind and above the right shoulder. the point it turns about is this high above the feet and this far to the right; it
  * stands this far behind (the wheel and the pinch change it between the nearest and the farthest, by this much a notch); it keeps this far from every wall and thing; when the way behind the
@@ -115,5 +117,8 @@ export const WIDE_RADIUS = 0.45;
 /** the seconds a door takes to fog the screen, and to clear it */
 export const FOG_IN = 0.3;
 export const FOG_OUT = 0.3;
+/** the seconds the cover of a long passage (the castle's entrance, the way to the dragon's tower) takes to come, and to go; the screen of the page fades in the same time (walk-pad.css) */
+export const COVER_IN = 0.5;
+export const COVER_OUT = 0.5;
 /** how long the line "the door is sealed" stays */
 export const SAID_SECONDS = 2.5;

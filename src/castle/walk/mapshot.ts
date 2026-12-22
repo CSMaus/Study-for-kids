@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { OUTSIDE_VIEW } from "../kit/outlook";
 
 /**
  * the picture of the small map (docs/story-pack-k2-cas-fix/30-GAME-SCREEN.md, section 4): the very scene the walk shows (the world outside, or a room), drawn from straight above into a small
@@ -28,8 +29,14 @@ export type MapShooter = {
   attach(canvas: HTMLCanvasElement | null): void;
   /** the scene shown is another: none is known until the mark is drawn in it */
   forget(): void;
-  /** a picture of the square of ground round a point, `half` to each side, with all that is above `y` left out and the things named not drawn; false when it cannot be taken yet */
-  take(at: { x: number; y: number; z: number }, half: number, hidden: readonly THREE.Object3D[]): boolean;
+  /** the renderer and the scene the mark was last drawn with, or nulls */
+  seen(): { renderer: THREE.WebGLRenderer | null; scene: THREE.Scene | null };
+  /**
+   * a picture of the square of ground round a point, `half` to each side, with all that is above `y` left out and the things named not drawn; false when it cannot be taken now (the scene is
+   * not known yet, or the picture before is still on its way). the picture is drawn at once and its pixels come back from the screen later, without the page waiting for them: `done` is called
+   * when it is on the canvas (never when the scene was forgotten in the meantime)
+   */
+  take(at: { x: number; y: number; z: number }, half: number, hidden: readonly THREE.Object3D[], done?: () => void): boolean;
   dispose(): void;
 };
 
@@ -54,11 +61,24 @@ export function createMapShooter(): MapShooter {
   let image: ImageData | null = null;
   let canvas: HTMLCanvasElement | null = null;
 
+  /** a picture whose pixels are on their way back from the screen; and the count of the scenes forgotten, so the pixels of a scene that is no longer shown are not put on the canvas */
+  let reading = false;
+  let forgotten = 0;
+  let gone = false;
+
   const paint = (): void => {
     if (!canvas || !image) return;
     if (canvas.width !== MAP_PIXELS) canvas.width = MAP_PIXELS;
     if (canvas.height !== MAP_PIXELS) canvas.height = MAP_PIXELS;
     canvas.getContext("2d")?.putImageData(image, 0, 0);
+  };
+
+  /** the pixels that came back put on the canvas: the rows come from the bottom up */
+  const show = (): void => {
+    image ??= new ImageData(MAP_PIXELS, MAP_PIXELS);
+    const row = MAP_PIXELS * BYTES;
+    for (let y = 0; y < MAP_PIXELS; y++) image.data.set(bytes.subarray((MAP_PIXELS - 1 - y) * row, (MAP_PIXELS - y) * row), y * row);
+    paint();
   };
 
   return {
@@ -69,10 +89,12 @@ export function createMapShooter(): MapShooter {
     },
     forget() {
       seen.scene = null;
+      forgotten++;
     },
-    take(at, half, hidden) {
+    seen: () => ({ renderer: seen.renderer, scene: seen.scene }),
+    take(at, half, hidden, done) {
       const { renderer, scene } = seen;
-      if (!renderer || !scene) return false;
+      if (!renderer || !scene || reading) return false;
       if (!target) {
         target = new THREE.WebGLRenderTarget(MAP_PIXELS, MAP_PIXELS, { depthBuffer: true });
         // the picture is drawn as the screen is (the same colours, the same programs of the materials, none made anew for it): three.js does so only for a target marked as a screen's own
@@ -87,7 +109,12 @@ export function createMapShooter(): MapShooter {
       camera.lookAt(at.x, at.y - 1, at.z);
       camera.updateProjectionMatrix();
 
-      const shown = hidden.filter((o) => o.visible);
+      // what is seen behind the glass of the windows is the world far outside: from above it would lie over the ground round the room, so it is left out as the hero is
+      const outside: THREE.Object3D[] = [];
+      scene.traverseVisible((o) => {
+        if (o.userData[OUTSIDE_VIEW] === true) outside.push(o);
+      });
+      const shown = [...hidden, ...outside].filter((o) => o.visible);
       for (const o of shown) o.visible = false;
       const haze = scene.fog instanceof THREE.Fog ? scene.fog : null;
       const mist = haze ? { near: haze.near, far: haze.far } : null;
@@ -102,7 +129,24 @@ export function createMapShooter(): MapShooter {
       const before = renderer.getRenderTarget();
       renderer.setRenderTarget(target);
       renderer.render(scene, camera);
-      renderer.readRenderTargetPixels(target, 0, 0, MAP_PIXELS, MAP_PIXELS, bytes);
+      // the pixels are asked for and come back when the screen has drawn them (a buffer of the screen and a fence: the page does not stand and wait for the drawing to end); a renderer
+      // with no such way (a check's stand-in) gives them at once
+      const asked = forgotten;
+      const landed = (): void => {
+        reading = false;
+        if (gone || asked !== forgotten) return;
+        show();
+        done?.();
+      };
+      if (typeof renderer.readRenderTargetPixelsAsync === "function") {
+        reading = true;
+        renderer.readRenderTargetPixelsAsync(target, 0, 0, MAP_PIXELS, MAP_PIXELS, bytes).then(landed, () => {
+          reading = false;
+        });
+      } else {
+        renderer.readRenderTargetPixels(target, 0, 0, MAP_PIXELS, MAP_PIXELS, bytes);
+        landed();
+      }
       renderer.setRenderTarget(before);
       renderer.setClearAlpha(alpha);
       scene.background = sky;
@@ -111,15 +155,10 @@ export function createMapShooter(): MapShooter {
         haze.far = mist.far;
       }
       for (const o of shown) o.visible = true;
-
-      // the rows come from the bottom up
-      image ??= new ImageData(MAP_PIXELS, MAP_PIXELS);
-      const row = MAP_PIXELS * BYTES;
-      for (let y = 0; y < MAP_PIXELS; y++) image.data.set(bytes.subarray((MAP_PIXELS - 1 - y) * row, (MAP_PIXELS - y) * row), y * row);
-      paint();
       return true;
     },
     dispose() {
+      gone = true;
       target?.dispose();
       target = null;
       geometry.dispose();

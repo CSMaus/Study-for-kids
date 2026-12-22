@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "note": "Как выглядит герой (редактор персонажа, docs/KIDS-TRAINING.md, 5.1). Палитры: id цвета и его цвет, в том порядке, в каком они в списке редактора; по умолчанию то, что в default (нынешний герой: розовые волосы, белая кофта с чертёнком, фиолетовые штаны, хвостик). Новые цвета и картинки только добавляются: id из старых сохранений должны оставаться. Оттенки кожи идут от светлого к тёмному, их подпись: look.skin.tone с номером по порядку. Подписи остальных цветов: look.colour.<id> (одинаковый id в разных палитрах — одно название); картинок: look.print.<id>; причёсок: look.style.<id> в src/explain/castle/game.<язык>.json. prints: картинка на кофте рядами клеток (P — тёмный рисунок, N — розовый носик и сердечко, S — золотая звёздочка, O — рыжая шёрстка котика, точка — пусто), сверху вниз, слева направо как смотришь на героя, любой ширины до 7 клеток (на кофте картинка ставится посередине); из этих же рядов рисуются кубики на кофте (src/castle/walk/heroBody.ts, цвета меток в src/castle/walk/hero.json) и картинка на карточке. cat — прежний тёмный котик героя (теперь «Чертёнок»), kitty — милый рыжий котик. styles: значок причёски на карточке рядами (H — волосы, S — кожа, E — глаза); сами кубики причёсок в src/castle/walk/hero.json (hair). Все причёски, цвета, картинки и бороды для всех (владелец, 22.12.2026); выбор пола (sexes) только подпись и ничего не меняет. name: самое длинное имя. ink: цвет картинки на кофте; own (пустой цвет) — у каждой картинки свой цвет, как было всегда, подпись look.ink.own. printMain: какая метка картинки перекрашивается в выбранный цвет (тело котика, сердечко, звёздочка); глазки и носик остаются своего цвета. preview: герой в окне редактора стоит; drag — на сколько радиан он поворачивается за один пиксель, на который протащили палец или мышь; facing — как он повёрнут сначала.",
+  "noteBeard": "Пол и борода (владелец, 22.12.2026). sexes: выбор «Девочка», «Мальчик», «Другое» (подписи look.sex.<id>); это только подпись: тело, причёски, цвета, картинки и бороды от него не меняются, всё доступно всем; по умолчанию other. Старое сохранение с полем body (girl или boy) читается как этот выбор. Борода, усы и длина выбираются отдельно, в любых сочетаниях (владелец, 22.12.2026). beards: форма бороды, moustaches: форма усов, lengths: длина (одна на бороду и усы: у бороды на сколько она свисает под подбородком, у усов на сколько свисают или закручиваются концы, у тонких и ниточкой их ширина). Значки в списках рядами (H — волосы, S — кожа, E — глаза, B — борода и усы), подписи look.beard.<id>, look.moustache.<id>, look.beardLength.<id>; none — без бороды или без усов, по умолчанию; длина по умолчанию medium. Сами кубики строятся из чисел src/castle/walk/hero.json (facial). beardsBefore: как читается борода старого сохранения (когда борода была одним выбором): в форму, усы и длину. beardColour: один цвет бороды и усов из цветов волос; same (пустой цвет) — как волосы, по умолчанию, подпись look.beardColour.same.",
+  "default": { "hair": "pink", "skin": "tone2", "top": "white", "trousers": "violet", "print": "cat", "style": "ponytail", "ink": "own", "name": "", "sex": "other", "beard": "none", "moustache": "none", "beardLength": "medium", "beardColour": "same" },
+  "sexes": ["girl", "boy", "other"],
+  "beards": {
+    "none": ["..HHHHH..", ".HHHHHHH.", ".HSESESH.", ".SSSSSSS.", ".SSSSSSS.", ".SSSSSSS.", "..SSSSS..", "........."],
+    "narrow": ["..HHHHH..", ".HHHHHHH.", ".HSESESH.", ".SSSSSSS.", ".SSSSSSS.", ".SSBBBSS.", "..BBBBB..", "...BBB..."],
+    "wide": ["..HHHHH..", ".HHHHHHH.", ".HSESESH.", ".BSSSSSB.", ".BSSSSSB.", ".BBBBBBB.", "..BBBBB..", "...BBB..."],
+    "bushy": ["..HHHHH..", ".HHHHHHH.", "BHSESESHB", "BBSSSSSBB", "BBSSSSSBB", "BBBBBBBBB", ".BBBBBBB.", "..BBBBB.."],
+    "sparse": ["..HHHHH..", ".HHHHHHH.", ".HSESESH.", ".SSSSSSS.", ".BSSSSSB.", ".SBSBSBS.", "..BSBSB..", "...B.B..."],
+    "goatee": ["..HHHHH..", ".HHHHHHH.", ".HSESESH.", ".SSSSSSS.", ".SSSSSSS.", ".SSSBSSS.", "..SBBBS..", "....B...."],
+    "chinstrap": ["..HHHHH..", ".HHHHHHH.", ".HSESESH.", ".BSSSSSB.", ".BSSSSSB.", ".BSSSSSB.", "..BBBBB..", "........."],
+    "square": ["..HHHHH..", ".HHHHHHH.", ".HSESESH.", ".BSSSSSB.", ".BSSSSSB.", ".BBBBBBB.", ".BBBBBBB.", ".BBBBBBB."]
+  },
+  "moustaches": {
+    "none": ["..HHHHH..", ".HHHHHHH.", ".HSESESH.", ".SSSSSSS.", ".SSSSSSS.", ".SSSSSSS.", "..SSSSS..", "........."],
+    "thin": ["..HHHHH..", ".HHHHHHH.", ".HSESESH.", ".SSSSSSS.", ".SBBBBBS.", ".SSSSSSS.", "..SSSSS..", "........."],
+    "brush": ["..HHHHH..", ".HHHHHHH.", ".HSESESH.", ".SSSSSSS.", ".BBBBBBB.", ".SBBBBBS.", "..SSSSS..", "........."],
+    "handlebar": ["..HHHHH..", ".HHHHHHH.", ".HSESESH.", "BSSSSSSSB", "BBBBBBBBB", ".SSSSSSS.", "..SSSSS..", "........."],
+    "droopy": ["..HHHHH..", ".HHHHHHH.", ".HSESESH.", ".SSSSSSS.", ".SBBBBBS.", ".SBSSSBS.", "..BSSSB..", "........."],
+    "pencil": ["..HHHHH..", ".HHHHHHH.", ".HSESESH.", ".SSSSSSS.", ".SSBBBSS.", ".SSSSSSS.", "..SSSSS..", "........."]
+  },
+  "lengths": {
+    "short": ["..HHHHH..", ".HHHHHHH.", ".HSESESH.", ".BSSSSSB.", ".BBBBBBB.", ".BBBBBBB.", "..BBBBB..", ".........", "........."],
+    "medium": ["..HHHHH..", ".HHHHHHH.", ".HSESESH.", ".BSSSSSB.", ".BBBBBBB.", ".BBBBBBB.", "..BBBBB..", "...BBB...", "........."],
+    "long": ["..HHHHH..", ".HHHHHHH.", ".HSESESH.", ".BSSSSSB.", ".BBBBBBB.", ".BBBBBBB.", "..BBBBB..", "..BBBBB..", "...BBB..."]
+  },
+  "beardsBefore": {
+    "short": { "beard": "wide", "moustache": "none", "beardLength": "short" },
+    "goatee": { "beard": "goatee", "moustache": "thin", "beardLength": "short" },
+    "full": { "beard": "bushy", "moustache": "brush", "beardLength": "medium" },
+    "long": { "beard": "bushy", "moustache": "brush", "beardLength": "long" }
+  },
+  "nameLength": 14,
+  "palettes": {
+    "hair": {
+      "pink": "#f39cc4", "lilac": "#b49cf0", "violet": "#7a5ad0", "blue": "#6fa8e8", "mint": "#7fd4b4", "cherry": "#b8384e", "orange": "#d9773a",
+      "golden": "#f2d27a", "platinum": "#efe6d2", "silver": "#b4b4c4", "chestnut": "#a0603a", "brown": "#7a4a2e", "black": "#2e2530"
+    },
+    "skin": {
+      "tone6": "#fdeee4", "tone1": "#f8dcc8", "tone2": "#f0c4a0", "tone7": "#e6b48c", "tone3": "#d9a47a", "tone8": "#c68e60",
+      "tone12": "#b8946a", "tone4": "#a8704a", "tone9": "#8c5a3a", "tone5": "#6e4a32", "tone10": "#5a3a28", "tone11": "#43291c"
+    },
+    "top": {
+      "white": "#f4f0ea", "pink": "#f6a8c8", "coral": "#f08a78", "red": "#e0605a", "peach": "#f8bc90", "yellow": "#f4d86a", "mint": "#8fd6b4", "green": "#5aa86a",
+      "turquoise": "#4cc4c4", "blue": "#8cc4f0", "navy": "#3a5aa8", "lilac": "#c8b0f0", "violet": "#8a6ad8", "brown": "#8a5a3a", "grey": "#a4a4b2", "black": "#3a3440"
+    },
+    "trousers": {
+      "violet": "#5a4cb8", "lilac": "#9a80d8", "pink": "#c86a9a", "red": "#b84848", "yellow": "#d8b040", "beige": "#c8b08a", "brown": "#6e4a32",
+      "green": "#3e7a52", "turquoise": "#2e8e8e", "blue": "#5a8ad0", "navy": "#3a5aa8", "grey": "#6a6a78", "black": "#2e2a36", "white": "#e8e4dc"
+    },
+    "ink": {
+      "own": "", "pink": "#f08cb4", "red": "#e0505a", "coral": "#f08a78", "orange": "#f0a056", "golden": "#f2c84b", "mint": "#7fd4b4", "green": "#4a9a5e",
+      "turquoise": "#3cbcbc", "blue": "#6fa8e8", "navy": "#3a5aa8", "lilac": "#b49cf0", "violet": "#7a5ad0", "brown": "#7a4a2e", "white": "#f8f4ee", "black": "#3d3545"
+    }
+  },
+  "printMain": { "kitty": "O", "bunny": "P", "heart": "N", "star": "S", "cat": "P" },
+  "prints": {
+    "kitty": [".O...O.", "OOO.OOO", "OOOOOOO", "OPOOOPO", "OOONOOO", "OOOOOOO", ".OOOOO."],
+    "bunny": [".P.P.", ".P.P.", "PPPPP", "P.P.P", ".PNP."],
+    "heart": [".N.N.", "NNNNN", "NNNNN", ".NNN.", "..N.."],
+    "star": ["...S...", "..SSS..", "SSSSSSS", ".SSSSS.", "..SSS..", ".SS.SS.", ".S...S."],
+    "cat": ["P...P", "PPPPP", "P.P.P", "PPNPP", ".PPP."],
+    "none": []
+  },
+  "styles": {
+    "ponytail": ["....H....", "..HHHHH..", ".HHHHHHH.", ".HSSSSSH.", ".HSESESH.", ".HSSSSSH.", "..SSSSS.."],
+    "short": [".........", "..HHHHH..", ".HHHHHHH.", ".HSSSSSH.", "..SESES..", "..SSSSS..", "..SSSSS.."],
+    "long": [".........", "..HHHHH..", ".HHHHHHH.", ".HSSSSSH.", ".HSESESH.", ".HSSSSSH.", ".HSSSSSH."],
+    "pigtails": [".........", "..HHHHH..", "HHHHHHHHH", "HHSSSSSHH", "HHSESESHH", "H.SSSSS.H", "H.......H"]
+  },
+  "preview": { "drag": 0.012, "facing": 0.35, "fov": 30, "distance": 5.2, "aim": 0.95, "lift": 1.05, "ambient": { "colour": "#ffffff", "strength": 2.2 }, "sun": { "colour": "#fff4e6", "strength": 2.4, "at": [2, 4, 5] } }
+}

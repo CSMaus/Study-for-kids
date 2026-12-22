@@ -4,7 +4,7 @@ import { hs } from "../../kit/hash";
 import type { Body, FlatShape } from "../../types";
 import { TROUGH, makeBarrel, makeCrystal, makeFloor, makeGems, makeRoof, makeStraw, makeTrace, makeTrough, makeTrunk } from "./build-parts";
 import { apart, type Slab } from "./build-apart";
-import { makeDragon, makeHemisphereLight, makeSky } from "./build-live";
+import { makeDragon, makeHemisphereLight, makeSky, warmDragon, warmSky } from "./build-live";
 import { RADIUS, RIM, TOWER, data } from "./data";
 import * as C from "./palette";
 import { MAT } from "./pictures";
@@ -99,7 +99,7 @@ export function build(b: Builder): void {
   b.as("trunk");
   b.custom(makeTrunk, "none");
   b.as("surround");
-  b.custom(makeSky, "none");
+  b.custom(makeSky, "none", { warm: warmSky });
   b.custom(makeHemisphereLight, "none");
 
   /* ---------- the parapet: two blocks high, a merlon at every other place, in the east a gap with a low edge ---------- */
@@ -178,7 +178,7 @@ export function build(b: Builder): void {
 
   /* ---------- the dragon: the clock the room turns, the dragon with what brings it to the time ---------- */
   b.as("dragon");
-  b.custom(makeDragon, "none");
+  b.custom(makeDragon, "none", { warm: warmDragon });
 
   /* ---------- four braziers with a fire each ---------- */
   BRAZIERS.forEach(([x, z], n) => {

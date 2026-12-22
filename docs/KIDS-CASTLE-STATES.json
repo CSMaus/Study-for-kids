@@ -41,6 +41,8 @@
   "debug": {
     "hero": "window.__walk ? window.__walk.where() : null",
     "doors": "window.__walk ? window.__walk.doors() : null",
+    "signs": "window.__walk ? window.__walk.signs() : null",
+    "passage": "window.__walk ? window.__walk.passage() : null",
     "spawns": "window.__walk ? window.__walk.spawns() : null",
     "seats": "window.__walk ? window.__walk.seats() : null",
     "chests": "window.__walk ? window.__walk.chests() : null",
@@ -420,7 +422,7 @@
         { "from": "walk.vestibule", "how": "входная дверь вестибюля (юг)", "do": [{ "door": "entry" }] }
       ],
       "exit": [
-        { "to": "walk.vestibule", "how": "дверь замка во дворе", "do": [{ "door": "entry" }] },
+        { "to": "walk.vestibule", "how": "дверь замка во дворе: встать в проём и нажать F (сама дверь не пускает), переход под экраном загрузки", "do": [{ "door": "entry" }] },
         { "to": "walk.forest", "how": "идти по дорожке на юг", "do": [{ "walk": { "spawn": "village", "until": "h.z > -23" } }] }
       ],
       "controls": ["move", "look", "interact", "jump", "pause"],
@@ -431,13 +433,13 @@
       "id": "walk.vestibule", "title": "Вестибюль", "kind": "place", "room": "vestibule", "present": true,
       "reach": "дверь замка во дворе; карта замка в прогулке; страница разработки /castle-walk?place=vestibule&by=entry",
       "is": "C.dbg('state') === 'walk' && !!h && h.place ==='vestibule' && !h.sitting",
-      "enter": [{ "from": "walk.castle", "how": "дверь замка во дворе", "do": [{ "door": "entry" }] }],
+      "enter": [{ "from": "walk.castle", "how": "дверь замка во дворе: встать в проём и нажать F", "do": [{ "door": "entry" }] }],
       "exit": [
         { "to": "walk.throne", "how": "портал на севере, под галереей", "do": [{ "door": "portal" }] },
         { "to": "walk.kitchen", "how": "дверь в западной нише", "do": [{ "door": "niche-west" }] },
         { "to": "walk.library", "how": "дверь в восточной нише", "do": [{ "door": "niche-east" }] },
         { "to": "walk.bedroom", "how": "лестница на галерею, дверь на западе", "do": [{ "door": "gallery-west" }] },
-        { "to": "walk.nest", "how": "лестница на галерею, дверь в северной стене", "do": [{ "door": "gallery-nest" }] },
+        { "to": "walk.nest", "how": "постамент со статуэткой дракона в центре звезды на полу: подойти и нажать F (двери на галерее нет)", "do": [{ "door": "gallery-nest" }] },
         { "to": "walk.music", "how": "лестница на галерею, дверь на востоке", "do": [{ "door": "gallery-east" }] },
         { "to": "walk.castle", "how": "входная дверь на юге", "do": [{ "door": "entry" }] }
       ],
@@ -556,10 +558,10 @@
     },
     {
       "id": "walk.nest", "title": "Гнездо дракона (площадка на башне)", "kind": "place", "room": "nest", "present": true,
-      "reach": "галерея вестибюля, дверь в северной стене; карта замка в прогулке; /castle-walk?place=nest&by=gallery-nest",
+      "reach": "постамент со статуэткой дракона в центре звезды вестибюля (F); карта замка в прогулке; /castle-walk?place=nest&by=gallery-nest",
       "is": "C.dbg('state') === 'walk' && !!h && h.place ==='nest' && !h.sitting",
-      "enter": [{ "from": "walk.vestibule", "how": "галерея вестибюля, дверь в северной стене рядом с большой картиной", "do": [{ "door": "gallery-nest" }] }],
-      "exit": [{ "to": "walk.vestibule", "how": "дверь башенки", "do": [{ "door": "gallery-nest" }] }],
+      "enter": [{ "from": "walk.vestibule", "how": "постамент со статуэткой дракона в центре звезды на полу вестибюля: подойти и нажать F; переход под экраном загрузки", "do": [{ "door": "gallery-nest" }] }],
+      "exit": [{ "to": "walk.vestibule", "how": "дверь башенки; герой появляется рядом с постаментом со статуэткой", "do": [{ "door": "gallery-nest" }] }],
       "controls": ["move", "look", "interact", "jump", "pause"],
       "objects": [],
       "locked_until": "dragon-top"

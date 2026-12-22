@@ -113,6 +113,9 @@ const CAT_TOP = 2.8;
 const BUSH_REACH = 1;
 const BUSH_TOP = 2.2;
 const SIGN_REACH = 0.2;
+/** what a small animal of a house takes: round its feet, and up from what it sits on */
+export const PET_REACH = 0.5;
+export const PET_TOP = 1.4;
 
 /**
  * a part of a building has a shape: a whole `block`, a low `slab` (a plate: a tile of the path), a `box` of any size
@@ -184,7 +187,21 @@ export type PlotWord = { word: "plot"; at: Vec2; size: Vec2; id: string; state: 
 export type FreeBlock = { cell: Vec3; material: MaterialId };
 export type BlocksWord = { word: "blocks"; list: readonly FreeBlock[] };
 
-export type Word = FrameWord | LidWord | ChestWord | PileWord | RowsWord | BuildWord | DecorWord | FinaleWord | PlotWord | BlocksWord | BushWord;
+/**
+ * a small animal that lives in a house of the village (docs/KIDS-WORLD.md, section 3): a cat or a rabbit of the world's own shapes, in a coat of its own and with a trim of its own, sitting or lying
+ * still. `on` is how high above the ground it sits (a floor, a rug, a bed), `facing` the way it looks (radians about the vertical, 0 looks toward +z)
+ */
+export const PET_ANIMALS = ["cat", "bunny"] as const;
+export type PetAnimal = (typeof PET_ANIMALS)[number];
+export const PET_FURS = ["white", "ginger", "grey", "black", "cream"] as const;
+export type PetFur = (typeof PET_FURS)[number];
+export const PET_TRIMS = ["none", "bow", "scarf", "patches"] as const;
+export type PetTrim = (typeof PET_TRIMS)[number];
+export const PET_POSES = ["sit", "lie"] as const;
+export type PetPose = (typeof PET_POSES)[number];
+export type PetWord = { word: "pet"; animal: PetAnimal; at: Vec2; fur: PetFur; trim?: PetTrim; pose?: PetPose; facing?: number; on?: number };
+
+export type Word = FrameWord | LidWord | ChestWord | PileWord | RowsWord | BuildWord | DecorWord | FinaleWord | PlotWord | BlocksWord | BushWord | PetWord;
 export type Picture = readonly Word[];
 
 /** `extra` marks a thing that stands with a part and is no part: no number, not in the count of the part */
@@ -207,7 +224,9 @@ export type Item =
   /** the post with a blank board by a marked plot; the name of the theme is put over it by the page */
   | { kind: "sign"; key: string; at: Vec3; plot: string }
   /** the flat lawn of a plot that waits for a theme */
-  | { kind: "turf"; key: string; at: Vec3; size: Vec3; plot: string };
+  | { kind: "turf"; key: string; at: Vec3; size: Vec3; plot: string }
+  /** a small animal of a house: `at` is where its feet are, on the floor it sits on */
+  | { kind: "pet"; key: string; at: Vec3; animal: PetAnimal; fur: PetFur; trim: PetTrim; pose: PetPose; facing: number };
 
 /** what is under a short touch: a cell of the ground, a thing, or a plot */
 export type Tap = { kind: "ground"; cell: readonly [number, number] } | { kind: "item"; key: string; cell: readonly [number, number]; normal: Vec3 } | { kind: "plot"; id: string };
@@ -457,6 +476,13 @@ function bushItem(word: BushWord): Item {
   return { kind: "bush", key: blockKey("bush", word.pink ? "pink" : "green", at), at, tall: word.tall === true, pink: word.pink === true };
 }
 
+function petItem(word: PetWord): Item {
+  const at: Vec3 = [word.at[0], GROUND_TOP + (word.on ?? 0), word.at[1]];
+  const trim = word.trim ?? PET_TRIMS[0];
+  const pose = word.pose ?? PET_POSES[0];
+  return { kind: "pet", key: blockKey("pet", `${word.animal}:${word.fur}:${trim}:${pose}`, at), at, animal: word.animal, fur: word.fur, trim, pose, facing: word.facing ?? 0 };
+}
+
 /** the box of the world that the things a picture names stand in (the building with its extras, the garden, the fence, the lamps, the cat, the plots, the free blocks, the bushes); null when it names none. `standing` leaves out the parts of a building that are not yet going up: that is what the camera holds */
 export function extentOf(picture: Picture, only: "named" | "standing" = "named"): Box3 | null {
   const now = only === "standing";
@@ -494,6 +520,9 @@ export function extentOf(picture: Picture, only: "named" | "standing" = "named")
       for (const b of word.list) take(b.cell[0], 0, b.cell[2], HALF, [b.cell[1] - HALF, b.cell[1] + HALF], HALF);
     } else if (word.word === "bush") {
       take(word.at[0], 0, word.at[1], BUSH_REACH, [GROUND_TOP, BUSH_TOP], BUSH_REACH);
+    } else if (word.word === "pet") {
+      const foot = GROUND_TOP + (word.on ?? 0);
+      take(word.at[0], 0, word.at[1], PET_REACH, [foot, foot + PET_TOP], PET_REACH);
     }
   }
   return lo[0] <= hi[0] ? { x: [lo[0], hi[0]], y: [lo[1], hi[1]], z: [lo[2], hi[2]] } : null;
@@ -503,6 +532,33 @@ export function extentOf(picture: Picture, only: "named" | "standing" = "named")
 export function yardOf(picture: Picture, margin: number): Footprint | null {
   const box = extentOf(picture);
   return box ? { x0: box.x[0] - margin, x1: box.x[1] + margin, z0: box.z[0] - margin, z1: box.z[1] + margin } : null;
+}
+
+/** a word that only lays tiles of a path: ground to walk on, not a yard */
+const onlyTiles = (word: Word): boolean => word.word === "decor" && (word.tiles?.length ?? 0) > 0 && !word.flowers?.length && !word.posts?.length && !word.lamps?.length && !word.fence;
+
+const meets = (a: Footprint, b: Footprint): boolean => a.x0 <= b.x1 && b.x0 <= a.x1 && a.z0 <= b.z1 && b.z0 <= a.z1;
+
+/**
+ * the yards of a picture, each with a margin all round: the ground of each word, and words whose ground meets are one yard (a house, its garden, its fence and its cat). a picture of one
+ * house is one yard, the same as `yardOf`; a village of houses far apart is a yard for each, and the open ground and the paths between them are not yards (a word that only lays tiles of
+ * a path is ground to walk on). what animals keep out of
+ */
+export function yardsOf(picture: Picture, margin: number): Footprint[] {
+  let out: Footprint[] = [];
+  for (const word of picture) {
+    if (onlyTiles(word)) continue;
+    const box = extentOf([word]);
+    if (!box) continue;
+    let yard: Footprint = { x0: box.x[0] - margin, x1: box.x[1] + margin, z0: box.z[0] - margin, z1: box.z[1] + margin };
+    // a yard that meets others takes them in, and may then meet more
+    for (let met = out.filter((other) => meets(other, yard)); met.length > 0; met = out.filter((other) => meets(other, yard))) {
+      out = out.filter((other) => !met.includes(other));
+      for (const m of met) yard = { x0: Math.min(yard.x0, m.x0), x1: Math.max(yard.x1, m.x1), z0: Math.min(yard.z0, m.z0), z1: Math.max(yard.z1, m.z1) };
+    }
+    out.push(yard);
+  }
+  return out;
 }
 
 function blocksItems(word: BlocksWord): Item[] {
@@ -605,6 +661,9 @@ export function describe(picture: Picture): Scene {
         break;
       case "bush":
         items.push(bushItem(word));
+        break;
+      case "pet":
+        items.push(petItem(word));
         break;
     }
   }
