@@ -1,9 +1,11 @@
 import { Link, useParams, useRouter } from "@tanstack/react-router";
-import { Fragment, useEffect, useRef, useState } from "react";
-import type { KeyboardEvent, ReactNode } from "react";
+import { Fragment, useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Actions, Button, Caption, Dots, Heading, Input, Panel, TaskPanel, Text, Verdict } from "@kit/index";
+import { Actions, Button, Caption, Dots, Heading, TaskPanel, Text } from "@kit/index";
+import { entryText, exprText } from "@/lessons/engine";
 import type { StepView, TextRef, View } from "@/lessons/engine";
+import { AnswerPanel } from "@/components/AnswerPanel";
 import { dotsText } from "@/lib/dots";
 
 /**
@@ -132,70 +134,46 @@ function TopicLinkAt() {
   );
 }
 
-type StepFormProps = Pick<LessonPanelProps, "text" | "onSubmit" | "onHint" | "onNext"> & { view: StepView; autoFocus: boolean };
-
-/** the condition, the question, the field, the buttons and what the child is told; one of these for each step */
-function StepForm({ view, text, autoFocus, onSubmit, onHint, onNext }: StepFormProps) {
+/**
+ * the lines of a step that go with its picture: the entry (the example whose result is chosen, the mark in it the number asked for, the number once it is answered), the note
+ * (the number as ten and more), the example the step is a part of, and the way of working after a right answer. the page writes them over its picture (LessonRun), the dialogue
+ * of the game over the task (GameLesson): the same lines either way
+ */
+export function StepLines({ view, text }: { view: StepView; text: (ref: TextRef) => string }) {
   const { t } = useTranslation();
-  const [value, setValue] = useState("");
-  const [attempts, setAttempts] = useState(0);
-  const field = useRef<HTMLInputElement>(null);
-  const next = useRef<HTMLButtonElement>(null);
-  // whether the key of entering is down, and whether "next" is waiting for it to come up before it takes the focus
-  const held = useRef(false);
-  const waiting = useRef(false);
-  const solved = view.phase === "solved";
+  const entryLine = view.entry ? entryText(view.entry) : text(view.record);
+  const summaryLine = view.summary ? text(view.summary) : "";
+  // the way of working is not said a second time when it is the entry with the number in place of the mark (the pairs to ten: 7 + 3 = 10)
+  const repeated = summaryLine.trim() !== "" && summaryLine.trim() === entryLine.trim();
+  return (
+    <>
+      <Text kind="heading2" as="p" data-part="entry">
+        {entryLine}
+      </Text>
+      {view.note ? <Caption data-part="note">{text(view.note)}</Caption> : null}
+      {view.example ? <Caption data-part="example">{t("task.example", { example: exprText(view.example) })}</Caption> : null}
+      {summaryLine && !repeated ? (
+        <Text kind="body" as="p" data-part="summary">
+          {summaryLine}
+        </Text>
+      ) : null}
+    </>
+  );
+}
 
-  // the key that answered must be let go before "next" can take the focus, so that holding it down, or its repeat,
-  // can never press "next" as well and skip a step
-  useEffect(() => {
-    const release = (event: globalThis.KeyboardEvent) => {
-      if (event.key !== "Enter") return;
-      held.current = false;
-      if (waiting.current) {
-        waiting.current = false;
-        next.current?.focus();
-      }
-    };
-    window.addEventListener("keyup", release);
-    return () => window.removeEventListener("keyup", release);
-  }, []);
+export type StepFormProps = Pick<LessonPanelProps, "text" | "onSubmit" | "onHint" | "onNext"> & { view: StepView; autoFocus: boolean };
 
-  useEffect(() => {
-    if (!solved) return;
-    if (held.current) waiting.current = true;
-    else next.current?.focus();
-  }, [solved]);
-
-  // after a wrong answer or no number the typed text is selected, so the next try writes over it
-  useEffect(() => {
-    if (attempts > 0 && !solved) field.current?.select();
-  }, [attempts, solved]);
-
-  // on a phone the hint opens under the buttons, below the edge of the screen: it is brought into view when it opens,
-  // or the child presses the button and sees nothing happen
-  const hintBox = useRef<HTMLDivElement>(null);
-  const hinted = Boolean(view.hint);
-  useEffect(() => {
-    const box = hintBox.current;
-    if (hinted && box && typeof box.scrollIntoView === "function") box.scrollIntoView({ block: "nearest" });
-    // a new step starts from the top of the panel: the panel keeps the place the hint of the step before scrolled it to
-    if (!hinted) for (let up = box?.parentElement ?? null; up; up = up.parentElement) if (up.scrollTop > 0) up.scrollTop = 0;
-  }, [hinted]);
-
-  const answer = () => {
-    setAttempts((n) => n + 1);
-    onSubmit(value);
-  };
-
-  const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter") return;
-    event.preventDefault();
-    held.current = true;
-    if (!event.repeat) answer();
-  };
-
-  const feedback = view.feedback ? t(`task.feedback.${view.feedback}`) : "";
+/**
+ * the condition, the question, the buttons of the answers, the hint and what the child is told; one of these for each step. the one answer panel of a lesson: the page's panel
+ * (above) and the dialogue of the game (GameLesson) both show it, so a house built from the top view and one built at the sign of the village are asked and told alike
+ */
+export function StepForm({ view, text, autoFocus, onSubmit, onHint, onNext }: StepFormProps) {
+  const { t } = useTranslation();
+  // a slip of a known kind is told by the step's own words, which name the step where it went wrong; from the second slip the way to the hint is said after them
+  const slipWords = view.slip && (view.feedback === "almost" || view.feedback === "advice") ? text(view.slip.text) : "";
+  const feedback = slipWords ? (view.feedback === "advice" ? `${slipWords} ${t("task.feedback.advice")}` : slipWords) : view.feedback ? t(`task.feedback.${view.feedback}`) : "";
+  // while the hint has a level that is not open yet, the button opens the next one
+  const more = view.hint !== null && view.hint.level < view.hint.levels;
   return (
     <>
       {/* a condition of several lines is set as paragraphs, one to a line: the first may be a lead-in with no numbers */}
@@ -213,54 +191,32 @@ function StepForm({ view, text, autoFocus, onSubmit, onHint, onNext }: StepFormP
       <Heading level={2} data-part="question">
         {text(view.question)}
       </Heading>
-      <Input
-        ref={field}
-        name="answer"
-        value={value}
-        onChange={(event) => setValue(event.target.value)}
-        onKeyDown={onKey}
-        disabled={solved}
-        inputMode="numeric"
-        autoComplete="off"
+      {/* every answer is chosen, never typed (the owner, 23.12.2026: the keyboard of a phone breaks the page): the one answer panel, the castle's stories show it too */}
+      <AnswerPanel
+        choices={view.choices}
+        solved={view.phase === "solved"}
         autoFocus={autoFocus}
-        aria-label={t("task.answer")}
+        onChoose={onSubmit}
+        next={{ label: t("task.next"), onClick: onNext, data: { "data-task": "next" } }}
+        hintLabel={more ? t("task.hintMore") : t("task.hint")}
+        onHint={onHint}
+        feedback={feedback}
+        good={view.feedback === "right"}
+        hintLevel={view.hint?.level ?? 0}
+        hint={
+          view.hint ? (
+            <>
+              {/* every level opened so far, in order: each tells the next step of the way */}
+              {view.hint.lines.map((line, i) => (
+                <Text kind="body" as="p" key={i} data-level={i + 1}>
+                  {text(line)}
+                </Text>
+              ))}
+              {view.hint.dots.length ? <Dots>{dotsText(view.hint.dots)}</Dots> : null}
+            </>
+          ) : null
+        }
       />
-      <Actions>
-        {solved ? (
-          <Button
-            ref={next}
-            data-task="next"
-            onClick={onNext}
-            onKeyDown={(event) => {
-              if (event.repeat) event.preventDefault();
-            }}
-          >
-            {t("task.next")}
-          </Button>
-        ) : (
-          <>
-            <Button data-task="submit" onClick={answer}>
-              {t("task.submit")}
-            </Button>
-            <Button data-task="hint" variant="outline" onClick={onHint}>
-              {t("task.hint")}
-            </Button>
-          </>
-        )}
-      </Actions>
-      <Verdict good={view.feedback === "right" ? true : undefined} aria-live="polite">
-        {feedback}
-      </Verdict>
-      <div aria-live="polite" ref={hintBox}>
-        {view.hint ? (
-          <Panel tone="muted" data-part="hint">
-            <Text kind="body" as="p">
-              {text(view.hint.text)}
-            </Text>
-            {view.hint.dots.length ? <Dots>{dotsText(view.hint.dots)}</Dots> : null}
-          </Panel>
-        ) : null}
-      </div>
     </>
   );
 }

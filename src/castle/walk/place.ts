@@ -1,7 +1,7 @@
 import type { DoorId, PictureId, RoomId } from "../ids";
 import { recordRoom, solidsShown } from "../kit/builder";
 import { onFloorOf } from "../kit/check";
-import { cellsOf, takenNear, CELL, HIGH, LOW, type Cells } from "../kit/reach";
+import { cellsOf, drain, gapOf, takenNear, CELL, HIGH, LOW, SLICE_CELLS, type Cells, type Steps } from "../kit/reach";
 import type { CastleState, ChestSpot, Door, FindSpot, Layer, Layers, RoomData, RoomModule, Seat, SignSpot, Solid, Vec3 } from "../types";
 import { settingOf } from "../plan/setting";
 import { doorState, shutWays, signLeadsTo, type DoorState } from "./access";
@@ -63,7 +63,11 @@ export type Place = {
   grounds?: readonly Ground[];
   /** the doors of the houses of the village, opened and shut with the key of action (gates.ts); a place that has none leaves this out */
   gates?: readonly PlaceGate[];
+  /** the water one goes into (the river, the moat): 1 for each cell of it, whose floor is the bed or the depth one swims at, and the height of the top of the water. a place that has none leaves this out */
+  water?: Water;
 };
+
+export type Water = { cells: Uint8Array; top: number };
 
 /** the names of the grounds of the world outside; the ground that has none is the castle's */
 export const GROUND_NAMES = ["village", "sandbox", "river", "camp"] as const;
@@ -156,6 +160,12 @@ export function outOfDoorways(cells: Cells, doors: readonly DoorSpot[], s: Spawn
  * radius. the class this closes: the body of the hero in a solid above the band of the grid
  */
 export function closeLow(cells: Cells, solids: readonly Solid[], radius: number, from: number = HIGH, to: number = STOP_HEIGHT): void {
+  drain(closeLowSteps(cells, solids, radius, from, to));
+}
+
+/** `closeLow` in pieces (kit/reach.ts, `Steps`) */
+export function* closeLowSteps(cells: Cells, solids: readonly Solid[], radius: number, from: number = HIGH, to: number = STOP_HEIGHT): Steps<void> {
+  let done = 0;
   for (const s of solids) {
     const b = s.body;
     if (b.shape === "box" && b.step) continue;
@@ -164,11 +174,16 @@ export function closeLow(cells: Cells, solids: readonly Solid[], radius: number,
     const i1 = Math.min(cells.w - 1, Math.ceil((x1 + radius - cells.x0) / CELL));
     const j0 = Math.max(0, Math.floor((z0 - radius - cells.z0) / CELL));
     const j1 = Math.min(cells.h - 1, Math.ceil((z1 + radius - cells.z0) / CELL));
+    done += Math.max(0, (i1 - i0 + 1) * (j1 - j0 + 1));
+    if (done >= SLICE_CELLS) {
+      done = 0;
+      yield;
+    }
     for (let i = i0; i <= i1; i++) {
       for (let j = j0; j <= j1; j++) {
         const x = cells.x0 + (i + 1 / 2) * CELL;
         const z = cells.z0 + (j + 1 / 2) * CELL;
-        const d = b.shape === "box" ? Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)) : Math.max(0, Math.hypot(x - b.at[0], z - b.at[2]) - b.radius);
+        const d = b.shape === "box" ? gapOf(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)) : Math.max(0, Math.hypot(x - b.at[0], z - b.at[2]) - b.radius);
         if (d >= radius) continue;
         const n = j * cells.w + i;
         const ground = cells.floor[n];
@@ -190,13 +205,19 @@ const EDGE = 0.02;
 export type Heights = { perch: Float32Array; roof: Float32Array };
 
 export function heightsOf(cells: Cells, solids: readonly Solid[], radius: number, onFloor: (x: number, z: number) => boolean): Heights {
+  return drain(heightsSteps(cells, solids, radius, onFloor));
+}
+
+/** `heightsOf` in pieces (kit/reach.ts, `Steps`): the very same heights */
+export function* heightsSteps(cells: Cells, solids: readonly Solid[], radius: number, onFloor: (x: number, z: number) => boolean): Steps<Heights> {
   const size = cells.w * cells.h;
   const perch = new Float32Array(size);
   const roof = new Float32Array(size).fill(Infinity);
   const barred = new Uint8Array(size);
-  const over = (s: Solid, each: (n: number, lo: number, hi: number) => void): void => {
+  /** each cell within the radius of a solid is told to `each`; the answer is how many cells were looked at */
+  const over = (s: Solid, each: (n: number, lo: number, hi: number) => void): number => {
     const b = s.body;
-    if (b.shape === "box" && b.step) return;
+    if (b.shape === "box" && b.step) return 0;
     const [lo, hi, x0, x1, z0, z1] = b.shape === "box" ? [b.min[1], b.max[1], b.min[0], b.max[0], b.min[2], b.max[2]] : [b.at[1], b.at[1] + b.height, b.at[0] - b.radius, b.at[0] + b.radius, b.at[2] - b.radius, b.at[2] + b.radius];
     const i0 = Math.max(0, Math.floor((x0 - radius - cells.x0) / CELL));
     const i1 = Math.min(cells.w - 1, Math.ceil((x1 + radius - cells.x0) / CELL));
@@ -206,24 +227,32 @@ export function heightsOf(cells: Cells, solids: readonly Solid[], radius: number
       for (let j = j0; j <= j1; j++) {
         const x = cells.x0 + (i + 1 / 2) * CELL;
         const z = cells.z0 + (j + 1 / 2) * CELL;
-        const d = b.shape === "box" ? Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)) : Math.max(0, Math.hypot(x - b.at[0], z - b.at[2]) - b.radius);
+        const d = b.shape === "box" ? gapOf(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)) : Math.max(0, Math.hypot(x - b.at[0], z - b.at[2]) - b.radius);
         if (d < radius) each(j * cells.w + i, lo, hi);
       }
     }
+    return Math.max(0, (i1 - i0 + 1) * (j1 - j0 + 1));
   };
-  for (const s of solids) {
-    over(s, (n, lo, hi) => {
-      const ground = cells.floor[n];
-      if (hi > ground + LOW && hi <= ground + PERCH_MOST) perch[n] = Math.max(perch[n], hi);
-      else if (hi > ground + PERCH_MOST && lo < ground + PERCH_MOST) barred[n] = 1;
-      if (lo >= ground + STOP_HEIGHT) roof[n] = Math.min(roof[n], lo);
-    });
-  }
+  const first = (n: number, lo: number, hi: number): void => {
+    const ground = cells.floor[n];
+    if (hi > ground + LOW && hi <= ground + PERCH_MOST) perch[n] = Math.max(perch[n], hi);
+    else if (hi > ground + PERCH_MOST && lo < ground + PERCH_MOST) barred[n] = 1;
+    if (lo >= ground + STOP_HEIGHT) roof[n] = Math.min(roof[n], lo);
+  };
   // a perch needs room for the hero over it, and floor under the thing (nothing is stood on outside the place)
-  for (const s of solids) {
-    over(s, (n, lo, hi) => {
-      if (perch[n] > 0 && hi > perch[n] + EDGE && lo < perch[n] + STOP_HEIGHT) barred[n] = 1;
-    });
+  const second = (n: number, lo: number, hi: number): void => {
+    if (perch[n] > 0 && hi > perch[n] + EDGE && lo < perch[n] + STOP_HEIGHT) barred[n] = 1;
+  };
+  let done = 0;
+  for (const each of [first, second]) {
+    for (const s of solids) {
+      // a cell here is told through a call, some twice as long as a cell of the grid's own making: it counts twice
+      done += over(s, each) * 2;
+      if (done >= SLICE_CELLS) {
+        done = 0;
+        yield;
+      }
+    }
   }
   for (let n = 0; n < size; n++) {
     if (perch[n] > 0 && (barred[n] === 1 || !onFloor(centreX(cells, n), centreZ(cells, n)))) perch[n] = 0;

@@ -10,10 +10,10 @@ describe("The table of the sounds", () => {
     expect(new Set(SOUND_ROWS.map((r) => r.sound))).toEqual(new Set(Object.keys(SOUNDS)));
   });
 
-  it("gives a step four different sounds, by what is underfoot, and stone to a step that says nothing", () => {
-    expect(SURFACES).toEqual(["stone", "carpet", "wood", "grass"]);
+  it("gives a step five different sounds, by what is underfoot (the tiles of the village's paths a sound of their own), and stone to a step that says nothing", () => {
+    expect(SURFACES).toEqual(["stone", "carpet", "wood", "grass", "path"]);
     const steps = SURFACES.map((surface) => of({ type: "step", surface }));
-    expect(new Set(steps).size).toBe(4);
+    expect(new Set(steps).size).toBe(5);
     expect(of({ type: "step" })).toBe(of({ type: "step", surface: "stone" }));
     for (const name of steps) expect(SOUNDS[name as string].spread, name).toBeGreaterThan(0);
   });
@@ -29,6 +29,9 @@ describe("The table of the sounds", () => {
     expect(of({ type: "action", what: "picture" })).toBe("click");
     expect(of({ type: "menu.hover", id: "x" })).not.toBe(of({ type: "menu.press", id: "x" }));
     expect(of({ type: "opened", what: "x" })).toBe("opened");
+    // the atlas, a book: a rustle of a leaf, the cover opened and shut, each its own
+    const book = ["turn", "open", "close"].map((what) => of({ type: "menu.book", what }));
+    expect(book).toEqual(["book.turn", "book.open", "book.close"]);
     expect(of({ type: "state", from: "a", to: "b" })).toBeUndefined();
     expect(soundEvents()).toEqual(expect.arrayContaining(["step", "jump", "land", "door", "chest", "action", "menu.hover", "menu.press", "opened"]));
   });

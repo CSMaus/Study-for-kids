@@ -4,6 +4,10 @@ import en from "@/locales/en/common.json";
 import fr from "@/locales/fr/common.json";
 import ko from "@/locales/ko/common.json";
 import ru from "@/locales/ru/common.json";
+import enExample from "@/locales/en/example.json";
+import frExample from "@/locales/fr/example.json";
+import koExample from "@/locales/ko/example.json";
+import ruExample from "@/locales/ru/example.json";
 import { FALLBACK_LANGUAGE, startLanguage } from "@/lib/site";
 import { useStore } from "@/lib/store";
 
@@ -12,7 +16,13 @@ import { useStore } from "@/lib/store";
  * it, so a second language is a second json file: copy src/locales/ru, translate,
  * import it here, and add the language to LANGUAGES in lib/site.ts.
  */
-const resources = { en: { common: en }, ru: { common: ru }, ko: { common: ko }, fr: { common: fr } } as const;
+// the texts of the tab "Пример" of the sandbox are a file of their own in each language, read as "example." of the common catalogue
+const resources = {
+  en: { common: { ...en, example: enExample } },
+  ru: { common: { ...ru, example: ruExample } },
+  ko: { common: { ...ko, example: koExample } },
+  fr: { common: { ...fr, example: frExample } },
+} as const;
 
 void i18n.use(initReactI18next).init({
   resources,

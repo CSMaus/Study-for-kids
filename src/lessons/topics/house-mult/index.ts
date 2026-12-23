@@ -1,3 +1,3 @@
-export { houseA, houseB, houseFinale, houseGroup, houseParts, housePicture, houseSize, houseSpecOf, multiplicationHouses } from "./lesson";
-export { FLOOR_LAYER, GARDEN_KINDS, MATERIALS, PART_KINDS, PLANS, Z_BACK, builtOf, examplesOf, floorOf, frontOf, isGarden, kindsBefore, partOf, roofLayer, sizeOf, yardFor } from "./plans";
-export type { Axis, Example, PartKind, PartOf, Plan, Which } from "./plans";
+export { ART, TASK_SETS, houseA, houseB, houseFinale, houseGroup, houseParts, housePicture, houseSize, houseSpecOf, multiplicationHouses } from "./lesson";
+export { DEFAULT_GARDENS, FAMILY, FRONT_ROW, FRONT_ROWS, GARDEN_ROWS, GARDEN_SIZES, KIND_IDS, LAST_PIECE, partOfKind, PART_KINDS, ROOF_ROWS, ROW, SMALL_ROWS, SMALL_SIZES, WALL_ROWS, chainsOf, frontRows, gardenRows, roofRows, smallRows, wallRows } from "./plans";
+export type { Family, PartKind, Which } from "./plans";

@@ -40,6 +40,15 @@
   text-shadow: 0 0 10px var(--g-glow-soft, rgba(246, 193, 220, 0.4));
 }
 
+/* the same hint over a whole page (data-cover="page"): fixed to the screen over everything of the page; where it stands, a hint over the walk under it is not drawn twice */
+[data-slot="game-menu"][data-part="turn"][data-cover="page"] {
+  position: fixed;
+  z-index: 1000;
+}
+:root:has([data-slot="game-menu"][data-part="turn"][data-cover="page"]) [data-slot="game-menu"][data-part="turn"]:not([data-cover="page"]) {
+  display: none;
+}
+
 /* the phone stands, leans onto its side, stays there a moment and stands again */
 @keyframes game-turn-lean {
   0%, 20% { transform: rotate(0deg); }

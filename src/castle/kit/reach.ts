@@ -25,6 +25,12 @@ export const STEP_MOST = 0.5;
  */
 export type Cells = { x0: number; z0: number; w: number; h: number; taken: Uint8Array; floor: Float32Array; deck: Float32Array; deckTaken: Uint8Array };
 
+/**
+ * the distance from a point to a box on the ground, from how far the point is outside the box along each side (0 when it is within the box's span on that side). it is the same number
+ * `Math.hypot` gives, without its slow call where one side is 0, as it is for most cells near a block: the grid of the world counts it a few hundred thousand times when the walk begins
+ */
+export const gapOf = (dx: number, dz: number): number => (dx === 0 ? dz : dz === 0 ? dx : Math.hypot(dx, dz));
+
 /** the box a step fills, or null when the solid is no step */
 function stepBox(s: Solid): { x0: number; x1: number; z0: number; z1: number; top: number; deck: boolean } | null {
   const b = s.body;
@@ -49,11 +55,35 @@ export function floorHeight(solids: readonly Solid[], x: number, z: number): num
  * a step is no obstacle: it raises the floor of the cells it covers, and a solid stops the walker when it is between 0.3 and 1.8 above the floor of the cell
  */
 export function cellsOf(half: readonly [number, number], solids: readonly Solid[], radius: number, onFloor: (x: number, z: number) => boolean, middle: readonly [number, number] = [0, 0]): Cells {
+  return drain(cellsSteps(half, solids, radius, onFloor, middle));
+}
+
+/**
+ * a long making in pieces: a generator that stops (`yield`) after each piece of about `SLICE_CELLS` cells, so whoever makes it may give the page its frames between the pieces (the grid of
+ * the world, a hundred thousand cells and more, held the start of the walk a fifth of a second in one step). `drain` makes it to its end at once, as the checks and the rooms do
+ */
+export type Steps<T> = Generator<void, T, void>;
+export const SLICE_CELLS = 20000;
+
+export function drain<T>(steps: Steps<T>): T {
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+/** `cellsOf` in pieces (`Steps`): the very same grid */
+export function* cellsSteps(half: readonly [number, number], solids: readonly Solid[], radius: number, onFloor: (x: number, z: number) => boolean, middle: readonly [number, number] = [0, 0]): Steps<Cells> {
   const w = Math.ceil((half[0] * 2) / CELL);
   const h = Math.ceil((half[1] * 2) / CELL);
   const cells: Cells = { x0: middle[0] - half[0], z0: middle[1] - half[1], w, h, taken: new Uint8Array(w * h), floor: new Float32Array(w * h), deck: new Float32Array(w * h), deckTaken: new Uint8Array(w * h) };
+  let done = 0;
   for (let i = 0; i < w; i++) {
     for (let j = 0; j < h; j++) if (!onFloor(cells.x0 + (i + 0.5) * CELL, cells.z0 + (j + 0.5) * CELL)) cells.taken[j * w + i] = 1;
+    done += h;
+    if (done >= SLICE_CELLS) {
+      done = 0;
+      yield;
+    }
   }
   for (const s of solids) {
     const f = stepBox(s);
@@ -62,6 +92,11 @@ export function cellsOf(half: readonly [number, number], solids: readonly Solid[
     const i1 = Math.min(w - 1, Math.ceil((f.x1 - cells.x0) / CELL));
     const j0 = Math.max(0, Math.floor((f.z0 - cells.z0) / CELL));
     const j1 = Math.min(h - 1, Math.ceil((f.z1 - cells.z0) / CELL));
+    done += Math.max(0, (i1 - i0 + 1) * (j1 - j0 + 1));
+    if (done >= SLICE_CELLS) {
+      done = 0;
+      yield;
+    }
     for (let i = i0; i <= i1; i++) {
       for (let j = j0; j <= j1; j++) {
         const x = cells.x0 + (i + 0.5) * CELL;
@@ -81,11 +116,16 @@ export function cellsOf(half: readonly [number, number], solids: readonly Solid[
     const i1 = Math.min(w - 1, Math.ceil((x1 + reach - cells.x0) / CELL));
     const j0 = Math.max(0, Math.floor((z0 - reach - cells.z0) / CELL));
     const j1 = Math.min(h - 1, Math.ceil((z1 + reach - cells.z0) / CELL));
+    done += Math.max(0, (i1 - i0 + 1) * (j1 - j0 + 1));
+    if (done >= SLICE_CELLS) {
+      done = 0;
+      yield;
+    }
     for (let i = i0; i <= i1; i++) {
       for (let j = j0; j <= j1; j++) {
         const x = cells.x0 + (i + 0.5) * CELL;
         const z = cells.z0 + (j + 0.5) * CELL;
-        const d = b.shape === "box" ? Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)) : Math.max(0, Math.hypot(x - b.at[0], z - b.at[2]) - r);
+        const d = b.shape === "box" ? gapOf(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)) : Math.max(0, Math.hypot(x - b.at[0], z - b.at[2]) - r);
         const ground = cells.floor[j * w + i];
         if (d < reach && hi > ground + LOW && lo < ground + HIGH) cells.taken[j * w + i] = 1;
         const top = cells.deck[j * w + i];

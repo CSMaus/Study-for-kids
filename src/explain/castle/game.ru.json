@@ -176,6 +176,7 @@
     "sign.castle": "Табличка замка",
     "sign.castle.prompt": "Строить замок",
     "sign.house.prompt": "Строить домик",
+    "sign.house.again.prompt": "Перестроить домик",
     "sign.house.done": "Этот домик уже построен. Ночью рядом с ним сидит котик.",
     "sign.house.rebuild": "Построить заново",
     "sign.back": "Вернуться в мир",

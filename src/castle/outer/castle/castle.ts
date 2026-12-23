@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { instancesMoved } from "@/world/bounds";
+import { GRASS as GRASS_WORLD, type GrassGround } from "@/world/grass";
 import type { Guest, Rect, Tick } from "@/world/guest";
 import { cellsOf, mergeBoxes, neighbourTable, underFloor, type Laid } from "@/world/merge";
 import { GROUND_TOP } from "@/world/vocabulary";
@@ -7,7 +9,7 @@ import * as P from "../palette";
 import { castleOf, type Castle } from "./assemble";
 import type { Blade } from "./build-court";
 import { createWater } from "../water";
-import { FLAG, FOOTPRINTS, GRASS, GROW_SECONDS, GROW_SPREAD, MOAT_WATER, NIGHT_LIGHTS, PART_IDS, SMOKE, growSeconds, type PartId } from "./data";
+import { FLAG, FOOTPRINTS, GRASS, GROW_SECONDS, GROW_SPREAD, MOAT_WATER, NIGHT_LIGHTS, PART_IDS, SMOKE, TY, growSeconds, type PartId } from "./data";
 import { focusOf, type Focus } from "./focus";
 import { FLAT, createMaterials, type Materials } from "./materials";
 import type { MatId, Piece } from "./plan";
@@ -35,6 +37,10 @@ const MOAT_PART: PartId = "moat";
 const GRASS_VISIBLE = GRASS.seen + GRASS.x / 2;
 /** the three torches and the greenhouse's lamp shine this much more than the prototype's intensities say: three.js now counts a light in its own units, and the prototype's wash of warm light on the front by night is the picture (sheet "night-front") */
 const NIGHT_LIGHT_GAIN = 12;
+/** a piece narrower than this both ways (a stem, a flower, a post of a lamp) keeps no ground from the world's grass: the grass grows round it */
+const GRASS_THIN = 0.3;
+/** a piece whose foot is lower than the top of the terrace covers the ground under it from the world's grass: the terrace's blocks stand on its edge a block above the ground, the bridge's planks lie over it */
+const GRASS_UNDER = TY;
 const FLAG_POLE = { height: 3, thick: 0.14, flag: [2.2, 1.1, 0.1], rise: 2.4, reach: 1.15, small: [0.9, 0.6, 0.1], smallReach: 2.6 } as const;
 
 /** a block of a part: the instanced mesh it rises in while its part grows (none when the part stands whole or is not built), and where its foot is in the rise of its part (0 to 1) */
@@ -158,14 +164,18 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
       const slots = part.slots.filter((s) => batchOf(s.piece) === id);
       if (slots.length === 0) continue;
       const mesh = new THREE.InstancedMesh(BOX, materials.get(id), slots.length);
-      mesh.frustumCulled = false;
       if (materials.transparent.includes(id)) mesh.renderOrder = 2;
       slots.forEach((s, index) => {
         s.mesh = mesh;
         s.index = index;
         const c = boxes[pieceIndex.get(s.piece) as number].colour;
         if (c) mesh.setColorAt(index, tint.copy(c));
+        place(s, 1);
       });
+      // a block rises from its foot to its whole height, so the part laid whole holds it at every step of the rise: the bounds the batch is culled by are counted once from the whole part, and
+      // stay while it grows. no block goes out of the picture while it rises, and nothing is counted again in a frame
+      mesh.computeBoundingSphere();
+      mesh.computeBoundingBox();
       part.meshes.push(mesh);
       root.add(mesh);
     }
@@ -196,7 +206,6 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
   const flagCount = plan.flags.length;
   const puffCount = SMOKE.puffs * Math.max(1, plan.smoke.length);
   const movers = new THREE.InstancedMesh(BOX, flagMaterial, flagCount * 3 + puffCount);
-  movers.frustumCulled = false;
   root.add(movers);
   const POLES = 0;
   const CLOTHS = flagCount;
@@ -228,7 +237,7 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
       put(CLOTHS, FLAG_POLE.reach, FLAG_POLE.rise, FLAG_POLE.flag);
       put(TAILS, FLAG_POLE.smallReach, FLAG_POLE.rise, FLAG_POLE.small);
     });
-    movers.instanceMatrix.needsUpdate = true;
+    instancesMoved(movers);
   };
   if (movers.instanceColor) movers.instanceColor.needsUpdate = true;
 
@@ -247,7 +256,7 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
         movers.setMatrixAt(i++, m4);
       }
     }
-    movers.instanceMatrix.needsUpdate = true;
+    instancesMoved(movers);
   };
 
   /* ---------- the grass: one batch of blades for the court and one for the ground round the castle, each drawn only when the camera is near ---------- */
@@ -255,7 +264,6 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
   owned.push(bladeMaterial);
   const grassOf = (list: readonly Blade[], part: PartId): { lod: THREE.LOD; part: PartId } => {
     const mesh = new THREE.InstancedMesh(BOX, bladeMaterial, Math.max(1, list.length));
-    mesh.frustumCulled = false;
     const euler = new THREE.Euler();
     const colour = new THREE.Color();
     list.forEach((b, i) => {
@@ -276,7 +284,9 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
     root.add(lod);
     return { lod, part };
   };
-  const grass = [grassOf(castle.blades.slice(0, GRASS.court), "yard"), grassOf(castle.blades.slice(GRASS.court), "moat")];
+  // the blades round the castle on the ground (`castle.blades` after the court's) are the world's grass now (world/grass.ts), which grows on the site's lawn up to what the castle lays
+  // down (`grassGround` below); the court's lawn stands on the terrace and keeps its own
+  const grass = [grassOf(castle.blades.slice(0, GRASS.court), "yard")];
 
   /* ---------- the lights of the night: the torches and the greenhouse's lamp, at most four ---------- */
   const lamps = plan.lights.slice(0, NIGHT_LIGHTS).map((l) => {
@@ -314,12 +324,33 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
   const footprints = (): readonly Rect[] => ground;
   const focus = focusOf(plan);
 
+  /* the ground each part lays down, where the world's grass does not grow (world/grass.ts): its pieces whose foot is on the ground or under it, a thin stem or a flower left out, and the moat's water */
+  const inWorld = (x0: number, x1: number, z0: number, z1: number): Rect => ({ x0: CASTLE_AT.x + x0 - GRASS_WORLD.margin, x1: CASTLE_AT.x + x1 + GRASS_WORLD.margin, z0: CASTLE_AT.z + z0 - GRASS_WORLD.margin, z1: CASTLE_AT.z + z1 + GRASS_WORLD.margin });
+  const laysDown = new Map<PartId, Rect[]>();
+  for (const p of plan.pieces) {
+    if (p.at[1] >= GRASS_UNDER || (p.size[0] < GRASS_THIN && p.size[2] < GRASS_THIN)) continue;
+    const list = laysDown.get(p.part) ?? [];
+    list.push(inWorld(p.at[0] - p.size[0] / 2, p.at[0] + p.size[0] / 2, p.at[2] - p.size[2] / 2, p.at[2] + p.size[2] / 2));
+    laysDown.set(p.part, list);
+  }
+  const moatGround = MOAT_WATER.map((r) => inWorld(r.x0, r.x1, r.z0, r.z1));
+  let grassGround: GrassGround = { lawns: [], bare: [] };
+  const followGround = () => {
+    const bare = PART_IDS.filter((id) => (parts.get(id) as Built).built).flatMap((id) => laysDown.get(id) ?? []);
+    const moated = (parts.get(MOAT_PART) as Built).built;
+    const next = moated ? [...bare, ...moatGround] : bare;
+    // the same ground is the same object, so the world does not make its picture of the grass again
+    if (next.length !== grassGround.bare.length || next.some((r, i) => r !== grassGround.bare[i])) grassGround = { lawns: [], bare: next };
+  };
+  followGround();
+
   const guest: OuterCastle = {
     id: "castle-outer",
     object: root,
     get footprints() {
       return footprints();
     },
+    grass: () => grassGround,
     setBuilt(list, animate = false) {
       for (const id of PART_IDS) {
         const part = parts.get(id) as Built;
@@ -340,6 +371,7 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
       refresh();
       flood();
       shine();
+      followGround();
     },
     built: () => PART_IDS.filter((id) => (parts.get(id) as Built).built),
     growing: () => growingList()[0] ?? null,

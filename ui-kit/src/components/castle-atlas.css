@@ -1,0 +1,468 @@
+/* the atlas of the castle (castle-atlas.tsx): a thick book bound in leather over the whole window, its two pages side by side on a wide screen, one page on a phone held sideways.
+   the art of the pages is its own markup (castle-atlas/day.ts, night.ts); the turning leaf is castle-atlas/book.ts. here are the book (its cover, the edges of its leaves, its tabs,
+   its spine), the leaf's light and shade, the fog, the veil, the parts that are pressed and the small button that opens it in a panel. the paints of the book come from its palette
+   (castle-atlas/palette.ts) as properties set on it. */
+
+[data-slot="castle-atlas"] {
+  --atlas-font: var(--g-font, "Cormorant Garamond", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif);
+  font-family: var(--atlas-font);
+}
+[data-slot="castle-atlas"] [data-part="toggle"] {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border: 2px solid var(--border, #47365c);
+  background: var(--card, #f6ead0);
+  color: var(--card-foreground, #47365c);
+  font: 600 15px var(--atlas-font);
+  cursor: pointer;
+}
+[data-slot="castle-atlas"] [data-part="toggle"]:focus-visible { outline: 2px solid var(--ring, #e07a98); outline-offset: 2px; }
+[data-slot="castle-atlas"] [data-part="notice"] { font-size: 14px; }
+[data-slot="castle-atlas"] [data-part="notice"][hidden] { display: none; }
+[data-slot="castle-atlas"][data-open="true"] [data-part="notice"] {
+  position: fixed;
+  z-index: 92;
+  left: 50%;
+  top: 10px;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 6px;
+  background: rgba(16, 13, 40, 0.86);
+  color: #fbefd6;
+  pointer-events: none;
+}
+
+[data-slot="castle-atlas"] [data-part="atlas"] {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+}
+[data-slot="castle-atlas"] [data-part="veil"] {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 45%, rgba(30, 27, 72, 0.35), rgba(8, 6, 24, 0.88));
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+[data-slot="castle-atlas"][data-phase="opening"] [data-part="veil"] { animation: castle-atlas-in 260ms ease-out both; }
+[data-slot="castle-atlas"][data-phase="closing"] [data-part="veil"] { animation: castle-atlas-in 260ms ease-in 820ms reverse both; }
+@keyframes castle-atlas-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ---------------------------------------------------------------- the book: its box is the pages; the cover, the edges of the leaves and the tabs lie round them */
+
+[data-slot="castle-atlas"] [data-part="book"] {
+  position: relative;
+  width: var(--book-w);
+  height: var(--book-h);
+  perspective: 2600px;
+}
+/* the cover: leather a little larger than the leaves, with a stitched line round it, the spine down its middle, and the shadow of the book on the table */
+[data-slot="castle-atlas"] [data-part="cover"] {
+  position: absolute;
+  inset: calc(-1 * (var(--book-pad) + var(--book-edge)));
+  border-radius: 12px;
+  background:
+    radial-gradient(ellipse at 28% 18%, color-mix(in srgb, var(--leather-light) 70%, transparent), transparent 55%),
+    radial-gradient(ellipse at 75% 90%, color-mix(in srgb, var(--leather-dark) 60%, transparent), transparent 60%),
+    var(--leather);
+  box-shadow:
+    0 34px 60px -14px color-mix(in srgb, var(--shadow) 75%, transparent),
+    0 10px 22px -6px color-mix(in srgb, var(--shadow) 55%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--leather-light) 60%, transparent),
+    inset 0 0 18px color-mix(in srgb, var(--leather-dark) 80%, transparent);
+}
+[data-slot="castle-atlas"] [data-part="cover"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(90deg, transparent 46.5%, color-mix(in srgb, var(--leather-dark) 85%, transparent) 50%, transparent 53.5%);
+}
+[data-slot="castle-atlas"] [data-part="atlas"][data-phone] [data-part="cover"]::before {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--leather-dark) 80%, transparent), transparent 3%);
+}
+[data-slot="castle-atlas"] [data-part="cover"]::after {
+  content: "";
+  position: absolute;
+  inset: calc(var(--book-pad) * 0.32);
+  border: 1.5px dashed color-mix(in srgb, var(--stitch) 75%, transparent);
+  border-radius: 8px;
+}
+/* the edges of the leaves: many thin lines beside the page, thicker on the side where more leaves lie */
+[data-slot="castle-atlas"] [data-part="edges"] {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  background:
+    repeating-linear-gradient(90deg, var(--edge) 0 1.3px, var(--edge-line) 1.3px 1.8px),
+    var(--edge);
+  box-shadow: 0 0 2px color-mix(in srgb, var(--shadow) 40%, transparent);
+  transition: width 420ms ease, left 420ms ease, right 420ms ease;
+}
+[data-slot="castle-atlas"] [data-part="edges"][data-side="left"] { left: calc(-1 * var(--edge-left)); width: var(--edge-left); border-radius: 3px 0 0 3px; }
+[data-slot="castle-atlas"] [data-part="edges"][data-side="right"] { right: calc(-1 * var(--edge-right)); width: var(--edge-right); border-radius: 0 3px 3px 0; }
+
+/* the tabs of the sections: leather tabs glued to the leaves, sticking out of the edge; a section behind the page shown has its tab on the left, one ahead on the right */
+[data-slot="castle-atlas"] [data-part="tabs"] { position: absolute; inset: 0; pointer-events: none; }
+[data-slot="castle-atlas"] [data-tab] {
+  --tab-len: 116px;
+  --tab-gap: 10px;
+  --tab-top: 54px;
+  position: absolute;
+  top: calc(var(--tab-top) + var(--tab-at) * (var(--tab-len) + var(--tab-gap)));
+  height: var(--tab-len);
+  width: calc(var(--book-pad) + var(--book-edge) + var(--book-tab));
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  pointer-events: auto;
+  cursor: pointer;
+  color: var(--tab-text);
+  background:
+    linear-gradient(90deg, color-mix(in srgb, white 22%, transparent), transparent 40%, color-mix(in srgb, black 22%, transparent)),
+    var(--tab);
+  box-shadow: 0 3px 6px -2px color-mix(in srgb, var(--shadow) 60%, transparent), inset 0 0 0 1px color-mix(in srgb, black 18%, transparent);
+  font: 700 15px var(--atlas-font);
+  letter-spacing: 0.06em;
+  transition: transform 220ms ease, filter 160ms ease, left 0ms, right 0ms;
+  z-index: 0;
+}
+[data-slot="castle-atlas"] [data-tab] span {
+  writing-mode: vertical-rl;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-height: calc(var(--tab-len) - 14px);
+  text-shadow: 0 1px 1px color-mix(in srgb, black 35%, transparent);
+}
+[data-slot="castle-atlas"] [data-tab][data-side="right"] { left: calc(100% - 2px); border-radius: 0 10px 10px 0; padding-left: calc(var(--book-pad) + var(--book-edge) - 2px); }
+[data-slot="castle-atlas"] [data-tab][data-side="left"] { right: calc(100% - 2px); border-radius: 10px 0 0 10px; padding-right: calc(var(--book-pad) + var(--book-edge) - 2px); }
+[data-slot="castle-atlas"] [data-tab][data-side="left"] span { transform: rotate(180deg); }
+[data-slot="castle-atlas"] [data-tab][data-side="right"]:hover { transform: translateX(4px); filter: brightness(1.08); }
+[data-slot="castle-atlas"] [data-tab][data-side="left"]:hover { transform: translateX(-4px); filter: brightness(1.08); }
+[data-slot="castle-atlas"] [data-tab][data-here] { filter: brightness(1.12) saturate(1.1); }
+[data-slot="castle-atlas"] [data-tab][data-here][data-side="left"] { transform: translateX(-5px); }
+[data-slot="castle-atlas"] [data-tab]:focus-visible { outline: 2px solid #e07a98; outline-offset: 2px; }
+
+/* the pages: the spreads lie one on another; those not shown are built and laid out, but unseen */
+[data-slot="castle-atlas"] [data-part="pages"] {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  z-index: 1;
+}
+[data-slot="castle-atlas"] [data-part="spread"] { grid-area: 1 / 1; display: flex; width: 100%; height: 100%; min-width: 0; }
+[data-slot="castle-atlas"] [data-part="spread"][data-asleep] { visibility: hidden; }
+[data-slot="castle-atlas"] [data-part="sheet"] { position: relative; flex: 1 1 0; min-width: 0; height: 100%; }
+[data-slot="castle-atlas"] [data-part="page"] { display: block; width: 100%; height: 100%; }
+[data-slot="castle-atlas"] [data-part="overlay"] { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; will-change: transform; }
+/* while a leaf turns, the spread under it and the spread it turns from are both seen; the one turning is in a layer of its own, so its clip is moved without drawing it again */
+[data-slot="castle-atlas"] [data-part="pages"][data-turning] { cursor: grabbing; }
+[data-slot="castle-atlas"] [data-part="pages"][data-turning] [data-part="overlay"] { pointer-events: none; }
+[data-slot="castle-atlas"] [data-part="spread"][data-turn] { visibility: visible; }
+[data-slot="castle-atlas"] [data-part="spread"][data-turn="under"] { z-index: 1; }
+[data-slot="castle-atlas"] [data-part="spread"][data-turn="front"] { z-index: 2; will-change: transform; }
+/* the paper's grain over all the pages, and the shade of the spine down the middle of a spread */
+[data-slot="castle-atlas"] [data-part="grain"] {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+  opacity: 0.09;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.2  0 0 0 0 0.15  0 0 0 0 0.1  0 0 0 1.4 -0.35'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>");
+}
+[data-slot="castle-atlas"][data-look="night"] [data-part="grain"] { opacity: 0.12; mix-blend-mode: screen; filter: invert(1); }
+[data-slot="castle-atlas"] [data-part="gutter"] {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 14%;
+  transform: translateX(-50%);
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--gutter) 10%, transparent) 30%,
+    color-mix(in srgb, var(--gutter) 34%, transparent) 48.5%,
+    color-mix(in srgb, var(--gutter) 46%, transparent) 50%,
+    color-mix(in srgb, var(--gutter) 34%, transparent) 51.5%,
+    color-mix(in srgb, var(--gutter) 10%, transparent) 70%,
+    transparent
+  );
+}
+[data-slot="castle-atlas"] [data-part="atlas"][data-phone] [data-part="pages"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 26px;
+  z-index: 3;
+  pointer-events: none;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--gutter) 38%, transparent), transparent);
+}
+
+/* the corners that are taken to turn a leaf: a small dog-ear, which lifts a little now and then and more under the pointer */
+[data-slot="castle-atlas"] [data-part="grip"] {
+  --grip: 34px;
+  position: absolute;
+  bottom: 0;
+  width: var(--grip);
+  height: var(--grip);
+  z-index: 5;
+  pointer-events: none;
+  filter: drop-shadow(-2px -2px 2px color-mix(in srgb, var(--shadow) 30%, transparent));
+  transition: width 180ms ease, height 180ms ease;
+  animation: castle-atlas-peek 6s ease-in-out 2.4s infinite;
+}
+[data-slot="castle-atlas"] [data-part="grip"][data-side="next"] {
+  right: 0;
+  background:
+    linear-gradient(to top left, color-mix(in srgb, var(--shadow) 40%, var(--edge)) 0 50%, transparent 50%),
+    linear-gradient(to bottom right, var(--back) 15%, color-mix(in srgb, white 35%, var(--back)) 49%, color-mix(in srgb, var(--shadow) 30%, var(--back)) 50%, transparent 50%);
+}
+[data-slot="castle-atlas"] [data-part="grip"][data-side="prev"] {
+  left: 0;
+  background:
+    linear-gradient(to top right, color-mix(in srgb, var(--shadow) 40%, var(--edge)) 0 50%, transparent 50%),
+    linear-gradient(to bottom left, var(--back) 15%, color-mix(in srgb, white 35%, var(--back)) 49%, color-mix(in srgb, var(--shadow) 30%, var(--back)) 50%, transparent 50%);
+}
+[data-slot="castle-atlas"] [data-part="pages"]:hover [data-part="grip"] { --grip: 44px; }
+[data-slot="castle-atlas"] [data-part="pages"][data-turning] [data-part="grip"] { visibility: hidden; }
+@keyframes castle-atlas-peek {
+  0%, 84%, 100% { width: var(--grip); height: var(--grip); }
+  90% { width: calc(var(--grip) + 16px); height: calc(var(--grip) + 16px); }
+}
+
+/* ---------------------------------------------------------------- the turning leaf (book.ts): the back of the leaf, the shade on the page under it, the light and shade of its bend */
+
+[data-slot="castle-atlas"] [data-part="turning"] { position: absolute; inset: 0; z-index: 4; pointer-events: none; }
+[data-slot="castle-atlas"] [data-part="leaf-clip"] { position: absolute; inset: 0; }
+[data-slot="castle-atlas"] [data-part="leaf-back"] { position: absolute; left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 0; will-change: transform; }
+[data-slot="castle-atlas"] [data-part="leaf-back"] > [data-part="spread"] { position: absolute; inset: 0; visibility: visible; }
+[data-slot="castle-atlas"] [data-part="leaf-paper"] {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(90deg, color-mix(in srgb, var(--shadow) 14%, transparent), transparent 12%, transparent 88%, color-mix(in srgb, var(--shadow) 10%, transparent)),
+    var(--back);
+}
+[data-slot="castle-atlas"] [data-part="leaf-shade"],
+[data-slot="castle-atlas"] [data-part="leaf-bend"] { position: absolute; transform-origin: 0 50%; will-change: transform, opacity; }
+[data-slot="castle-atlas"] [data-part="leaf-shade"] { background: linear-gradient(90deg, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0.16) 32%, rgba(0, 0, 0, 0)); }
+[data-slot="castle-atlas"] [data-part="leaf-bend"] {
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.26) 0, rgba(255, 255, 255, 0.32) 8%, rgba(255, 255, 255, 0.1) 26%, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.12) 100%);
+}
+[data-slot="castle-atlas"][data-look="night"] [data-part="leaf-bend"] {
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.4) 0, rgba(190, 180, 255, 0.24) 8%, rgba(190, 180, 255, 0.06) 26%, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.2) 100%);
+}
+[data-slot="castle-atlas"] [data-part="leaf-cast"] { position: absolute; top: 0; bottom: 0; }
+
+/* ---------------------------------------------------------------- the cover opening and shutting: the closed book is its right half; the cover turns at the spine */
+
+[data-slot="castle-atlas"] [data-part="lid"] {
+  position: absolute;
+  top: calc(-1 * (var(--book-pad) + var(--book-edge)));
+  bottom: calc(-1 * (var(--book-pad) + var(--book-edge)));
+  left: 50%;
+  right: calc(-1 * (var(--book-pad) + var(--book-edge)));
+  transform-origin: 0 50%;
+  transform-style: preserve-3d;
+  z-index: 6;
+  pointer-events: none;
+}
+[data-slot="castle-atlas"] [data-part="atlas"][data-phone] [data-part="lid"] { left: calc(-1 * (var(--book-pad) + var(--book-edge))); }
+[data-slot="castle-atlas"] [data-part="lid-front"],
+[data-slot="castle-atlas"] [data-part="lid-back"] {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: 4px 12px 12px 4px;
+  overflow: hidden;
+}
+[data-slot="castle-atlas"] [data-part="lid-front"] {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 22px;
+  background:
+    radial-gradient(ellipse at 35% 25%, color-mix(in srgb, var(--leather-light) 75%, transparent), transparent 60%),
+    radial-gradient(ellipse at 70% 85%, color-mix(in srgb, var(--leather-dark) 70%, transparent), transparent 65%),
+    linear-gradient(90deg, color-mix(in srgb, var(--leather-dark) 90%, transparent), transparent 6%),
+    var(--leather);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--leather-light) 60%, transparent), inset 0 0 26px color-mix(in srgb, var(--leather-dark) 85%, transparent);
+}
+[data-slot="castle-atlas"] [data-part="lid-frame"] {
+  position: absolute;
+  inset: 16px 16px 16px 26px;
+  border: 2px solid var(--gilt);
+  border-radius: 6px;
+  box-shadow: 0 0 0 4px transparent, 0 0 0 5px color-mix(in srgb, var(--gilt) 55%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--leather-dark) 70%, transparent);
+}
+[data-slot="castle-atlas"] [data-part="lid-frame"]::after {
+  content: "";
+  position: absolute;
+  inset: -12px;
+  border: 1.5px dashed color-mix(in srgb, var(--stitch) 70%, transparent);
+  border-radius: 10px;
+}
+[data-slot="castle-atlas"] [data-part="lid-rose"] { width: min(38%, 180px); fill: var(--gilt); stroke: var(--gilt); filter: drop-shadow(0 1px 0 color-mix(in srgb, var(--leather-dark) 90%, transparent)) drop-shadow(0 -1px 0 color-mix(in srgb, var(--leather-light) 80%, transparent)); }
+[data-slot="castle-atlas"] [data-part="lid-title"] {
+  max-width: 80%;
+  text-align: center;
+  color: var(--gilt);
+  font: 700 clamp(22px, 4.2vh, 40px) var(--atlas-font);
+  letter-spacing: 0.08em;
+  text-shadow: 0 1px 0 color-mix(in srgb, var(--leather-dark) 90%, transparent), 0 -1px 0 color-mix(in srgb, var(--leather-light) 80%, transparent);
+}
+[data-slot="castle-atlas"] [data-part="lid-back"] { transform: rotateY(180deg); background: var(--leather); border-radius: 12px 4px 4px 12px; }
+[data-slot="castle-atlas"] [data-part="lid-back"] > [data-part="spread"] {
+  position: absolute;
+  top: calc(var(--book-pad) + var(--book-edge));
+  left: calc(var(--book-pad) + var(--book-edge));
+  width: var(--book-w);
+  height: var(--book-h);
+  visibility: visible;
+}
+/* while the cover moves on a wide screen, only the right half of the book is there: the left page rides on the back of the cover */
+[data-slot="castle-atlas"]:is([data-phase="opening"], [data-phase="closing"]) [data-part="atlas"]:not([data-phone]) [data-part="pages"],
+[data-slot="castle-atlas"]:is([data-phase="opening"], [data-phase="closing"]) [data-part="atlas"]:not([data-phone]) [data-part="cover"] { clip-path: inset(-60px -60px -60px 50%); }
+[data-slot="castle-atlas"]:is([data-phase="opening"], [data-phase="closing"]) [data-part="atlas"]:not([data-phone]) [data-part="edges"][data-side="left"],
+[data-slot="castle-atlas"]:is([data-phase="opening"], [data-phase="closing"]) [data-part="atlas"]:not([data-phone]) [data-tab][data-side="left"] { visibility: hidden; }
+[data-slot="castle-atlas"]:is([data-phase="opening"], [data-phase="closing"]) [data-part="pages"] { pointer-events: none; }
+
+/* ---------------------------------------------------------------- the fog over what is not explored (fog.ts): a still body and a band of puffs drifting through it */
+
+[data-slot="castle-atlas"] [data-part="fog"] { position: absolute; pointer-events: none; overflow: hidden; }
+[data-slot="castle-atlas"] [data-part="fog-body"] { position: absolute; inset: 0; background-size: 100% 100%; }
+[data-slot="castle-atlas"] [data-part="fog-drift"] { position: absolute; inset: 0; mask-size: 100% 100%; -webkit-mask-size: 100% 100%; overflow: hidden; }
+[data-slot="castle-atlas"] [data-part="fog-band"] {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 200%;
+  background-size: 50% 100%;
+  background-repeat: repeat-x;
+  will-change: transform;
+  animation: castle-atlas-drift 90s linear infinite;
+}
+@keyframes castle-atlas-drift {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+/* the parts that are pressed lie over the art and show nothing of their own but a ring when the keyboard is on them */
+[data-slot="castle-atlas"] [data-part="rooms"] path,
+[data-slot="castle-atlas"] [data-part="hot"] rect { fill: transparent; stroke: none; }
+[data-slot="castle-atlas"] [data-part="rooms"] [role="button"] { cursor: pointer; outline: none; }
+[data-slot="castle-atlas"] [data-part="rooms"] [role="button"]:hover path { fill: rgba(255, 255, 255, 0.14); }
+[data-slot="castle-atlas"] [data-part="rooms"] [role="button"]:focus-visible path { stroke: #e07a98; stroke-width: 0.8; fill: rgba(255, 255, 255, 0.12); }
+
+/* the hero pulses softly; a beacon's glow breathes, and it pulses when it is pointed at or touched once */
+[data-slot="castle-atlas"] [data-part="marks"] { pointer-events: none; }
+[data-slot="castle-atlas"] [data-beacon],
+[data-slot="castle-atlas"] [data-part="tip"] { pointer-events: auto; cursor: pointer; outline: none; }
+[data-slot="castle-atlas"] [data-part="beacon-hit"] { fill: transparent; }
+[data-slot="castle-atlas"] [data-part="hero-pulse"] {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: castle-atlas-pulse 1.8s ease-out infinite;
+}
+@keyframes castle-atlas-pulse {
+  from { transform: scale(0.7); opacity: 0.9; }
+  to { transform: scale(1.9); opacity: 0; }
+}
+[data-slot="castle-atlas"] [data-part="beacon-glow"] {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: castle-atlas-breathe 2.6s ease-in-out infinite;
+}
+@keyframes castle-atlas-breathe {
+  0%, 100% { transform: scale(0.85); opacity: 0.12; }
+  50% { transform: scale(1.25); opacity: 0.34; }
+}
+[data-slot="castle-atlas"] [data-beacon] [data-part="beacon-art"] {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 160ms ease-out;
+}
+[data-slot="castle-atlas"] [data-beacon][data-armed] [data-part="beacon-art"],
+[data-slot="castle-atlas"] [data-beacon]:focus-visible [data-part="beacon-art"] {
+  animation: castle-atlas-beat 0.9s ease-in-out infinite;
+}
+@keyframes castle-atlas-beat {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.35); }
+}
+[data-slot="castle-atlas"] [data-part="tip"] { animation: castle-atlas-tip 160ms ease-out both; }
+@keyframes castle-atlas-tip {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="castle-atlas"] [data-part="hero-pulse"],
+  [data-slot="castle-atlas"] [data-part="beacon-glow"],
+  [data-slot="castle-atlas"] [data-beacon] [data-part="beacon-art"],
+  [data-slot="castle-atlas"] [data-part="tip"],
+  [data-slot="castle-atlas"] [data-part="grip"],
+  [data-slot="castle-atlas"] [data-part="fog-band"] { animation: none; }
+}
+
+[data-slot="castle-atlas"] [data-part="close"] {
+  position: absolute;
+  z-index: 8;
+  top: 12px;
+  right: 12px;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid rgba(236, 211, 176, 0.6);
+  border-radius: 50%;
+  background: rgba(16, 13, 40, 0.72);
+  color: #f3dfc0;
+  cursor: pointer;
+}
+[data-slot="castle-atlas"] [data-part="close"] svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+[data-slot="castle-atlas"] [data-part="close"]:focus-visible { outline: 2px solid #e07a98; outline-offset: 2px; }
+/* on a phone the cross stands at the top left, over the cover, above the tabs */
+[data-slot="castle-atlas"] [data-part="atlas"][data-phone] [data-part="close"] { right: auto; left: 3px; top: 3px; width: 34px; height: 34px; }
+[data-slot="castle-atlas"] [data-part="atlas"][data-phone] [data-tab] { --tab-len: 96px; --tab-gap: 8px; --tab-top: 44px; font-size: 13px; letter-spacing: 0.03em; }
+
+[data-slot="castle-atlas"] [data-part="hint"] {
+  position: absolute;
+  bottom: 6px;
+  left: 0;
+  right: 0;
+  margin: 0;
+  text-align: center;
+  color: rgba(243, 223, 192, 0.65);
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+[data-slot="castle-atlas"] [data-part="hint"] kbd {
+  display: inline-block;
+  border: 1px solid rgba(236, 211, 176, 0.5);
+  border-radius: 5px;
+  padding: 0 6px;
+  margin: 0 2px;
+  color: #f3dfc0;
+  font: inherit;
+  font-weight: 700;
+}

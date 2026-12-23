@@ -378,15 +378,17 @@ export function build(b: Builder): void {
     P(MAT.pinkS, kx, 0.22, kz + 0.44, 1.7, 0.2, 0.12);
     P(MAT.pinkS, kx - 0.79, 0.22, kz, 0.12, 0.2, 1);
     P(MAT.pinkS, kx + 0.79, 0.22, kz, 0.12, 0.2, 1);
-    P(M.white, kx + 0.12, 0.32, kz, 0.9, 0.38, 0.56);
-    P(M.white, kx - 0.46, 0.32, kz + 0.06, 0.42, 0.4, 0.42);
-    P(MAT.pinkS, kx - 0.58, 0.72, kz - 0.06, 0.1, 0.14, 0.1);
-    P(MAT.pinkS, kx - 0.36, 0.72, kz + 0.2, 0.1, 0.14, 0.1);
-    P(M.dark, kx - 0.68, 0.5, kz - 0.02, 0.03, 0.03, 0.1);
-    P(M.dark, kx - 0.68, 0.5, kz + 0.16, 0.03, 0.03, 0.1);
-    P(MAT.pinkS, kx - 0.68, 0.42, kz + 0.07, 0.03, 0.05, 0.06);
-    P(M.white, kx + 0.4, 0.32, kz + 0.32, 0.5, 0.18, 0.14);
-    P(M.white, kx + 0.1, 0.32, kz + 0.34, 0.16, 0.16, 0.12);
+    // the cat in it is no solid: the hero walks through an animal and does not push it (the owner's word of 22.12.2026); its bed stays furniture
+    const cat = { body: false } as const;
+    P(M.white, kx + 0.12, 0.32, kz, 0.9, 0.38, 0.56, cat);
+    P(M.white, kx - 0.46, 0.32, kz + 0.06, 0.42, 0.4, 0.42, cat);
+    P(MAT.pinkS, kx - 0.58, 0.72, kz - 0.06, 0.1, 0.14, 0.1, cat);
+    P(MAT.pinkS, kx - 0.36, 0.72, kz + 0.2, 0.1, 0.14, 0.1, cat);
+    P(M.dark, kx - 0.68, 0.5, kz - 0.02, 0.03, 0.03, 0.1, cat);
+    P(M.dark, kx - 0.68, 0.5, kz + 0.16, 0.03, 0.03, 0.1, cat);
+    P(MAT.pinkS, kx - 0.68, 0.42, kz + 0.07, 0.03, 0.05, 0.06, cat);
+    P(M.white, kx + 0.4, 0.32, kz + 0.32, 0.5, 0.18, 0.14, cat);
+    P(M.white, kx + 0.1, 0.32, kz + 0.34, 0.16, 0.16, 0.12, cat);
   }
   // the map of the fractal tree in a thin gold frame on the east wall: it hides with the wall
   b.into("set", "e").as("tree-map");

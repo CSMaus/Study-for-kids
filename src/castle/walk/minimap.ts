@@ -4,9 +4,10 @@ import type { CastleState } from "../types";
 import type { GroundName, Place, PlaceId } from "./place";
 
 /**
- * the small map of the walk, as numbers (docs/story-pack-k2-cas-fix/30-GAME-SCREEN.md, section 4): a picture of the place seen from straight above is taken now and then (mapshot.ts), and
- * between two takings only a sheet with that picture is moved under a round window, so the hero stays in the middle. here is what of it is counted: which ground a picture covers, when it has
- * to be taken again, where the sheet lies for a place of the hero, the marks on it, and where the child is led. north is up: the north of a room and of the world is -z, the east is +x.
+ * the small map of the walk, as numbers (docs/story-pack-k2-cas-fix/30-GAME-SCREEN.md, section 4): a picture of the whole place seen from straight above is drawn once for each change of it (mapshot.ts), a
+ * square of it round the hero is laid on a sheet, and between two layings only the sheet is moved under a round window, so the hero stays in the middle. here is what of it is counted: which
+ * ground a sheet covers, when it is laid again, where the sheet lies for a place of the hero, the marks on it, and where the child is led. north is up: the north of a room and of the world
+ * is -z, the east is +x.
  */
 
 /** how far from the hero the round window shows, in a room and in the world outside */
@@ -18,8 +19,7 @@ export const MAP_SPAN = 2;
 export const MAP_SLACK = 0.6;
 /** the hero went up or down by this much: the floor it sees from above is another */
 export const MAP_FLOOR_STEP = 1.2;
-/** a picture is taken again no sooner than this many seconds after the one before, and no later than this many (a lamp was lit, the night came, the dragon went) */
-export const MAP_SOONEST = 0.35;
+/** the marks and the goal are counted again at least this often (a door was opened, a chest found) */
 export const MAP_LATEST = 4;
 /** a mark is shown for a thing that is no more than this much above or under the floor of the hero */
 export const MAP_MARK_REACH = 2.5;

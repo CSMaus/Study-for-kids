@@ -32,6 +32,25 @@ export const LAMP_LIGHT = 0xffb347;
 
 export const GRASS = 0x7ec662;
 export const GRASS_LIGHT = 0xb0ea86;
+/** the small dark tufts in the grass of the ground (23.12.2026): a shade deeper than the lawn, so the field has a grain and no single mark that repeats block by block */
+export const GRASS_TUFT = 0x6cb553;
+export const GRASS_TUFT_LIGHT = 0x98da74;
+/** the blades of grass that stand on the lawn (src/world/grass.ts), painted in points: the foot, the body, the light side and the tip */
+export const BLADE_FOOT = 0x4f9c42;
+export const BLADE_BODY = 0x6cba52;
+export const BLADE_LIGHT = 0x92d46c;
+export const BLADE_TIP = 0xc2ec92;
+/** each clump of blades is tinted between these two: a cooler green and a warmer, sunnier one */
+export const BLADE_TINT_COOL = 0xe4fff0;
+export const BLADE_TINT_WARM = 0xfff6c6;
+/**
+ * the bushes of the world (src/world/bush.ts, 23.12.2026): clusters of leaves in three shades, the deep ones low and inside, the light ones on top, so a bush has depth and is no block
+ * of sponge. the picture of the leaves is grey and takes the shade of each cluster; the flowers and berries on a bush
+ */
+export const BUSH_GREEN = [0x2f7436, 0x4b9a48, 0x7fc663] as const;
+export const BUSH_PINK = [0xc4628c, 0xea92b4, 0xffcadc] as const;
+export const BUSH_LEAF_SHEET = { base: 0xd4d4d4, light: 0xffffff, dark: 0xa6a6a6 } as const;
+export const BERRY = 0xd9434f;
 /** the top of a block of grass: a little deeper than the ground, so a block stands out of the lawn */
 export const GRASS_CAP = 0x6fbd52;
 /** the flat lawn of a plot that waits for a theme, and the board and post of a plot's sign */
@@ -118,6 +137,54 @@ export const BLOSSOM_DARK = 0xd67096;
 export const SAND = 0xe6d49a;
 export const SAND_DARK = 0xb89a5c;
 export const SAND_LIGHT = 0xf6ecc4;
+
+/** the paving of the village's square (22.12.2026): big slabs of warm sandstone in two shades laid as a chequer, with joints of a darker stone, so the square is another ground than the roads */
+export const SQUARE_TILE = 0xe6cfa2;
+export const SQUARE_TILE_DARK = 0xc9ad7e;
+export const SQUARE_TILE_LIGHT = 0xf4e4c0;
+export const SQUARE_TILE_JOINT = 0x7a6448;
+
+/**
+ * the water of the world outside (the river, the moat, the fountains): whole blocks of blue, painted in points sixteen to a block, from the deep of a wave to its glint, and how much of what
+ * is under it is seen through each (src/world/water.ts paints it; src/castle/outer/palette.ts gives the same colours to the castle)
+ */
+export const WATER_SHADES = [0x2f62c4, 0x3f76e4, 0x5c93ee, 0x9cc6ff] as const;
+export const WATER_THROUGH = [0.7, 0.72, 0.76, 0.86] as const;
+
+/**
+ * the paints of the pictures on the walls of the houses of the village (src/world/paintings.ts): a letter of a picture's rows is one of these. a chalkboard and its chalks, a canvas, and
+ * the bright colours of the drawings, in the colours of the village (the roofs, the flowers, the sky)
+ */
+export const PAINT = {
+  /** the green of a school board, its chalk, and the cream of a canvas */
+  A: 0x2f5d46,
+  a: 0x3d7357,
+  W: 0xf6f3ea,
+  S: 0xf4ead2,
+  /** ink and grey */
+  K: 0x2b2233,
+  L: 0x9aa0aa,
+  /** red, pink, deep pink, orange, yellow */
+  R: 0xe2504a,
+  P: 0xff9cc2,
+  M: 0xe05a92,
+  O: 0xf29a3a,
+  Y: 0xffd95a,
+  /** greens */
+  G: 0x6cc04a,
+  g: 0x2f7a3a,
+  /** blues and violet */
+  B: 0x4a86e0,
+  b: 0x9cc6ff,
+  C: 0xbfe4ff,
+  N: 0x3b4a9a,
+  V: 0x9a6ad6,
+  /** browns: wood, a light wood, sand */
+  T: 0x8a5a34,
+  t: 0xc89a62,
+  D: 0xe6d49a,
+} as const;
+export type PaintKey = keyof typeof PAINT;
 
 export type Rgb = readonly [number, number, number];
 

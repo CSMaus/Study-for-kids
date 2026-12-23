@@ -1,16 +1,14 @@
-import { useEffect, useRef, useState } from "react";
-import type { KeyboardEvent, ReactNode } from "react";
+import { useState } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Actions, Button, Caption, Heading, Input, Text, Verdict } from "@kit/index";
-import { lineText } from "@/explain/texts";
-import { askHint, entryText, keep, learn, next, resume, submit, viewOf } from "@/lessons/engine";
-import type { Lesson, LessonSpec, Run, TextRef, View } from "@/lessons/engine";
-import { browserSeed, storeAccount, storeProgress, storedAccount, storedProgress, today } from "@/lib/lessons";
+import { Actions, Button, Caption, Heading, Text } from "@kit/index";
+import { StepForm, StepLines } from "@/components/LessonPanel";
+import type { Lesson, LessonSpec, View } from "@/lessons/engine";
+import { useLessonRunner } from "@/lib/useLessonRunner";
 
 /**
- * a house of the village built in the dialogue of the game (the hero stands at the sign of a site): the same lesson the page of the house runs (components/LessonRun.tsx), led by the same
- * engine and kept under the same name, so a house begun here goes on there and the other way round. only the showing differs: one task at a time, the condition, the question, the small
- * window of the answer, the hint, and "next". when the last task is answered the house is in the record, and `onDone` is the button that goes back to the world to see it.
+ * a lesson in the dialogue of the game: a training of the camp (CampTraining). it is run by the runner of the page (useLessonRunner) and asked by its answer panel (StepForm), so it asks,
+ * offers the answers and tells the slips as the page does; only the frame round it is the game's. a site of the village does not come here: its sign opens the page of its house.
  */
 export type GameLessonProps = {
   spec: LessonSpec;
@@ -29,29 +27,10 @@ export type GameLessonProps = {
 
 export function GameLesson({ spec, occasion, onDone, doneLabel, done, frame }: GameLessonProps) {
   const { t } = useTranslation();
-  const [state, setState] = useState<{ lesson: Lesson; run: Run }>(() => resume(storedProgress(), occasion, spec, { freshSeed: browserSeed(), account: storedAccount() }));
-  const { lesson, run } = state;
-  const [value, setValue] = useState("");
-  const [attempts, setAttempts] = useState(0);
-  const field = useRef<HTMLInputElement>(null);
-  const view = viewOf(lesson, run);
-  const solved = view.phase === "solved";
-  const step = view.phase === "finished" ? -1 : view.position.step;
-
-  const go = (updated: Run) => {
-    storeProgress(keep(storedProgress(), occasion, lesson, updated, today()));
-    if (updated.phase === "finished" && run.phase !== "finished") storeAccount(learn(storedAccount(), lesson, updated));
-    setState({ lesson, run: updated });
-  };
-  const text = (ref: TextRef) => lineText(spec.id, ref.id, ref.values);
-
-  // a new task begins with an empty field that has the focus; after a wrong answer the typed text is selected
-  useEffect(() => {
-    field.current?.focus();
-  }, [step]);
-  useEffect(() => {
-    if (attempts > 0 && !solved) field.current?.select();
-  }, [attempts, solved]);
+  // the one runner and the one answer panel of a lesson, the page's own (LessonRun, LessonPanel): only the frame is the game's
+  const { lesson, view, text, onAnswer, onHint, onNext } = useLessonRunner({ spec, occasion });
+  // the panel of the next step takes the focus once the child has gone on
+  const [advanced, setAdvanced] = useState(false);
 
   if (view.phase === "finished") {
     return frame(
@@ -71,75 +50,36 @@ export function GameLesson({ spec, occasion, onDone, doneLabel, done, frame }: G
     );
   }
 
-  const answer = () => {
-    setAttempts((n) => n + 1);
-    go(submit(lesson, run, value));
-  };
-  const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    // the keys typed into the field are the field's own: the game's keys (W A S D, Esc) do not hear them
-    event.stopPropagation();
-    if (event.key !== "Enter") return;
-    event.preventDefault();
-    if (!event.repeat) answer();
-  };
   const scripted = import.meta.env.DEV ? { "data-examples": lesson.ids.join("|"), "data-seed": lesson.seed } : {};
   return frame(
     view,
     lesson,
-    <div data-slot="game-lesson" data-phase={view.phase} data-step={view.position.step} {...scripted}>
+    // the keys pressed on the task are its own: the game's keys (W A S D, Space) do not hear them; Escape still goes to the game, which closes the dialogue
+    <div
+      data-slot="game-lesson"
+      data-phase={view.phase}
+      data-step={view.position.step}
+      {...scripted}
+      onKeyDown={(event) => event.key !== "Escape" && event.stopPropagation()}
+      onKeyUp={(event) => event.key !== "Escape" && event.stopPropagation()}
+    >
       <Caption data-part="progress">
         {view.part ? t("task.progress.house", { task: view.position.task, tasks: view.position.tasks, part: text(view.part) }) : t("task.progress.step", { step: view.position.step, steps: view.position.steps })}
       </Caption>
-      <Text kind="body" as="p" data-part="condition">
-        {text(view.condition)}
-      </Text>
-      <Heading level={3} data-part="question">
-        {text(view.question)}
-      </Heading>
-      <div data-part="answer-row">
-        {view.entry ? (
-          <Text kind="body" as="span" data-part="entry">
-            {entryText(view.entry)}
-          </Text>
-        ) : null}
-        <Input
-          ref={field}
-          name="answer"
-          value={value}
-          onChange={(event) => setValue(event.target.value)}
-          onKeyDown={onKey}
-          onKeyUp={(event) => event.stopPropagation()}
-          disabled={solved}
-          inputMode="numeric"
-          autoComplete="off"
-          aria-label={t("task.answer")}
-        />
-        {solved ? (
-          <Button data-task="next" autoFocus onClick={() => (setValue(""), go(next(lesson, run)))}>
-            {t("task.next")}
-          </Button>
-        ) : (
-          <>
-            <Button data-task="submit" onClick={answer}>
-              {t("task.submit")}
-            </Button>
-            <Button data-task="hint" variant="outline" onClick={() => go(askHint(lesson, run))}>
-              {t("task.hint")}
-            </Button>
-          </>
-        )}
-      </div>
-      <Verdict good={view.feedback === "right" ? true : undefined} aria-live="polite">
-        {view.feedback ? t(`task.feedback.${view.feedback}`) : ""}
-      </Verdict>
-      {view.summary && solved ? (
-        <Caption data-part="summary">{text(view.summary)}</Caption>
-      ) : null}
-      {view.hint ? (
-        <Caption data-part="hint" aria-live="polite">
-          {text(view.hint.text)}
-        </Caption>
-      ) : null}
+      {/* the line the page writes over its picture: the entry, the number as tens and ones, the way after a right answer. the dialogue has no picture of its own to write on */}
+      <StepLines view={view} text={text} />
+      <StepForm
+        key={view.position.step}
+        view={view}
+        text={text}
+        autoFocus={advanced}
+        onSubmit={onAnswer}
+        onHint={onHint}
+        onNext={() => {
+          setAdvanced(true);
+          onNext();
+        }}
+      />
     </div>,
   );
 }

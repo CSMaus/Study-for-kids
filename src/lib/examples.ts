@@ -14,7 +14,27 @@ import { useStore } from "@/lib/store";
  */
 
 /** the groups of the agreement (and division, of the camp's training), told by the way their examples are written; null for a group the page has no name for (it is shown by its own name) */
-export type GroupKind = "pairs" | "add" | "sub" | "mult" | "div";
+export type GroupKind = "pairs" | "add" | "sub" | "mult" | "div" | "addRound" | "addTens" | "addOne" | "addCarry" | "subRound" | "subTens" | "subOne" | "subBorrow" | "multMid" | "multHard" | "divHard" | "divRest" | "compare";
+
+/**
+ * the groups told by their names: those of the examples within 100 (src/lessons/topics/tens/groups.ts), written as those across ten are, and those of the whole table of
+ * multiplication and division (23.12.2026), written as the table of before is, so the way of writing does not tell them
+ */
+const NAMED: Readonly<Record<string, GroupKind>> = {
+  "mult-mid": "multMid",
+  "mult-hard": "multHard",
+  "div-hard": "divHard",
+  "div-rest": "divRest",
+  compare: "compare",
+  "add-round": "addRound",
+  "add-tens": "addTens",
+  "add-one": "addOne",
+  "add-carry": "addCarry",
+  "sub-round": "subRound",
+  "sub-tens": "subTens",
+  "sub-one": "subOne",
+  "sub-borrow": "subBorrow",
+};
 
 export type ExampleItem = { readonly id: string; readonly label: string };
 export type ExampleGroup = { readonly name: string; readonly kind: GroupKind | null; readonly examples: readonly ExampleItem[] };
@@ -59,7 +79,7 @@ export function exampleTable(specs: readonly LessonSpec[]): ExampleTable {
         if (!fact) continue;
         const step = firstStep(spec, kindName, task);
         if (!step) continue;
-        const group = groups.get(fact.group) ?? { kind: kindOf(step), examples: [] };
+        const group = groups.get(fact.group) ?? { kind: NAMED[fact.group] ?? kindOf(step), examples: [] };
         groups.set(fact.group, group);
         if (!group.examples.some((example) => example.id === fact.id)) group.examples.push({ id: fact.id, label: labelOf(spec, step) });
         if (fact.split && !splits.has(splitId(fact.split))) splits.set(splitId(fact.split), { split: fact.split, label: splitLabel(fact.split) });

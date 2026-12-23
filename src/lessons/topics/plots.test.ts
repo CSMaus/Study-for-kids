@@ -4,7 +4,7 @@ import type { Progress } from "@/lessons/engine";
 import { cameraFor, screenOf } from "@/world/cameras";
 import { KERB_WIDTH, PLOT_MOST, describe as sceneOf, extentOf } from "@/world/vocabulary";
 import type { Item, Picture, Vec2, Word } from "@/world/vocabulary";
-import { HOUSE_WHICH, LAWN_WIDTH, PLOTS, ROW_GAP, SITE_GAP, SITE_PLACES, VILLAGE_SQUARE, builtCount, builtOf, houseDone, housePartsOf, lawnId, layoutOf, lessonDone, onSite, plotAnchors, plotOf, plotOfTap, siteOf, siteSizeOf, topicSize, villagePicture } from "./plots";
+import { HOUSE_WHICH, LAWN_WIDTH, PLOTS, ROW_GAP, SITE_GAP, SITE_PLACES, SITE_SIZE, VILLAGE_SQUARE, builtCount, builtFits, builtOf, houseDone, housePartsOf, lawnId, layoutOf, lessonDone, onSite, plotAnchors, plotOf, plotOfTap, siteOf, siteSizeOf, topicSize, villagePicture } from "./plots";
 import type { HouseWhich, PartsOf } from "./plots";
 
 /**
@@ -50,7 +50,8 @@ function kinds(picture: Picture): Record<string, number> {
 
 /** the house of the village on a site: the words of the village that are not the plots' own */
 // the words of the houses alone: the plots are the village's own, and so is the cat of the reward, which the village seats by a built house by day and by night
-const houseWords = (picture: Picture): Picture => picture.filter((word) => word.word !== "plot" && word.word !== "finale");
+// (and the boards of the signs of the sites, which show the sign of the topic)
+const houseWords = (picture: Picture): Picture => picture.filter((word) => word.word !== "plot" && word.word !== "finale" && !(word.word === "painting" && word.art.endsWith(".sign")));
 
 describe("The plots of the village", () => {
   it("are the two themes of the pack, with the lessons and the houses the orchestrator named", () => {
@@ -223,21 +224,12 @@ describe("A house built stands on its plot, whole", () => {
     }
   });
 
-  it("makes the site of a house that needs more room than any seed tried bigger, so that no house is ever left without room", () => {
-    const wide: PartsOf = (_plot, _which, seed) => {
-      const reach = seed === 500 ? 12 : 3;
-      return [{ word: "build", parts: [{ kind: "block", material: "stone", at: [-reach, 1, 0] }, { kind: "block", material: "stone", at: [reach, 1, 0] }], placed: 2, building: 0 }];
-    };
-    const before = siteSizeOf(emptyProgress(), wide);
-    const after = siteSizeOf(built(["addition", "a", 500]), wide);
-    expect(after[0]).toBeGreaterThan(before[0]);
-    expect(after[0]).toBe(Math.ceil(2 * 12 + 1 + 2 * (KERB_WIDTH + 0.2)));
-    const layout = layoutOf(after);
-    const picture = villagePicture(built(["addition", "a", 500]), wide);
-    const area = box(layout.site(0, "a"), layout.size);
-    const named = extentOf(houseWords(picture)) as NonNullable<ReturnType<typeof extentOf>>;
-    expect(named.x[0]).toBeGreaterThanOrEqual(area.x0);
-    expect(named.x[1]).toBeLessThanOrEqual(area.x1);
+  it("has one size of site, 16 by 13, whatever was built: the village does not move as houses are built, and every house of every topic fits it (the houses of 23.12.2026)", () => {
+    expect(SITE_SIZE).toEqual([16, 13]);
+    expect(siteSizeOf(emptyProgress())).toEqual(SITE_SIZE);
+    const all = built(["addition", "a", 5], ["addition", "b", 6], ["multiplication", "a", 7], ["multiplication", "b", 8]);
+    expect(siteSizeOf(all)).toEqual(SITE_SIZE);
+    expect(builtFits(all)).toBe(true);
   });
 
   it("takes the size of a site from what the topic of the houses says (`houseSize`) with the room inside the rim, and tries no seeds", () => {
@@ -270,15 +262,15 @@ describe("A house built stands on its plot, whole", () => {
     expect(plotAnchors([])).toEqual([]);
   });
 
-  it("puts a house by the middle of all it names, nothing left out, and moves what has a place of its own", () => {
+  it("puts a house by the middle of all it names, by whole cells, nothing left out, and moves what has a place of its own", () => {
     const house: Picture = [
-      { word: "build", parts: [{ kind: "block", material: "stone", at: [4, 1, 4] }, { kind: "block", material: "stone", at: [6, 1, 6] }], placed: 2, building: 0 },
+      { word: "build", parts: [{ kind: "block", material: "stone", at: [4, 1, 4] }, { kind: "block", material: "stone", at: [6, 1, 6] }], placed: 2, building: 0, settle: true },
       { word: "decor", lamps: [[5, 7]], flowers: [[9, 4]] },
       { word: "finale", cat: [5, 9] },
       { word: "chest", at: [1, 1] },
     ];
     const named = extentOf(house) as NonNullable<ReturnType<typeof extentOf>>;
-    const [dx, dz] = [-(named.x[0] + named.x[1]) / 2, -(named.z[0] + named.z[1]) / 2];
+    const [dx, dz] = [Math.round(-(named.x[0] + named.x[1]) / 2), Math.round(-(named.z[0] + named.z[1]) / 2)];
     const placed = onSite(house, [0, 0]);
     expect((placed[0] as Extract<Word, { word: "build" }>).at).toEqual([dx, dz]);
     expect((placed[1] as Extract<Word, { word: "decor" }>).at).toEqual([dx, dz]);
@@ -286,9 +278,11 @@ describe("A house built stands on its plot, whole", () => {
     expect((placed[1] as Extract<Word, { word: "decor" }>).flowers).toEqual([[9, 4]]);
     expect((placed[2] as Extract<Word, { word: "finale" }>).at).toEqual([dx, dz]);
     expect((placed[3] as Extract<Word, { word: "chest" }>).at).toEqual([1 + dx, 1 + dz]);
+    // a house of the village stands whole: nothing of it grows in
+    expect("settle" in placed[0]).toBe(false);
     const centred = extentOf(placed) as NonNullable<ReturnType<typeof extentOf>>;
-    expect((centred.x[0] + centred.x[1]) / 2).toBeCloseTo(0, 9);
-    expect((centred.z[0] + centred.z[1]) / 2).toBeCloseTo(0, 9);
+    expect(Math.abs((centred.x[0] + centred.x[1]) / 2)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs((centred.z[0] + centred.z[1]) / 2)).toBeLessThanOrEqual(0.5);
     // a picture that names nothing has no middle and stays as it is
     expect(onSite([{ word: "chest", at: [1, 1] }], [0, 0])).toEqual([{ word: "chest", at: [1, 1] }]);
   });
@@ -316,7 +310,8 @@ describe("A house built stands on its plot, whole", () => {
       return [{ word: "build", parts: [{ kind: "block", material: "stone", at: [0, 1, 0] }], placed: 1, building: 0 }];
     };
     villagePicture(built(["addition", "a", 0, ["a:1", "a:2"]], ["multiplication", "b", 7]), spy);
-    expect(seen.filter((s) => s.seed === 0 && s.which === "a" && s.examples !== undefined)).toEqual([{ which: "a", seed: 0, examples: ["a:1", "a:2"] }, { which: "a", seed: 0, examples: ["a:1", "a:2"] }]);
+    // asked once, for the picture: the size of the site no longer weighs what was built
+    expect(seen.filter((s) => s.seed === 0 && s.which === "a" && s.examples !== undefined)).toEqual([{ which: "a", seed: 0, examples: ["a:1", "a:2"] }]);
     expect(seen.some((s) => s.seed === 7 && s.which === "b" && s.examples === undefined)).toBe(true);
   });
 });

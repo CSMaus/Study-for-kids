@@ -67,7 +67,6 @@ export function createGlow(pieces: readonly Piece[]): Glow {
       parts = [...next];
       age = 0;
       const skin = new THREE.InstancedMesh(box, material, list.length);
-      skin.frustumCulled = false;
       skin.renderOrder = ORDER;
       const m4 = new THREE.Matrix4();
       const none = new THREE.Quaternion();

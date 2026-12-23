@@ -1,3 +1,4 @@
+import type * as THREE from "three";
 import type { Driver, DriverFrame } from "@/world/guest";
 import { GROUND_TOP } from "@/world/vocabulary";
 import { cameraOf, followBehind, inside, newRig, type Blocker, type CameraMode, type CameraView } from "./camera";
@@ -112,8 +113,12 @@ export type DriverHooks = {
   paused?: () => boolean;
   /** the bodies that move and that the camera does not enter, in the place's own heights */
   blockers?: (session: Session) => readonly Blocker[];
-  /** called with the camera of the frame, when it is placed (the body of the hero is drawn or not by it) */
-  shown?: (session: Session, view: CameraView, dt: number, still: boolean) => void;
+  /** called with the camera of the frame, when it is placed (the body of the hero is drawn or not by it), and the night of the place (0 to 1) */
+  shown?: (session: Session, view: CameraView, dt: number, still: boolean, night: number) => void;
+  /** something of the walk is to be drawn though nothing moves (the small map makes its picture): the frame is drawn */
+  busy?: () => boolean;
+  /** just before the frame's one drawing, with the renderer of the page (world/guest.ts, `Driver.beforeDraw`) */
+  beforeDraw?: (renderer: THREE.WebGLRenderer) => void;
 };
 
 export function createWalkDriver(session: Session, control: Control, hooks: DriverHooks = {}): WalkDriver {
@@ -141,7 +146,7 @@ export function createWalkDriver(session: Session, control: Control, hooks: Driv
       if (!stands && control.view === "third" && !rig.close && session.phase === "walk") followBehind(session.walker, rig, intent.lookX !== 0 || intent.lookY !== 0 || intent.turn !== 0, tick.dt, tick.still);
       hooks.after?.(session);
       const now = place(stands ? 0 : tick.dt);
-      hooks.shown?.(session, now, stands ? 0 : tick.dt, tick.still);
+      hooks.shown?.(session, now, stands ? 0 : tick.dt, tick.still, tick.night);
       const lift = liftOf(session);
       shown.fov = aspect < 1 ? FOV_TALL : FOV_WIDE;
       shown.aspect = aspect;
@@ -152,9 +157,10 @@ export function createWalkDriver(session: Session, control: Control, hooks: Driv
         near: NEAR,
         far: FAR,
         fov: shown.fov,
-        moving: moved || turned || (session.phase !== "walk" && !stands) || (!stands && session.walker.gait !== "stand"),
+        moving: moved || turned || (session.phase !== "walk" && !stands) || (!stands && session.walker.gait !== "stand") || hooks.busy?.() === true,
       };
     },
+    beforeDraw: (renderer) => hooks.beforeDraw?.(renderer),
     pose() {
       const at = view ?? place(0);
       return { eye: at.position, yaw: session.walker.yaw, pitch: session.walker.pitch, fov: shown.fov, aspect: shown.aspect };

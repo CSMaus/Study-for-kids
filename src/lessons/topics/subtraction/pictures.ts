@@ -60,7 +60,16 @@ const END_FLOWERS = [
  * in it (the answer of the last task, 2 to 9) and flowers around. the engine has no field for the end of a lesson, so
  * the topic offers it from here and the shell takes it from here (22-subtraction.md, F-L2 point 6)
  */
-export const lessonEnd = (left: number): Picture => [leftFrame(left, []), { word: "decor", params: { flowers: END_FLOWERS.map(([x, z]) => [x, z]) }, shown: [] }];
+export const lessonEnd = (left: number): Picture => [leftFrame(left, []), endDecor()];
+
+/** the flowers of the end of the lesson */
+const endDecor = (): Item => ({ word: "decor", params: { flowers: END_FLOWERS.map(([x, z]) => [x, z]) }, shown: [] });
+
+/**
+ * the end of a lesson whose last example may be within 100 (23.12.2026): what is left fits one frame within 20, and is the first frame as above; a difference of two digits is
+ * drawn as the last step of its example drew it (the rods of the tens and the frame of the ones), with the flowers round it
+ */
+export const lessonEndOf = (left: number, last: Picture): Picture => (left <= LAST_PLACE + 1 ? lessonEnd(left) : [...last, endDecor()]);
 
 /** a chest that holds the blocks, beside the frames; it shows nothing of what it holds */
 export const chest: Item = thing("chest", { at: [CHEST_PLACE, CHEST_ROW] }, []);

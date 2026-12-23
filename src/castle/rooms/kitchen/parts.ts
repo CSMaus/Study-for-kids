@@ -28,9 +28,7 @@ function assemble(held: Held, fill: (add: Add) => void, frame?: (tick: Tick) => 
     if (!merged) throw new Error("the parts of the kitchen do not fit into one geometry");
     if (list.length > 1) list.forEach((g) => g.dispose());
     made.push(merged);
-    const mesh = new THREE.Mesh(merged, mat);
-    mesh.frustumCulled = false;
-    group.add(mesh);
+    group.add(new THREE.Mesh(merged, mat));
   }
   return {
     object: group,
@@ -100,8 +98,8 @@ export function makeFire(): Live {
     geo.translate(0, t.size[1] / 2, 0);
     geometries.push(geo);
     const mesh = new THREE.Mesh(geo, held.lib.material(t.mat));
+    // a tongue grows and shrinks by its scale: the bounds it is culled by go with the scale, so it never goes out while seen
     mesh.position.set(t.at[0], t.at[1], t.at[2]);
-    mesh.frustumCulled = false;
     group.add(mesh);
     return { mesh, rate: t.rate, phase: t.phase };
   });

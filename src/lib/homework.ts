@@ -1,5 +1,5 @@
 import * as registry from "@/lessons/topics";
-import { buildLesson, decodeTasks, emptyAccount, encodeTasks, isSeed, learn, makeRng, mixSeed, parseAccount, parseAnswer, start } from "@/lessons/engine";
+import { buildLesson, decodeTasks, emptyAccount, encodeTasks, isCodeOf, isSeed, learn, makeRng, mixSeed, parseAccount, parseAnswer, start } from "@/lessons/engine";
 import type { Account, Lesson, LessonSpec, TextRef } from "@/lessons/engine";
 import { useStore } from "@/lib/store";
 
@@ -163,10 +163,33 @@ export function tasksOfLesson(lesson: Lesson): HomeworkTask[] {
 export function lessonOf(spec: LessonSpec, source: Source): Lesson | null {
   try {
     if (typeof source === "string") {
-      const names = decodeTasks(spec, source);
+      const names = tasksOfCode(spec, source);
       return names ? buildLesson(spec, 0, names) : null;
     }
     return buildLesson(spec, source);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * the examples a list code of a house stands for: those it names, when they make the house; and for a code made for a house of an older plan (its length, signs and check
+ * are the house's, and what it names no longer makes it: the houses grew on 23.12.2026) the examples of a seed made of the code itself, the same on every device, so an old
+ * link still opens a house and the code of its end stays the code of the link. null when the code is no code of this house
+ */
+export function tasksOfCode(spec: LessonSpec, code: string): string[] | null {
+  const names = decodeTasks(spec, code);
+  if (names) {
+    try {
+      buildLesson(spec, 0, names);
+      return names;
+    } catch {
+      // the names are of the older plan: the house is made from the code below
+    }
+  }
+  if (!isCodeOf(spec, code)) return null;
+  try {
+    return [...buildLesson(spec, nameHash(`list/${code}`)).ids];
   } catch {
     return null;
   }

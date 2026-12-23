@@ -15,6 +15,20 @@
 /* the picture fills the window */
 [data-slot="game-backdrop"] > canvas { display: block; width: 100%; height: 100%; outline: none; }
 
+/* the picture as a kept image (GameBackdropPicture): it covers the window as the canvas does and lies over it; it does not move. when the canvas behind it shows the same picture it
+   fades out in a moment, which hides the little that is not the same (a flake of snow, a cloud a little on) */
+[data-slot="game-backdrop"] > [data-part="picture"] {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+  transition: opacity 0.18s linear;
+}
+[data-slot="game-backdrop"] > [data-part="picture"][data-leaving] { opacity: 0; }
+
 /* the dusk over the picture: the night's indigo rises from the bottom edge and closes in a little from the corners, so the book and its words are read against it; the top, where the
    picture has what is to be seen, is left clear */
 [data-slot="game-backdrop"] > [data-part="shade"] {

@@ -505,8 +505,30 @@ describe("The table of examples by group", () => {
     expect(panel).not.toBeNull();
     expect(within(panel).getByText(text.examples.title)).toBeTruthy();
     const { groups } = registryTable();
-    // the examples of each group of the agreement: 9 pairs to ten, 20 sums across ten, 36 differences across ten, 17 products; and 24 quotients of the camp's division
-    const expected = { pairs: 9, add: 20, sub: 36, mult: 17, div: 24 };
+    // the examples of each group of the agreement: 9 pairs to ten, 20 sums across ten, 36 differences across ten, 17 products; and 24 quotients of the camp's division;
+    // and the groups within 100 of the trainings of addition and subtraction, and the whole table of multiplication and division (23.12.2026): the products and the quotients of
+    // before and of now in one group each (the 15 products of now are all among the 17 of before; the 24 quotients of before and the 28 of now are 32 together), 11 products of
+    // 3 and 4 rows, 10 hard ones, 28 quotients by 6 to 9, 23 divisions with a remainder, 20 comparisons
+    const expected = {
+      pairs: 9,
+      add: 20,
+      sub: 36,
+      mult: 17,
+      div: 32,
+      addRound: 20,
+      addTens: 20,
+      addOne: 36,
+      addCarry: 20,
+      subRound: 20,
+      subTens: 20,
+      subOne: 36,
+      subBorrow: 36,
+      multMid: 11,
+      multHard: 10,
+      divHard: 28,
+      divRest: 23,
+      compare: 20,
+    };
     for (const group of groups) {
       if (group.kind) expect(group.examples.length, group.name).toBe(expected[group.kind]);
     }

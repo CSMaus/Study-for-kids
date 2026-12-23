@@ -245,8 +245,15 @@ let over = 0;
 for (const [name, cap] of Object.entries(budgets.scenes)) {
   const row = rows[name];
   if (!row) continue;
-  const ok = row.draws <= cap.draws && row.tris <= cap.triangles;
+  // the blades of grass are a line of their own (budgets.json, `grass`): the scene is held to its budget without them, and they to theirs
+  const grass = row.renderers?.[0]?.grass ?? { draws: 0, triangles: 0 };
+  const draws = row.draws - grass.draws;
+  const tris = row.tris - grass.triangles;
+  const ok = draws <= cap.draws && tris <= cap.triangles;
+  const grassOk = !budgets.grass || (grass.draws <= budgets.grass.draws && grass.triangles <= budgets.grass.triangles);
   if (!ok) over++;
-  console.log(`${ok ? "ok " : "RED"} бюджет ${name}: вызовов ${row.draws} из ${cap.draws}, треугольников ${row.tris} из ${cap.triangles}`);
+  if (!grassOk) over++;
+  console.log(`${ok ? "ok " : "RED"} бюджет ${name}: вызовов ${draws} из ${cap.draws}, треугольников ${tris} из ${cap.triangles}`);
+  console.log(`${grassOk ? "ok " : "RED"} бюджет травы в ${name}: вызовов ${grass.draws} из ${budgets.grass?.draws ?? "-"}, треугольников ${grass.triangles} из ${budgets.grass?.triangles ?? "-"}`);
 }
 process.exit(over ? 1 : 0);

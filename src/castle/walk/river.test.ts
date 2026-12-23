@@ -26,11 +26,11 @@ function wetCells(): [number, number][] {
 }
 
 describe("The river in the walk", () => {
-  it("is no ground: no cell of its water can be stood in, but on the deck of a bridge", () => {
+  it("is no ground: a cell of its water is stood in only down in the water (water.test.ts), never at the height of the ground, but on the deck of a bridge", () => {
     const wet = wetCells();
     expect(wet.length).toBeGreaterThan(2000);
     for (const place of [empty, whole]) {
-      const stood = wet.filter(([x, z]) => !onDeck(x, z, RADIUS + CELL) && surfaces(place.cells, cellOf(place.cells, x, z)).length > 0);
+      const stood = wet.filter(([x, z]) => !onDeck(x, z, RADIUS + CELL) && surfaces(place.cells, cellOf(place.cells, x, z)).some((f) => f >= 0));
       expect(stood).toEqual([]);
       // and nobody stands in the water under a bridge: there the only surface is the deck
       for (const [x, z] of wet.filter(([x, z]) => onDeck(x, z))) expect(canStand(place.cells, x, z, 0) && surfaces(place.cells, cellOf(place.cells, x, z)).includes(0), `${x} ${z}`).toBe(false);

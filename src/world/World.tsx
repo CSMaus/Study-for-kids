@@ -1,4 +1,4 @@
-import { useContext, useEffect, useRef } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useStoryPlaying } from "@/lib/storyClock";
 import { CameraControlContext } from "./cameraContext";
 import type { CameraName } from "./cameras";
@@ -39,6 +39,17 @@ export type WorldProps = {
   stage?: Stage | null;
   /** the lens the picture is drawn through (lens.ts): one point sharp, the rest blurred by its depth. only a picture that is looked at and not played in asks for one; left out, none */
   lens?: Lens | null;
+  /**
+   * the shaders of what is shown are made ahead, beside the page, before it is drawn: when the world is made and each time its picture or its guests change (view.ts, `prepare`). so by
+   * default: a world that came (the walk, the sandbox, a training) is drawn a few frames later instead of holding the page while its first drawing makes them (a tenth to a half of a
+   * second). false: the first drawing makes them, in the same moment
+   */
+  warm?: boolean;
+  /**
+   * the world is made in two steps of the page of their own, one right after the other, and not in the step that showed it: the canvas, its renderer and its own scene, then the picture,
+   * the guests and the shaders of them (the walk, which is covered by its loading screen meanwhile: in one step they held the page some 115 ms). left out, all of it at once, as always
+   */
+  split?: boolean;
 };
 
 const NO_GUESTS: readonly Guest[] = [];
@@ -53,9 +64,12 @@ const NO_GUESTS: readonly Guest[] = [];
  * right button and two fingers move the world, the wheel and a pinch zoom. the number that brings the camera home comes
  * from the page through `CameraControlContext`; the canvas takes the focus, so its keys (arrows, Q and E, plus and minus) can be pressed.
  */
-export function World({ picture, camera, night, reducedMotion, resetCamera = 0, flyIn = false, animals = "walk", label, onTap, onHover, highlight, anchors, onAnchors, guests = NO_GUESTS, driver = null, stage = null, lens = null }: WorldProps) {
+export function World({ picture, camera, night, reducedMotion, resetCamera = 0, flyIn = false, animals = "walk", label, onTap, onHover, highlight, anchors, onAnchors, guests = NO_GUESTS, driver = null, stage = null, lens = null, warm = true, split = false }: WorldProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<WorldView | null>(null);
+  /** 0 while a split world waits for its second step, then 1: every effect below that tells the view something is told again then, with the view there (a world not split is 1 at once) */
+  const splitFirst = useRef(split);
+  const [step, setStep] = useState(0);
   const { playing } = useStoryPlaying(canvas);
   const signature = JSON.stringify(picture);
   const anchorSignature = JSON.stringify(anchors ?? []);
@@ -67,6 +81,7 @@ export function World({ picture, camera, night, reducedMotion, resetCamera = 0, 
   // a clock that stands, for any reason, must not leave blocks that have not grown: then the world is drawn whole and still
   const still = reducedMotion || !playing;
   const stillNow = useRef(still);
+  const warmFirst = useRef(warm);
 
   useEffect(() => {
     taps.current = onTap;
@@ -78,29 +93,59 @@ export function World({ picture, camera, night, reducedMotion, resetCamera = 0, 
   useEffect(() => {
     const el = canvas.current;
     if (!el) return;
-    const made = createWorldView(el);
-    made.setHandlers({ onTap: (tap) => taps.current?.(tap), onHover: (tap) => hovers.current?.(tap), onAnchors: (list) => spots.current?.(list) });
-    // the stillness is set before the picture, so the blocks of a story that begins standing never grow
-    made.setStill(stillNow.current);
-    view.current = made;
-    made.resize(el.clientWidth, el.clientHeight);
-    const watch = new ResizeObserver(([entry]) => made.resize(entry.contentRect.width, entry.contentRect.height));
-    watch.observe(el);
+    let made: WorldView | null = null;
+    let watch: ResizeObserver | null = null;
+    const create = (): WorldView => {
+      const view = createWorldView(el);
+      view.setHandlers({ onTap: (tap) => taps.current?.(tap), onHover: (tap) => hovers.current?.(tap), onAnchors: (list) => spots.current?.(list) });
+      // the stillness is set before the picture, so the blocks of a story that begins standing never grow
+      view.setStill(stillNow.current);
+      // a world that is made ahead does not draw its first picture at once: its shaders are made first
+      if (warmFirst.current) view.prepare();
+      view.resize(el.clientWidth, el.clientHeight);
+      watch = new ResizeObserver(([entry]) => view.resize(entry.contentRect.width, entry.contentRect.height));
+      watch.observe(el);
+      return view;
+    };
+    let gone = false;
+    // (a page with no free moments of its own, a check, makes it at once, as always)
+    if (splitFirst.current && typeof MessageChannel === "function" && typeof (globalThis as { requestIdleCallback?: unknown }).requestIdleCallback === "function") {
+      // a split world: the canvas is made in a step of the page of its own (not in the step that showed it, the press of a button), and in the next the view is given to the effects
+      // below, which tell it the picture, the guests and the rest. the steps follow one another at once: the world is split under a loading screen, which waits for it
+      const channel = new MessageChannel();
+      let stepsDone = 0;
+      channel.port1.onmessage = () => {
+        if (gone) return;
+        if (stepsDone++ === 0) {
+          made = create();
+          channel.port2.postMessage(null);
+          return;
+        }
+        channel.port1.close();
+        view.current = made;
+        setStep(1);
+      };
+      channel.port2.postMessage(null);
+    } else {
+      made = create();
+      view.current = made;
+    }
     return () => {
-      watch.disconnect();
-      made.dispose();
+      gone = true;
+      watch?.disconnect();
+      made?.dispose();
       view.current = null;
     };
   }, []);
 
   useEffect(() => {
     view.current?.setStill(still);
-  }, [still]);
+  }, [still, step]);
 
   // the button that sets the camera as it was at the start, or another camera, brings the camera home, from the preset's side
   useEffect(() => {
     view.current?.setCamera(camera, true);
-  }, [camera, recall]);
+  }, [camera, recall, step]);
 
   // a new number from the step brings the camera gently back to what is built, from the side the player turned it to (a new step never throws the turn away)
   const stepWas = useRef(resetCamera);
@@ -112,48 +157,54 @@ export function World({ picture, camera, night, reducedMotion, resetCamera = 0, 
 
   useEffect(() => {
     view.current?.setNight(night ?? null);
-  }, [night]);
+  }, [night, step]);
 
   useEffect(() => {
     view.current?.setAnimals(animals);
-  }, [animals]);
+  }, [animals, step]);
 
   useEffect(() => {
     view.current?.setAnchors(JSON.parse(anchorSignature) as Anchor[]);
-  }, [anchorSignature]);
+  }, [anchorSignature, step]);
 
   useEffect(() => {
     view.current?.setHighlight(JSON.parse(highlightSignature) as Highlight | null);
-  }, [highlightSignature]);
+  }, [highlightSignature, step]);
 
   useEffect(() => {
     view.current?.setPicture(JSON.parse(signature) as Picture);
-  }, [signature]);
+  }, [signature, step]);
 
   // the fly-in is asked once, when the world is first shown: after the camera and the picture are set, so it flies to the home of the picture. the first value is the one that counts
+  // (a split world is first shown at its second step)
   const flies = useRef(flyIn && !reducedMotion);
   useEffect(() => {
     if (flies.current) view.current?.flyIn();
-  }, []);
+  }, [step]);
 
   // the guests, the driver and the stage are made by the page and handed over; they are put in the view once it is made
   useEffect(() => {
     view.current?.setGuests(guests);
-  }, [guests]);
+  }, [guests, step]);
 
   useEffect(() => {
     view.current?.setDriver(driver);
-  }, [driver]);
+  }, [driver, step]);
 
   useEffect(() => {
     view.current?.setStage(stage);
-  }, [stage]);
+  }, [stage, step]);
 
   // the lens is told as its numbers, so a page that writes the same lens anew each time does not ask for a drawing
   const lensSignature = JSON.stringify(lens);
   useEffect(() => {
     view.current?.setLens(JSON.parse(lensSignature) as Lens | null);
-  }, [lensSignature]);
+  }, [lensSignature, step]);
+
+  // after the picture, the guests and the lens are set: the shaders of all of them are made ahead before the next drawing
+  useEffect(() => {
+    if (warm) view.current?.prepare();
+  }, [warm, signature, guests, lensSignature, step]);
 
   // the canvas is reached by the Tab key, so its keys can be pressed; the text it points to tells a reader of the screen which they are
   return <canvas ref={canvas} role="img" aria-label={label} aria-describedby={describedBy} tabIndex={0} />;

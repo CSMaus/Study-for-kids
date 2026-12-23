@@ -110,7 +110,7 @@ export async function buildNext(driver: Driver | null | undefined): Promise<void
 }
 
 /**
- * answers the story that opens the next step, when the child's panel shows one (src/components/CastleTask.tsx): the right number is typed and "answer" is pressed, and then the button
+ * answers the story that opens the next step, when the child's panel shows one (src/components/CastleTask.tsx): the button of the right number is pressed, and then the button
  * that builds the step (`data-castle="next"`) is there to press. a panel with no story to answer (the owner's view, a step with a button) is left alone
  */
 export async function solveStory(): Promise<void> {
@@ -119,10 +119,7 @@ export async function solveStory(): Promise<void> {
   const task = CASTLE_TASKS.find((t) => t.key === story.dataset.taskKey);
   if (!task) throw new Error(`the panel shows a story the topic has not got: ${story.dataset.taskKey}`);
   await act(async () => {
-    fireEvent.change(story.querySelector('input[name="answer"]') as HTMLInputElement, { target: { value: String(task.answer) } });
-  });
-  await act(async () => {
-    fireEvent.click(story.querySelector('[data-task="submit"]') as HTMLElement);
+    fireEvent.click(story.querySelector(`[data-choice="${task.answer}"]`) as HTMLElement);
   });
 }
 

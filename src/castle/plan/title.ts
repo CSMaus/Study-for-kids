@@ -1,3 +1,4 @@
+import type { Guest, Tick } from "@/world/guest";
 import type { Lens } from "@/world/lens";
 import { DRAGON_PERCH, PART_IDS, type PartId, type Vec3 } from "../outer/castle/data";
 import { inWorld } from "../outer/castle/focus";
@@ -46,6 +47,17 @@ export const TITLE_DRAGON: Vec3 = inWorld([DRAGON_PERCH.at[0], DRAGON_PERCH.at[1
 export const TITLE_LENS: Lens = { at: TITLE_DRAGON, band: 26, near: 18, far: 55, most: 0.014, farShare: 0.85 };
 
 const clamp = (v: number, low: number, high: number): number => Math.min(high, Math.max(low, v));
+
+/**
+ * a guest of the title picture that, while the picture stands at its first moment (`standing`), is told that moment and no other: no time has passed and it is in its moving pose, not
+ * its quiet one. the picture kept of that moment and the live one let go from it then show the same, and the live one moves on from there (TitleView.tsx)
+ */
+export function atFirstMoment(guest: Guest, standing: () => boolean): Guest {
+  const first = (tick: Tick): Tick => ({ ...tick, time: 0, dt: 0, still: false });
+  // the ground the guest gives the grass of the world is asked of the guest itself each time, as it changes when the castle is built
+  const grass = guest.grass ? { grass: () => (guest.grass as NonNullable<Guest["grass"]>).call(guest) } : {};
+  return { id: guest.id, object: guest.object, footprints: guest.footprints, keepOut: guest.keepOut, holds: guest.holds, ...grass, advance: (tick) => guest.advance(standing() ? first(tick) : tick), dispose: () => guest.dispose() };
+}
 
 /** how far the camera has swayed at a time of the world, -1 to 1; a world that stands is asked for the time 0 and has not swayed */
 export function swayAt(time: number): number {

@@ -8,32 +8,44 @@ import { worldPlace } from "@/castle/walk/world";
 import { parseSave } from "@/game/save";
 import { emptyProgress, occasionKey, type Progress } from "@/lessons/engine";
 import { parseProgress } from "@/lessons/engine/progress";
-import { HOUSE_WHICH, PLOTS, VILLAGE_SQUARE, layoutOf, siteSizeOf, villagePicture } from "@/lessons/topics/plots";
+import { HOUSE_WHICH, PLOTS, VILLAGE_SQUARE, builtSpots, layoutOf, siteSizeOf, villagePicture } from "@/lessons/topics/plots";
 import budgets from "@/world/budgets.json";
+import { isShutLeaf } from "@/world/houseShell";
 import { costOf, layStanding, standingOf } from "@/world/standing";
-import { GROUND_TOP, describe as itemsOf, extentOf } from "@/world/vocabulary";
+import { GROUND_TOP, describe as itemsOf, extentOf, type Picture } from "@/world/vocabulary";
 import { walkVillage } from "./sandboxYard";
+import { PERCH_MOST } from "@/castle/walk/tuning";
+import { POST_SIZE } from "@/world/solids";
 import {
   BUILD_PLOTS,
+  FOUNTAIN,
   HOUSE,
   TRAINING_HOUSES,
   VILLAGER_HOMES,
   VILLAGE_GATES,
   VILLAGE_HOUSES,
   VILLAGE_LAND,
+  VILLAGE_SEATS,
+  YARD,
   boardOf,
   doorOf,
+  gateOutside,
   groundOfHouse,
   houseWords,
   insideOf,
+  onSquare,
   petOf,
   placeOn,
   roadTiles,
   squareRect,
+  squareTiles,
   turned,
   villageDressing,
+  villageGates,
   villageGround,
   woodTrees,
+  yardPath,
+  yardRect,
   type Rect,
 } from "./villageMap";
 
@@ -68,22 +80,60 @@ describe("The ground of the village", () => {
     }
   });
 
-  it("sets the seven houses round the square, each with its door on the square's edge, and the four houses of the trainings one of each", () => {
+  it("sets the seven houses round the square, each with a yard in front of its door, a path of tiles through the yard to its gate, and the gate on the square or a road", () => {
     expect(VILLAGE_HOUSES.length).toBe(7);
     expect(new Set(TRAINING_HOUSES.map((h) => h.topic))).toEqual(new Set(["addition", "subtraction", "multiplication", "division"]));
     const square = squareRect();
-    const tiles = new Set(roadTiles().map(([x, z]) => `${x},${z}`));
+    const paved = new Set([...roadTiles(), ...squareTiles()].map(([x, z]) => `${x},${z}`));
     for (const house of VILLAGE_HOUSES) {
       const door = doorOf(house);
-      // the cell past the porch is a tile of the square or of a road out of it
-      const step = [door.x + 2 * door.out[0], door.z + 2 * door.out[1]];
-      expect(tiles.has(`${step[0]},${step[1]}`), house.id).toBe(true);
+      // from the cell past the porch to the gate, the path of the yard
+      const path = new Set(yardPath(house).map(([x, z]) => `${x},${z}`));
+      for (let n = 2; n <= YARD.fence - HOUSE.halfZ; n++) expect(path.has(`${door.x + n * door.out[0]},${door.z + n * door.out[1]}`), `${house.id} ${n}`).toBe(true);
+      // and past the gate, the square or a road
+      const [gx, gz] = gateOutside(house);
+      expect(paved.has(`${gx},${gz}`), house.id).toBe(true);
     }
     // the houses of the trainings face the square itself
-    for (const house of TRAINING_HOUSES) {
-      const door = doorOf(house);
-      expect(inRect(square, door.x + 2 * door.out[0], door.z + 2 * door.out[1]), house.id).toBe(true);
+    for (const house of TRAINING_HOUSES) expect(inRect(square, ...gateOutside(house)), house.id).toBe(true);
+  });
+
+  it("leaves room between the houses: no two houses with their yards nearer than three cells", () => {
+    const rects = VILLAGE_HOUSES.map((h) => ({ id: h.id, house: groundOfHouse(h), yard: yardRect(h) }));
+    const gap = (a: Rect, b: Rect) => Math.max(a.x0 - b.x1, b.x0 - a.x1, a.z0 - b.z1, b.z0 - a.z1);
+    rects.forEach((a, i) => rects.slice(i + 1).forEach((b) => expect(Math.min(gap(a.house, b.house), gap(a.house, b.yard), gap(a.yard, b.house), gap(a.yard, b.yard)), `${a.id} ${b.id}`).toBeGreaterThanOrEqual(2)));
+  });
+
+  it("gives every yard a fence low enough to jump over with a gate in it, and a bush or flowers of its own, no two yards alike", () => {
+    const looks = new Set<string>();
+    for (const house of VILLAGE_HOUSES) {
+      const words = houseWords(house);
+      const fences = words.filter((w) => w.word === "decor" && w.fence);
+      expect(fences.length, house.id).toBe(3);
+      expect(fences.filter((w) => w.word === "decor" && w.fence?.gate !== undefined).length, house.id).toBe(1);
+      const items = itemsOf(words).items;
+      const yard = yardRect(house);
+      const grows = items.filter((i) => (i.kind === "bush" || i.kind === "flower") && inRect(yard, i.at[0], i.at[2]));
+      expect(grows.length, house.id).toBeGreaterThan(0);
+      looks.add(JSON.stringify(house.yard));
+      // a post of the fence is lower than the most the hero climbs onto from a jump (src/castle/walk/tuning.ts)
+      for (const post of items.filter((i) => i.kind === "post")) expect(post.at[1] + POST_SIZE[1] / 2 - GROUND_TOP).toBeLessThan(PERCH_MOST);
     }
+    expect(looks.size).toBe(VILLAGE_HOUSES.length);
+  });
+
+  it("puts a fountain of water in the middle of the square, not a tree, with two benches and bushes round it, and paves the square with tiles of its own", () => {
+    const items = itemsOf(villageDressing(emptyProgress())).items;
+    const middle = (i: { at: readonly number[] }) => Math.hypot(i.at[0] - VILLAGE_SQUARE.x, i.at[2] - VILLAGE_SQUARE.z);
+    expect(items.some((i) => i.kind === "box" && i.material === "water" && middle(i) < FOUNTAIN.half)).toBe(true);
+    expect(items.some((i) => i.kind === "block" && (i.material === "leaves" || i.material === "log") && middle(i) < VILLAGE_SQUARE.half[1])).toBe(false);
+    expect(VILLAGE_SEATS.length).toBe(2);
+    expect(items.filter((i) => i.kind === "bush" && inRect(squareRect(), i.at[0], i.at[2])).length).toBeGreaterThanOrEqual(2);
+    const square = items.filter((i) => i.kind === "slab" && i.material === "squareTile");
+    expect(square.length).toBe(squareTiles().length);
+    expect(items.some((i) => i.kind === "slab" && i.material === "pathTile" && onSquare(i.at[0], i.at[2]))).toBe(false);
+    // bigger than the square of before, nineteen cells by thirteen
+    expect((2 * VILLAGE_SQUARE.half[0] + 1) * (2 * VILLAGE_SQUARE.half[1] + 1)).toBeGreaterThan(19 * 13);
   });
 
   it("puts the four sites of the houses of the lessons in four parts of the village, west and east of the houses round the square", () => {
@@ -110,8 +160,8 @@ describe("The ground of the village", () => {
     expect(woodTrees(emptyProgress()).length).toBeGreaterThan(40);
   });
 
-  it("lays each tile of the roads and the square once, and none on a site, a house or a plot of sand", () => {
-    const tiles = roadTiles();
+  it("lays each tile of the roads and the square once, and none on a site, a house, a yard or a plot of sand", () => {
+    const tiles = [...roadTiles(), ...squareTiles()];
     expect(new Set(tiles.map(([x, z]) => `${x},${z}`)).size).toBe(tiles.length);
     const taken = villageGround(allBuilt).filter((g) => !g.id.startsWith("road.") && g.id !== "square");
     for (const [x, z] of tiles) for (const g of taken) expect(overlap({ x0: x - 0.5, x1: x + 0.5, z0: z - 0.5, z1: z + 0.5 }, g.rect), `${x},${z} ${g.id}`).toBe(false);
@@ -202,11 +252,37 @@ describe("The walk through the village", () => {
     }
   });
 
-  it("finds the animals of the villagers in the way", () => {
+  it("walks through the animals of the villagers (the owner's word of 22.12.2026): an animal is no solid, and the floor under one on the rug is stood on", () => {
+    expect(open.solids.some((s) => s.part === "village.pet")).toBe(false);
     for (const home of VILLAGER_HOMES) {
       const pet = petOf(home);
-      expect(open.solids.some((s) => s.part === "village.pet" && s.body.shape === "box" && s.body.min[0] <= pet.at[0] && s.body.max[0] >= pet.at[0] && s.body.min[2] <= pet.at[1] && s.body.max[2] >= pet.at[1])).toBe(true);
+      if (pet.on !== undefined && pet.on < 0.5) expect(canStand(open.cells, pet.at[0], pet.at[1], 0), home.id).toBe(true);
     }
+  });
+
+  it("wades through the water of the fountain and sits on the benches of the square", () => {
+    // the pool of the basin (the bowl on the pillar is out of reach)
+    const water = itemsOf(picture).items.filter((i) => i.kind === "box" && i.material === "water" && i.at[1] < GROUND_TOP + 1);
+    expect(water.length).toBeGreaterThan(0);
+    // no solid stands where a block of water is, above the stone floor of the pool
+    const holds = (s: (typeof open.solids)[number], [x, y, z]: readonly number[]) => s.body.shape === "box" && s.body.min[0] < x && s.body.max[0] > x && s.body.min[1] < y && s.body.max[1] > y && s.body.min[2] < z && s.body.max[2] > z;
+    for (const w of water) expect(open.solids.some((s) => holds(s, [w.at[0], w.at[1] - GROUND_TOP, w.at[2]])), `${w.at}`).toBe(false);
+    const seated = worldPlace({ picture, state: stateAt(0, [], false), gates: VILLAGE_GATES, open: ALL_OPEN, seats: VILLAGE_SEATS });
+    for (const seat of VILLAGE_SEATS) expect(seated.seats.some((s) => s.id === seat.id)).toBe(true);
+  });
+
+  it("jumps over a fence of a yard, and goes round by the gate without a jump", () => {
+    const house = TRAINING_HOUSES[0];
+    // a cell inside the yard beside the path, and the square outside the fence across from it
+    const [ix, iz] = house.at.map((v, i) => v + turned(house.door, [2, YARD.fence - 1])[i]);
+    const [ox, oz] = house.at.map((v, i) => v + turned(house.door, [2, YARD.fence + 1])[i]);
+    const inside = settle(open.cells, ix, iz, 0, 0.5) as Stand;
+    const outside = settle(open.cells, ox, oz, 0, 0.5) as Stand;
+    expect(inside && outside).toBeTruthy();
+    expect(routeOver(open.cells, outside, inside)).not.toBeNull();
+    // the fence itself cannot be walked through
+    const [fx, fz] = house.at.map((v, i) => v + turned(house.door, [2, YARD.fence])[i]);
+    expect(canStand(open.cells, fx, fz, 0)).toBe(false);
   });
 
   it("goes to the sign of every site, to the square and to every plot of sand, and names the village on the small map all over it", () => {
@@ -269,7 +345,23 @@ describe("A save of before the village was laid out anew", () => {
     );
     // the walk's village holds the very same houses
     expect(walkVillage(allBuilt, false).slice(0, before.length)).toEqual(before);
-    expect(walkVillage(allBuilt, false, false).slice(0, before.length)).toEqual(before);
+    // with the doors drawn by the walk, the houses the child built stand without the shut leaf of their door (it opens on F, `villageGates`), and are the same in all else
+    const walked = walkVillage(allBuilt, false, false).slice(0, before.length);
+    const leaves = (words: Picture) => words.flatMap((w) => (w.word === "build" ? [...w.parts, ...(w.extras ?? []).map((e) => e.part)] : [])).filter(isShutLeaf);
+    expect(leaves(before).length).toBeGreaterThanOrEqual(4);
+    expect(leaves(walked)).toEqual([]);
+    const strip = (words: Picture) => JSON.stringify(words.map((w) => (w.word === "build" ? { ...w, parts: w.parts.filter((p) => !isShutLeaf(p)), extras: w.extras?.filter((e) => !isShutLeaf(e.part)), placed: 0 } : w)));
+    expect(strip(walked)).toBe(strip(before));
+  });
+
+  it("opens the door of every house the child built by F: a gate at each door, with the gates of the village kept (villageGates)", () => {
+    const gates = villageGates(allBuilt);
+    expect(gates.slice(0, VILLAGE_GATES.length)).toEqual(VILLAGE_GATES);
+    const own = gates.slice(VILLAGE_GATES.length);
+    expect(own).toHaveLength(builtSpots(allBuilt).length);
+    expect(own.length).toBeGreaterThanOrEqual(4);
+    expect(new Set(own.map((g) => g.id)).size).toBe(own.length);
+    expect(villageGates(emptyProgress())).toEqual(VILLAGE_GATES);
   });
 
   it("loads a whole old save of the village and puts the hero back where it stood when it can stand there, and else where the walk begins, never in a wall, a tree or a house", () => {

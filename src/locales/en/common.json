@@ -49,6 +49,7 @@
     "answer": "Answer",
     "submit": "Check",
     "hint": "Hint",
+    "hintMore": "Next hint",
     "next": "Next",
     "restart": "Start over",
     "example": "We are solving the example: {{example}}",
@@ -57,6 +58,7 @@
       "number": "Write the number in digits",
       "almost": "Almost. Try again",
       "advice": "Take your time. Press “Hint”. It will help",
+      "another": "Not that number. Here is another example, try it",
       "right": "Correct!"
     },
     "done": {
@@ -164,8 +166,21 @@
         "pairs": "Pairs to ten",
         "add": "Addition across ten",
         "sub": "Subtraction across ten",
+        "addRound": "Adding round numbers",
+        "addTens": "Adding two-digit numbers without crossing ten",
+        "addOne": "Two-digit plus one-digit across ten",
+        "addCarry": "Adding two-digit numbers across ten",
+        "subRound": "Subtracting round numbers",
+        "subTens": "Subtracting two-digit numbers without crossing ten",
+        "subOne": "Two-digit minus one-digit across ten",
+        "subBorrow": "Subtracting two-digit numbers across ten",
         "mult": "Multiplication",
-        "div": "Division"
+        "div": "Division",
+        "multMid": "Multiplication: 3 and 4 rows",
+        "multHard": "Multiplication: 6, 7, 8 and 9",
+        "divHard": "Division by 6, 7, 8 and 9",
+        "divRest": "Division with a remainder",
+        "compare": "How many more and how many times"
       },
       "splits": "Ways to split numbers",
       "met": "Came up",

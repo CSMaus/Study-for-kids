@@ -89,11 +89,11 @@ for (const [w, h, mobile] of SIZES) {
     await click('[data-task="hint"]');
     say(await has('[data-part="hint"] [data-slot="task-picture"]'), `в подсказке есть картинка w${w}`);
     await shoot("castle-hint");
-    await type("1");
-    await key("Enter", "Enter", 13);
+    // the answer is chosen from the buttons (23.12.2026): a wrong one first, then the right one
+    const wrong = await tab.evaluate(`[...document.querySelectorAll('[data-slot="castle-task"] [data-choice]')].map((b) => b.dataset.choice).find((n) => n !== ${JSON.stringify(answer)}) ?? null`);
+    if (wrong !== null) await click(`[data-slot="castle-task"] [data-choice="${wrong}"]`);
     await shoot("castle-task-wrong");
-    await type(answer);
-    await key("Enter", "Enter", 13);
+    await click(`[data-slot="castle-task"] [data-choice="${answer}"]`);
     await shoot("castle-task-right");
   }
   const before = await tab.evaluate(`JSON.parse(localStorage.getItem("kids_state") ?? "{}").progress?.castle ? JSON.stringify(JSON.parse(localStorage.getItem("kids_state")).progress.castle).length : 0`);

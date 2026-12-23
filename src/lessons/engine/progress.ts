@@ -2,7 +2,8 @@ import { buildLesson, isSeed } from "./build";
 import type { Source } from "./build";
 import { start, summaryOf } from "./run";
 import type { Account } from "./account";
-import type { Form, Lesson, LessonSpec, Run } from "./types";
+import { SLIP_KINDS } from "./types";
+import type { Form, Lesson, LessonSpec, Run, SlipKind, Swap } from "./types";
 
 // what is kept of a child's way through the lessons, as plain data under a version number. the shell keeps the
 // record in the browser (lib/store.ts holds it under one name); here it is made, read back and told how to go on.
@@ -58,14 +59,24 @@ function readRun(raw: unknown, spec: LessonSpec): { run: Run; lesson: Lesson } |
   if (raw.slipped !== undefined && (!Array.isArray(raw.slipped) || !raw.slipped.every(isWhole))) return null;
   if (raw.tasks !== undefined && (!Array.isArray(raw.tasks) || !raw.tasks.every((key) => typeof key === "string"))) return null;
   const feedback = raw.feedback;
-  if (feedback !== null && feedback !== "number" && feedback !== "almost" && feedback !== "advice" && feedback !== "right") return null;
-  let lesson: Lesson;
-  try {
-    // the examples the run was begun with are the lesson; a lesson none of whose generators has a list comes from its seed alone
-    lesson = buildLesson(spec, raw.seed, listed(spec) ? (raw.tasks as string[] | undefined) : undefined);
-  } catch {
-    return null;
+  if (feedback !== null && feedback !== "number" && feedback !== "almost" && feedback !== "advice" && feedback !== "another" && feedback !== "right") return null;
+  const swapped = readSwaps(raw.swapped);
+  const origin = raw.origin === undefined ? undefined : Array.isArray(raw.origin) && raw.origin.every((key) => typeof key === "string") ? (raw.origin as string[]) : null;
+  if (!swapped || origin === null || (raw.carried !== undefined && !isWhole(raw.carried))) return null;
+  if (raw.hintLevel !== undefined && !isWhole(raw.hintLevel)) return null;
+  const slip = typeof raw.slip === "string" && (SLIP_KINDS as readonly string[]).includes(raw.slip) ? (raw.slip as SlipKind) : undefined;
+  let lesson: Lesson | null = null;
+  // the examples the run was begun with are the lesson, of the plan of now or of a plan the lesson had before; a lesson none of whose generators has a list comes from its seed alone
+  for (const plan of [spec.plan, ...(spec.older ?? [])]) {
+    const under = plan === spec.plan ? spec : { ...spec, plan };
+    try {
+      lesson = buildLesson(under, raw.seed, listed(under) ? (raw.tasks as string[] | undefined) : undefined);
+      break;
+    } catch {
+      // the next plan
+    }
   }
+  if (!lesson) return null;
   const inside = raw.phase === "finished" ? raw.step === lesson.steps.length : raw.step < lesson.steps.length;
   const steps = lesson.steps.length;
   if (!inside || raw.hinted.some((i) => i >= steps) || (raw.slipped as number[] | undefined)?.some((i) => i >= steps)) return null;
@@ -78,12 +89,45 @@ function readRun(raw: unknown, spec: LessonSpec): { run: Run; lesson: Lesson } |
       phase: raw.phase,
       wrong: raw.wrong,
       hintShown: raw.hintShown,
+      ...(isWhole(raw.hintLevel) && raw.hintLevel > 0 ? { hintLevel: raw.hintLevel } : {}),
+      ...(slip && raw.phase === "asking" ? { slip } : {}),
       hinted: sorted(raw.hinted),
       slipped: sorted((raw.slipped as number[] | undefined) ?? []),
       tasks: lesson.ids,
       feedback,
+      ...(swapped.length ? { swapped: swapped.filter((s) => s.step < steps) } : {}),
+      ...(origin ? { origin } : {}),
+      ...(isWhole(raw.carried) && raw.carried > 0 ? { carried: raw.carried } : {}),
     },
   };
+}
+
+/** the examples a slip put out of a stored run; none for a run kept before examples were replaced, null when the value is not a list of them */
+function readSwaps(raw: unknown): Swap[] | null {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) return null;
+  const out: Swap[] = [];
+  for (const item of raw) {
+    if (!isRecord(item) || !isWhole(item.step) || typeof item.key !== "string") return null;
+    if ((item.fact !== undefined && typeof item.fact !== "string") || (item.split !== undefined && typeof item.split !== "string")) return null;
+    out.push({ step: item.step, key: item.key, ...(typeof item.fact === "string" ? { fact: item.fact } : {}), ...(typeof item.split === "string" ? { split: item.split } : {}) });
+  }
+  return out;
+}
+
+/**
+ * a stored run of a house that its lesson no longer builds (a house of an older plan, whose parts and examples were others), carried over to the house the address builds now:
+ * the child goes on from the very step, the parts before it stand, and their examples, made anew, are not counted. null when the stored value is no run, or its step is not one
+ * of the new house
+ */
+function carryRun(raw: unknown, lesson: Lesson): Run | null {
+  if (lesson.form !== "house" || !isRecord(raw) || !isSeed(raw.seed) || !isWhole(raw.step) || !isWhole(raw.wrong) || typeof raw.hintShown !== "boolean") return null;
+  if (raw.phase !== "asking" && raw.phase !== "solved") return null;
+  const steps = lesson.steps.length;
+  if (raw.step >= steps) return null;
+  const within = (list: unknown): number[] => (Array.isArray(list) ? list.filter((i): i is number => isWhole(i) && i < (raw.step as number)).sort((a, b) => a - b) : []);
+  const behind = raw.phase === "solved" ? raw.step + 1 : raw.step;
+  return { ...start(lesson), step: raw.step, phase: raw.phase, hinted: within(raw.hinted), slipped: within(raw.slipped), ...(behind > 0 ? { carried: behind } : {}) };
 }
 
 function readExamples(raw: unknown): DoneExample[] | null {
@@ -133,11 +177,20 @@ export function resume(
   spec: LessonSpec,
   options: { seed?: number; tasks?: readonly string[]; freshSeed: number; account?: Account },
 ): { lesson: Lesson; run: Run } {
-  const kept = readRun(progress.open[key], spec);
+  const raw = progress.open[key];
+  const kept = readRun(raw, spec);
   if (kept) {
+    // a list of homework is told by the examples the run began with: an example replaced after a slip does not make it another homework
     if (options.tasks) {
-      if (sameList(kept.run.tasks, options.tasks)) return kept;
+      if (sameList(kept.run.origin ?? kept.run.tasks, options.tasks)) return kept;
     } else if (options.seed === undefined || options.seed === kept.run.seed) return kept;
+  }
+  // a run of a house of an older plan goes on in the house of its own seed as the plan builds it now, from the same step, when the address asks for that house
+  const old = !kept && isRecord(raw) && isSeed(raw.seed) && !options.tasks && (options.seed === undefined || options.seed === raw.seed) ? raw.seed : null;
+  if (old !== null) {
+    const lesson = freshLesson(spec, { ...options, seed: old });
+    const carried = carryRun(raw, lesson);
+    if (carried) return { lesson, run: carried };
   }
   const lesson = freshLesson(spec, options);
   return { lesson, run: start(lesson) };

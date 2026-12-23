@@ -72,11 +72,25 @@ const world = () => document.querySelector('[data-slot="stage-world"] > canvas')
 const shownPicture = () => JSON.parse(world()!.getAttribute("data-picture")!) as WorldPicture;
 const panel = () => document.querySelector('[data-slot="task"]') as HTMLElement;
 const part = (name: string) => document.querySelector(`[data-part="${name}"]`) as HTMLElement | null;
-const field = () => screen.getByRole("textbox", { name: ru.task.answer }) as HTMLInputElement;
 const press = (name: string) => screen.getByRole("button", { name });
+// a house is built by choosing one of the numbers under the question (the owner, 23.12.2026), never by typing
+const choices = () => Array.from(document.querySelectorAll<HTMLButtonElement>("[data-choice]"));
 const answer = (value: number) => {
-  fireEvent.change(field(), { target: { value: String(value) } });
-  fireEvent.click(press(ru.task.submit));
+  const button = choices().find((choice) => choice.getAttribute("data-choice") === String(value));
+  expect(button, `the number ${value} among ${choices().map((c) => c.textContent).join(", ")}`).toBeTruthy();
+  fireEvent.click(button!);
+};
+/** a wrong number of those shown */
+const miss = (right: number) => {
+  const button = choices().find((choice) => choice.getAttribute("data-choice") !== String(right))!;
+  fireEvent.click(button);
+};
+/** the house in hand as the record of the device holds it: after a slip its example was replaced, so the lesson is built from the examples of the run */
+const inHand = (spec: Parameters<typeof buildLesson>[0], seed: number, key: string) => {
+  // before the first answer nothing is kept yet: the house is the one of its seed, at its first step
+  const run = parseProgress(useStore.getState().progress[PROGRESS_NAME]).open[key] as { tasks: readonly string[]; step: number } | undefined;
+  const lesson = run ? buildLesson(spec, seed, run.tasks) : buildLesson(spec, seed);
+  return { lesson, step: lesson.steps[run?.step ?? 0] };
 };
 const ready = () => waitFor(() => expect(world()).not.toBeNull());
 const numbersOf = (picture: WorldPicture) => sceneOf(picture).items.flatMap((item) => ("num" in item && item.num !== undefined ? [item.num] : [])).sort((x, y) => x - y);
@@ -151,18 +165,43 @@ describe("The page of a house of addition and subtraction", () => {
     expect(part("progress")!.textContent).toBe(ru.task.progress.house.replace("{{task}}", "1").replace("{{tasks}}", String(builtA.steps.length)).replace("{{part}}", ruA.lines["part.1"]));
   });
 
-  it("keeps the picture while the answer is wrong, and on a right answer stands the blocks h + 1 to N one after another, under the record N - h", async () => {
+  it("offers four numbers, the right one among them, none twice and none below zero, under the question, and no field to type in", async () => {
     await open(`/topics/addition/house/a?seed=${SEED}`);
     await ready();
     for (const step of builtA.steps) {
-      const { n, h } = builtA.tasks[step.taskIndex].numbers;
+      const shown = choices().map((choice) => Number(choice.getAttribute("data-choice")));
+      expect(shown, `step ${step.index + 1}`).toHaveLength(4);
+      expect(shown).toContain(step.answer);
+      expect(new Set(shown).size).toBe(4);
+      for (const value of shown) expect(value).toBeGreaterThanOrEqual(0);
+      expect(screen.queryByRole("textbox")).toBeNull();
+      expect(screen.getByRole("group", { name: ru.task.answer }).contains(choices()[0])).toBe(true);
+      answer(step.answer);
+      // once the part stands, no number can be chosen again
+      for (const choice of choices()) expect(choice.disabled).toBe(true);
+      fireEvent.click(press(ru.task.next));
+    }
+  });
+
+  it("builds nothing on a wrong number and brings another example for the same part, and on a right answer stands the blocks h + 1 to N one after another, under the record N - h", async () => {
+    const key = `addition/house/a?${SEED}`;
+    await open(`/topics/addition/house/a?seed=${SEED}`);
+    await ready();
+    for (let at = 0; at < builtA.steps.length; at++) {
+      const first = inHand(HOUSES.addition.a, SEED, key);
+      expect(first.step.index).toBe(at);
       expect(numbersOf(shownPicture())).toEqual([]);
-      answer(step.answer + 1);
+      // a slip: the part is not built, the example of the step is another one, and what stands is what stood
+      miss(first.step.answer);
+      const { lesson, step } = inHand(HOUSES.addition.a, SEED, key);
+      expect(step.index).toBe(at);
+      expect(lesson.ids[step.taskIndex], `step ${at + 1}`).not.toBe(first.lesson.ids[first.step.taskIndex]);
+      expect(lesson.ids.slice(0, step.taskIndex)).toEqual(first.lesson.ids.slice(0, first.step.taskIndex));
       expect(shownPicture()).toEqual(worldPicture(step.before));
-      // an empty or not numeric input is no attempt and changes nothing
-      fireEvent.change(field(), { target: { value: "abc" } });
-      fireEvent.click(press(ru.task.submit));
-      expect(shownPicture()).toEqual(worldPicture(step.before));
+      expect(numbersOf(shownPicture())).toEqual([]);
+      expect(part("condition")!.textContent).toBe(say("a", "ru", step.condition.id, step.condition.values));
+      expect(panel().textContent).toContain(ru.task.feedback.another);
+      const { n, h } = lesson.tasks[step.taskIndex].numbers;
       answer(step.answer);
       expect(shownPicture()).toEqual(worldPicture(step.after));
       expect(numbersOf(shownPicture())).toEqual(Array.from({ length: n - h }, (_, i) => h + 1 + i));
@@ -173,20 +212,23 @@ describe("The page of a house of addition and subtraction", () => {
       expect(over).toContain(say("a", "ru", step.summary.id, step.summary.values));
       fireEvent.click(press(ru.task.next));
     }
+    expect(panel().querySelector("h2")!.textContent).toBe(ru.task.done.house.title);
   });
 
   it("opens the hint as words and a frame of dots with h dotted, and does not show the answer, after five wrong answers", async () => {
+    const key = `addition/house/a?${SEED}`;
     await open(`/topics/addition/house/a?seed=${SEED}`);
     await ready();
-    for (const step of builtA.steps) {
-      const { h } = builtA.tasks[step.taskIndex].numbers;
-      for (let i = 0; i < 5; i++) answer(step.answer + 1 + i);
+    for (let at = 0; at < builtA.steps.length; at++) {
+      for (let i = 0; i < 5; i++) miss(inHand(HOUSES.addition.a, SEED, key).step.answer);
+      const { lesson, step } = inHand(HOUSES.addition.a, SEED, key);
+      const { h } = lesson.tasks[step.taskIndex].numbers;
       expect(part("hint")).toBeNull();
       fireEvent.click(press(ru.task.hint));
       const hint = part("hint")!;
       expect(hint.textContent).toContain(say("a", "ru", step.hint.id, step.hint.values));
       expect(hint.querySelector('[data-slot="dots"]')!.textContent!.split("●").length - 1).toBe(h);
-      // nothing the child can read says the answer: the numbers there are those the task gives, and ten
+      // nothing the child can read says the answer, but the numbers to choose from: the numbers of the words are those the task gives, and ten
       const given = Object.values(step.hint.values ?? {});
       expect(Object.keys(step.hint.values ?? {}), `step ${step.index + 1}`).not.toContain(step.asks);
       const read = [part("condition")!.textContent, part("question")!.textContent, hint.textContent].join(" ");
@@ -469,11 +511,13 @@ describe("The house set for home by a link with a list of examples", () => {
 });
 
 describe("A house of a topic with another number of tasks", () => {
-  it("goes through six, seven and eight tasks: the count, the end and the code of the end are of the house, and none is fixed", async () => {
-    const { houseSpecOf, FORMS, GARDEN_SIZES } = await import("@/lessons/topics/house-addsub");
+  it("goes through seven and eight tasks: the count, the end and the code of the end are of the house, and none is fixed", async () => {
+    const addsub = await import("@/lessons/topics/house-addsub");
+    const mult = await import("@/lessons/topics/house-mult");
     const registry = HOUSES as Record<string, { a: unknown; b: unknown }>;
-    for (const count of [6, 7, 8]) {
-      const spec = houseSpecOf("b", FORMS.b, GARDEN_SIZES.b, count);
+    const specs = { 7: mult.houseSpecOf("b"), 8: addsub.houseSpecOf("b") } as const;
+    for (const count of [7, 8] as const) {
+      const spec = specs[count];
       registry[`tasks${count}`] = { a: spec, b: spec };
       try {
         await open(`/topics/tasks${count}/house/b?seed=${SEED}`);

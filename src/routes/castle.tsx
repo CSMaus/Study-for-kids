@@ -1,18 +1,21 @@
 import { createFileRoute, useNavigate, useSearch } from "@tanstack/react-router";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { StageTitle } from "@kit/index";
 import { CastleStage } from "@kit/components/castle-view";
-import { GameCastlePlan, GameClose, GameScreen, GameWorldMap, type GamePlanRoom } from "@kit/components/game-menu";
-import { SHEET_RATIO, onSheet, placeNear, worldPlaces, worldSheet } from "@/lib/worldPlaces";
+import { GameScreen } from "@kit/components/game-menu";
+import { atlasPlaces } from "@/lib/atlasPlaces";
+import { worldPlaces } from "@/lib/worldPlaces";
 import type { RoomId } from "@/castle/ids";
 import { CastleGameMenus, CastleOpened } from "@/components/CastleGame";
+// the picture behind the start screen (the castle built whole, with the dragon) is in the pack of the page: it is small, since it shows a kept image, and loads the code of the drawn
+// picture (three and the castle) on demand only when there is none kept (CastleBackdrop.tsx); the start screen does not wait for it
+import { CastleBackdrop } from "@/components/CastleBackdrop";
 import { CastleOverview } from "@/components/CastleOverview";
 import { CastleSigns, SignTask } from "@/components/CastleSigns";
 import { castleSpot, pageOf, signsOf, spotAt, type WorldSign } from "@/lib/castleSigns";
-import { VILLAGE_GATES } from "@/lib/villageMap";
+import { VILLAGE_SEATS, villageGates } from "@/lib/villageMap";
 import { backOf, leaveGame } from "@/lib/walkReturn";
-import { houseDone, plotOf } from "@/lessons/topics/plots";
 import { actionOfKey } from "@/game/actions";
 import { useCastleAmbience } from "@/lib/castleAmbience";
 import { useCastleGame } from "@/lib/useCastleGame";
@@ -22,7 +25,8 @@ import { useGameTheme } from "@/lib/gameTheme";
 import type { PlaceId } from "@/castle/walk/place";
 import type { WalkWhere } from "@/castle/walk/WalkView";
 import { doorInto, open as openIn } from "@/castle/state/rules";
-import { CastleMap } from "@/components/CastleMap";
+import { CastleAtlas } from "@/components/CastleAtlas";
+import { usePrepareAtlas } from "@/lib/usePrepareAtlas";
 import { isHard } from "@/lib/castleRooms";
 import { CastlePanel, type CastleSlots } from "@/components/CastlePanel";
 import { useProgress } from "@/components/VillageProgress";
@@ -31,10 +35,8 @@ import { lookOf, type Look } from "@/castle/plan/aim";
 import { chosenPart, chosenRoom, type Chosen } from "@/castle/plan/chosen";
 import type { InputAxis } from "@/castle/plan/orbit-input";
 import type { PartId } from "@/castle/outer/castle/data";
-import { MAP_COLUMNS, MAP_LINKS, MAP_PLACES, MAP_ROWS, centreOf, mapOf, roomToEnter } from "@/castle/state/map";
-import { MAP_FILL } from "@/castle/state/palette";
-import { mapLine, roomName } from "@/castle/state/notice";
-import { cssOf } from "@/world/palette";
+import { mapOf, roomToEnter } from "@/castle/state/map";
+import { roomName } from "@/castle/state/notice";
 import type { CastleState } from "@/castle/types";
 import type { BuildMade } from "@/castle/plan/BuildView";
 import { counterOf, say } from "@/castle/plan/counter";
@@ -46,14 +48,22 @@ import { offerOf, type Offer } from "@/lib/castleTasks";
 import { castleNewer } from "@/lib/castle";
 import { lineText } from "@/explain/texts";
 import { useReducedMotion } from "@/lib/motion";
+import { whenIdle } from "@/lib/idle";
 import { walkVillage } from "@/lib/sandboxYard";
 
 // the picture loads on demand, so that three and the castle are not in the pack of the first page
 const BuildView = lazy(() => import("@/castle/plan/BuildView").then((m) => ({ default: m.BuildView })));
 // the walk is another picture of the same page, and as much loaded on demand: nothing of it is in the pack of the page until the child walks
-const WalkScreen = lazy(() => import("@/components/CastleWalkScreen").then((m) => ({ default: m.CastleWalkScreen })));
-// the picture behind the start screen (the castle built whole, with the dragon) is a third picture of the page, loaded on demand as the others are; the start screen does not wait for it
-const Backdrop = lazy(() => import("@/components/CastleBackdrop").then((m) => ({ default: m.CastleBackdrop })));
+// its code is brought behind the main menu (`bringWalk`), and once it has come the walk is shown with it at once: a component loaded on demand is waited for by React even when its code
+// is there (React shows what waits for at least some 300 ms), which held the loading screen of "play" that much longer
+type WalkScreenType = typeof import("@/components/CastleWalkScreen").CastleWalkScreen;
+const walkCode: { screen: WalkScreenType | null } = { screen: null };
+const bringWalk = () =>
+  import("@/components/CastleWalkScreen").then((m) => {
+    walkCode.screen = m.CastleWalkScreen;
+    return m;
+  });
+const WalkScreenLazy = lazy(() => bringWalk().then((m) => ({ default: m.CastleWalkScreen })));
 
 // the route takes the address as it is and does nothing with it: the file of a route is in the pack of the first page, and only the part of the page that is loaded on demand (the component,
 // and what it imports) may hold the castle, the plan and their data. the address is read by `castleSearch` inside the page
@@ -85,38 +95,6 @@ function viewAxis(code: string): { axis: InputAxis; sign: number } | null {
   const found = actionOfKey(code);
   if (found && (found.action.id === "move" || found.action.id === "turn") && found.key.axis) return { axis: found.key.axis, sign: found.key.sign ?? 0 };
   return code in VIEW_ZOOM ? { axis: "zoom", sign: VIEW_ZOOM[code] } : null;
-}
-
-/**
- * the rooms of the castle on the plan the map of the world unfolds, every room of the plan: one that can be gone into (built, its door passable) is open; one that is built (its stage stands)
- * but whose door does not let one in yet is shut, "the door is still shut"; any other is not built yet
- */
-function castleRooms(state: CastleState): GamePlanRoom[] {
-  const built = new Map(mapOf(state, null, isHard).map((room) => [room.room, room.status]));
-  return MAP_PLACES.map((place) => {
-    const status = built.get(place.room);
-    const now = status === "open" ? "open" : status === "locked" ? "shut" : "unbuilt";
-    return {
-      id: place.room,
-      label: roomName(place.room),
-      col: place.col,
-      span: place.span,
-      row: place.row,
-      shape: place.form,
-      fill: cssOf(MAP_FILL[place.room]),
-      state: now,
-      note: now === "shut" ? lineText("castle/game", "map.door") : now === "unbuilt" ? lineText("castle/game", "map.shut") : undefined,
-    };
-  });
-}
-
-/** the doors between the rooms of the plan, as lines between their middles (made when the plan is drawn: the file of the route names nothing of the castle outside a function) */
-function planDoors(): { id: string; from: { x: number; y: number }; to: { x: number; y: number } }[] {
-  return MAP_LINKS.flatMap((link) => {
-    const from = MAP_PLACES.find((place) => place.room === link.from);
-    const to = MAP_PLACES.find((place) => place.room === link.to);
-    return from && to ? [{ id: link.door, from: centreOf(from), to: centreOf(to) }] : [];
-  });
 }
 
 /** where a walk begins: the place and the door, and the very point when a walk is continued */
@@ -278,6 +256,8 @@ export function Castle() {
   const picture = useMemo(() => walkVillage(progress, night), [progress, night]);
   // the walk draws the doors of the houses itself, so they open and shut: its picture has them left out
   const walkPicture = useMemo(() => walkVillage(progress, night, false), [progress, night]);
+  // the doors of the walk: those of the houses round the square and of the houses the child built
+  const walkGates = useMemo(() => villageGates(progress), [progress]);
   const { text } = counterOf(items, state, steps);
   // the record of the child's castle was saved by a newer app: the page reads it as an empty castle and says so (the owner's view reads no record)
   const newer = mode === "play" && castleNewer();
@@ -285,8 +265,11 @@ export function Castle() {
   // the walk: it is on the screen in the states of the game that hold it; a chest touched in a room is opened through the store; the map shows where the child is and takes it to a room
   const bus = castle.hold.game.bus;
   const walking = hasWalk(game);
-  // in the view from above: the thing that was pressed to be built (a site of the village, the castle), with whether its house stood already; it is let go of when the view is left
-  const [spot, setSpot] = useState<{ sign: WorldSign; stood: boolean } | null>(null);
+  // the walk's screen: its code itself when it has come, else loaded on demand; chosen when the walk begins and kept while it lasts (another kind would make the walk again)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const WalkScreen = useMemo(() => walkCode.screen ?? WalkScreenLazy, [walking]);
+  // in the view from above: the castle that was pressed to be built (a site of the village opens the page of its house); it is let go of when the view is left
+  const [spot, setSpot] = useState<{ sign: WorldSign } | null>(null);
   if (spot && game.id !== "overview") setSpot(null);
   // the sign of the castle read in the walk opens the view from above, and the castle's dialogue of building in it once the view is up (so the step is built there before the eyes)
   const [castleAsked, setCastleAsked] = useState(false);
@@ -300,7 +283,7 @@ export function Castle() {
   );
   const [start, setStart] = useState<WalkStart>({ place: "world", by: "village" });
   const [here, setHere] = useState<PlaceId>("world");
-  // the walk reads where it begins once, so each time it is entered, and each time the map takes the child to a room, it is made anew, by its key
+  // each time the map takes the child somewhere the number grows: the walk that is made brings the child there (it is not made anew: that held the screen half a second)
   const [arrival, setArrival] = useState(0);
   // the walk is entered (from the start screen, from the fly-round): it begins where it was left, or in the village
   const [walkWas, setWalkWas] = useState(false);
@@ -349,15 +332,6 @@ export function Castle() {
     },
     [press],
   );
-  // something was built at a sign of the world (a house, a step of the castle): the walk is brought again where the hero stands, so that its world is made with what was built
-  const onRebuilt = useCallback(() => {
-    arrived.current = false;
-    // the press keeps where the hero stands before the walk goes
-    press({ type: "travel" });
-    const hero = castle.hero();
-    if (hero) setStart({ place: hero.place as PlaceId, by: hero.by, at: hero });
-    setArrival((n) => n + 1);
-  }, [press, castle]);
   // the hero is taken to a point of the world outside (a place pressed on the map of the world): the walk begins again there
   // (with `free`, where the hero cannot stand it is set down at the nearest point it can)
   const walkTo = useCallback(
@@ -369,15 +343,35 @@ export function Castle() {
     },
     [press],
   );
-  // the places the map of the world names, and the one the hero is in (asked for when the map is opened)
-  const places = useMemo(() => worldPlaces(), []);
-  // the world from above, as the sheet of the map draws it: the sites of the houses stand where the child's progress puts them
-  const sheet = useMemo(() => worldSheet(progress), [progress]);
   const mapOpen = game.id === "pause" && game.page === "map";
-  const heroAt = useMemo(() => {
+  // where the hero stands outside (asked for when the map is opened): the atlas marks it on the page of the village
+  const heroOut = useMemo(() => {
     const hero = mapOpen ? castle.hero() : null;
-    return hero && hero.place === "world" ? placeNear(places, hero.x, hero.z) : null;
-  }, [mapOpen, castle, places]);
+    return hero && hero.place === "world" ? { x: hero.x, z: hero.z } : null;
+  }, [mapOpen, castle]);
+  // a place pressed on the atlas: the road to the castle (src/lib/worldPlaces.ts), the square or the camp (src/lib/atlasPlaces.ts), where the hero is set down (or at the nearest point it
+  // can stand on); the sandbox opens its page as its sign does (CastleSigns), and the page's way back returns to where the hero stood
+  const goPlace = useCallback(
+    (id: string) => {
+      const castleRoad = id === "castle" ? worldPlaces().find((place) => place.id === "castle") : undefined;
+      if (castleRoad) {
+        walkTo(castleRoad.land.x, castleRoad.land.z, castleRoad.land.yaw, true);
+        return;
+      }
+      const to = atlasPlaces().find((place) => place.place === id);
+      if (to?.land) {
+        walkTo(to.land.x, to.land.z, to.land.yaw, true);
+        return;
+      }
+      const sign = to?.kind === "sandbox" ? signsOf(progress).find((s) => s.kind === "sandbox") : undefined;
+      const page = sign ? pageOf(sign) : null;
+      if (page) {
+        leaveGame("walk");
+        void navigate(page);
+      }
+    },
+    [progress, walkTo, navigate],
+  );
   // development only: the scripts that check the signs put the hero at a point of the world; a built page has no such hook
   useEffect(() => {
     if (!dev) return;
@@ -404,15 +398,25 @@ export function Castle() {
   const noRoom = useCallback(() => setInside(null), [setInside]);
   // whether it is night is asked of the one place that knows (the owner's switch is given to it): the page only passes the answer to the pictures
   const dark = useCastleAmbience(castle.hold.game, { night }).night;
+  // the whole map of the atlas is made ready in a free moment, while the atlas is shut
+  usePrepareAtlas(state, dark);
 
   // the first loading does not wait for anything: the start screen (its title is the largest thing of the first paint) comes at once, and the walk's own code (three and the world, the
-  // most of the page) is only begun to be brought behind it, so that "play" has mostly the world to make. a "play" pressed before it has come waits on the loading screen of the walk
+  // most of the page) is only begun to be brought behind it, when the page is idle (after the menu and the picture behind it), so that "play" has mostly the world to make. a "play"
+  // pressed before it has come waits on the loading screen of the walk. the bringing is not called off when the loading ends, which is at once
   const firstLoad = game.id === "loading" && game.to === "start";
   useEffect(() => {
     if (!firstLoad) return;
     press({ type: "ready" });
-    import("@/components/CastleWalkScreen").catch(() => {});
+    whenIdle(() => void bringWalk().catch(() => {}));
   }, [firstLoad, press]);
+  // while the main menu is shown, the world of the walk (its grid, some 200 ms of work, and the dragon) is made ahead in the free moments of the page, from the village and the castle as they are: "play"
+  // then finds it made, and the loading screen does not wait for it (`prepareWalk` in src/castle/walk/ahead.ts)
+  const onMenu = game.id === "start";
+  useEffect(() => {
+    if (!onMenu) return;
+    return whenIdle(() => void import("@/castle/walk/ahead").then((m) => m.prepareWalk({ picture: walkPicture, state, gates: walkGates, seats: VILLAGE_SEATS })).catch(() => {}));
+  }, [onMenu, walkPicture, state, walkGates]);
 
   // a page the game opened (a training, the sandbox) leads back with `?back=`: the walk again where the hero stood, or the view from above. the address is then made plain, so a reload
   // opens on the main menu as always
@@ -433,11 +437,11 @@ export function Castle() {
           <StageTitle>{t("nav.castle")}</StageTitle>
           {walking ? (
             <WorldFrame>
-              <WalkScreen key={arrival} picture={walkPicture} gates={VILLAGE_GATES} state={state} night={dark} reducedMotion={still} start={start} paused={!isPlaying(game)} onReady={onReady} onChest={onChest} onWhere={onWhere} label={text} />
+              <WalkScreen travel={arrival} picture={walkPicture} gates={walkGates} seats={VILLAGE_SEATS} state={state} night={dark} reducedMotion={still} start={start} paused={!isPlaying(game)} onReady={onReady} onChest={onChest} onWhere={onWhere} label={text} />
             </WorldFrame>
           ) : null}
           {walking ? <CastleOpened state={state} game={castle.hold.game} /> : null}
-          {walking ? <CastleSigns castle={castle} offer={upcoming ? offer : null} onRebuilt={onRebuilt}
+          {walking ? <CastleSigns castle={castle} offer={upcoming ? offer : null}
               onCastleSign={() => {
                 setCastleAsked(true);
                 // the view from above is entered from the menu (the machine's one way into it), at once
@@ -448,46 +452,22 @@ export function Castle() {
           <CastleGameMenus
             castle={castle}
             owner={mode === "view"}
+            // the one atlas, inside the castle and outside alike: an open room is gone into at its door, the bridge and the road set the hero down outside; shutting it goes back into the game
             map={
-              here !== "world" ? (
-                <CastleMap state={state} here={here} onGo={goTo} open onOpenChange={(open) => (open ? undefined : press({ type: "back" }))} />
-              ) : (
-                <GameWorldMap
-                  data-game="map.world"
-                  title={lineText("castle/game", "map.where")}
-                  here={lineText("castle/game", "map.here")}
-                  shapes={sheet}
-                  ratio={SHEET_RATIO}
-                  places={places.map((place) => ({
-                    id: place.id,
-                    kind: place.id,
-                    label: lineText("castle/game", `map.place.${place.id}`),
-                    ...onSheet(place.label.x, place.label.z),
-                    side: place.label.side,
-                    here: place.id === heroAt,
-                  }))}
-                  // the hero is set down at the place, or at the nearest point to it it can stand on
-                  onGo={(id) => {
-                    const to = places.find((place) => place.id === id);
-                    if (to) walkTo(to.land.x, to.land.z, to.land.yaw, true);
-                  }}
-                  // the plan of the castle unfolds over the sheet: an open room is gone into at its door, as the map inside the castle does
-                  planLabel={mapLine("map.title")}
-                  worldLabel={lineText("castle/game", "map.world")}
-                  plan={<GameCastlePlan title={mapLine("map.title")} columns={MAP_COLUMNS} rows={MAP_ROWS} rooms={castleRooms(state)} doors={planDoors()} onRoom={(id) => goTo(id as RoomId)} />}
-                >
-                  <GameClose data-game="map.return" autoFocus aria-label={lineText("castle/game", "map.return")} onClick={() => press({ type: "resume" })} />
-                </GameWorldMap>
-              )
+              <CastleAtlas
+                state={state}
+                here={here !== "world" ? here : null}
+                hero={heroOut}
+                night={dark}
+                onGo={goTo}
+                onPlace={goPlace}
+                open
+                onOpenChange={(open) => (open ? undefined : press({ type: "resume" }))}
+              />
             }
-            world={here === "world"}
           />
           {/* the picture behind the start screen: over the ground of the cover, which comes before it here, and under the book; it goes when the game leaves the start screen, before the walk makes its world */}
-          {game.id === "start" || firstLoad ? (
-            <Suspense fallback={null}>
-              <Backdrop picture={picture} night={dark} reducedMotion={still} at={nameOf(game)} />
-            </Suspense>
-          ) : null}
+          {game.id === "start" || firstLoad ? <CastleBackdrop picture={picture} night={dark} reducedMotion={still} at={nameOf(game)} /> : null}
         </GameScreen>
       </GameContext.Provider>
     );
@@ -498,15 +478,14 @@ export function Castle() {
   const tools = mode === "view" || (game.id === "overview" && game.owner);
   const openSpot = (sign: WorldSign | null) => {
     if (!sign) return;
-    // a house of a training and the sandbox open their pages, and the page's way back comes to the view from above again
+    // a site of the village (the page of its house), a house of a training and the sandbox open their pages, and the page's way back comes to the view from above again
     const page = pageOf(sign);
     if (page) {
       leaveGame("above");
-      void navigate(page.to === "/sandbox" ? { to: page.to } : { to: page.to, params: { topic: page.topic } });
+      void navigate(page);
       return;
     }
-    const plot = sign.kind === "house" ? plotOf(sign.plot) : null;
-    setSpot({ sign, stood: sign.kind === "house" && plot !== null && houseDone(progress, plot, sign.which) });
+    setSpot({ sign });
   };
   // the sign of the castle was read in the walk: its dialogue opens as soon as the view from above is up
   if (castleAsked && viewReady && game.id === "overview" && !tools) {
@@ -556,15 +535,13 @@ export function Castle() {
           onMade={onViewMade}
         />
       </WorldFrame>
-      {/* what was pressed in the view from above is built here: the task of the castle, or the tasks of a house with the picture of its building */}
+      {/* the castle pressed in the view from above is built here; a site of the village opens the page of its house (`openSpot`) */}
       {!tools && spot ? (
         <SignTask
           sign={spot.sign}
-          stood={spot.stood}
           offer={upcoming ? offer : null}
           onAim={spot.sign.kind === "castle" ? aimAtUpcoming : undefined}
           onCastle={onNext}
-          onHouse={() => setSpot(null)}
           onClose={() => setSpot(null)}
         />
       ) : null}
@@ -587,7 +564,7 @@ export function Castle() {
         onAdult={() => press({ type: "owner", on: true })}
         slots={{
           ...SLOTS,
-          map: <CastleMap state={state} here={inside} onGo={showRoom} open={plan} onOpenChange={(open) => press({ type: "plan", open })} />,
+          map: <CastleAtlas state={state} here={inside} night={dark} onGo={showRoom} open={plan} onOpenChange={(open) => press({ type: "plan", open })} toggle />,
         }}
       />
       )}

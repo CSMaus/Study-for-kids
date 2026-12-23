@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { bushShape } from "@/world/bush";
+import { bushMeshes, createBushLook } from "@/world/bushView";
+import { GRASS, type GrassGround } from "@/world/grass";
 import type { Guest, Rect, Tick } from "@/world/guest";
 import { treeBlocks } from "@/world/layout";
 import * as W from "@/world/palette";
@@ -10,7 +11,7 @@ import * as C from "../../palette";
 import type { PartId } from "../castle/data";
 import { CASTLE_AT } from "../place";
 import { createWater } from "../water";
-import { BLADES, FOOTPRINT, LANTERN, LAWN, LEAVE_SECONDS, LIFTED_BY, LOZENGE, RIVER, SHINE, SIGN, SIGN_GOES, TERRACE_TOP, type Vec3 } from "./data";
+import { FOOTPRINT, GRASS_LAWN, LANTERN, LAWN, LEAVE_SECONDS, LIFTED_BY, LOZENGE, RIVER, SHINE, SIGN, SIGN_GOES, TERRACE_TOP, type Vec3 } from "./data";
 import { cut, moatInWorld, riverGround } from "./river";
 import { createMaterials, sidedBox, type SiteMaterials } from "./materials";
 import { diamondAt, marksOf, type Mark, type MarkMat } from "./marks";
@@ -93,7 +94,9 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
     });
     dummy.scale.set(1, 1, 1);
     mesh.count = list.length;
-    mesh.frustumCulled = false;
+    // the bounds the batch is culled by are counted here, from every block at its whole size: a mark only shrinks from it as the castle is built, so they hold it at every step
+    mesh.computeBoundingSphere();
+    mesh.computeBoundingBox();
     parent.add(mesh);
     return mesh;
   };
@@ -103,7 +106,6 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
   const lawns = { dry: lawnGeometry(LAWN, RIVER), moated: lawnGeometry(LAWN, [...RIVER, ...moatInWorld()]) };
   const lawn = new THREE.Mesh(lawns.dry, materials.lawn(1, 1));
   lawn.position.y = GROUND_TOP;
-  lawn.frustumCulled = false;
   root.add(lawn);
   owned.push(lawns.dry, lawns.moated);
   /* the river: the one water of the world outside (outer/water.ts), in its channel */
@@ -121,12 +123,10 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
     const at = blocks.filter((b) => b.material === id).map((b): Placed => ({ at: b.at, size: [1, 1, 1] }));
     if (at.length > 0) boxes(root, SIDED, materials.faces(id), at);
   }
-  for (const pink of [false, true]) {
-    const lumps = plan.bushes.filter((b) => b.pink === pink).flatMap((b) => bushShape(b.at, b.tall).leaves.map((l): Placed => ({ at: [b.at[0] + l.at[0], GROUND_TOP + l.at[1], b.at[1] + l.at[2]], size: l.size })));
-    if (lumps.length > 0) boxes(root, SIDED, materials.faces(pink ? "blossom" : "leaves"), lumps);
-  }
-  const dots = plan.bushes.flatMap((b) => bushShape(b.at, b.tall).dots.map((d): Placed => ({ at: [b.at[0] + d.at[0], GROUND_TOP + d.at[1], b.at[1] + d.at[2]], size: [d.size, d.size, d.size], colour: d.white ? W.WHITE : W.PINK })));
-  if (dots.length > 0) boxes(root, BOX, materials.tinted(), dots);
+  // the bushes of the wood are the world's (world/bushView.ts): clusters of leaves in three shades with flowers or berries, swaying a little in the wind of the grass
+  const bushLook = createBushLook();
+  owned.push(bushLook);
+  for (const mesh of bushMeshes(plan.bushes, bushLook)) root.add(mesh);
   /* a flower is a thin stem and a head: the prototype's bloom */
   if (plan.blooms.length > 0) {
     boxes(root, BOX, materials.plain(P.BLOOM.stem), plan.blooms.map((b): Placed => ({ at: [b.at[0], GROUND_TOP + 0.2, b.at[1]], size: [0.1, 0.4, 0.1] })));
@@ -155,28 +155,16 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
   halo.renderOrder = 2;
   halo.visible = false;
 
-  /* ---------- the blades of grass in front of the bridge: one batch, drawn only while the camera is near ---------- */
-  const lod = new THREE.LOD();
-  const middle: Vec3 = [(BLADES.x0 + BLADES.x1) / 2, GROUND_TOP, (BLADES.z0 + BLADES.z1) / 2];
-  lod.position.set(...middle);
-  const bladeMesh = new THREE.InstancedMesh(BOX, materials.tinted(), Math.max(1, plan.blades.length));
-  const euler = new THREE.Euler();
-  plan.blades.forEach((b, i) => {
-    euler.set(...b.lean);
-    dummy.quaternion.setFromEuler(euler);
-    dummy.position.set(b.at[0] - middle[0], b.height / 2 - 0.03, b.at[2] - middle[2]);
-    dummy.scale.set(0.15, b.height, 0.06);
-    dummy.updateMatrix();
-    bladeMesh.setMatrixAt(i, dummy.matrix);
-    bladeMesh.setColorAt(i, colour.setRGB(P.BLADE.low[0] + b.shade * P.BLADE.rise[0], P.BLADE.low[1] + b.shade * P.BLADE.rise[1], P.BLADE.low[2] + b.shade * P.BLADE.rise[2], THREE.SRGBColorSpace));
-  });
-  dummy.quaternion.identity();
-  dummy.scale.set(1, 1, 1);
-  bladeMesh.count = plan.blades.length;
-  bladeMesh.frustumCulled = false;
-  lod.addLevel(bladeMesh, 0);
-  lod.addLevel(new THREE.Object3D(), BLADES.seen + BLADES.wide);
-  root.add(lod);
+  /* ---------- the grass of the lawn: the world's blades (world/grass.ts) grow on it, but not on the path, the river, the bridges and the benches ---------- */
+  const grown = (r: Rect): Rect => ({ x0: r.x0 - GRASS.margin, x1: r.x1 + GRASS.margin, z0: r.z0 - GRASS.margin, z1: r.z1 + GRASS.margin });
+  const fixedBare: Rect[] = [
+    ...RIVER,
+    ...plan.cells.map(([x, z]): Rect => ({ x0: x - HALF_A_BLOCK, x1: x + HALF_A_BLOCK, z0: z - HALF_A_BLOCK, z1: z + HALF_A_BLOCK })),
+    ...plan.bridges.map((b) => b.deck),
+    ...plan.benches.flatMap((b) => b.pieces.map((p): Rect => ({ x0: p.at[0] - p.size[0] / 2, x1: p.at[0] + p.size[0] / 2, z0: p.at[2] - p.size[2] / 2, z1: p.at[2] + p.size[2] / 2 }))),
+  ].map(grown);
+  const grassDry: GrassGround = { lawns: [GRASS_LAWN], bare: fixedBare };
+  const grassMoated: GrassGround = { lawns: [GRASS_LAWN], bare: [...fixedBare, ...moatInWorld().map(grown)] };
 
   /* ---------- the marks: in the castle's own blocks, so the group stands where the castle will ---------- */
   const marks = marksOf();
@@ -280,6 +268,7 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
     id: "castle-site",
     object: root,
     footprints: [FOOTPRINT, ...riverGround()] as readonly Rect[],
+    grass: () => (built.includes(LIFTED_BY) ? grassMoated : grassDry),
     plan,
     setBuilt(list, animate = false) {
       built = list;

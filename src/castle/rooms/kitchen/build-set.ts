@@ -88,18 +88,20 @@ export function buildSet(b: Builder): void {
     P(i === 1 ? M.leaf : MAT.carrot, vx + x, 0.56, vz + z, 0.22, i === 1 ? 0.3 : 0.36, 0.22);
     if (i !== 1) P(M.leaf, vx + x, 0.92, vz + z, 0.14, 0.16, 0.14);
   });
+  // the rabbit is no solid: the hero walks through an animal and does not push it (the owner's word of 22.12.2026)
   b.as("rabbit");
+  const R = (mat: Parameters<typeof P>[0], x: number, y: number, z: number, sx: number, sy: number, sz: number) => P(mat, x, y, z, sx, sy, sz, { body: false });
   const rx = -5.9;
   const rz = 5.4;
-  P(M.white, rx, 0, rz, 0.5, 0.4, 0.7);
-  P(M.white, rx, 0.4, rz - 0.25, 0.4, 0.36, 0.36);
+  R(M.white, rx, 0, rz, 0.5, 0.4, 0.7);
+  R(M.white, rx, 0.4, rz - 0.25, 0.4, 0.36, 0.36);
   for (const e of [-0.1, 0.1]) {
-    P(M.white, rx + e, 0.76, rz - 0.2, 0.08, 0.34, 0.08);
-    P(M.pink, rx + e, 0.8, rz - 0.245, 0.04, 0.24, 0.01);
-    P(M.dark, rx + e * 1.6, 0.56, rz - 0.435, 0.06, 0.06, 0.01);
+    R(M.white, rx + e, 0.76, rz - 0.2, 0.08, 0.34, 0.08);
+    R(M.pink, rx + e, 0.8, rz - 0.245, 0.04, 0.24, 0.01);
+    R(M.dark, rx + e * 1.6, 0.56, rz - 0.435, 0.06, 0.06, 0.01);
   }
-  P(M.pink, rx, 0.48, rz - 0.435, 0.08, 0.06, 0.01);
-  P(M.white, rx, 0.14, rz + 0.4, 0.18, 0.18, 0.1);
+  R(M.pink, rx, 0.48, rz - 0.435, 0.08, 0.06, 0.01);
+  R(M.white, rx, 0.14, rz + 0.4, 0.18, 0.18, 0.1);
 
   /* ---------- the forged chandelier over the table: a chain of links, a cross, an iron ring, eight candles round it, four of them with a halo ---------- */
   b.as("chandelier");

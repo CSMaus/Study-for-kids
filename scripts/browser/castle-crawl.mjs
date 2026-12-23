@@ -279,8 +279,8 @@ async function runDevice(device, seed, full) {
   async function press(name, id) {
     if (!hasUi(name)) return { ok: false, why: `${name}: ${ABSENT}` };
     if (name === "castle.next") {
-      // a step of the castle is built by a task now (src/components/CastleTask.tsx): the button stands after the right answer, so the answer is given first, as a child types it (the page of development carries it)
-      const solved = await ev(`(() => { const t = document.querySelector('[data-slot="castle-task"][data-answer]'); if (!t || t.dataset.phase === "proof" || t.querySelector('[data-castle="next"]')) return false; const f = t.querySelector('input[name="answer"]'); if (!f) return false; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(f, t.dataset.answer); f.dispatchEvent(new Event("input", { bubbles: true })); f.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); return true; })()`);
+      // a step of the castle is built by a task now (src/components/CastleTask.tsx): the button stands after the right answer, so the answer is given first, as a child chooses it from the buttons (the page of development carries it)
+      const solved = await ev(`(() => { const t = document.querySelector('[data-slot="castle-task"][data-answer]'); if (!t || t.dataset.phase === "proof" || t.querySelector('[data-castle="next"]')) return false; const c = t.querySelector('[data-choice="' + t.dataset.answer + '"]'); if (!c) return false; c.click(); return true; })()`);
       if (solved) await pause(250);
     }
     let b = await box(name, id);

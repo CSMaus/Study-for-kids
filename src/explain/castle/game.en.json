@@ -176,6 +176,7 @@
     "sign.castle": "The sign of the castle",
     "sign.castle.prompt": "Build the castle",
     "sign.house.prompt": "Build the house",
+    "sign.house.again.prompt": "Rebuild the house",
     "sign.house.done": "This house is built already. At night a cat sits beside it.",
     "sign.house.rebuild": "Build it again",
     "sign.back": "Back to the world",

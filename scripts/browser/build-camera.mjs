@@ -164,10 +164,8 @@ for (const [w, h, mobile] of SIZES) {
       }
       await tab.shoot(`${OUT}castle-${step}-task-${tag}.png`);
       const answer = await tab.evaluate(`document.querySelector('[data-slot="castle-task"]')?.dataset.answer ?? null`);
-      if (answer !== null) {
-        await type(answer);
-        await key("Enter", "Enter", 13);
-      }
+      // the answer of a story of the castle is chosen from its buttons (23.12.2026), never typed
+      if (answer !== null) await click(`[data-slot="castle-task"] [data-choice="${answer}"]`);
       if (!(await click('[data-castle="next"]'))) break;
       for (const at of [500, 1500, 3000, 5000]) {
         await pause(at === 500 ? 500 : at === 1500 ? 1000 : at === 3000 ? 1500 : 2000);

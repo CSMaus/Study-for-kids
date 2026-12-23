@@ -18,7 +18,7 @@ export type GameEvent =
   /** one step of the hero: the place ("world" or the id of a room) and the point it stands on, whether it runs; `surface` when the one who says it knows what is underfoot (else the sound finds it) */
   | { type: "step"; surface?: string; place?: string; x?: number; z?: number; floor?: number; run?: boolean }
   /** the hero left the ground by a jump, and came down on it: where, as for a step */
-  | { type: "jump"; place?: string; x?: number; z?: number; floor?: number }
+  | { type: "jump"; surface?: string; place?: string; x?: number; z?: number; floor?: number }
   | { type: "land"; surface?: string; place?: string; x?: number; z?: number; floor?: number }
   /** a door was gone through (opened), was closed behind (`closed`), or was found sealed (`sealed`) */
   | { type: "door"; id: string; to?: string; sealed?: boolean; closed?: boolean }
@@ -27,8 +27,12 @@ export type GameEvent =
   /** the pointer came over a button of the menu, and a button of the menu was pressed */
   | { type: "menu.hover"; id: string }
   | { type: "menu.press"; id: string }
+  /** the atlas, a book: it was opened, shut, a leaf of it was turned (a sound of the menu: it is heard over a pause too) */
+  | { type: "menu.book"; what: "open" | "close" | "turn" }
   /** something was opened for the player: a room, a set, a find */
   | { type: "opened"; what: string }
+  /** a block of the sandbox: it pops in, bursts, clicks into a ten, crumbles, a thing hops or moves, an example is answered */
+  | { type: "block"; what: "pop" | "burst" | "click" | "crumble" | "hop" | "move" | "answer" | "steam" }
   /** a setting was changed */
   | { type: "setting"; id: string; value: string | number | boolean }
   /** how the hero looks was changed (the editor of the hero) */

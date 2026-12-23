@@ -2,7 +2,8 @@ import type { Plan } from "@/castle/plan/plan";
 import { keysOf, type Item } from "@/castle/plan/series";
 import { sourceOf, type Source } from "@/castle/plan/source";
 import { readTask, type Task } from "@/castle/plan/task";
-import { CASTLE_TASKS, taskFor, type CastleTask } from "@/lessons/topics/castle";
+import { choicesOf, type Op } from "@/lessons/engine";
+import { CASTLE_TASKS, taskFor, type CastleTask, type Method } from "@/lessons/topics/castle";
 
 /**
  * the one place where the castle touches the engine of the lessons (12-BUILD.md, section 5). a step that the plan puts a task to asks for it here: the file of the task is read, checked
@@ -26,6 +27,18 @@ export function offerOf(plan: Plan, item: Item, tasks: readonly CastleTask[] = C
   if (source.kind === "task") return offerFor(source);
   const story = taskFor(keysOf(item), tasks);
   return story ? { kind: "story", task: story } : { kind: "button" };
+}
+
+/** the sign of the example a method of the castle writes */
+const OPS: Record<Method, Op> = { add: "+", sub: "−", mul: "·", div: ":" };
+
+/**
+ * the answers a child chooses from in a story of the castle (the owner, 23.12.2026: an answer is chosen, never typed). the story keeps its own numbers and answer (tasks.ts); the
+ * wrong answers come from the one choice of the engine that the houses and the trainings use (src/lessons/engine/choices.ts): the slips a child makes on `a method b`, never a
+ * number of the story, never 1. a story whose answer is its own (`own`) gets the slips of its two numbers taken by its method, the answer of a child who did one action of two
+ */
+export function storyChoices(task: CastleTask, seed: number): number[] {
+  return choicesOf({ a: task.numbers.a, op: OPS[task.method], b: task.numbers.b, answer: task.answer }, seed, task.key);
 }
 
 /** the files of tasks, by the name the plan gives them (the folder of the tasks is src/castle/plan/tasks/) */

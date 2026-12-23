@@ -1,0 +1,32 @@
+/* the die of "Случайный" (die-icon.tsx): cream faces, lighter on top, rounded by a round-joined outline of each face's own colour; a soft pink glow as the game's icons have */
+[data-slot="die-icon"] {
+  --die-top: #f3dfc0;
+  --die-left: #dcc6a4;
+  --die-right: #c2ab88;
+  --die-pip: #2a2366;
+  --die-star: #f6c1dc;
+  --die-spark: #fff6e2;
+  display: block;
+  /* the star keeps clear of the edge of its button */
+  width: 1.7em;
+  height: 1.7em;
+  overflow: visible;
+  filter: drop-shadow(0 0 2px var(--g-glow, #f6c1dc)) drop-shadow(0 0 6px var(--g-glow-soft, rgba(246, 193, 220, 0.6)));
+}
+[data-slot="die-icon"] [data-face] { stroke-width: 1.9; stroke-linejoin: round; }
+[data-slot="die-icon"] [data-face="top"] { fill: var(--die-top); stroke: var(--die-top); }
+[data-slot="die-icon"] [data-face="left"] { fill: var(--die-left); stroke: var(--die-left); }
+[data-slot="die-icon"] [data-face="right"] { fill: var(--die-right); stroke: var(--die-right); }
+[data-slot="die-icon"] [data-part="pip"] { fill: var(--die-pip); }
+[data-slot="die-icon"] [data-part="star"] { fill: var(--die-star); }
+[data-slot="die-icon"] [data-part="spark"] { fill: var(--die-spark); }
+/* brighter under the mouse, and a turn when it is pressed */
+button:hover > * > [data-slot="die-icon"],
+button:hover > [data-slot="die-icon"] { filter: drop-shadow(0 0 3px var(--g-glow, #f6c1dc)) drop-shadow(0 0 9px var(--g-glow, #f6c1dc)); }
+button:active > * > [data-slot="die-icon"],
+button:active > [data-slot="die-icon"] { animation: die-roll 0.5s ease-out; }
+@keyframes die-roll { 60% { transform: rotate(200deg) scale(1.1); } 100% { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  button:active > * > [data-slot="die-icon"],
+  button:active > [data-slot="die-icon"] { animation: none; }
+}

@@ -1,0 +1,678 @@
+/* the sandbox (sandbox-panel.tsx; the plan is .local/sandbox-panel.md): its panel and the buttons of the steps over its picture, in the glass of the game (game-menu.css). one main
+   thing on the screen, the example and its picture; the rest is smaller. one language of choosing everywhere: chosen is filled with the violet of the game, glows and has a check
+   mark; what can be chosen is light glass with a thin line; what cannot be chosen is not shown. every target is at least 44 pixels (the owner, 23.12.2026); no label is in capitals and no
+   paragraph stands in the panel. on a screen held across the panel never scrolls; on one held upright the picture takes the top and the panel is a sheet under it */
+
+[data-slot="sandbox"],
+[data-slot="stage"][data-page="sandbox"] {
+  --sb-glass: var(--g-glass-2, rgba(40, 35, 96, 0.9));
+  --sb-light: rgba(255, 255, 255, 0.1);
+  --sb-light-hover: rgba(255, 255, 255, 0.17);
+  --sb-line: var(--g-line, #ecd3b0);
+  --sb-line-soft: var(--g-line-soft, rgba(236, 211, 176, 0.45));
+  --sb-ink: var(--g-ink, #f3dfc0);
+  --sb-text: var(--g-text, #f8efe6);
+  --sb-soft: var(--g-soft, #d9cfe6);
+  --sb-glow: var(--g-glow, #f6c1dc);
+  --sb-glow-soft: var(--g-glow-soft, rgba(246, 193, 220, 0.6));
+  --sb-main-1: var(--g-main-1, #7a68dc);
+  --sb-main-2: var(--g-main-2, #4d45ad);
+  --sb-font: var(--g-font, "Cormorant Garamond", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif);
+  --sb-leaf-on: var(--g-leaf-on);
+  /* the owner, 23.12.2026: the panel was too big ("мы не со слепыми стариками работаем"): a target is 44 pixels (40 for the buttons of the steps on a computer), the words 13–15 */
+  --sb-touch: 44px;
+  --sb-step: 40px;
+  --sb-gap: 8px;
+  --sb-radius: 12px;
+  /* the corner of the panel, so a sheet over it has the same curve inside its line (its line was cut at the corners) */
+  --sb-side-radius: 22px;
+}
+/* a phone, held either way: a finger, every target 44 pixels */
+@media (pointer: coarse), (max-width: 600px), (max-height: 520px) {
+  [data-slot="sandbox"],
+  [data-slot="stage"][data-page="sandbox"] { --sb-touch: 44px; --sb-step: 44px; --sb-gap: 4px; }
+}
+@media (max-width: 899px), (max-height: 520px) and (orientation: landscape) {
+  [data-slot="sandbox"],
+  [data-slot="stage"][data-page="sandbox"] { --sb-side-radius: 18px; }
+}
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-page][data-page] > [data-slot="side"] { border-radius: var(--sb-side-radius); }
+[data-slot="sandbox"], [data-slot="sandbox"] [data-part] { box-sizing: border-box; }
+
+/* ---------- the page: the picture, and the panel beside it or under it ---------- */
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-page][data-page] > [data-slot="side"] { gap: var(--sb-gap); overflow-x: hidden; }
+/* the title is for a reader of the screen; the switch of the two tabs says what the panel is */
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] > [data-slot="side"] [data-slot="tabs"] { display: flex; flex-direction: column; gap: var(--sb-gap); min-height: 0; }
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] > [data-slot="side"] [data-slot="tabs-content"] { display: flex; flex-direction: column; gap: var(--sb-gap); min-height: 0; margin: 0; }
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] > [data-slot="side"] [data-slot="tabs-content"][hidden] { display: none; }
+
+/* the two tabs as one pill of two halves: the chosen half filled, the other only its word */
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="tabs-list"] {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  flex: none;
+  width: 100%;
+  /* each half a whole target: the pill is the target and its border round it */
+  height: calc(var(--sb-touch) + 7px);
+  padding: 2px;
+  gap: 2px;
+  border: 1.5px solid var(--sb-line-soft);
+  border-radius: 999px;
+  background: rgba(14, 10, 40, 0.45);
+}
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="tabs-trigger"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--sb-soft);
+  font-family: var(--sb-font);
+  font-size: 16px;
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0;
+  cursor: pointer;
+}
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="tabs-trigger"]:hover { color: var(--sb-text); background: var(--sb-light); }
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="tabs-trigger"][data-state="active"] {
+  background: linear-gradient(180deg, var(--sb-main-1), var(--sb-main-2));
+  color: #ffffff;
+  box-shadow: 0 0 0 1.5px #ffffff inset, 0 0 10px var(--sb-glow-soft);
+}
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="tabs-trigger"]:focus-visible { outline: 2px solid var(--sb-glow); outline-offset: 2px; }
+
+/* ---------- groups and rows ---------- */
+[data-slot="sandbox"][data-part="group"] { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: none; }
+[data-slot="sandbox"][data-part="group"] > [data-part="group-name"] { color: var(--sb-soft); font-family: var(--sb-font); font-size: 14px; font-weight: 700; line-height: 1.1; text-transform: none; letter-spacing: 0; }
+[data-slot="sandbox"][data-part="group"][data-inline] { flex-direction: row; align-items: center; gap: 8px; }
+[data-slot="sandbox"][data-part="group"][data-inline] > [data-part="group-name"] { flex: none; min-width: 2.6em; }
+[data-slot="sandbox"][data-part="group"][data-inline] > [data-part="choices"] { flex: 1 1 auto; }
+[data-slot="sandbox"][data-part="row"] { display: flex; align-items: stretch; gap: 6px; min-width: 0; flex: none; }
+[data-slot="sandbox"][data-part="row"] > [data-slot="example-pad"][data-part="field"] { flex: 1 1 6rem; min-width: 0; }
+
+/* the field of the example: large, plainly a place to write in */
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="example-pad"][data-part="field"] {
+  min-height: var(--sb-touch);
+  padding: 2px 12px;
+  border: 1.5px solid var(--sb-line);
+  border-radius: var(--sb-radius);
+  background: rgba(14, 10, 40, 0.55);
+  color: var(--sb-text);
+  font-family: var(--sb-font);
+  font-size: 22px;
+  font-weight: 700;
+  box-shadow: inset 0 2px 6px rgba(10, 6, 34, 0.5);
+}
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="example-pad"][data-part="field"] > [data-part="placeholder"] { font-size: 15px; font-weight: 600; opacity: 0.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a long record ("1+2+3+4") written smaller, so it stays whole in the field (its last sign was cut, 23.12.2026) */
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="example-pad"][data-part="field"][data-length] { padding-inline: 8px; letter-spacing: 0; }
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="example-pad"][data-part="field"][data-length="long"] { font-size: 17px; }
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="example-pad"][data-part="field"][data-length="longer"] { padding-inline: 5px; font-size: 13px; }
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="example-pad"][data-part="field"]:focus { outline: 2px solid var(--sb-glow); outline-offset: 2px; box-shadow: inset 0 2px 6px rgba(10, 6, 34, 0.5), 0 0 12px var(--sb-glow-soft); }
+/* the one line that says what is wrong in the record: small, the colour of the glow, never red */
+[data-slot="sandbox"] [data-part="fault"], html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-part="fault"] { margin: -2px 0 0; color: var(--sb-glow); font-family: var(--sb-font); font-size: 13.5px; font-weight: 700; line-height: 1.15; }
+
+/* ---------- the main button: the leaf of the game, the only bright one ---------- */
+[data-slot="sandbox"][data-part="main"] {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 96px;
+  height: var(--sb-touch);
+  min-height: var(--sb-touch);
+  padding: 0 2px;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 0 24px 0 18px;
+  border-image: var(--sb-leaf-on) 0 44 0 34 fill / 0 24px 0 18px stretch;
+  background: none;
+  color: #ffffff;
+  filter: drop-shadow(0 0 6px rgba(246, 193, 220, 0.7));
+  font-family: var(--sb-font);
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+[data-slot="sandbox"][data-part="main"]:hover { filter: brightness(1.12) drop-shadow(0 0 12px var(--sb-glow)); }
+[data-slot="sandbox"][data-part="main"]:active { transform: translateY(1px); }
+[data-slot="sandbox"][data-part="main"]:focus-visible { outline: 2px solid var(--sb-glow); outline-offset: 3px; }
+[data-slot="sandbox"][data-part="main"] > [data-part="main-icon"] { font-size: 0.8em; }
+
+/* ---------- a round button with a picture and a short name under it ---------- */
+[data-slot="sandbox"][data-part="round"] {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  /* as wide as its name, never narrower than a round finger: "Случайный" was cut to "Случай…" in a circle */
+  min-width: var(--sb-touch);
+  height: var(--sb-touch);
+  padding: 0 8px;
+  border: 1.5px solid var(--sb-line-soft);
+  border-radius: var(--sb-radius);
+  background: var(--sb-light);
+  color: var(--sb-text);
+  font-family: var(--sb-font);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+[data-slot="sandbox"][data-part="round"] > [data-part="round-icon"] { font-size: 17px; line-height: 1; }
+[data-slot="sandbox"][data-part="round"] > [data-part="round-caption"] { font-size: 11px; font-weight: 700; line-height: 1.05; color: var(--sb-soft); white-space: nowrap; }
+[data-slot="sandbox"][data-part="round"]:hover { background: var(--sb-light-hover); border-color: var(--sb-glow); }
+[data-slot="sandbox"][data-part="round"]:active { transform: translateY(1px); }
+[data-slot="sandbox"][data-part="round"]:focus-visible { outline: 2px solid var(--sb-glow); outline-offset: 3px; }
+
+/* ---------- choices: cards, icons, tiles, chips ---------- */
+[data-slot="sandbox"][data-part="choices"] { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+[data-slot="sandbox"][data-part="choices"][data-kind="cards"] { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
+[data-slot="sandbox"][data-part="choices"][data-kind="icons"] { display: grid; grid-template-columns: repeat(4, minmax(var(--sb-touch), 1fr)); }
+[data-slot="sandbox"][data-part="choices"][data-kind="tiles"] { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(var(--sb-touch), 72px), 1fr)); }
+
+[data-slot="sandbox"][data-part="choice"] {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: var(--sb-touch);
+  min-height: var(--sb-touch);
+  padding: 3px 10px;
+  border: 1.5px solid var(--sb-line-soft);
+  border-radius: var(--sb-radius);
+  background: var(--sb-light);
+  color: var(--sb-text);
+  font-family: var(--sb-font);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+  text-transform: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: background 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+[data-slot="sandbox"][data-part="choice"]:hover { background: var(--sb-light-hover); border-color: var(--sb-glow); }
+[data-slot="sandbox"][data-part="choice"]:active { transform: translateY(1px); }
+[data-slot="sandbox"][data-part="choice"]:focus-visible { outline: 2px solid var(--sb-glow); outline-offset: 3px; }
+/* chosen: filled with the violet of the game, a white line, a glow, and a check mark in its corner */
+[data-slot="sandbox"][data-part="choice"][aria-pressed="true"] {
+  border-color: #ffffff;
+  background: linear-gradient(180deg, var(--sb-main-1), var(--sb-main-2));
+  color: #ffffff;
+  box-shadow: 0 0 0 2px var(--sb-glow-soft), 0 0 12px var(--sb-glow);
+}
+[data-slot="sandbox"][data-part="choice"] > [data-part="check"] { display: none; }
+[data-slot="sandbox"][data-part="choice"][aria-pressed="true"] > [data-part="check"] {
+  /* inside the corner of its button, never over the edge (the owner, 23.12.2026: the marks stuck out of the buttons) */
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid #ffffff;
+  border-radius: 50%;
+  background: var(--sb-glow);
+  color: #2a2366;
+  font-family: system-ui, sans-serif;
+  font-size: 9px;
+  font-weight: 900;
+  line-height: 1;
+  box-shadow: 0 0 8px var(--sb-glow);
+}
+[data-slot="sandbox"][data-part="choice"] > [data-part="name"] { min-width: 0; overflow-wrap: break-word; hyphens: auto; }
+[data-slot="sandbox"][data-part="choice"] > [data-part="picture"] { flex: none; display: grid; place-items: center; }
+[data-slot="sandbox"][data-part="pixels"] { display: block; width: 100%; height: 100%; shape-rendering: crispEdges; }
+[data-slot="sandbox"][data-part="pixels"] rect[data-faint] { opacity: 0.35; }
+
+/* a card of a way: its picture at the left, its name at the right */
+/* room at the right for the check of the chosen card: it lay over the end of the name ("Разложить по ящикам", 23.12.2026) */
+[data-slot="sandbox"][data-part="choice"][data-kind="card"] { justify-content: flex-start; padding: 3px 19px 3px 4px; text-align: left; font-size: 14px; }
+[data-slot="sandbox"][data-part="choice"][data-kind="card"] > [data-part="picture"] { width: 34px; height: 34px; padding: 2px; border-radius: 8px; background: rgba(14, 10, 40, 0.45); }
+[data-slot="sandbox"][data-part="choice"][data-kind="card"][aria-pressed="true"] > [data-part="picture"] { background: rgba(255, 255, 255, 0.16); }
+/* an icon of a thing: the picture over a small name */
+[data-slot="sandbox"][data-part="choice"][data-kind="icon"] { flex-direction: column; gap: 0; padding: 3px 2px 2px; font-size: 11.5px; }
+[data-slot="sandbox"][data-part="choice"][data-kind="icon"] > [data-part="picture"] { width: 24px; height: 24px; }
+[data-slot="sandbox"][data-part="choice"][data-kind="icon"] > [data-part="name"] { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; }
+/* a tile: a number or a short bound, large */
+[data-slot="sandbox"][data-part="choice"][data-kind="tile"] { font-size: 15px; padding: 3px 6px; }
+/* a tile of a block: a small card with only what is chosen on it, large ("· 2", "до 10"), under a question in a child's words over all the tiles ("На что умножаем?"); no example
+   on it, which a child read as the example to be given (the owner, 23.12.2026). the big numbers alone have a small sample under the words */
+[data-slot="sandbox"][data-part="choice"][data-kind="tile"]:has([data-part="tile-big"]) { padding: 3px 4px; border-radius: 12px; }
+[data-slot="sandbox"][data-part="choice"][data-kind="tile"] > [data-part="name"]:has([data-part="tile-big"]) { display: flex; flex-direction: column; align-items: center; gap: 1px; max-width: 100%; text-align: center; }
+[data-slot="sandbox"][data-part="choice"] [data-part="tile-big"] { font-size: 16px; font-weight: 700; line-height: 1.05; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* "большие числа": two words on two lines, smaller, with the sample under them */
+/* a word is never broken with a hyphen ("num-bers" on a phone, 23.12.2026): the words go to a new line only between them */
+[data-slot="sandbox"][data-part="choice"][data-kind="tile"][data-long] [data-part="tile-big"] { font-size: 11.5px; white-space: normal; word-break: keep-all; overflow-wrap: normal; hyphens: manual; }
+[data-slot="sandbox"][data-part="choice"][data-kind="tile"][data-long] { padding-inline: 2px; }
+/* a word is never broken in its middle: words go to a new line only between them */
+[data-slot="sandbox"][data-part="choice"] [data-part="tile-small"] { font-size: 11px; font-weight: 600; line-height: 1.05; opacity: 0.85; overflow-wrap: normal; word-break: keep-all; hyphens: manual; }
+/* the question over the tiles is seen on a phone as well (the names of the other groups of the sheet are not) */
+[data-slot="sandbox"][data-part="sheet"] [data-part="group"][data-ask] > [data-part="group-name"] { display: block; font-size: 13.5px; line-height: 1.1; }
+/* the actions: five tiles a row, the four signs and "Сбросить выбор"; an action chosen is filled and checked, the one whose tiles are shown has a glowing bar */
+[data-slot="sandbox"][data-part="choices"][data-kind="ops"] { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+/* the tab of the action whose tiles are shown below: a glowing bar along its foot (the check in its corner says the action is chosen) */
+[data-slot="sandbox"][data-part="choice"][data-kind="tile"][data-looked]::before { content: ""; position: absolute; left: 18%; right: 18%; bottom: 4px; height: 4px; border-radius: 2px; background: var(--sb-glow); box-shadow: 0 0 6px var(--sb-glow); }
+[data-slot="sandbox"][data-part="choice"][data-kind="tile"][data-reset] { border-style: dashed; }
+/* a tab of actions (SbOpTab): the whole tab is one button that shows its tiles, and each action on it has its own check in its corner, pressed apart. addition and subtraction
+   share a tab two columns wide; the tab shown is filled with the violet of the game, the check that is on is a glowing box with a mark */
+[data-slot="sandbox"][data-part="op-tab"] {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  min-height: 50px;
+  border: 1.5px solid var(--sb-line-soft);
+  border-radius: var(--sb-radius);
+  background: var(--sb-light);
+  color: var(--sb-text);
+  font-family: var(--sb-font);
+  transition: background 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+[data-slot="sandbox"][data-part="op-tab"][data-count="2"] { grid-column: span 2; }
+[data-slot="sandbox"][data-part="op-tab"]:hover { background: var(--sb-light-hover); border-color: var(--sb-glow); }
+[data-slot="sandbox"][data-part="op-tab"][data-looked] {
+  border-color: #ffffff;
+  background: linear-gradient(180deg, var(--sb-main-1), var(--sb-main-2));
+  color: #ffffff;
+  box-shadow: 0 0 0 2px var(--sb-glow-soft), 0 0 12px var(--sb-glow);
+}
+[data-slot="sandbox"][data-part="op-look"] { position: absolute; inset: 0; z-index: 0; border: 0; border-radius: inherit; background: transparent; cursor: pointer; touch-action: manipulation; }
+[data-slot="sandbox"][data-part="op-look"]:focus-visible { outline: 2px solid var(--sb-glow); outline-offset: 3px; }
+[data-slot="sandbox"][data-part="op-action"] {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  /* room for the check above the sign, so the word has the whole width and the check never lies on the sign */
+  padding: 19px 0 3px;
+  pointer-events: none;
+  text-align: center;
+}
+[data-slot="sandbox"][data-part="op-action"] + [data-part="op-action"] { border-left: 1.5px dashed var(--sb-line-soft); }
+[data-slot="sandbox"][data-part="op-action"] [data-part="tile-big"] { font-size: 16px; font-weight: 700; line-height: 1.05; white-space: nowrap; }
+[data-slot="sandbox"][data-part="op-action"] [data-part="tile-small"] { font-size: 10.5px; font-weight: 600; line-height: 1.05; letter-spacing: -0.02em; opacity: 0.85; overflow-wrap: normal; word-break: keep-all; }
+/* the check: a box in the corner, inside the tab, with room around it for a finger */
+[data-slot="sandbox"][data-part="op-check"] {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: start end;
+  width: 32px;
+  height: 32px;
+  padding: 3px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+[data-slot="sandbox"][data-part="op-check"]:focus-visible { outline: 2px solid var(--sb-glow); outline-offset: -2px; border-radius: 8px; }
+[data-slot="sandbox"][data-part="op-box"] {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid currentColor;
+  border-radius: 5px;
+  background: rgba(14, 10, 40, 0.35);
+  color: inherit;
+  font-family: system-ui, sans-serif;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+  opacity: 0.8;
+}
+[data-slot="sandbox"][data-part="op-action"][data-on] [data-part="op-box"] { border-color: #ffffff; background: var(--sb-glow); color: #2a2366; opacity: 1; box-shadow: 0 0 8px var(--sb-glow); }
+/* "С остатком" with its example under its name */
+[data-slot="sandbox"][data-part="switch"] [data-part="switch-words"] { display: flex; flex-direction: column; }
+[data-slot="sandbox"][data-part="switch"] [data-part="switch-example"] { font-size: 0.72em; opacity: 0.85; white-space: nowrap; }
+/* the sheet of the random examples rises from the foot of the panel */
+[data-slot="sandbox"][data-part="sheet"][data-sheet="ranges"] { top: auto; max-height: 100%; animation: sb-rise 0.24s ease-out; }
+@keyframes sb-rise { from { transform: translateY(40%); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="sandbox"][data-part="sheet"][data-sheet="ranges"] { animation: none; }
+}
+
+/* ---------- a switch ---------- */
+[data-slot="sandbox"][data-part="switch"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: var(--sb-touch);
+  padding: 3px 6px 3px 8px;
+  line-height: 1.05;
+  border: 1.5px solid var(--sb-line-soft);
+  border-radius: var(--sb-radius);
+  background: var(--sb-light);
+  color: var(--sb-text);
+  font-family: var(--sb-font);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+[data-slot="sandbox"][data-part="switch"]:focus-visible { outline: 2px solid var(--sb-glow); outline-offset: 3px; }
+[data-slot="sandbox"][data-part="switch"] > [data-part="track"] { position: relative; flex: none; width: 36px; height: 22px; border: 1.5px solid var(--sb-line-soft); border-radius: 999px; background: rgba(14, 10, 40, 0.6); transition: background 0.15s ease; }
+[data-slot="sandbox"][data-part="switch"] [data-part="knob"] { position: absolute; top: 2.5px; left: 2.5px; width: 14px; height: 14px; border-radius: 50%; background: var(--sb-soft); transition: transform 0.15s ease; }
+[data-slot="sandbox"][data-part="switch"][aria-checked="true"] { border-color: #ffffff; box-shadow: 0 0 0 2px var(--sb-glow-soft), 0 0 14px var(--sb-glow-soft); }
+[data-slot="sandbox"][data-part="switch"][aria-checked="true"] > [data-part="track"] { border-color: #ffffff; background: linear-gradient(180deg, var(--sb-main-1), var(--sb-main-2)); box-shadow: 0 0 10px var(--sb-glow); }
+[data-slot="sandbox"][data-part="switch"][aria-checked="true"] [data-part="knob"] { transform: translateX(14px); background: #ffffff; }
+
+/* ---------- the row of what is set seldom ---------- */
+[data-slot="sandbox"][data-part="settings"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  width: 100%;
+  min-height: var(--sb-touch);
+  padding: 3px 10px 3px 8px;
+  border: 1.5px dashed var(--sb-line-soft);
+  border-radius: var(--sb-radius);
+  background: transparent;
+  color: var(--sb-text);
+  font-family: var(--sb-font);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+[data-slot="sandbox"][data-part="settings"]:hover { background: var(--sb-light); border-color: var(--sb-glow); }
+[data-slot="sandbox"][data-part="settings"]:focus-visible { outline: 2px solid var(--sb-glow); outline-offset: 3px; }
+[data-slot="sandbox"][data-part="settings"] > [data-part="settings-icon"] { flex: none; font-size: 18px; line-height: 1; }
+[data-slot="sandbox"][data-part="settings"] > [data-part="settings-words"] { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; line-height: 1.15; }
+[data-slot="sandbox"][data-part="settings"] [data-part="settings-title"] { font-size: 14px; font-weight: 700; }
+/* the summary wraps to a second line rather than end in "…" ("+ answer up to 20; − fro…" in English on a phone, 23.12.2026) */
+[data-slot="sandbox"][data-part="settings"] [data-part="settings-summary"] { font-size: 12.5px; font-weight: 600; color: var(--sb-soft); white-space: normal; overflow-wrap: break-word; }
+[data-slot="sandbox"][data-part="settings"] > [data-part="settings-more"] { flex: none; font-size: 22px; line-height: 1; color: var(--sb-soft); }
+
+/* ---------- a sheet over the panel ---------- */
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] > [data-slot="side"] { position: relative; }
+[data-slot="sandbox"][data-part="sheet"] {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sb-gap);
+  /* its own room at the edges: "inherit" took none, and the tabs of the actions lay on the edge of the panel */
+  padding: 10px;
+  /* the curve inside the line of the panel (its corner less the line), so the glowing line of the sheet follows it and is never cut at the corners (the owner, 23.12.2026) */
+  border-radius: calc(var(--sb-side-radius) - 1.5px);
+  /* fully opaque: at 0.99 the words of the panel under it showed through the keys (the owner, 23.12.2026) */
+  background: linear-gradient(rgb(52, 46, 120), rgb(30, 26, 78));
+  box-shadow: 0 0 0 1.5px var(--sb-line) inset, 0 0 18px var(--sb-glow-soft) inset;
+  overflow: hidden;
+}
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] > [data-slot="side"]:has([data-part="sheet"]) { overflow: hidden; }
+[data-slot="sandbox"][data-part="sheet"] > [data-part="row"] > [data-part="main"] { margin-left: auto; }
+/* a switch is never narrower than its words and its track; when two switches and "Готово" do not fit one row, "Готово" goes to the next */
+[data-slot="sandbox"][data-part="sheet"] > [data-part="row"] { flex-wrap: wrap; }
+[data-slot="sandbox"][data-part="sheet"] > [data-part="row"] > [data-part="switch"] { flex: 1 0 auto; }
+/* five keys a row: the figures, the four signs, the arrows of the cursor, erase, clear, and "Показать" two keys wide */
+/* keys of one neat size, as on a calculator, right under the field: on a tall screen they were stretched into slabs a quarter of the panel high (the owner, 23.12.2026); a phone
+   held across has the room only for keys that fill the sheet */
+[data-slot="sandbox"][data-part="sheet"] [data-slot="example-pad"][data-part="keys"] { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: var(--sb-touch); gap: 6px; flex: 0 0 auto; min-height: 0; }
+@media (max-height: 520px) and (orientation: landscape) {
+  [data-slot="sandbox"][data-part="sheet"] [data-slot="example-pad"][data-part="keys"] { grid-auto-rows: minmax(0, 1fr); gap: 5px; flex: 1 1 auto; }
+}
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="sandbox"][data-part="sheet"] [data-slot="example-pad"][data-part="key"][data-kind="enter"] { grid-column: span 2; font-size: 16px; }
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="sandbox"][data-part="sheet"] [data-slot="example-pad"][data-part="key"]:is([data-kind="left"], [data-kind="right"], [data-kind="clear"], [data-kind="erase"]) { background: rgba(122, 104, 220, 0.18); }
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="sandbox"][data-part="sheet"] [data-slot="example-pad"][data-part="key"] {
+  min-height: var(--sb-touch);
+  border: 1.5px solid var(--sb-line-soft);
+  border-radius: 10px;
+  background: var(--sb-light);
+  color: var(--sb-text);
+  font-family: var(--sb-font);
+  font-size: 20px;
+  font-weight: 700;
+}
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="sandbox"][data-part="sheet"] [data-slot="example-pad"][data-part="key"][data-kind="sign"] { background: rgba(122, 104, 220, 0.3); }
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="sandbox"][data-part="sheet"] [data-slot="example-pad"][data-part="key"][data-kind="enter"] { border-color: #ffffff; background: linear-gradient(180deg, var(--sb-main-1), var(--sb-main-2)); box-shadow: 0 0 12px var(--sb-glow-soft); }
+
+/* ---------- the buttons of the steps, over the picture ---------- */
+[data-slot="sandbox"][data-part="steps"] {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  padding: 3px;
+  border: 1.5px solid var(--sb-line-soft);
+  border-radius: 999px;
+  background: var(--sb-glass);
+  box-shadow: 0 0 0 3px rgba(20, 14, 56, 0.35), 0 6px 16px rgba(10, 6, 40, 0.4);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+[data-slot="sandbox"][data-part="step-button"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--sb-step);
+  min-width: var(--sb-step);
+  padding: 0 12px;
+  border: 1.5px solid var(--sb-line-soft);
+  border-radius: 999px;
+  background: var(--sb-light);
+  color: var(--sb-text);
+  font-family: var(--sb-font);
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+[data-slot="sandbox"][data-part="step-button"][data-kind="again"] { padding: 0; font-size: 18px; }
+[data-slot="sandbox"][data-part="step-button"][data-kind="next"] {
+  padding: 0 14px 0 16px;
+  border-color: #ffffff;
+  background: linear-gradient(180deg, var(--sb-main-1), var(--sb-main-2));
+  color: #ffffff;
+  box-shadow: 0 0 0 1.5px var(--sb-glow-soft), 0 0 10px var(--sb-glow);
+}
+[data-slot="sandbox"][data-part="step-button"]:hover { filter: brightness(1.12); }
+[data-slot="sandbox"][data-part="step-button"]:active { transform: translateY(1px); }
+[data-slot="sandbox"][data-part="step-button"]:focus-visible { outline: 2px solid var(--sb-glow); outline-offset: 3px; }
+[data-slot="sandbox"][data-part="step-button"] > [data-part="step-icon"] { font-size: 0.75em; line-height: 1; }
+[data-slot="sandbox"][data-part="step-button"][data-kind="again"] > [data-part="step-icon"] { font-size: 1.1em; }
+/* the big button breathes softly until it is first pressed: the hint that it is the thing to press */
+[data-slot="sandbox"][data-part="step-button"][data-pulse] { animation: sb-pulse 1.6s ease-in-out infinite; }
+@keyframes sb-pulse {
+  0%, 100% { box-shadow: 0 0 0 1.5px var(--sb-glow-soft), 0 0 8px var(--sb-glow); }
+  50% { box-shadow: 0 0 0 4px rgba(246, 193, 220, 0.35), 0 0 18px var(--sb-glow); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="sandbox"][data-part="step-button"][data-pulse] { animation: none; }
+  [data-slot="sandbox"][data-part="choice"], [data-slot="sandbox"][data-part="switch"] > [data-part="track"], [data-slot="sandbox"][data-part="switch"] [data-part="knob"] { transition: none; }
+}
+/* the dots: gone through filled, now ringed and larger, ahead a faint ring */
+[data-slot="sandbox"][data-part="dots"] { display: inline-flex; align-items: center; gap: 5px; padding: 0 2px; }
+[data-slot="sandbox"][data-part="dots"] > [data-part="dot"] { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid var(--sb-line-soft); background: transparent; }
+[data-slot="sandbox"][data-part="dots"] > [data-part="dot"][data-state="done"] { border-color: var(--sb-glow); background: var(--sb-glow); }
+[data-slot="sandbox"][data-part="dots"] > [data-part="dot"][data-state="now"] { width: 11px; height: 11px; border: 1.5px solid #ffffff; background: var(--sb-glow); box-shadow: 0 0 6px var(--sb-glow); }
+[data-slot="sandbox"][data-part="dots"] > [data-part="bar"] { position: relative; display: block; width: 56px; height: 8px; border: 1.5px solid var(--sb-line-soft); border-radius: 999px; overflow: hidden; }
+[data-slot="sandbox"][data-part="dots"] [data-part="bar-fill"] { position: absolute; inset: 0 auto 0 0; width: var(--fill, 0%); background: var(--sb-glow); box-shadow: 0 0 8px var(--sb-glow); }
+
+/* the short word that comes once over the picture, above the buttons of the steps */
+[data-slot="sandbox"][data-part="toast"] {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  bottom: calc(var(--world-keep-bottom, 64px) + 2px);
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 3px 10px;
+  border: 1px solid var(--sb-line-soft);
+  border-radius: 10px;
+  background: var(--sb-glass);
+  color: var(--sb-text);
+  font-family: var(--sb-font);
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  box-shadow: 0 0 0 2px rgba(20, 14, 56, 0.3), 0 0 10px var(--sb-glow-soft);
+  pointer-events: none;
+  animation: sb-toast 0.25s ease-out;
+}
+@keyframes sb-toast { from { opacity: 0; transform: translate(-50%, 8px); } }
+
+/* ---------- the tab "Пример": the line over the picture and the bands the camera keeps clear ---------- */
+/* the camera keeps what it shows out of these bands (src/world/cameras.ts, `Bands`): the line of the example at the top, the buttons of the steps at the foot */
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-tab="example"] > [data-slot="stage-world"] { --world-keep-top: 108px; --world-keep-bottom: 64px; }
+/* the camera's buttons ("Вид", "?") of the sandbox: small, as the buttons of the steps (the owner, 23.12.2026: they were too big) */
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="camera-tools"] { gap: 6px; }
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="tool"] { min-width: 48px; min-height: var(--sb-step); padding: 2px 4px; border-radius: 12px; font-size: 12px; gap: 0; }
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="tool"][data-kind="icon"] { min-width: var(--sb-step); padding: 0; }
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="tool"] [data-part="icon"] svg { width: 18px; height: 18px; }
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-tab="example"] [data-slot="stage-say"] { gap: 2px; padding: 6px 22px 8px; max-width: calc(100% - 2 * 84px); }
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-tab="example"] [data-slot="stage-say"] [data-part="example-line"] { font-size: 30px; line-height: 1.15; margin: 0; }
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-tab="example"] [data-slot="stage-say"] [data-part="step-line"] { font-size: 19px; line-height: 1.2; margin: 0; }
+
+/* ---------- the tab "Строить": its lines of words as small as the rest of the panel, the line over the picture as the line of an example ---------- */
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-tab="build"] > [data-slot="side"] [data-slot="tabs-content"] [data-text] { margin: 0; color: var(--sb-text); font-family: var(--sb-font); font-size: 15px; font-weight: 600; line-height: 1.2; }
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-tab="build"] > [data-slot="side"] [data-slot="tabs-content"] [data-text="caption"] { color: var(--sb-soft); font-size: 13.5px; }
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"]:not([data-tab="example"]) [data-slot="stage-say"] [data-text] { margin: 0; font-size: 22px; line-height: 1.15; }
+
+/* ---------- a wide screen: the panel at the right, narrow, so the picture has the room (the owner, 23.12.2026: the panel was too big; it was clamp(320px, 36%, 460px)) ---------- */
+html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-page][data-page] > [data-slot="side"] { flex-basis: clamp(300px, 27%, 360px); padding: 10px 12px 12px; }
+
+/* ---------- a phone held across: the panel beside the picture never scrolls; the cards and the things are one row each ---------- */
+@media (max-height: 520px) and (orientation: landscape) {
+  /* narrow (it was clamp(300px, 44%, 400px)): the picture has the most of the screen (the owner, 23.12.2026: "само поле почти не видно") */
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-page][data-page] > [data-slot="side"] { flex-basis: clamp(270px, 35%, 300px); padding: 6px 8px; overflow-y: hidden; }
+  /* "Чем" and its four things: the name takes only its width, so "Кубики" is not cut to "Куби…" */
+  [data-slot="sandbox"][data-part="group"][data-inline] { gap: 4px; }
+  [data-slot="sandbox"][data-part="group"][data-inline] > [data-part="group-name"] { min-width: 0; font-size: 13px; }
+  [data-slot="sandbox"][data-part="choices"][data-kind="icons"] { gap: 4px; }
+  [data-slot="sandbox"][data-part="choice"][data-kind="icon"] { font-size: 11px; }
+  /* the field, "Показать" and the die share one row of the narrow panel: closer, and the leaf thinner, so the die is never pushed out of the panel */
+  [data-slot="sandbox"][data-part="row"] { gap: 4px; }
+  /* the sheet of the random examples covers the whole panel: rising only to its own height, it left the cut half of the line under it ("Какие примеры давать") over its top */
+  /* its content from the top, "Готово" at the foot: pressed down to the foot it left half the sheet empty over the tabs */
+  [data-slot="sandbox"][data-part="sheet"][data-sheet="ranges"] { top: 0; justify-content: flex-start; }
+  [data-slot="sandbox"][data-part="sheet"][data-sheet="ranges"] > [data-part="row"]:last-child { margin-top: auto; }
+  /* the words of the actions and the bounds fit their narrow tabs */
+  [data-slot="sandbox"][data-part="sheet"][data-sheet="ranges"] { padding-inline: 6px; }
+  [data-slot="sandbox"][data-part="choices"][data-kind="ops"] { gap: 3px; }
+  [data-slot="sandbox"][data-part="op-action"] { padding-inline: 0; }
+  [data-slot="sandbox"][data-part="op-action"] [data-part="tile-small"] { font-size: 10px; letter-spacing: -0.03em; }
+  /* the tab "Строить": its words and the line over the picture smaller still */
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-tab="build"] > [data-slot="side"] [data-slot="tabs-content"] [data-text] { font-size: 13.5px; }
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-tab="build"] > [data-slot="side"] [data-slot="tabs-content"] [data-text="caption"] { font-size: 12.5px; }
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"]:not([data-tab="example"]) [data-slot="stage-say"] { left: 84px; right: 8px; max-width: calc(100% - 92px); padding: 2px 14px 3px; }
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"]:not([data-tab="example"]) [data-slot="stage-say"] [data-text] { font-size: 18px; }
+  [data-slot="sandbox"][data-part="choice"] [data-part="tile-small"] { font-size: 10px; }
+  [data-slot="sandbox"][data-part="sheet"] [data-part="choice"][data-kind="tile"] { padding: 9px 2px 2px; }
+  [data-slot="sandbox"][data-part="sheet"] [data-part="choice"] [data-part="tile-big"] { font-size: 14px; }
+  [data-slot="sandbox"][data-part="sheet"] [data-part="choice"][aria-pressed="true"] > [data-part="check"] { top: 1px; right: 1px; width: 13px; height: 13px; font-size: 8px; }
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="tabs-list"] { height: calc(var(--sb-touch) + 7px); padding: 2px; }
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="tabs-trigger"] { font-size: 14px; }
+  /* the picture is low on a phone held across (the owner, 23.12.2026): the line of the example is a thin strip at the top, the buttons of the steps a small column in the corner at
+     the right of the foot (a band at the foot took the height the numbers need, and they fell under 18 px), the camera's buttons a small row at the left of the foot; nothing lies
+     over the button back to the game. the camera keeps the scene clear of the strip and of the column */
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-tab="example"] > [data-slot="stage-world"] { --world-keep-top: 54px; --world-keep-bottom: 0px; --world-keep-right: 92px; }
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-tab="example"] [data-slot="stage-say"] { top: 6px; left: 84px; right: 8px; max-width: calc(100% - 92px); gap: 0; padding: 2px 14px 3px; }
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-tab="example"] [data-slot="stage-say"] [data-part="example-line"] { font-size: 20px; line-height: 1.1; }
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-tab="example"] [data-slot="stage-say"] [data-part="step-line"] { font-size: 13px; line-height: 1.15; }
+  /* the buttons of the steps: a small column in the corner, "Сначала" over the dots over "Дальше" (a small pill with its word, not a big round button) */
+  [data-slot="sandbox"][data-part="steps"] { left: auto; right: 6px; bottom: 6px; transform: none; flex-direction: column; gap: 4px; width: 84px; max-width: none; padding: 3px; border-radius: 22px; }
+  [data-slot="sandbox"][data-part="steps"] > [role="img"] { display: flex; justify-content: center; max-width: 100%; }
+  [data-slot="sandbox"][data-part="step-button"] { font-size: 13px; }
+  [data-slot="sandbox"][data-part="step-button"][data-kind="next"] { width: 100%; gap: 3px; padding: 0 4px; }
+  [data-slot="sandbox"][data-part="dots"] { flex-wrap: wrap; justify-content: center; max-width: 74px; gap: 4px; }
+  [data-slot="sandbox"][data-part="dots"] > [data-part="bar"] { width: 62px; }
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-tab="example"] [data-slot="camera-tools"] { flex-direction: row; left: 8px; right: auto; bottom: 6px; }
+  /* the hint: one small line at the foot, between the camera's buttons and the column, never over a button */
+  [data-slot="sandbox"][data-part="toast"] { left: calc(50% + 10px); bottom: 8px; max-width: calc(100% - 2 * 110px); padding: 2px 8px; font-size: 12px; }
+  /* the field keeps room for a whole example ("38+27" was cut to "38+"): the leaf of "Показать" and the die give it some of theirs */
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="example-pad"][data-part="field"] { flex: 1 1 auto; min-width: 74px; padding: 2px 6px; font-size: 20px; }
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="example-pad"][data-part="field"] > [data-part="placeholder"] { font-size: 13px; }
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="example-pad"][data-part="field"][data-length="long"] { font-size: 16px; }
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="example-pad"][data-part="field"][data-length="longer"] { font-size: 12.5px; }
+  /* the last button of the column says more ("Покажи по-другому", "Show it another way"): its words on two lines inside it, never past its edge */
+  [data-slot="sandbox"][data-part="step-button"][data-kind="next"] { height: auto; min-height: var(--sb-step); padding: 4px; white-space: normal; line-height: 1.05; text-align: center; }
+  [data-slot="sandbox"][data-part="step-button"][data-kind="next"] > [data-part="step-text"] { min-width: 0; overflow-wrap: normal; word-break: keep-all; hyphens: manual; }
+  [data-slot="sandbox"][data-part="main"] { min-width: 0; border-width: 0 17px 0 13px; border-image-width: 0 17px 0 13px; font-size: 14px; }
+  [data-slot="sandbox"][data-part="round"] { padding: 0 4px; }
+  [data-slot="sandbox"][data-part="round"] > [data-part="round-caption"] { font-size: 10.5px; }
+  [data-slot="sandbox"][data-part="settings"] [data-part="settings-title"] { font-size: 13px; }
+  [data-slot="sandbox"][data-part="settings"] [data-part="settings-summary"] { font-size: 12px; }
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="sandbox"][data-part="sheet"] [data-slot="example-pad"][data-part="key"] { font-size: 18px; }
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="sandbox"][data-part="sheet"] [data-slot="example-pad"][data-part="key"][data-kind="enter"] { font-size: 14px; }
+  /* the sheet of the random examples fits without scrolling: five tiles a row, the switch and "Готово" in one row (the brief: "Готово" was below the edge) */
+  [data-slot="sandbox"][data-part="sheet"] { gap: 5px; padding: 6px 8px; }
+  /* two switches and "Готово" share a row: each switch keeps its track inside it (the track of "С остатком" was pushed out of its button) */
+  [data-slot="sandbox"][data-part="switch"] { gap: 4px; padding: 2px 5px 2px 7px; font-size: 13px; line-height: 1.05; }
+  /* the tab "Строить" holds more than a phone held across has room for: it scrolls rather than cut its last rows off below the edge (they were cut, and nothing showed it) */
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-page][data-page]:not([data-tab="example"]) > [data-slot="side"] { overflow-y: auto; }
+  [data-slot="sandbox"][data-part="sheet"] [data-part="choices"][data-kind="tiles"] { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+  [data-slot="sandbox"][data-part="sheet"] [data-part="group"] > [data-part="group-name"] { display: none; }
+}
+/* the rows of the cards and of the things on a phone: every card seen at once, five to a row, each its picture over its name (the owner, 23.12.2026: the row that scrolled
+   sideways cut its third card at the edge of the panel) */
+@media (max-height: 520px) and (orientation: landscape), (orientation: portrait) and (max-width: 899px) {
+  /* as many to a row as have room for their longest word ("десяток" stood out of a fifth of the narrow panel) */
+  [data-slot="sandbox"][data-part="choices"][data-kind="cards"] { display: grid; grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 4px; }
+  [data-slot="sandbox"][data-part="choice"][data-kind="card"] { flex-direction: column; justify-content: center; gap: 1px; min-width: 0; padding: 2px 2px 3px; text-align: center; font-size: 11px; line-height: 1; }
+  [data-slot="sandbox"][data-part="choice"][data-kind="card"] > [data-part="picture"] { width: 24px; height: 24px; padding: 2px; border-radius: 6px; }
+  /* the whole name, on as many lines as it needs, never cut with dots ("Десятки и…") */
+  /* words go to a new line only between them, never in their middle ("Разложит ь", 23.12.2026) */
+  [data-slot="sandbox"][data-part="choice"][data-kind="card"] > [data-part="name"] { max-width: 100%; overflow-wrap: normal; word-break: keep-all; hyphens: manual; }
+  /* the name of a group is a small line over it ("Как показать" was gone on a phone, and a child did not know what the cards were) */
+  [data-slot="sandbox"][data-part="group"]:not([data-inline]) { gap: 2px; }
+  /* a little room over the name, so "Как показать" does not touch the field above it (the owner, 23.12.2026) */
+  [data-slot="sandbox"][data-part="group"]:not([data-inline]) > [data-part="group-name"] { margin-top: 4px; font-size: 13px; line-height: 1; }
+  /* the sheet of the random examples holds the actions, the question, two rows of tiles and two rows of switches with "Готово" in the panel's height, "Готово" always seen */
+  [data-slot="sandbox"][data-part="sheet"][data-sheet="ranges"] { gap: 4px; padding: 6px 8px; }
+  [data-slot="sandbox"][data-part="sheet"][data-sheet="ranges"] > [data-part="row"] { gap: 4px; }
+  [data-slot="sandbox"][data-part="sheet"] [data-part="group"][data-ask] > [data-part="group-name"] { margin: 0; font-size: 13px; line-height: 1; }
+}
+
+/* ---------- a phone held upright: the picture on top, about a half; the panel a sheet under it; the camera's buttons at the top right ---------- */
+@media (orientation: portrait) and (max-width: 899px) {
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-page][data-page] > [data-slot="stage-world"] { flex: 0 0 53%; min-height: 0; }
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-page][data-page] > [data-slot="side"] { flex: 1 1 0; max-height: none; min-height: 0; padding: 10px 12px; }
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-tab="example"] > [data-slot="side"] { overflow-y: hidden; }
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-tab="example"] > [data-slot="stage-world"] { --world-keep-top: 152px; --world-keep-bottom: 64px; }
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-tab="example"] [data-slot="camera-tools"] { top: 10px; bottom: auto; right: 10px; flex-direction: row; }
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-tab="example"] [data-slot="camera-tools"] [data-slot="tool-tip"] { top: calc(100% + 8px); bottom: auto; right: 0; left: auto; }
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-tab="example"] [data-slot="stage-say"] { top: 76px; max-width: calc(100% - 20px); padding: 4px 14px 6px; }
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-tab="example"] [data-slot="stage-say"] [data-part="example-line"] { font-size: 26px; }
+  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-tab="example"] [data-slot="stage-say"] [data-part="step-line"] { font-size: 17px; }
+  [data-slot="sandbox"][data-part="steps"] { bottom: 10px; }
+}

@@ -1,12 +1,13 @@
 import { Link, createFileRoute, redirect } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { Actions, Button, Page } from "@kit/index";
-import { CastleMap } from "@/components/CastleMap";
+import { CastleAtlas } from "@/components/CastleAtlas";
 import { OPENINGS, open as openIt, isOpen, type Opening } from "@/castle/state/rules";
 import { PREVIEW_STATES, previewSearch, previewState } from "@/castle/state/preview";
 import type { RoomId } from "@/castle/ids";
 
-// the sheet of the small map exists only in development, like the gallery of the rooms: the map in three states, with the openings pressed one by one by hand. a build sends the reader home.
+// the sheet of the openings exists only in development, like the gallery of the rooms: the one atlas of the game in three states, with the openings pressed one by one by hand. a build sends the
+// reader home.
 export const Route = createFileRoute("/castle-unlock")({
   beforeLoad: () => {
     if (!import.meta.env.DEV) throw redirect({ to: "/" });
@@ -38,7 +39,7 @@ function CastleUnlock() {
         ))}
       </Actions>
       <div data-sheet="map">
-        <CastleMap state={state} here={room} onGo={search.press ? setRoom : undefined} open={shown} onOpenChange={setShown} />
+        <CastleAtlas state={state} here={room} onGo={search.press ? setRoom : undefined} open={shown} onOpenChange={setShown} toggle />
       </div>
       <Actions>
         {OPENINGS.map((opening) => (

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MATERIALS, TEXTURE_IDS, TILE, faceTextures, luma, paint } from "./materials";
+import { MATERIALS, SEE_THROUGH, TEXTURE_IDS, TILE, faceTextures, luma, paint, type MaterialId } from "./materials";
+import { waterFrame } from "./water";
 
 /** the lightness of every pixel of a texture, row by row */
 function lightness(id: string): number[] {
@@ -33,13 +34,27 @@ function alike(a: number[], b: number[]): number {
 }
 
 describe("The textures of the materials", () => {
-  it("are 16 by 16 pixels, fully opaque, and the same every time they are drawn", () => {
+  it("are 16 by 16 pixels, fully opaque but the water, and the same every time they are drawn", () => {
     for (const id of TEXTURE_IDS) {
       const px = paint(id);
       expect(px.length, id).toBe(TILE * TILE * 4);
-      for (let i = 3; i < px.length; i += 4) expect(px[i], id).toBe(255);
+      if (!SEE_THROUGH.includes(id as MaterialId)) for (let i = 3; i < px.length; i += 4) expect(px[i], id).toBe(255);
       expect(Array.from(paint(id)), id).toEqual(Array.from(px));
     }
+  });
+
+  it("paint the water as the river and the moat are painted, the first picture of their shimmer, partly seen through", () => {
+    expect(SEE_THROUGH).toEqual(["water"]);
+    expect(Array.from(paint("water"))).toEqual(Array.from(waterFrame(0)));
+    const alpha = Array.from(paint("water")).filter((_, i) => i % 4 === 3);
+    expect(Math.max(...alpha)).toBeLessThan(255);
+  });
+
+  it("pave the square with a texture of its own, not the tiles of the roads", () => {
+    expect(TEXTURE_IDS).toContain("squareTile");
+    const inner = (id: string) => lightness(id).filter((_, i) => !onRing(i));
+    expect(Math.abs(alike(inner("squareTile"), inner("pathTile")))).toBeLessThan(0.6);
+    expect(Array.from(paint("squareTile"))).not.toEqual(Array.from(paint("pathTile")));
   });
 
   it("are there for every face of every material", () => {
@@ -51,7 +66,8 @@ describe("The textures of the materials", () => {
 
   it("have a dark border all round every face, so blocks side by side are counted one by one (W1)", () => {
     for (const id of TEXTURE_IDS) {
-      if (id === "grass.top") continue;
+      // the grass of the ground has none (W2), and water has none, as in a game of blocks: a pool is one water
+      if (id === "grass.top" || id === "water") continue;
       const l = lightness(id);
       const ring = mean(l.filter((_, i) => onRing(i)));
       const inside = mean(l.filter((_, i) => !onRing(i)));
@@ -80,7 +96,7 @@ describe("The textures of the materials", () => {
     expect(faceTextures("grass").side).toBe("grass.side");
   });
 
-  it("keep the grass calm: one even green, a few blades, one white and one yellow flower, no noise (W2)", () => {
+  it("keep the grass calm: one even green with a fine grain of small tufts, spread over the whole tile, no flower that repeats block by block, no noise (W2, 23.12.2026)", () => {
     const px = paint("grass.top");
     const colours = new Set<string>();
     const counts = new Map<string, number>();
@@ -89,11 +105,18 @@ describe("The textures of the materials", () => {
       colours.add(key);
       if (!onRing(i / 4)) counts.set(key, (counts.get(key) ?? 0) + 1);
     }
-    expect(colours.size).toBeLessThanOrEqual(6);
+    expect(colours.size).toBeLessThanOrEqual(3);
     const inside = (TILE - 2) ** 2;
-    expect(Math.max(...counts.values()) / inside).toBeGreaterThan(0.88);
-    expect(colours.has("255,255,255")).toBe(true);
-    expect(colours.has("255,217,90")).toBe(true);
+    expect(Math.max(...counts.values()) / inside).toBeGreaterThan(0.7);
+    expect(colours.has("255,255,255")).toBe(false);
+    expect(colours.has("255,217,90")).toBe(false);
+    // every quarter of the tile has its tufts: the grain is even, so far off the field is one green
+    const lawn = px.slice(0, 3).join(",");
+    for (const [qx, qy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+      let marked = 0;
+      for (let y = qy * (TILE / 2); y < (qy + 1) * (TILE / 2); y++) for (let x = qx * (TILE / 2); x < (qx + 1) * (TILE / 2); x++) if (px.slice((y * TILE + x) * 4, (y * TILE + x) * 4 + 3).join(",") !== lawn) marked++;
+      expect(marked, `quarter ${qx},${qy}`).toBeGreaterThanOrEqual(6);
+    }
   });
 
   it("tell stone, planks, earth and roof tiles apart by their pattern alone, without colour (W3)", () => {
@@ -118,7 +141,7 @@ describe("The textures of the materials", () => {
   });
 
   it("have every material of the brief", () => {
-    expect([...MATERIALS].sort()).toEqual(["blossom", "brick", "chest", "door", "doorLeaf", "earth", "flowerBox", "grass", "leaves", "lid", "log", "pathTile", "planks", "plaster", "porch", "roofBlue", "roofPink", "sand", "slab", "stone", "window"]);
+    expect([...MATERIALS].sort()).toEqual(["blossom", "brick", "chest", "door", "doorLeaf", "earth", "flowerBox", "grass", "leaves", "lid", "log", "pathTile", "planks", "plaster", "porch", "roofBlue", "roofPink", "sand", "slab", "squareTile", "stone", "water", "window"]);
   });
 
   it("draw the blossom with the pattern of the leaves in pink", () => {

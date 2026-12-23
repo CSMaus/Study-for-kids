@@ -21,6 +21,7 @@ const PLACES: Record<CameraName, readonly Place[]> = {
   ],
   village: [{ x: [ACTION_ZONE.x0, ACTION_ZONE.x1], z: [ACTION_ZONE.z0, ACTION_ZONE.z1], y: [0.5, 3] }],
   sandbox: [{ x: [-6, 6], z: [-2, 2], y: [0.5, 8] }],
+  example: [{ x: [-4, 4], z: [-2, 2], y: [0.5, 3] }],
 };
 
 type Vec = readonly [number, number, number];

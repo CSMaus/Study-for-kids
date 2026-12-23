@@ -1,21 +1,22 @@
 import type { Gate } from "@/castle/walk/gates";
 import type { MaterialId } from "@/world/materials";
-import { GROUND_TOP, type BuildPart, type PetWord, type Vec2, type Vec3, type Word } from "@/world/vocabulary";
+import { FLOOR_TOP, FRAME, HANG_HIGH, HOME_SIZE, HOME_STOOLS, HOME_TABLE, HOUSE, LEAF_HINGE, LEAF_SIZE, POT, PORCH_LAMPS, ROOF_OVER, RUG, CUPBOARD, box, lift, shellParts, shutLeaf, stool, table, type HouseLook } from "@/world/houseShell";
+import { GROUND_TOP, type BuildPart, type FenceSpec, type FlowerVariety, type PetWord, type Vec2, type Vec3, type Word } from "@/world/vocabulary";
+
+export { HOUSE, type HouseLook };
 
 /**
  * the houses of the village that are walked into (the owner's word of 22.12.2026: "make them prettier, with doors ... use the beauty of the houses of the lesson and the homework"): the houses
  * of the villagers and the houses of the trainings stand round the square, made in the manner of the houses the child builds (src/lessons/topics/house-addsub/house.ts) but big enough to walk
  * into: a course of stone under the walls, logs at the corners and round the top of the walls, windows with flower boxes under the front ones, a roof of two slopes in steps with a ridge and
  * a chimney of bricks, the gables filled, a porch with two lamps, and a door of one leaf on a hinge that opens inward (src/castle/walk/gates.ts; the walk draws the leaf, the other pictures a
- * shut one). a house of a villager has a room with a bed, a table, a cupboard and a small animal of its own; a house of a training has a board on its back wall with the sign of its training
- * (+, -, ×, :), the same sign over its door, and two desks; the key of action at the board opens the training's page.
+ * shut one). a house of a villager has a room with a bed, a table, a cupboard, three pictures and a small animal of its own; a house of a training has a board of chalk on its back wall
+ * with the law of its training drawn on it, a picture of its way of counting on each side wall, the sign of its training over its door, and two desks; the key of action at the board
+ * opens the training's page. in front of each house is a yard with a low fence, a gate, a path of tiles and a bush or flowers of its own.
  */
 
 /** the way the door of a house looks out: a quarter turn each from +z (0), to +x (1), -z (2), -x (3) */
 export type Facing = 0 | 1 | 2 | 3;
-
-/** what a house is made of: its walls, the course of stone under them, its roof */
-export type HouseLook = { readonly walls: MaterialId; readonly base: MaterialId; readonly roof: MaterialId };
 
 /** the small animal of a house of a villager, and whether it lies on the bed */
 export type HousePet = Omit<PetWord, "word" | "at" | "facing" | "on"> & { readonly onBed: boolean };
@@ -29,42 +30,22 @@ export type VillageHouse = {
   readonly at: Vec2;
   readonly door: Facing;
   readonly look: HouseLook;
-} & ({ readonly kind: "home"; readonly blanket: MaterialId; readonly rug: MaterialId; readonly pet: HousePet } | { readonly kind: "training"; readonly topic: string; readonly sign: TrainingSign });
+  /** what grows in its yard (`YardLook`) */
+  readonly yard: YardLook;
+} & (
+    | {
+        readonly kind: "home";
+        readonly blanket: MaterialId;
+        readonly rug: MaterialId;
+        readonly pet: HousePet;
+        /** its three pictures (src/world/paintings.ts): on the back wall, over the bed, by the lamp */
+        readonly pictures: readonly [string, string, string];
+      }
+    | { readonly kind: "training"; readonly topic: string; readonly sign: TrainingSign }
+  );
 
-/**
- * a house in whole cells, with the door toward +z: this many cells from its middle to its side walls (x) and to its front and back walls (z), how many blocks high its walls are, and how high
- * its doorway is (one block wide, in the middle of the front)
- */
-export const HOUSE = { halfX: 4, halfZ: 3, wall: 4, doorHigh: 3 } as const;
-/** the roof hangs a block over the walls at the ends and at the eaves */
-const ROOF_OVER = 1;
+/* the plan of the shell (its sizes, windows, chimney, porch and door) is src/world/houseShell.ts, shared with the houses the child builds */
 const HALF = 0.5;
-/** the floor of planks, a little over the ground */
-const FLOOR_HIGH = 0.1;
-const FLOOR_TOP = GROUND_TOP + FLOOR_HIGH;
-/** the layers of the windows (two high) and of the window of each gable */
-const WINDOW_LAYERS: readonly number[] = [2, 3];
-/** the windows: on the front beside the door, on the back, and in the middle of each side, by the cell along their wall */
-const WINDOWS: readonly { along: number; wall: "front" | "back" | "left" | "right" }[] = [
-  { along: -2, wall: "front" },
-  { along: 2, wall: "front" },
-  { along: -2, wall: "back" },
-  { along: 2, wall: "back" },
-  { along: 0, wall: "left" },
-  { along: 0, wall: "right" },
-];
-/** the chimney of bricks on the back slope, by its cell, and how many blocks it has */
-const CHIMNEY = { at: [2, -2] as Vec2, blocks: 3 } as const;
-/** the step in front of the door, and the two lamps beside it */
-const PORCH = { size: [2, 0.2, 1] as Vec3, out: 1 } as const;
-const PORCH_LAMPS: readonly Vec2[] = [
-  [-1.6, HOUSE.halfZ + 1.3],
-  [1.6, HOUSE.halfZ + 1.3],
-];
-/** a flower box under each window of the front */
-const FLOWER_BOX = { size: [0.9, 0.3, 0.3] as Vec3, high: 1.6 } as const;
-/** the leaf of the door: its width, its thickness, and the gap at its hinge */
-const LEAF = { wide: 0.96, thick: 0.12, gap: 0.02 } as const;
 
 /* ---------------------------------------------------------------- where a house is */
 
@@ -128,141 +109,163 @@ export function groundOfHouse(house: VillageHouse): Rect {
 
 /** the door of a house as the walk takes it: the leaf on its hinge at the inner side of the doorway, opening inward */
 export function gateOf(house: VillageHouse): Gate {
-  return {
-    id: `door.${house.id}`,
-    hinge: place(house, [-HALF + LEAF.gap, HOUSE.halfZ - HALF + LEAF.thick]),
-    yaw: (house.door * Math.PI) / 2,
-    size: [LEAF.wide, HOUSE.doorHigh - FLOOR_HIGH, LEAF.thick],
-    foot: FLOOR_TOP,
-  };
+  return doorGate(`door.${house.id}`, house.at, house.door);
 }
 
-/** the shut leaf as a box of the picture, for the pictures that do not move it (the view from above, the start screen) */
-function shutLeaf(): BuildPart {
-  const [w, h, t] = [LEAF.wide, HOUSE.doorHigh - FLOOR_HIGH, LEAF.thick];
-  return { kind: "box", material: "doorLeaf", at: [-HALF + LEAF.gap + w / 2, FLOOR_TOP + h / 2, HOUSE.halfZ - HALF + t / 2], size: [w, h, t] };
+/** the door of any house of the village's plan (src/world/houseShell.ts), by its id, its middle cell and the way it looks out: a house round the square, or a house the child built on its site */
+export function doorGate(id: string, at: Vec2, door: Facing): Gate {
+  const [dx, dz] = turned(door, LEAF_HINGE);
+  return { id, hinge: [at[0] + dx, at[1] + dz], yaw: (door * Math.PI) / 2, size: LEAF_SIZE, foot: FLOOR_TOP };
 }
 
 /* ---------------------------------------------------------------- the shell */
 
-const block = (material: MaterialId, x: number, y: number, z: number): BuildPart => ({ kind: "block", material, at: [x, y, z] });
-const box = (material: MaterialId, at: Vec3, size: Vec3): BuildPart => ({ kind: "box", material, at, size });
-const lift = (on: number, size: Vec3): number => FLOOR_TOP + on + size[1] / 2;
-
 /** the walls, the floor, the roof and what is outside (the porch, the flower boxes), in the house's own cells */
-function shell(look: HouseLook): BuildPart[] {
-  const parts: BuildPart[] = [];
-  const { halfX: hx, halfZ: hz, wall, doorHigh } = HOUSE;
-  // the floor of planks, a board to each cell inside the walls and in the doorway
-  const board = (i: number, k: number): BuildPart => box("planks", [i, GROUND_TOP + FLOOR_HIGH / 2, k], [1, FLOOR_HIGH, 1]);
-  for (let i = 1 - hx; i <= hx - 1; i++) for (let k = 1 - hz; k <= hz - 1; k++) parts.push(board(i, k));
-  parts.push(board(0, hz));
-  const windowAt = (i: number, k: number): boolean =>
-    WINDOWS.some((w) => (w.wall === "front" && k === hz && i === w.along) || (w.wall === "back" && k === -hz && i === w.along) || (w.wall === "left" && i === -hx && k === w.along) || (w.wall === "right" && i === hx && k === w.along));
-  for (let i = -hx; i <= hx; i++) {
-    for (let k = -hz; k <= hz; k++) {
-      if (Math.abs(i) !== hx && Math.abs(k) !== hz) continue;
-      const corner = Math.abs(i) === hx && Math.abs(k) === hz;
-      const doorway = k === hz && i === 0;
-      // the posts of the doorway are logs, as the corners are
-      const post = k === hz && Math.abs(i) === 1;
-      for (let y = 1; y <= wall; y++) {
-        if (doorway && y <= doorHigh) continue;
-        const material: MaterialId = corner || post || doorway ? "log" : y === 1 ? look.base : WINDOW_LAYERS.includes(y) && windowAt(i, k) ? "window" : look.walls;
-        parts.push(block(material, i, y, k));
-      }
-      // the belt of logs round the top of the walls
-      parts.push(block("log", i, wall + 1, k));
-    }
-  }
-  // the roof of two slopes: rows along the house, each a block in and a block up from the one under it, from the eaves that hang over the walls to the ridge
-  const ends = hx + ROOF_OVER;
-  for (let step = 0; step <= hz + ROOF_OVER; step++) {
-    const k = hz + ROOF_OVER - step;
-    for (let i = -ends; i <= ends; i++) {
-      parts.push(block(look.roof, i, wall + 1 + step, k));
-      if (k !== 0) parts.push(block(look.roof, i, wall + 1 + step, -k));
-    }
-  }
-  // the gables: the ends of the house under the roof, filled, with a window in the middle of the lowest row and a log under the ridge
-  for (const i of [-hx, hx]) {
-    for (let rise = 1; rise < hz; rise++) {
-      const y = wall + 1 + rise;
-      for (let k = rise - hz; k <= hz - rise; k++) parts.push(block(rise === 1 && k === 0 ? "window" : look.walls, i, y, k));
-    }
-    parts.push(block("log", i, wall + 1 + hz, 0));
-  }
-  // the chimney through the back slope, over the ridge
-  const [ci, ck] = CHIMNEY.at;
-  const under = wall + 1 + (hz + ROOF_OVER - Math.abs(ck));
-  for (let n = 1; n <= CHIMNEY.blocks; n++) parts.push(block("brick", ci, under + n, ck));
-  // the porch in front of the door, and a flower box under each window of the front
-  parts.push(box("porch", [0, GROUND_TOP + PORCH.size[1] / 2, hz + PORCH.out], PORCH.size));
-  for (const w of WINDOWS) if (w.wall === "front") parts.push(box("flowerBox", [w.along, FLOWER_BOX.high, hz + HALF + FLOWER_BOX.size[2] / 2], FLOWER_BOX.size));
-  return parts;
-}
+const shell = (look: HouseLook): BuildPart[] => shellParts(look).map((p) => p.part);
 
-/* ---------------------------------------------------------------- the signs of the trainings */
+/* ---------------------------------------------------------------- the pictures on the walls */
 
-/** the four signs as dots on three rows of three, from the top row */
-const SIGN_DOTS: Readonly<Record<TrainingSign, readonly Vec2[]>> = {
-  plus: [
-    [1, 0],
-    [0, 1],
-    [1, 1],
-    [2, 1],
-    [1, 2],
-  ],
-  minus: [
-    [0, 1],
-    [1, 1],
-    [2, 1],
-  ],
-  times: [
-    [0, 0],
-    [2, 0],
-    [1, 1],
-    [0, 2],
-    [2, 2],
-  ],
-  share: [
-    [1, 0],
-    [1, 2],
-  ],
+/**
+ * the pictures of a house (the owner's word of 22.12.2026: "make them interesting, the laws of mathematics shown, not a cross of bricks"), drawn in src/world/paintings.ts: in a house of a
+ * training a board of chalk on the back wall with the law of its training, a picture of the same way of counting on each side wall, and the sign of the training over the door outside;
+ * in a house of a villager a picture over the bed, one on the back wall and one by the lamp
+ */
+const ART_OF: Readonly<Record<TrainingSign, readonly [string, string, string, string]>> = {
+  plus: ["add.board", "add.line", "add.swap", "add.sign"],
+  minus: ["sub.board", "sub.line", "sub.compare", "sub.sign"],
+  times: ["mul.board", "mul.area", "mul.jumps", "mul.sign"],
+  share: ["div.board", "div.pie", "div.wall", "div.sign"],
 };
+/** a picture on a wall in the house's own cells: its name, the middle of its face along the wall (i or k) and up, the wall, and its size in blocks */
+type Hung = { art: string; along: number; high: number; wall: "back" | "left" | "right" | "front"; size: Vec2 };
+/** the board of a training, the pictures on the side walls, and the sign over the door (between the doorway and the belt of logs); the frame, the size of a picture of a room and its height are the shell's */
+const BOARD_SIZE: Vec2 = [2.6, 1.84];
+const SIDE_SIZE: Vec2 = [1.5, 1];
+const SIGN_SIZE: Vec2 = [1.3, 0.81];
+const SIGN_HIGH = GROUND_TOP + HOUSE.doorHigh + HALF;
+/** the pictures on the side walls stand between the window in the middle of the wall and the back wall, and in a house of a villager the one by the lamp toward the front */
+const SIDE_BACK = -1.5;
+const SIDE_FRONT = 1.5;
+/** the way the face of each wall looks, in quarter turns from +z, in the house's own cells: the inside of the back and the side walls, and the outside of the front */
+const WALL_FACING: Readonly<Record<Hung["wall"], number>> = { back: 0, left: 1, right: 3, front: 0 };
 
-/** a board with the sign of a training: a frame of planks, a white face, and the dots of the sign in bricks, the face toward +z from the wall at `wallZ` */
-function signBoard(sign: TrainingSign, middle: number, wallZ: number, size: Vec2, dot: number): BuildPart[] {
-  const [w, h] = size;
-  const frame = 0.1;
-  const thick = 0.06;
-  const parts: BuildPart[] = [box("planks", [0, middle, wallZ + thick / 2], [w + frame * 2, h + frame * 2, thick]), box("plaster", [0, middle, wallZ + thick + thick / 2], [w, h, thick])];
-  const pitch = dot * 1.15;
-  for (const [col, row] of SIGN_DOTS[sign]) parts.push(box("brick", [(col - 1) * pitch, middle + (1 - row) * pitch, wallZ + thick * 2 + thick / 2], [dot, dot, thick]));
-  return parts;
+function hungOf(house: VillageHouse): Hung[] {
+  if (house.kind === "training") {
+    const [board, left, right, sign] = ART_OF[house.sign];
+    return [
+      { art: board, along: 0, high: HANG_HIGH + HALF / 2, wall: "back", size: BOARD_SIZE },
+      { art: left, along: SIDE_BACK, high: HANG_HIGH, wall: "left", size: SIDE_SIZE },
+      { art: right, along: SIDE_BACK, high: HANG_HIGH, wall: "right", size: SIDE_SIZE },
+      { art: sign, along: 0, high: SIGN_HIGH, wall: "front", size: SIGN_SIZE },
+    ];
+  }
+  const [back, left, right] = house.pictures;
+  return [
+    { art: back, along: 0, high: HANG_HIGH, wall: "back", size: HOME_SIZE },
+    { art: left, along: SIDE_BACK, high: HANG_HIGH, wall: "left", size: SIDE_SIZE },
+    { art: right, along: SIDE_FRONT, high: HANG_HIGH + HALF / 2, wall: "right", size: SIDE_SIZE },
+  ];
 }
 
-/** the sign over the door (on the front wall, between the door and the belt) and the board on the back wall inside */
-const OVER_DOOR = { middle: GROUND_TOP + HOUSE.doorHigh + HALF, size: [1.2, 0.9] as Vec2, dot: 0.24 } as const;
-const BOARD = { middle: GROUND_TOP + 2, size: [2, 1.4] as Vec2, dot: 0.34 } as const;
+/** where the face of a wall is, in the house's own cells, and which way across it the picture lies: along x (the back and the front) or along z (the sides) */
+function wallSpot(hung: Hung, out: number): Vec2 {
+  const { halfX: hx, halfZ: hz } = HOUSE;
+  switch (hung.wall) {
+    case "back":
+      return [hung.along, -hz + HALF + out];
+    case "front":
+      return [hung.along, hz + HALF + out];
+    case "left":
+      return [-hx + HALF + out, hung.along];
+    default:
+      return [hx - HALF - out, hung.along];
+  }
+}
+
+/** the frames of the pictures, as boxes of the house's own cells */
+function frames(house: VillageHouse): BuildPart[] {
+  return hungOf(house).map((hung) => {
+    const [w, h] = hung.size;
+    const across = hung.wall === "back" || hung.wall === "front";
+    const size: Vec3 = across ? [w + FRAME.rim * 2, h + FRAME.rim * 2, FRAME.thick] : [FRAME.thick, h + FRAME.rim * 2, w + FRAME.rim * 2];
+    const [i, k] = wallSpot(hung, FRAME.thick / 2);
+    return box("log", [i, hung.high, k], size);
+  });
+}
+
+/** the pictures of a house as words of the world, on the faces of their frames */
+function pictureWords(house: VillageHouse): Word[] {
+  return hungOf(house).map((hung): Word => {
+    const [x, z] = place(house, wallSpot(hung, FRAME.thick));
+    return { word: "painting", art: hung.art, at: [x, hung.high, z], size: hung.size, facing: (house.door + WALL_FACING[hung.wall]) % 4 };
+  });
+}
+
 /** where the child stands to read the board inside: this far from the back wall, and how near it the key of action reaches */
 export const BOARD_STAND = 1.6;
 export const BOARD_REACH = 1.8;
 
+/* ---------------------------------------------------------------- the yard in front of a house */
+
+/**
+ * the yard in front of a house (the owner's word of 22.12.2026: "each house a small piece of ground in front of it with a bush or a few flowers, and all of them different"): from the porch
+ * to a low fence of posts and rails with a gate in the middle, a path of tiles from the porch to the gate, and on each side of the path what the house has, in its own cells (across, out
+ * from the middle of the house): bushes, flowers, and beds of earth. the fence is low enough to jump over, and the gate is open, so the door is reached without a jump
+ */
+export type YardLook = {
+  readonly bushes: readonly { readonly at: Vec2; readonly tall?: boolean; readonly pink?: boolean }[];
+  readonly flowers: readonly (readonly [number, number, FlowerVariety])[];
+  readonly beds: readonly { readonly at: Vec2; readonly size: Vec2 }[];
+};
+/** the yard in the house's own cells: from the porch row to the fence's row, the fence on the side walls' lines, and the gate's cell */
+export const YARD = { from: HOUSE.halfZ + 1, fence: HOUSE.halfZ + 4, side: HOUSE.halfX, gate: 0 } as const;
+/** a bed of earth: how high it is over the ground */
+const BED_HIGH = 0.08;
+
+/** the ground of the yard of a house: from the ground of the house with its porch (`groundOfHouse`) to its fence, as wide as the house's walls */
+export function yardRect(house: VillageHouse): Rect {
+  const corners = [place(house, [-YARD.side - HALF, HOUSE.halfZ + ROOF_OVER + HALF]), place(house, [YARD.side + HALF, YARD.fence + HALF])];
+  return { x0: Math.min(corners[0][0], corners[1][0]), x1: Math.max(corners[0][0], corners[1][0]), z0: Math.min(corners[0][1], corners[1][1]), z1: Math.max(corners[0][1], corners[1][1]) };
+}
+
+/** the tiles of the path of a yard, from the porch to the gate, in the cells of the world */
+export function yardPath(house: VillageHouse): Vec2[] {
+  const out: Vec2[] = [];
+  for (let k = YARD.from + 1; k <= YARD.fence; k++) out.push(place(house, [YARD.gate, k]));
+  return out;
+}
+
+/** a fence of a yard, from one cell of the house's own to another, as the world takes it; a gate given in the house's own cells across */
+function fenceOf(house: VillageHouse, from: Vec2, to: Vec2, gate?: number): FenceSpec {
+  const a = place(house, from);
+  const b = place(house, to);
+  if (gate === undefined) return { from: a, to: b };
+  const g = place(house, [gate, from[1]]);
+  return { from: a, to: b, gate: a[1] === b[1] ? g[0] : g[1] };
+}
+
+/** the yard as words of the world: the fence (the front with its gate, and the two sides), the path, the bushes, and the flowers and beds with the house's build */
+function yardWords(house: VillageHouse): Word[] {
+  const { fence, side, gate, from } = YARD;
+  const fences: FenceSpec[] = [fenceOf(house, [-side, fence], [side, fence], gate), fenceOf(house, [-side, from], [-side, fence]), fenceOf(house, [side, from], [side, fence])];
+  return [
+    ...fences.map((f): Word => ({ word: "decor", fence: f, standing: true })),
+    { word: "decor", tiles: yardPath(house), standing: true },
+    ...house.yard.bushes.map((b): Word => ({ word: "bush", at: place(house, b.at), ...(b.tall ? { tall: true } : {}), ...(b.pink ? { pink: true } : {}) })),
+  ];
+}
+
+/** the flowers and the beds of earth of a yard, as parts of the house's build */
+function yardParts(house: VillageHouse): BuildPart[] {
+  const parts: BuildPart[] = house.yard.beds.map((b) => box("earth", [b.at[0], GROUND_TOP + BED_HIGH / 2, b.at[1]], [b.size[0], BED_HIGH, b.size[1]]));
+  for (const [i, k, variety] of house.yard.flowers) parts.push({ kind: "flower", at: [i, k], variety });
+  return parts;
+}
+
 /* ---------------------------------------------------------------- the rooms */
 
-/** the furniture of a room of a villager, in cells from the middle of the house with the door toward +z, and its sizes */
+/** the bed of a room of a villager, in cells from the middle of the house with the door toward +z, and its sizes (the table, the stools, the cupboard, the rug and the pot are the shell's) */
 const BED = { at: [-2.45, -1] as Vec2, frame: [1.9, 0.45, 2.9] as Vec3, mattress: [1.8, 0.2, 2.7] as Vec3, blanket: [1.86, 0.1, 1.6] as Vec3, pillow: [1.2, 0.16, 0.55] as Vec3 };
-const TABLE = { top: [1.6, 0.14, 1.1] as Vec3, high: 0.8, leg: 0.14 };
-const HOME_TABLE: Vec2 = [1.2, -1.3];
-const HOME_STOOLS: readonly Vec2[] = [
-  [1.2, -0.2],
-  [-0.1, -1.3],
-];
-const STOOL = [0.5, 0.45, 0.5] as Vec3;
-const CUPBOARD = { at: [3.15, -1.5] as Vec2, size: [0.6, 1.8, 2] as Vec3 };
-const RUG = { at: [0.8, 1] as Vec2, size: [2.4, 0.04, 1.6] as Vec3 };
-const POT = { at: [-3, 2] as Vec2, size: [0.6, 0.45, 0.6] as Vec3 };
 const LAMP_IN: Vec2 = [3, 2];
 /** the room of a training: two desks with a stool each, facing the board, and a runner down the middle */
 const DESKS: readonly Vec2[] = [
@@ -271,14 +274,6 @@ const DESKS: readonly Vec2[] = [
 ];
 const DESK_STOOL = 1.1;
 const RUNNER = { at: [0, 0.6] as Vec2, size: [1.4, 0.04, 3.2] as Vec3 };
-
-function table(at: Vec2): BuildPart[] {
-  const [tx, tz] = at;
-  const parts: BuildPart[] = [box("planks", [tx, FLOOR_TOP + TABLE.high + TABLE.top[1] / 2, tz], TABLE.top)];
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) parts.push(box("log", [tx + sx * (TABLE.top[0] / 2 - TABLE.leg), FLOOR_TOP + TABLE.high / 2, tz + sz * (TABLE.top[2] / 2 - TABLE.leg)], [TABLE.leg, TABLE.high, TABLE.leg]));
-  return parts;
-}
-const stool = ([x, z]: Vec2): BuildPart => box("planks", [x, lift(0, STOOL), z], STOOL);
 
 function homeRoom(house: Extract<VillageHouse, { kind: "home" }>): BuildPart[] {
   const parts: BuildPart[] = [];
@@ -297,7 +292,7 @@ function homeRoom(house: Extract<VillageHouse, { kind: "home" }>): BuildPart[] {
 }
 
 function trainingRoom(house: Extract<VillageHouse, { kind: "training" }>): BuildPart[] {
-  const parts: BuildPart[] = [...signBoard(house.sign, BOARD.middle, -HOUSE.halfZ + HALF, BOARD.size, BOARD.dot)];
+  const parts: BuildPart[] = [];
   for (const at of DESKS) parts.push(...table(at), stool([at[0], at[1] + DESK_STOOL]));
   parts.push(box(house.look.roof, [RUNNER.at[0], lift(0, RUNNER.size), RUNNER.at[1]], RUNNER.size));
   parts.push(box("flowerBox", [POT.at[0], lift(0, POT.size), POT.at[1]], POT.size));
@@ -318,14 +313,13 @@ export function boardOf(house: VillageHouse): Vec2 {
 }
 
 /**
- * a house as words of the world: the house with its room (and, unless `leaf` is false, its door shut as a box: the walk draws the leaf itself), the lamps of the porch and of the room, and
- * the animal of a house of a villager
+ * a house as words of the world: the house with its room, the frames of its pictures and the flowers of its yard (and, unless `leaf` is false, its door shut as a box: the walk draws the
+ * leaf itself), the lamps of the porch and of the room, its pictures, its yard with the fence, the path and the bushes, and the animal of a house of a villager
  */
 export function houseWords(house: VillageHouse, leaf = true): Word[] {
-  const own: BuildPart[] = [...shell(house.look), ...(house.kind === "home" ? homeRoom(house) : trainingRoom(house))];
-  if (house.kind === "training") own.push(...signBoard(house.sign, OVER_DOOR.middle, HOUSE.halfZ + HALF, OVER_DOOR.size, OVER_DOOR.dot));
+  const own: BuildPart[] = [...shell(house.look), ...(house.kind === "home" ? homeRoom(house) : trainingRoom(house)), ...frames(house), ...yardParts(house)];
   if (leaf) own.push(shutLeaf());
   const parts = own.map((part) => placePart(house, part));
   const lamps = [...PORCH_LAMPS, LAMP_IN].map((at) => place(house, at));
-  return [{ word: "build", parts, placed: parts.length, building: 0 }, { word: "decor", lamps, standing: true }, ...(house.kind === "home" ? [petOf(house)] : [])];
+  return [{ word: "build", parts, placed: parts.length, building: 0 }, { word: "decor", lamps, standing: true }, ...pictureWords(house), ...yardWords(house), ...(house.kind === "home" ? [petOf(house)] : [])];
 }

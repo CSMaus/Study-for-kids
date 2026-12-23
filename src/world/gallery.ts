@@ -30,6 +30,7 @@ const GROUPS: readonly (readonly MaterialId[])[] = [
   ["door", "window", "slab", "lid"],
   ["plaster", "doorLeaf", "pathTile", "brick"],
   ["flowerBox", "porch", "blossom", "sand"],
+  ["squareTile", "water"],
 ];
 const ROW_LENGTH = 9;
 const ROW_START = -4;
@@ -120,6 +121,7 @@ export const VIEW_IDS = [
   "materials-3",
   "materials-4",
   "materials-5",
+  "materials-6",
   "chest",
   "animals",
   "flowers",
@@ -164,6 +166,7 @@ export const VIEWS: Record<ViewId, View> = {
   "materials-3": { picture: materialRows(GROUPS[2]), camera: "lesson", animals: "walk" },
   "materials-4": { picture: materialRows(GROUPS[3]), camera: "lesson", animals: "walk" },
   "materials-5": { picture: materialRows(GROUPS[4]), camera: "lesson", animals: "walk" },
+  "materials-6": { picture: materialRows(GROUPS[5]), camera: "lesson", animals: "walk" },
   "house-a": { picture: housePicture(HOUSE_A, false), camera: "house", animals: "walk" },
   "house-b": { picture: housePicture(HOUSE_B, false), camera: "house", animals: "walk" },
   "house-night": { picture: housePicture(HOUSE_B, true), camera: "house", animals: "walk" },

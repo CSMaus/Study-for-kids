@@ -41,9 +41,7 @@ function assemble(held: Held, fill: (add: Add) => void, frame?: (tick: Tick) => 
     if (!merged) throw new Error("the parts of the greenhouse do not fit into one geometry");
     if (list.length > 1) list.forEach((g) => g.dispose());
     made.push(merged);
-    const mesh = new THREE.Mesh(merged, mat);
-    mesh.frustumCulled = false;
-    group.add(mesh);
+    group.add(new THREE.Mesh(merged, mat));
   }
   return {
     object: group,
@@ -309,7 +307,6 @@ export function makeGarden(sprites: readonly Sprite[], crowns: readonly Crown[])
       m4.compose(at, q, scale);
       mesh.setMatrixAt(i, m4);
     });
-    mesh.frustumCulled = false;
     meshes.push(mesh);
     group.add(mesh);
   }
@@ -326,9 +323,7 @@ export function makeGarden(sprites: readonly Sprite[], crowns: readonly Crown[])
     if (!merged) throw new Error("the crowns of the greenhouse do not fit into one geometry");
     list.forEach((g) => g.dispose());
     own.push(merged);
-    const mesh = new THREE.Mesh(merged, held.plant("leaf"));
-    mesh.frustumCulled = false;
-    group.add(mesh);
+    group.add(new THREE.Mesh(merged, held.plant("leaf")));
   }
   return {
     object: group,
@@ -353,10 +348,8 @@ export function makeVines(planes: readonly Plane[]): Live {
   const merged = mergeGeometries(list, false);
   if (!merged) throw new Error("the vines of the greenhouse do not fit into one geometry");
   list.forEach((g) => g.dispose());
-  const mesh = new THREE.Mesh(merged, held.plant(key));
-  mesh.frustumCulled = false;
   const group = new THREE.Group();
-  group.add(mesh);
+  group.add(new THREE.Mesh(merged, held.plant(key)));
   return {
     object: group,
     release() {

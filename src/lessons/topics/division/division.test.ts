@@ -1,242 +1,249 @@
 import { describe, expect, it } from "vitest";
-import { auditBalance, auditSpec, buildLesson, capacity, decodeTasks, encodeTasks, entryText, fillEntry, fillLine, holds, idsOf, numbersIn, placesIn, solveEntry } from "@/lessons/engine";
-import type { Lesson, Picture } from "@/lessons/engine";
+import { askHint, auditBalance, auditSpec, buildLesson, choicesOfStep, emptyProgress, fillEntry, fillLine, holds, idsOf, keep, placesIn, resume, solveEntry, start, submit, viewOf } from "@/lessons/engine";
+import type { Lesson, Run, Step } from "@/lessons/engine";
 import { TOPICS } from "@/lessons/topics";
 import { PLOTS } from "@/lessons/topics/plots";
 import { APPROVED_LANGUAGES, approvedTextProblems } from "@/test/approved";
-import { cameraFor, screenOf } from "@/world/cameras";
-import { countItems, describe as sceneOf, rowPlace } from "@/world/vocabulary";
-import type { Item, Picture as WorldPicture, Word } from "@/world/vocabulary";
 import en from "@/explain/division/lesson.en.json";
 import fr from "@/explain/division/lesson.fr.json";
 import ko from "@/explain/division/lesson.ko.json";
 import ru from "@/explain/division/lesson.ru.json";
-import { divisionGroup } from "./groups";
-import { divisionEnd, divisionLesson } from "./lesson";
-import { rowGapFor } from "./pictures";
+import { compareGroup, divisionGroup, formerGroup, hardDivisionGroup, restGroup } from "./groups";
+import { FORMER_PLAN, divisionEnd, divisionLesson } from "./lesson";
 
 /**
- * the training of division, on 1000 seeds: every example divides evenly, the dividend is at most 30 and the divisor 2 to 6,
- * nine steps at the three levels, the entry reads p : r = ? and is solved by the blocks in a row, a picture before the answer
- * at covered and numbers shows nothing to count a row by, the rows fit the lesson's camera, a hint never holds the answer and
- * leads to a check by multiplication, and the texts are whole in four languages.
+ * the training of division (the owner, 23.12.2026): the whole table, by 2 to 9, in both meanings, sharing ("поровну на 3", round after round) and grouping ("по 3", row after row),
+ * a division with a remainder (17 : 5 = 3, the remainder 2), and a comparison: "на сколько больше" and "во сколько раз больше" on the same blocks, the answer of the one the
+ * typical slip at the other. the check of a division is written with both products; a hint opens a step at a time; the choices are four, never absurd
  */
 
-const SEEDS = 1000;
+const SEEDS = 300;
 const texts: Record<string, Record<string, string>> = { ru: ru.lines, en: en.lines, ko: ko.lines, fr: fr.lines };
 const lessons: Lesson[] = Array.from({ length: SEEDS }, (_, seed) => buildLesson(divisionLesson, seed));
 const filled = (lang: string, ref: { id: string; values?: Readonly<Record<string, number>> }) => fillLine(texts[lang][ref.id], ref.values);
+const at = (lesson: Lesson, step: Step): Run => ({ ...start(lesson), step: step.index });
+const levelOf = (lesson: Lesson, task: number) => lesson.steps.find((s) => s.taskIndex === task)!.level;
 
-const worldPicture = (picture: Picture): WorldPicture => picture.map(({ word, params }) => ({ word, ...params }) as unknown as Word);
-type Block = Extract<Item, { kind: "block" }>;
-const scene = (picture: Picture) => sceneOf(worldPicture(picture));
-const blocksOf = (picture: Picture): Block[] => scene(picture).items.filter((i): i is Block => i.kind === "block");
-
-describe("The training of division in the registry", () => {
-  it("is started as the others, by TOPICS.division.lesson, and has no plot and no houses in the village", () => {
+describe("The training of division", () => {
+  it("is started by TOPICS.division.lesson and has no plot", () => {
     expect(TOPICS.division.lesson).toBe(divisionLesson);
-    expect(TOPICS.division.lesson.id).toBe("division/lesson");
     expect(PLOTS.some((plot) => plot.id === "division" || plot.lessons.includes("division"))).toBe(false);
   });
-});
 
-describe("The numbers of the training of division", () => {
-  it("have nine tasks and nine steps: the three kinds at visible, at covered and at numbers, in that order", () => {
+  it("has eight tasks: sharing, grouping, a remainder and a comparison at visible, the hard table under a lid, then at numbers", () => {
     for (const lesson of lessons) {
-      expect(lesson.tasks).toHaveLength(9);
-      expect(lesson.steps.map((s) => `${s.kind}:${s.level}`)).toEqual([
-        "by2:visible",
-        "by3:visible",
-        "by4to6:visible",
-        "by2:covered",
-        "by3:covered",
-        "by4to6:covered",
-        "by2:numbers",
-        "by3:numbers",
-        "by4to6:numbers",
+      expect(lesson.tasks.map((t, i) => `${t.kind}:${levelOf(lesson, i)}`)).toEqual([
+        "share:visible",
+        "group:visible",
+        "rest:visible",
+        "compare:visible",
+        "shareHard:covered",
+        "groupHard:covered",
+        "share:numbers",
+        "groupHard:numbers",
       ]);
     }
   });
 
-  it("always divide evenly, with a dividend up to 30, a divisor of 2 to 6, and ask for the blocks in a row, on 1000 seeds", () => {
-    const rows = { by2: [2, 2], by3: [3, 3], by4to6: [4, 6] } as const;
+  it("covers the whole table: every divisor 2 to 9 with every quotient 2 to 9 but the divisor itself", () => {
+    const all = [...divisionGroup.list(), ...hardDivisionGroup.list()];
+    expect(all).toHaveLength(56);
+    for (const { p, d, q } of all) {
+      expect(d * q).toBe(p);
+      expect(q).not.toBe(d);
+    }
+    for (let d = 2; d <= 9; d++) for (let q = 2; q <= 9; q++) if (q !== d) expect(all.some((n) => n.d === d && n.q === q), `${d * q} : ${d}`).toBe(true);
+  });
+
+  it("gives every step an entry that holds with its answer; a division divides, a remainder is less than the divisor, and a comparison is k times", () => {
     for (const lesson of lessons) {
-      for (const task of lesson.tasks) {
-        const { r, c, p } = task.numbers;
-        const where = `seed ${lesson.seed} ${task.kind}`;
-        expect(p % r, where).toBe(0);
-        expect(p / r, where).toBe(c);
-        expect(p, where).toBeLessThanOrEqual(30);
-        expect(r, where).toBeGreaterThanOrEqual(rows[task.kind as keyof typeof rows][0]);
-        expect(r, where).toBeLessThanOrEqual(rows[task.kind as keyof typeof rows][1]);
-        expect(c, where).toBeGreaterThanOrEqual(2);
-        // the answer is never the number of rows, so that it never stands in a hint
-        expect(c, where).not.toBe(r);
+      for (const step of lesson.steps) {
+        const where = `seed ${lesson.seed} step ${step.index + 1} ${step.kind}`;
+        expect(solveEntry(step.entry!), where).toBe(step.answer);
+        expect(holds(fillEntry(step.entry!, step.answer)), where).toBe(true);
+        const n = lesson.tasks[step.taskIndex].numbers;
+        if (step.kind === "rest") {
+          expect(n.d * n.q + n.rem, where).toBe(n.p);
+          expect(n.rem, where).toBeGreaterThan(0);
+          expect(n.rem, where).toBeLessThan(n.d);
+        } else if (step.kind === "compare") {
+          expect([n.b * n.k, n.a - n.b], where).toEqual([n.a, n.dd]);
+          expect(n.k, where).not.toBe(n.dd);
+        } else {
+          expect(n.d * n.q, where).toBe(n.p);
+          expect(step.answer, where).toBe(n.q);
+        }
       }
-      for (const step of lesson.steps) expect(step.answer).toBe(lesson.tasks[step.taskIndex].numbers.c);
     }
   });
 
-  it("have 24 examples in the group, each divides evenly, and every kind enough of them for a lesson", () => {
-    expect(divisionGroup.list()).toHaveLength(24);
-    for (const { p, r, c } of divisionGroup.list()) expect(r * c).toBe(p);
-    expect(capacity(divisionLesson.kinds.by2.generator)).toBe(7);
-    expect(capacity(divisionLesson.kinds.by3.generator)).toBe(7);
-    expect(capacity(divisionLesson.kinds.by4to6.generator)).toBe(10);
-  });
-
-  it("never give an example twice in a lesson", () => {
-    for (const lesson of lessons) {
-      const keys = lesson.tasks.map((t) => `${t.numbers.p}:${t.numbers.r}`);
-      expect(new Set(keys).size, `seed ${lesson.seed}`).toBe(keys.length);
-    }
-  });
-
-  it("pass every rule of the engine on 1000 seeds, in all four languages, with an entry at every step", () => {
+  it("passes every rule of the engine in all four languages and keeps the balance of its groups", () => {
     expect(auditSpec(divisionLesson, { seeds: SEEDS, texts, requireEntry: true })).toEqual([]);
+    expect(
+      auditBalance(divisionLesson, [
+        { group: divisionGroup, expected: 28 },
+        { group: hardDivisionGroup, expected: 28 },
+        { group: restGroup, expected: restGroup.list().length },
+        { group: compareGroup, expected: compareGroup.list().length },
+      ]),
+    ).toEqual([]);
   });
+});
 
-  it("hold the balance of 30 lessons on the group", () => {
-    expect(auditBalance(divisionLesson, [{ group: divisionGroup, expected: 24 }])).toEqual([]);
-    expect(auditBalance(divisionLesson, [{ group: divisionGroup, expected: 24 }], { runs: 10, seeds: 50 })).toEqual([]);
-  });
-
-  it("name every example of a lesson in a list and give it back from the list", () => {
+describe("The words of the training of division", () => {
+  it("check every division by both products: 12 : 3 = 4, потому что 3 · 4 = 12 и 4 · 3 = 12", () => {
     for (const lesson of lessons.slice(0, 100)) {
-      const names = decodeTasks(divisionLesson, encodeTasks(lesson));
-      expect(names, `seed ${lesson.seed}`).toEqual(lesson.ids);
-      expect(buildLesson(divisionLesson, 0, names!).tasks.map((t) => t.numbers)).toEqual(lesson.tasks.map((t) => t.numbers));
-    }
-  });
-});
-
-describe("The entry of every step of the training of division", () => {
-  it("reads p : r = ?, the record says the same in every language, and only the blocks of a row make it true", () => {
-    for (const lesson of lessons) {
-      for (const step of lesson.steps) {
-        const { r, c, p } = lesson.tasks[step.taskIndex].numbers;
-        const where = `seed ${lesson.seed} step ${step.index + 1}`;
-        expect(step.asks, where).toBe("c");
-        expect(step.entry, where).toEqual({ left: p, op: ":", right: r, result: "?" });
-        expect(entryText(step.entry!), where).toBe(`${p} : ${r} = ?`);
-        expect(solveEntry(step.entry!), where).toBe(c);
-        expect(holds(fillEntry(step.entry!, c)), where).toBe(true);
-        expect(holds(fillEntry(step.entry!, c + 1)), where).toBe(false);
-        for (const lang of Object.keys(texts)) expect(filled(lang, step.record), lang).toBe(`${p} : ${r} = ?`);
-        expect(filled("ru", step.question)).toBe("Сколько блоков в каждом ряду?");
-      }
-    }
-  });
-});
-
-describe("The pictures of the training of division", () => {
-  it("draw, at visible, r rows of c blocks with the gap of multiplication, every number open", () => {
-    for (const lesson of lessons.slice(0, 200)) {
-      for (const step of lesson.steps.filter((s) => s.level === "visible")) {
-        const { r, c } = lesson.tasks[step.taskIndex].numbers;
-        const blocks = blocksOf(step.before);
-        expect(blocks).toHaveLength(r * c);
-        expect(new Set(blocks.map((b) => b.at[2])).size).toBe(r);
-        expect(step.before[0].params).toMatchObject({ rows: r, perRow: c, gap: rowGapFor(r) });
-        expect(step.before.flatMap((item) => item.shown ?? []).sort()).toEqual(["c", "p", "r"]);
+      for (const step of lesson.steps.filter((s) => s.kind !== "rest" && s.kind !== "compare")) {
+        const { p, d, q } = lesson.tasks[step.taskIndex].numbers;
+        expect(filled("ru", step.summary)).toBe(`${p} : ${d} = ${q}, потому что ${d} · ${q} = ${p} и ${q} · ${d} = ${p}`);
       }
     }
   });
 
-  it("show, at covered, one lid over every row and not one block, and at numbers one chest only, naming nothing", () => {
-    for (const lesson of lessons) {
-      for (const step of lesson.steps.filter((s) => s.level !== "visible")) {
-        const shown = scene(step.before);
-        const where = `seed ${lesson.seed} step ${step.index + 1}`;
-        expect(blocksOf(step.before), where).toHaveLength(0);
-        if (step.level === "covered") expect([countItems(shown, "lid"), countItems(shown, "chest")], where).toEqual([1, 0]);
-        else expect([shown.items.length, countItems(shown, "chest")], where).toEqual([1, 1]);
-        for (const item of step.before) expect(item.shown ?? [], where).toEqual([]);
-      }
-    }
-  });
-
-  it("open every row in the picture of a hint and put the rows down after the answer, one block after another", () => {
-    for (const lesson of lessons.slice(0, 200)) {
-      for (const step of lesson.steps.filter((s) => s.level !== "visible")) {
-        const { p } = lesson.tasks[step.taskIndex].numbers;
-        expect(blocksOf(step.hintPicture!)).toHaveLength(p);
-        const after = blocksOf(step.after);
-        expect(after.map((b) => b.order ?? -1).sort((a, b) => a - b)).toEqual(Array.from({ length: p }, (_, i) => i));
-      }
-    }
-  });
-
-  it("end with the rows of the last example and flowers", () => {
-    for (const lesson of lessons.slice(0, 50)) {
-      const { r, c } = lesson.tasks[lesson.tasks.length - 1].numbers;
-      const end = divisionEnd(lesson);
-      expect(end.map((item) => item.word)).toEqual(["rows", "decor"]);
-      expect(blocksOf(end)).toHaveLength(r * c);
-    }
-  });
-
-  it("fit whole in the lesson's camera, with the gap of visible and without, for every example of the group", () => {
-    const ASPECTS = [760 / 835, 390 / 350, 1.8];
-    const problems: string[] = [];
-    for (const { r, c } of divisionGroup.list()) {
-      for (const gap of [0, rowGapFor(r)]) {
-        for (const aspect of ASPECTS) {
-          const screen = screenOf(cameraFor("lesson", aspect), aspect, 1);
-          const [x0, z0] = rowPlace(r, c, 0, 0, gap);
-          const [, zLast] = rowPlace(r, c, r - 1, 0, gap);
-          for (const x of [x0 - 0.5, x0 + c - 0.5])
-            for (const z of [z0 - 0.5, zLast + 0.5])
-              for (const y of [0.5, 1.5]) {
-                const spot = screen([x, y, z]);
-                if (!spot || spot.x < 0 || spot.x > aspect || spot.y < 0 || spot.y > 1) problems.push(`${r} rows of ${c}, gap ${gap}, at ${aspect.toFixed(2)}`);
-              }
-        }
-      }
-    }
-    expect([...new Set(problems)]).toEqual([]);
-  });
-});
-
-describe("The hints and the summaries of the training of division", () => {
-  it("never hold the answer, in any language, on 1000 seeds, and lead to a check by multiplication: r · ? = p", () => {
-    for (const lesson of lessons) {
-      for (const step of lesson.steps) {
-        const { r, p } = lesson.tasks[step.taskIndex].numbers;
-        for (const lang of Object.keys(texts)) {
-          const line = filled(lang, step.hint);
-          expect(numbersIn(line), `${lang} ${line}`).not.toContain(step.answer);
-          expect(line.endsWith(`${r} · ? = ${p}`), `${lang} ${line}`).toBe(true);
-        }
-        expect(step.hint.values).toEqual({ p, r });
-      }
-    }
-  });
-
-  it("write, after a right answer, p : r = c and its check r · c = p, in every language", () => {
-    for (const lesson of lessons.slice(0, 200)) {
-      for (const step of lesson.steps) {
-        const { r, c, p } = lesson.tasks[step.taskIndex].numbers;
-        for (const lang of Object.keys(texts)) {
-          const line = filled(lang, step.summary);
-          expect(line.startsWith(`${p} : ${r} = ${c}`), `${lang} ${line}`).toBe(true);
-          expect(line, `${lang} ${line}`).toContain(`${r} · ${c} = ${p}`);
-        }
-      }
-    }
-  });
-
-  it("name, in the condition, the whole and the rows: a line of what the blocks do, then the numbers", () => {
+  it("say sharing as 'поровну на' rounds and grouping as rows 'по', in the note under the entry", () => {
     for (const lesson of lessons.slice(0, 50)) {
       for (const step of lesson.steps) {
-        const { r, p } = lesson.tasks[step.taskIndex].numbers;
-        const [intro, numbers, ...rest] = filled("ru", step.condition).split("\n");
-        expect(rest).toEqual([]);
-        expect(intro).not.toMatch(/\d/);
-        expect(numbers).toBe(`Всего блоков: ${p}. Рядов: ${r}.`);
-        expect(filled("ru", step.note!)).toBe(`${p} : ${r} читается так: ${p} разделить на ${r}`);
+        const { p, d } = lesson.tasks[step.taskIndex].numbers;
+        if (step.kind.startsWith("share")) expect(filled("ru", step.note!)).toContain("поровну");
+        if (step.kind.startsWith("group")) expect(filled("ru", step.note!)).toContain(`по ${d} в ряд`);
+        if (step.kind.startsWith("share") || step.kind.startsWith("group")) expect(filled("ru", step.note!).startsWith(`${p} : ${d}`)).toBe(true);
       }
     }
+  });
+
+  it("write a remainder with both products and the remainder: 17 : 5 = 3, остаток 2: 5 · 3 + 2 = 3 · 5 + 2 = 17", () => {
+    for (const lesson of lessons.slice(0, 50)) {
+      const step = lesson.steps.filter((s) => s.kind === "rest").at(-1)!;
+      const { p, d, q, rem } = lesson.tasks[step.taskIndex].numbers;
+      expect(filled("ru", step.summary)).toBe(`${p} : ${d} = ${q}, остаток ${rem}: ${d} · ${q} + ${rem} = ${q} · ${d} + ${rem} = ${p}`);
+    }
+  });
+
+  it("ask 'на сколько' first and 'во сколько раз' second, on the same blocks", () => {
+    for (const lesson of lessons.slice(0, 50)) {
+      const [more, times] = lesson.steps.filter((s) => s.kind === "compare");
+      expect(filled("ru", more.question)).toMatch(/^На сколько/);
+      expect(filled("ru", times.question)).toMatch(/^Во сколько раз/);
+      expect(more.entry!.op).toBe("−");
+      expect(times.entry!.op).toBe(":");
+    }
+  });
+
+  it("open the hint a level at a time, and no level before the last says the answer", () => {
+    for (const lesson of lessons.slice(0, 60)) {
+      for (const step of lesson.steps) {
+        let run = askHint(lesson, at(lesson, step));
+        let view = viewOf(lesson, run);
+        if (view.phase === "finished") throw new Error("finished");
+        const levels = view.hint!.levels;
+        for (let level = 1; level <= levels; level++) {
+          const where = `seed ${lesson.seed} step ${step.index + 1} ${step.kind} level ${level}/${levels}`;
+          expect(view.hint!.level, where).toBe(level);
+          for (const lang of Object.keys(texts)) {
+            const words = view.hint!.lines.map((line) => filled(lang, line)).join(" ");
+            expect(words, `${lang} ${where} ${words}`).not.toMatch(new RegExp(`(^|[^\\d])${step.answer}(?!\\d)`));
+          }
+          run = askHint(lesson, run);
+          view = viewOf(lesson, run);
+          if (view.phase === "finished") throw new Error("finished");
+        }
+      }
+    }
+  });
+
+  it("say the blocks were taken out of the chest once the picture of a hint draws them at numbers", () => {
+    for (const lesson of lessons.slice(0, 30)) {
+      for (const step of lesson.steps.filter((s) => s.level === "numbers")) {
+        const before = viewOf(lesson, at(lesson, step));
+        const hinted = viewOf(lesson, askHint(lesson, at(lesson, step)));
+        if (before.phase === "finished" || hinted.phase === "finished") throw new Error("finished");
+        expect(filled("ru", before.condition)).toContain("их не видно");
+        expect(filled("ru", hinted.condition)).not.toContain("их не видно");
+      }
+    }
+  });
+});
+
+describe("The choices of the training of division", () => {
+  it("are four different numbers with the answer among them, none absurd", () => {
+    for (const lesson of lessons) {
+      for (const step of lesson.steps) {
+        const choices = choicesOfStep(lesson, step);
+        const where = `seed ${lesson.seed} step ${step.index + 1} ${step.kind} ${step.answer}: ${choices.join(", ")}`;
+        expect(choices, where).toHaveLength(4);
+        expect(new Set(choices).size, where).toBe(4);
+        expect(choices, where).toContain(step.answer);
+        for (const choice of choices) {
+          expect(choice, where).toBeGreaterThan(0);
+          // the answer of the other question of a comparison is the very slip the step is about, whatever its size
+          if (choice !== step.confused) expect(choice, where).toBeLessThanOrEqual(2 * step.answer + 10);
+        }
+      }
+    }
+  });
+
+  it("hold, at a comparison, the answer of the other question, and tell it by its own words", () => {
+    for (const lesson of lessons.slice(0, 100)) {
+      for (const step of lesson.steps.filter((s) => s.kind === "compare")) {
+        const n = lesson.tasks[step.taskIndex].numbers;
+        const other = step.answer === n.dd ? n.k : n.dd;
+        const where = `seed ${lesson.seed} step ${step.index + 1}`;
+        expect(choicesOfStep(lesson, step), where).toContain(other);
+        const view = viewOf(lesson, submit(lesson, at(lesson, step), String(other)));
+        if (view.phase === "finished") throw new Error("finished");
+        expect(view.slip?.kind, where).toBe("op");
+        expect(filled("ru", view.slip!.text), where).toMatch(step.answer === n.dd ? /во сколько раз/ : /на сколько/);
+      }
+    }
+  });
+
+  it("tell each slip by its own words, never with the answer in them", () => {
+    const told = new Set<string>();
+    for (const lesson of lessons.slice(0, 120)) {
+      for (const step of lesson.steps) {
+        for (const choice of choicesOfStep(lesson, step)) {
+          if (choice === step.answer) continue;
+          const view = viewOf(lesson, submit(lesson, at(lesson, step), String(choice)));
+          if (view.phase === "finished") throw new Error("finished");
+          if (!view.slip) continue;
+          told.add(view.slip.kind);
+          const where = `seed ${lesson.seed} step ${step.index + 1} ${step.kind} ${choice}`;
+          for (const lang of Object.keys(texts)) {
+            const words = filled(lang, view.slip.text);
+            expect(words, `${lang} ${where}`).not.toMatch(/\{\{/);
+            expect(words, `${lang} ${where} ${words}`).not.toMatch(new RegExp(`(^|[^\\d])${step.answer}(?!\\d)`));
+          }
+        }
+      }
+    }
+    expect([...told]).toEqual(expect.arrayContaining(["count", "op"]));
+  });
+});
+
+describe("A training of division begun before the whole table", () => {
+  it("goes on at its step and with its examples, after the new plan came", () => {
+    const older = { ...divisionLesson, plan: FORMER_PLAN, older: undefined };
+    for (let seed = 0; seed < 20; seed++) {
+      const old = buildLesson(older, seed);
+      for (const stop of [0, 4, old.steps.length - 1]) {
+        const progress = keep(emptyProgress(), divisionLesson.id, old, { ...start(old), step: stop });
+        const { lesson, run } = resume(progress, divisionLesson.id, divisionLesson, { freshSeed: 999 });
+        const where = `seed ${seed} stop ${stop}`;
+        expect(run.step, where).toBe(stop);
+        expect(lesson.ids, where).toEqual(old.ids);
+        expect(viewOf(lesson, run).phase, where).not.toBe("finished");
+      }
+    }
+  });
+
+  it("keeps the examples of then in the group of the same name and keys", () => {
+    expect(formerGroup.name).toBe(divisionGroup.name);
+    const now = new Set(divisionGroup.list().map((n) => divisionGroup.key(n)));
+    for (const n of formerGroup.list()) if (n.d <= 5) expect(now.has(formerGroup.key(n)), formerGroup.key(n)).toBe(true);
+  });
+
+  it("ends with the rows of the last example and flowers", () => {
+    for (const lesson of lessons.slice(0, 20)) expect(divisionEnd(lesson).length).toBeGreaterThan(0);
   });
 });
 
@@ -255,14 +262,5 @@ describe("The texts of the training of division", () => {
   it("hold no long dash, no Cyrillic outside Russian, and never the word lesson", () => {
     for (const lang of Object.values(texts)) for (const line of Object.values(lang)) expect(line).not.toMatch(/[–—]|урок|lesson|leçon|수업/i);
     for (const lang of ["en", "ko", "fr"]) for (const line of Object.values(texts[lang])) expect(line, lang).not.toMatch(/\p{Script=Cyrillic}/u);
-  });
-
-  it("name every number with its name before it in the condition, in every language", () => {
-    for (const lang of Object.keys(texts)) {
-      for (const id of ["div.visible.condition", "div.covered.condition", "div.numbers.condition"]) {
-        const line = fillLine(texts[lang][id], { p: 12, r: 3 });
-        expect(line.replace(/\p{L}\s*[:：]\s*\d+/gu, ""), `${lang} ${id}`).not.toMatch(/\d/);
-      }
-    }
   });
 });

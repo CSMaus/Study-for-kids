@@ -340,6 +340,16 @@ describe("The page of a theme", () => {
   });
 });
 
+/** the sandbox opens on "Пример" (the owner, 23.12.2026); the free building is the tab beside it */
+async function openBuild() {
+  await open("/sandbox");
+  const tab = screen.getByRole("tab", { name: "Строить" });
+  await act(async () => {
+    fireEvent.mouseDown(tab);
+    fireEvent.click(tab);
+  });
+}
+
 describe("The sandbox", () => {
   const wallLine = () => document.querySelector('[data-part="wall-line"]')?.textContent;
   const bedLine = () => document.querySelector('[data-part="bed-line"]')?.textContent;
@@ -347,7 +357,7 @@ describe("The sandbox", () => {
   const flowers = () => shownScene().items.filter((i) => i.kind === "flower");
 
   it("opens with 16 blocks, 12 seeds, building, in stone, and the lines over the picture ask for a wall and a bed", async () => {
-    await open("/sandbox");
+    await openBuild();
     expect(world.props?.camera).toBe("sandbox");
     expect(wallLine()).toBe("Запас: 16. Построй ровную стенку");
     expect(bedLine()).toBe("Семян 12. Посади ровную грядку");
@@ -366,7 +376,7 @@ describe("The sandbox", () => {
   });
 
   it("frames the place under the mouse by what a press would do: green for a block, pink for a block to break, white for a flower, none where nothing would happen or the mouse has left", async () => {
-    await open("/sandbox");
+    await openBuild();
     const hover = (value: Tap | null) => act(async () => world.props?.onHover?.(value));
     await hover({ kind: "ground", cell: [2, 1] });
     expect(world.props?.highlight).toEqual({ cell: [2, 1, 1], tone: "good" });
@@ -388,7 +398,7 @@ describe("The sandbox", () => {
   });
 
   it("says in the child's words what the supply and the seeds are, and what a flat wall is until the wall is begun", async () => {
-    await open("/sandbox");
+    await openBuild();
     expect(document.querySelector('[data-part="supply-note"]')?.textContent).toBe("Сколько блоков у тебя есть");
     expect(document.querySelector('[data-part="seeds-note"]')?.textContent).toBe("Сколько цветов можно посадить");
     expect(document.querySelector('[data-part="wall-hint"]')?.textContent).toBe("Ровная стенка: в каждом ряду блоков поровну.");
@@ -411,7 +421,7 @@ describe("The sandbox", () => {
   });
 
   it("writes a thick wall as three numbers multiplied, height, blocks across and blocks deep: 2 · 4 · 2 = 16", async () => {
-    await open("/sandbox");
+    await openBuild();
     for (const x of [0, 1, 2, 3]) for (const z of [0, 1]) await tap({ kind: "ground", cell: [x, z] });
     // the second layer is put on the faces of the first layer that look up
     for (const first of blocks()) await tap({ kind: "item", key: first.key, cell: [first.at[0], first.at[2]], normal: [0, 1, 0] });
@@ -425,7 +435,7 @@ describe("The sandbox", () => {
   });
 
   it("offers the supplies 7, 12, 16, 18, 20 and 24, and for each the buttons of all the pairs of factors", async () => {
-    await open("/sandbox");
+    await openBuild();
     const walls = () => Array.from(document.querySelectorAll('[data-part="walls"] button')).map((b) => b.textContent);
     expect(walls()).toEqual(["1 на 16", "2 на 8", "4 на 4"]);
     const expected: Record<number, string[]> = { 7: ["1 на 7"], 12: ["1 на 12", "2 на 6", "3 на 4"], 18: ["1 на 18", "2 на 9", "3 на 6"], 20: ["1 на 20", "2 на 10", "4 на 5"], 24: ["1 на 24", "2 на 12", "3 на 8", "4 на 6"] };
@@ -437,7 +447,7 @@ describe("The sandbox", () => {
   });
 
   it("builds a ready wall by a press: the picture holds the supply, and the line over it reads 2 ряда по 8 = 16", async () => {
-    await open("/sandbox");
+    await openBuild();
     await press("2 на 8");
     expect(blocks()).toHaveLength(16);
     expect(wallLine()).toBe("2 ряда по 8 = 16");
@@ -452,7 +462,7 @@ describe("The sandbox", () => {
   });
 
   it("returns a broken block to the supply, and asks whether the wall will be flat when the blocks are gone and it is not", async () => {
-    await open("/sandbox");
+    await openBuild();
     await press("2 на 8");
     await press(ru.sandbox.modes.break);
     const top = blocks().find((b) => b.at[1] === 2)!;
@@ -470,7 +480,7 @@ describe("The sandbox", () => {
   });
 
   it("puts a block on a touch of the ground in build mode, in the material chosen, and a block of the choice puts the mode back to building", async () => {
-    await open("/sandbox");
+    await openBuild();
     await press(ru.sandbox.modes.plant);
     await press(ru.sandbox.materials.earth);
     expect(screen.getByRole("button", { name: ru.sandbox.modes.build }).getAttribute("aria-pressed")).toBe("true");
@@ -480,7 +490,7 @@ describe("The sandbox", () => {
   });
 
   it("plants flowers on a touch in plant mode, writes a flat bed by its rows, and returns a seed when a flower is broken", async () => {
-    await open("/sandbox");
+    await openBuild();
     await press(ru.sandbox.modes.plant);
     for (const x of [0, 1, 2]) for (const z of [0, 1]) await tap({ kind: "ground", cell: [x, z] });
     expect(flowers()).toHaveLength(6);
@@ -494,7 +504,7 @@ describe("The sandbox", () => {
   });
 
   it("starts again with a new supply, and takes everything away on a press, keeping the supply", async () => {
-    await open("/sandbox");
+    await openBuild();
     await press("2 на 8");
     await press(ru.sandbox.modes.plant);
     await tap({ kind: "ground", cell: [9, 6] });
@@ -509,7 +519,7 @@ describe("The sandbox", () => {
   });
 
   it("writes the lines in every language with the word for rows the number asks for", async () => {
-    await open("/sandbox");
+    await openBuild();
     await press("2 на 8");
     for (const { code } of LANGUAGES) {
       await act(() => i18n.changeLanguage(code));
@@ -535,7 +545,7 @@ describe("The sandbox", () => {
   });
 
   it("has the way back to the village", async () => {
-    await open("/sandbox");
+    await openBuild();
     expect(screen.getByRole("link", { name: ru.nav.village }).getAttribute("href")).toBe("/");
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
@@ -558,7 +568,7 @@ describe("The pages for keyboards and readers", () => {
     await open("/topics/addition");
     await check("topic");
     cleanup();
-    await open("/sandbox");
+    await openBuild();
     await press("2 на 8");
     await check("sandbox");
   });

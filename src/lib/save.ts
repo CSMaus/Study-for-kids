@@ -727,6 +727,10 @@ function inflateLimited(packed: Uint8Array, dictionary?: Uint8Array): Uint8Array
     parts.push(chunk);
   });
   inflate.push(packed, true);
+  // bytes after the end of the stream are damage, never part of a code: the stream ends inside its last byte at most. a code whose base64 had no padding took them in
+  // silently (found on 23.12.2026, when the save of the measure came out a whole number of base64 groups long). `p` is what the stream of fflate has not read
+  const left = (inflate as unknown as { p?: Uint8Array }).p;
+  if (left !== undefined && left.length > 1) throw new Error("bytes after the end");
   const whole = new Uint8Array(total);
   let at = 0;
   for (const part of parts) {

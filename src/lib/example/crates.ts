@@ -1,0 +1,73 @@
+import { GROUND, type Thing } from "@/world/example/scene";
+import type { Vec3 } from "@/world/vocabulary";
+import { answerOf, type Example } from "./example";
+import { foodLook, groupSpot, groupWidth, plain, spacing, thing } from "./layout";
+import type { Step, Things } from "./steps";
+
+/**
+ * division by packing: a pile of a things, and crates of b that come one after another while the pile has enough to fill one. the crates filled are the answer; what is left in the
+ * pile and fills no crate is the remainder, lit apart. the ways "crates" and "remainder" are this, the one exact and the other not
+ */
+const IN_CRATE_ROW = 5;
+const CRATES_ROW = 4;
+const CRATE_PAD = 0.6;
+const CRATE_GAP = 1;
+const CRATE_HIGH = 0.2;
+const PILE_ROW = 10;
+const PILE_GAP = 2.5;
+
+export function crateSteps(ex: Example, things: Things, key: string): Step[] {
+  const [a, b] = ex.terms;
+  const { value: q, rest: r } = answerOf(ex);
+  const look = foodLook(things);
+  const dz = spacing(look)[1];
+  const inner = [groupWidth(b, look, IN_CRATE_ROW), Math.ceil(b / IN_CRATE_ROW) * dz];
+  const crateW = inner[0] + CRATE_PAD;
+  const crateD = inner[1] + CRATE_PAD;
+  const across = Math.min(Math.max(q, 1), CRATES_ROW);
+  const x0 = -(across * crateW + (across - 1) * CRATE_GAP) / 2;
+  const crateAt = (k: number): [number, number] => [x0 + (k % CRATES_ROW) * (crateW + CRATE_GAP) + crateW / 2, Math.floor(k / CRATES_ROW) * (crateD + CRATE_GAP) + crateD / 2];
+  const crate = (k: number): Thing => {
+    const [x, z] = crateAt(k);
+    return thing(`c${k}`, "plank", "wood", [x, GROUND + CRATE_HIGH / 2, z], { size: [crateW, CRATE_HIGH, crateD], num: k + 1 });
+  };
+  /** the place of the i-th thing in crate k: on its floor */
+  const inCrate = (k: number, i: number): Vec3 => {
+    const [x, z] = crateAt(k);
+    const [gx, gy, gz] = groupSpot(i, look, x - inner[0] / 2 + 0.5, z - inner[1] / 2 + dz / 2, IN_CRATE_ROW);
+    return [gx, gy + CRATE_HIGH, gz];
+  };
+  const pileX = -groupWidth(a, look, PILE_ROW) / 2 + 0.5;
+  const pileZ = -PILE_GAP - (Math.ceil(a / PILE_ROW) - 1) * dz;
+  /** the numbers are only on the crate filled last and what is in it */
+  const quiet = (list: readonly Thing[], k: number) => list.map((t) => (t.group !== undefined && t.group < k ? plain([t])[0] : t));
+  let shown: Thing[] = Array.from({ length: a }, (_, i) => thing(`p${i}`, look, "b", groupSpot(i, look, pileX, pileZ, PILE_ROW)));
+  const steps: Step[] = [{ things: shown, say: { key: `${key}.pile`, params: { a, b } } }];
+  const crates: Thing[] = [];
+  for (let k = 0; k < q; k++) {
+    crates.push(crate(k));
+    // the next b from the back of the pile go into the new crate, one after another: so what is left stays in front, near the crates (taken from the front, the pile went
+    // back row by row and stood ten blocks behind them at the end, 81 : 9, 23.12.2026)
+    const from = k * b;
+    shown = quiet(
+      shown.map((t) => {
+        const i = Number(t.id.slice(1));
+        if (i < from || i >= from + b) return t;
+        const j = i - from;
+        return { ...t, at: inCrate(k, j), num: j + 1, order: j, group: k };
+      }),
+      k,
+    );
+    steps.push({ things: [...crates, ...shown], say: { key: `${key}.crate`, params: { k: k + 1 } } });
+  }
+  const packed = shown.map((t): Thing => (t.group !== undefined ? { ...plain([t])[0], answer: true } : t));
+  if (r > 0) {
+    let n = 0;
+    const left = packed.map((t): Thing => (t.group === undefined ? { ...t, tone: "rest", rest: true, num: ++n } : t));
+    steps.push({ things: [...crates, ...left], say: { key: `${key}.rest`, params: { r } } });
+    steps.push({ things: [...crates, ...left], say: { key: `${key}.end`, params: { q, r, a, b } } });
+    return steps;
+  }
+  steps.push({ things: [...crates, ...packed], say: { key: `${key}.end`, params: { q, a, b } } });
+  return steps;
+}

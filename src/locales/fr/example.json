@@ -1,0 +1,316 @@
+{
+  "tabs": { "build": "Construire", "example": "Exemple", "label": "Que faire dans le bac à sable" },
+  "field": "Exemple",
+  "fieldHint": "Tape un exemple : 7 + 7, 7 · 7, 56 : 8 ou 48 − 19",
+  "show": "Montrer",
+  "random": "Exemple au hasard",
+  "next": "Suite",
+  "nextHint": "Espace ou une touche sur l'image : la suite. Maintenir pour voir tout de suite la réponse.",
+  "again": "Depuis le début",
+  "other": "Montre autrement",
+  "step": "Étape {{n}} sur {{m}}",
+  "empty": "Tape un exemple ou appuie sur « Exemple au hasard »",
+  "question": "{{ex}} = ?",
+  "equals": "{{ex}} = {{answer}}",
+  "equalsRest": "{{ex}} = {{answer}}, reste {{rest}}",
+  "pad": { "label": "Chiffres et signes", "erase": "Effacer", "enter": "Montrer", "left": "Curseur à gauche", "right": "Curseur à droite", "clear": "Tout effacer" },
+  "faults": {
+    "empty": "Tape un exemple",
+    "symbol": "Ce signe n'existe pas dans un exemple",
+    "sign": "Ici, il faut un nombre",
+    "unfinished": "L'exemple n'est pas fini",
+    "mixed": "Un seul signe par exemple",
+    "many": "Trop de nombres",
+    "zero": "Le zéro ne se montre pas ici",
+    "big": "Ce nombre est trop grand pour le bac à sable",
+    "negative": "On ne retire pas un grand nombre d'un petit"
+  },
+  "ranges": {
+    "title": "Exemples au hasard",
+    "all": "Tous",
+    "rest": "Avec un reste",
+    "ops": { "add": "Addition", "sub": "Soustraction", "mul": "Multiplication", "div": "Division", "addSub": "Addition et soustraction" },
+    "span": "de {{lo}} à {{hi}}",
+    "table": "par {{n}}",
+    "long": "deux chiffres",
+    "tile": { "upTo": "jusqu'à {{n}}", "big": "grands nombres" },
+    "ask": { "add": "Quelle réponse ?", "sub": "On enlève à quels nombres ?", "mul": "Fois combien ?", "div": "Divisé par combien ?", "addSub": "Jusqu’à quel nombre ?" },
+    "short": { "add": "Plus", "sub": "Moins", "mul": "Fois", "div": "Diviser" },
+    "divSign": ":",
+    "allOf": { "add": "Toutes les additions", "sub": "Toutes les soustractions", "mul": "Toutes les multiplications", "div": "Toutes les divisions", "addSub": "Toutes les limites" },
+    "restExample": "14 : 3 = 4, reste 2",
+    "reset": "Effacer le choix",
+    "chosen": "choisi",
+    "check": "{{op}} : donner ces exemples"
+  },
+  "fieldShort": "7 + 7",
+  "start": "Tape un exemple et appuie sur « Montrer »",
+  "dice": "Au hasard",
+  "thingsShort": "Avec",
+  "thingIcons": { "blocks": "Cubes", "bunnies": "Lapins", "cats": "Chats", "apples": "Pommes" },
+  "settings": "Quels exemples donner",
+  "summary": {
+    "upTo": "jusqu'à {{n}}",
+    "tables": "par {{lo}}-{{hi}}",
+    "none": "Rien de choisi",
+    "any": "N'importe quel exemple",
+    "add": "réponse jusqu'à {{n}}",
+    "addSpan": "réponse de {{lo}} à {{hi}}",
+    "sub": "nombres jusqu'à {{n}}",
+    "subSpan": "nombres de {{lo}} à {{hi}}",
+    "table": "par {{n}}",
+    "big": "les grands"
+  },
+  "done": "Prêt",
+  "close": "Fermer",
+  "holdTip": "Maintiens « Suite » pour voir tout de suite la réponse",
+  "stepsLabel": "Étapes",
+  "heads": { "hundreds": "centaines", "tens": "dizaines", "ones": "unités", "first": "{{n}}", "more": "encore {{n}}", "ice": "glace : {{n}}", "fire": "feu : {{n}}", "take": "vont partir : {{n}}", "rows": "rangées : {{n}}", "per": "par rangée : {{n}}", "all": "en tout : {{n}}", "parts": "parts : {{n}}" },
+  "waysTitle": "Comment montrer",
+  "thingsTitle": "Montrer avec",
+  "things": { "blocks": "Cubes", "bunnies": "Lapins et carottes", "cats": "Chats et poissons", "apples": "Pommes" },
+  "ways": {
+    "addTowers": "Tours",
+    "addLine": "Chemin des nombres",
+    "addFrame": "Par la dizaine",
+    "addMirror": "Miroir",
+    "addStairs": "Escalier",
+    "addTens": "Dizaines et unités",
+    "addContour": "Clôture autour du potager",
+    "subTake": "Enlever",
+    "subCompare": "Comparer",
+    "subCountUp": "Compléter",
+    "subJumpBack": "Sauts en arrière",
+    "subScales": "Balance",
+    "subWindow": "Fenêtre dans le mur",
+    "subBorrow": "Emprunter une dizaine",
+    "subTens": "Dizaines et unités",
+    "mulWall": "Mur",
+    "mulFloor": "Sol en dalles",
+    "mulPiles": "Tas",
+    "mulStar": "Étoile",
+    "mulRotate": "Tourner",
+    "mulSquare": "Carré",
+    "mulBox": "Boîte",
+    "mulCut": "Couper en deux",
+    "divShare": "Partager",
+    "divCrates": "Ranger en caisses",
+    "divWall": "Faire un mur",
+    "divJumps": "Sauts jusqu'à zéro",
+    "divFloor": "Dalles au sol",
+    "divRemainder": "Reste",
+    "divTens": "Partager les dizaines"
+  },
+  "say": {
+    "intro": {
+      "cube": "Voici un cube. Il vaut un.",
+      "cubes": "Et voici dix cubes.",
+      "gather": "Dix cubes se mettent en colonne…",
+      "ten": "Clic ! Voici une barre. Elle vaut dix.",
+      "tens": "Dix barres.",
+      "gatherTens": "Dix barres se mettent côte à côte…",
+      "hundred": "Clic ! Voici une plaque. Elle vaut cent."
+    },
+    "addTowers": {
+      "first": "Une tour : {{a}}",
+      "second": "Une autre tour : {{b}}",
+      "join": "L'une monte sur l'autre",
+      "fill": "{{fill}} pour faire dix, {{rest}} dans une nouvelle dizaine",
+      "more": "D'autres arrivent : {{b}}",
+      "together": "Maintenant tous ensemble",
+      "end": "En tout {{c}}"
+    },
+    "addLine": {
+      "start": "Le lapin est sur zéro",
+      "first": "Il saute en avant de {{a}}",
+      "second": "Et encore de {{b}}",
+      "from": "Le lapin est sur {{a}}",
+      "tens": "Sauts de dix : {{tens}}",
+      "ones": "Et sauts de un : {{ones}}",
+      "end": "Le lapin est sur {{c}}"
+    },
+    "addFrame": {
+      "first": "Le premier nombre : {{a}}",
+      "second": "Le deuxième nombre : {{b}}",
+      "fill": "Pour faire dix : {{fill}}",
+      "rest": "Les autres vont plus loin : {{rest}}",
+      "end": "Dix et {{rest}}, cela fait {{c}}"
+    },
+    "addMirror": {
+      "half": "Une moitié : {{a}}",
+      "other": "La même moitié de l'autre côté",
+      "end": "Deux moitiés de {{a}}, cela fait {{c}}"
+    },
+    "addStairs": {
+      "build": "Un escalier : {{c}} en tout",
+      "twin": "Le même escalier à l'envers, des colonnes de {{h}}",
+      "end": "{{n}} colonnes de {{h}}, l'escalier en est la moitié : {{c}}"
+    },
+    "addTens": {
+      "first": "Le premier nombre : {{a}}",
+      "second": "Le deuxième nombre : {{b}}",
+      "tens": "Les dizaines ensemble : {{list}} = {{t}}, cela fait {{tt}}",
+      "ones": "Les unités ensemble : {{list}} = {{o}}",
+      "gather": "Dix unités se rassemblent…",
+      "click": "Clic ! Une nouvelle dizaine",
+      "gatherTens": "Dix dizaines se rassemblent…",
+      "clickTens": "Clic ! Une centaine"
+    },
+    "tensEnd": {
+      "tens": "{{c}} : dizaines {{t}}, unités {{o}}",
+      "hundred": "{{c}} : centaines {{h}}, dizaines {{t}}, unités {{o}}"
+    },
+    "addContour": {
+      "bed": "Un potager de {{w}} sur {{d}}",
+      "side": "Un côté de {{n}}, en tout {{total}}",
+      "end": "La clôture tout autour : {{c}}"
+    },
+    "subTake": {
+      "all": "Il y avait {{a}}",
+      "ice": "Glace : {{a}}, feu : {{b}}",
+      "meet": "Le feu rencontre la glace : {{b}}",
+      "steam": "Pschitt ! Paires fondues : {{b}}",
+      "mark": "Ceux-ci vont partir : {{b}}",
+      "gone": "Boum ! En morceaux : {{b}}",
+      "left": "Partis se promener : {{b}}",
+      "end": "Il reste {{c}}"
+    },
+    "subCompare": {
+      "first": "Une tour : {{a}}",
+      "second": "Une tour : {{b}}",
+      "both": "Glace : {{a}}, feu : {{b}}",
+      "same": "Pareil en bas : {{b}}",
+      "end": "Les paires ont fondu, {{c}} de glace en plus"
+    },
+    "subCountUp": {
+      "start": "Il y a {{b}}",
+      "toTen": "Pour faire dix, il manque {{x}}",
+      "more": "Et encore {{y}} jusqu'à {{a}}",
+      "up": "Compléter jusqu'à {{a}}",
+      "end": "Ajoutés : {{c}}"
+    },
+    "subJumpBack": {
+      "start": "Le lapin est sur {{a}}",
+      "toTen": "Un saut en arrière de {{x}}, jusqu'à dix",
+      "more": "Et encore de {{y}}",
+      "back": "Sauts en arrière : {{b}}",
+      "end": "Le lapin est sur {{c}}"
+    },
+    "subScales": {
+      "left": "Sur la balance : {{a}}",
+      "right": "De l'autre côté : {{b}}",
+      "add": "Des cubes s'ajoutent jusqu'à l'équilibre",
+      "end": "Équilibre ! Ajoutés : {{c}}"
+    },
+    "subWindow": {
+      "wall": "Un mur de glace de {{rows}} sur {{across}}, cela fait {{a}}. Feu : {{b}}",
+      "mark": "Le feu à la fenêtre : {{b}}",
+      "out": "Pschitt ! La fenêtre a fondu",
+      "end": "Le cadre : {{c}}"
+    },
+    "subBorrow": {
+      "ice": { "ones": "Glace : {{n}}, seulement des unités", "tens": "Glace : {{n}} = {{tt}} + {{o}}", "hundred": "Glace : {{n}} = {{hh}} + {{tt}} + {{o}}" },
+      "fire": { "ones": "Feu : {{n}}, seulement des unités", "tens": "Feu : {{n}} = {{tt}} + {{o}}", "hundred": "Feu : {{n}} = {{hh}} + {{tt}} + {{o}}" },
+      "tensMeet": "Les dizaines de feu rencontrent les dizaines de glace : {{n}}",
+      "tensGone": "Pschh ! Dizaines de glace : {{have}} − {{need}} = {{left}}",
+      "onesMeet": "Les unités de feu rencontrent les unités de glace : {{n}}",
+      "onesGone": "Pschh ! Unités de glace : {{have}} − {{need}} = {{left}}",
+      "short": "Il reste {{fire}} de feu, et plus d'unités de glace",
+      "plate": "Une centaine se défait en dix dizaines",
+      "crumble": "Une dizaine s'est défaite : dizaines {{t}}, unités {{o}}",
+      "end": "{{a}} − {{b}} = {{c}}"
+    },
+    "both": { "add": "On ajoute {{a}} et {{b}}", "sub": "Glace {{a}}, feu {{b}}", "subGo": "Il y avait {{a}}, {{b}} vont partir", "mul": "{{rows}} rangées de {{per}}", "div": "{{a}} en tout, partagés en {{b}} parts égales" },
+    "split": { "ones": "{{n}} : seulement des unités", "tens": "{{n}} = {{tt}} + {{o}}", "hundred": "{{n}} = {{hh}} + {{tt}} + {{o}}" },
+    "mulWall": {
+      "row": "Une rangée : {{b}}",
+      "rows": "Rangées {{a}}, {{b}} dans chacune",
+      "end": "{{a}} rangées de {{b}} : {{a}} · {{b}} = {{b}} · {{a}} = {{c}}"
+    },
+    "mulFloor": {
+      "row": "Une rangée de dalles : {{b}}",
+      "rows": "Rangées {{a}}, {{b}} dans chacune",
+      "end": "Un sol de {{a}} sur {{b}} : {{a}} · {{b}} = {{b}} · {{a}} = {{c}}"
+    },
+    "mulPiles": {
+      "first": "Un tas : {{a}}",
+      "all": "Tas {{b}}, {{a}} dans chacun",
+      "end": "{{b}} tas de {{a}} : {{a}} · {{b}} = {{b}} · {{a}} = {{c}}"
+    },
+    "mulStar": {
+      "ray": "Un rayon : {{b}}",
+      "rays": "Rayons {{a}}, {{b}} dans chacun",
+      "end": "{{a}} rayons de {{b}} : {{a}} · {{b}} = {{b}} · {{a}} = {{c}}"
+    },
+    "mulRotate": {
+      "wall": "{{a}} · {{b}} : rangées {{a}}, {{b}} dans chacune",
+      "turn": "On tourne ! {{a}} · {{b}} devient {{b}} · {{a}}",
+      "now": "{{b}} · {{a}} : rangées {{b}}, {{a}} dans chacune",
+      "end": "Autant de cubes : {{a}} · {{b}} = {{b}} · {{a}} = {{c}}"
+    },
+    "mulSquare": {
+      "row": "Une rangée : {{a}}",
+      "rows": "Un carré de {{a}} sur {{a}}",
+      "compare": "À côté, un carré plus petit et un plus grand : {{small}} et {{big}}",
+      "end": "Un carré de {{a}} sur {{a}} : {{a}} · {{a}} = {{c}}"
+    },
+    "mulBox": {
+      "layer": "Une couche de {{a}} sur {{b}}, cela fait {{n}}",
+      "layers": "Couches : {{layers}}",
+      "end": "La boîte : {{c}}"
+    },
+    "mulCut": {
+      "swap": "Les facteurs peuvent changer de place : {{a}} · {{b}} = {{b}} · {{a}}",
+      "row": "Une rangée : {{big}}",
+      "rows": "Rangées {{rows}}, {{big}} dans chacune",
+      "cut": "Une coupe : {{tens}} et {{ones}}",
+      "parts": "À gauche {{left}}, à droite {{right}}",
+      "end": "{{left}} + {{right}} = {{c}} : {{a}} · {{b}} = {{b}} · {{a}} = {{c}}",
+      "endRound": "{{rows}} rangées de {{big}} : {{a}} · {{b}} = {{b}} · {{a}} = {{c}}"
+    },
+    "divShare": {
+      "who": "Partager entre {{b}}",
+      "pile": "Il y a {{a}}",
+      "round": "Distribution chacun son tour, tour {{r}}",
+      "end": "{{a}} : {{b}} = {{q}}, car {{b}} · {{q}} = {{a}} et {{q}} · {{b}} = {{a}}"
+    },
+    "divCrates": {
+      "pile": "Il y a {{a}}, une caisse en contient {{b}}",
+      "crate": "Caisse {{k}}",
+      "end": "{{a}} : {{b}} = {{q}}, car {{b}} · {{q}} = {{a}} et {{q}} · {{b}} = {{a}}"
+    },
+    "divRemainder": {
+      "pile": "Il y a {{a}}, une caisse en contient {{b}}",
+      "crate": "Caisse {{k}}",
+      "rest": "N'ont pas tenu : {{r}}",
+      "end": "{{a}} : {{b}} = {{q}}, reste {{r}} : {{b}} · {{q}} + {{r}} = {{q}} · {{b}} + {{r}} = {{a}}"
+    },
+    "divWall": {
+      "pile": "Il y a {{a}}, rangées du mur : {{b}}",
+      "first": "La première rangée",
+      "rows": "Rangées : {{b}}",
+      "end": "{{a}} : {{b}} = {{q}}, car {{b}} · {{q}} = {{a}} et {{q}} · {{b}} = {{a}}"
+    },
+    "divJumps": {
+      "start": "De {{a}} en arrière par sauts de {{b}}",
+      "hop": "Saut {{k}}, maintenant {{land}}",
+      "end": "{{a}} : {{b}} = {{q}}, car {{b}} · {{q}} = {{a}} et {{q}} · {{b}} = {{a}}"
+    },
+    "divFloor": {
+      "pile": "Dalles : {{a}}, une bande large de {{b}}",
+      "first": "La première colonne",
+      "all": "Toute la bande",
+      "end": "{{a}} : {{b}} = {{q}}, car {{b}} · {{q}} = {{a}} et {{q}} · {{b}} = {{a}}"
+    },
+    "divTens": {
+      "start": "Il y a {{a}}, à partager entre {{b}}",
+      "plate": "Une centaine se défait en dix dizaines",
+      "tens": "Les dizaines partagées : {{t}} chacun",
+      "crumble": "La dizaine en trop se défait, unités : {{n}}",
+      "ones": "Les unités partagées : {{o}} chacun",
+      "rest": "Pas assez pour tous : {{r}}",
+      "end": "{{a}} : {{b}} = {{q}}, car {{b}} · {{q}} = {{a}} et {{q}} · {{b}} = {{a}}",
+      "endRest": "{{a}} : {{b}} = {{q}}, reste {{r}} : {{b}} · {{q}} + {{r}} = {{q}} · {{b}} + {{r}} = {{a}}"
+    }
+  }
+}

@@ -22,9 +22,23 @@ export type WorldSign =
   /** the sign of the sandbox by the plots of sand: the page of the sandbox */
   | { kind: "sandbox"; id: "sandbox"; x: number; z: number; reach: number };
 
-/** the address a sign leads out of the game to, for the signs that open a page of their own (a training, the sandbox); null for the others */
-export function pageOf(sign: WorldSign): { to: "/topics/$topic/lesson"; topic: string } | { to: "/sandbox" } | null {
-  if (sign.kind === "lesson") return { to: "/topics/$topic/lesson", topic: sign.topic };
+/** the address a sign leads out of the game to, as the router is told it */
+export type SignPage =
+  | { to: "/topics/$topic/lesson"; params: { topic: string } }
+  | { to: "/topics/$topic/house/$which"; params: { topic: string; which: HouseWhich } }
+  | { to: "/sandbox" };
+
+/**
+ * the address a sign leads out of the game to, for the signs that open a page of their own (a training, a house, the sandbox); null for the others (the castle, the camp). a site of the
+ * village opens the page of its house, the very page the top view and the topic open (the owner, 23.12.2026: they are links to one action, building the house), and its way back returns to
+ * the place in the game the child came from. a plot whose houses are not described yet opens the same page, which says so
+ */
+export function pageOf(sign: WorldSign): SignPage | null {
+  if (sign.kind === "lesson") return { to: "/topics/$topic/lesson", params: { topic: sign.topic } };
+  if (sign.kind === "house") {
+    const plot = PLOTS.find((p) => p.id === sign.plot);
+    return plot ? { to: "/topics/$topic/house/$which", params: { topic: plot.houses, which: sign.which } } : null;
+  }
   return sign.kind === "sandbox" ? { to: "/sandbox" } : null;
 }
 
@@ -97,13 +111,25 @@ export function spotAt(progress: Progress, x: number, z: number): WorldSign | nu
 /** the castle as a thing to build: the sign of the castle */
 export const castleSpot = (signs: readonly WorldSign[]): WorldSign | null => signs.find((sign) => sign.id === "castle.sign") ?? null;
 
-/** the sign the hero stands at: the nearest one within its reach, or none */
-export function signNear(signs: readonly WorldSign[], x: number, z: number): WorldSign | null {
+/**
+ * how much the sign of a site must be ahead of the look to be the one the hero is at (the cosine of the most angle between the look and the way to the sign, 60 degrees): a hero by the
+ * sign that looks at the house, its door or the road is not at the sign (the owner's word of 23.12.2026: the key of action does what the hero faces)
+ */
+const SITE_SIGN_AHEAD = 0.5;
+/** nearer than this the sign of a site is the hero's whatever way it looks: it stands at the post */
+const SITE_SIGN_CLOSE = 0.8;
+
+/**
+ * the sign the hero stands at: the nearest one within its reach, or none. `yaw` is the way the hero looks (the walk's yaw: it looks along (sin, cos) of it); with it, the sign of a site
+ * counts only when the hero looks at it
+ */
+export function signNear(signs: readonly WorldSign[], x: number, z: number, yaw?: number): WorldSign | null {
   let best: WorldSign | null = null;
   let least = Infinity;
   for (const sign of signs) {
     const far = Math.hypot(sign.x - x, sign.z - z);
-    if (far <= sign.reach && far < least) {
+    const ahead = yaw === undefined || sign.kind !== "house" || far <= SITE_SIGN_CLOSE || ((sign.x - x) * Math.sin(yaw) + (sign.z - z) * Math.cos(yaw)) / far >= SITE_SIGN_AHEAD;
+    if (far <= sign.reach && far < least && ahead) {
       best = sign;
       least = far;
     }

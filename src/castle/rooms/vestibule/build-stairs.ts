@@ -113,7 +113,6 @@ function makeBlocks(sx: 1 | -1): THREE.Object3D {
   };
   const batch = (material: THREE.Material, count: number): THREE.InstancedMesh => {
     const mesh = new THREE.InstancedMesh(BOX, material, count);
-    mesh.frustumCulled = false;
     group.add(mesh);
     return mesh;
   };
