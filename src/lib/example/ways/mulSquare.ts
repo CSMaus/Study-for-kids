@@ -22,7 +22,7 @@ export const way: Way = {
     const c = a * a;
     const smaller = a > 1 ? ghostFloor("s", a - 1, -(a + (a - 1)) / 2 - GAP) : [];
     const larger = ghostFloor("g", a + 1, (a + (a + 1)) / 2 + GAP);
-    const [first, rows, end] = rowSteps("q", { rows: a, across: a, look: "cube", place: (i) => floorCell(i, a, a, 0, 0) }, { first: { key: "mulSquare.row", params: { a } }, rows: { key: "mulSquare.rows", params: { a } }, end: { key: "mulSquare.end", params: { a, c } } });
+    const [first, rows, end] = rowSteps("q", { rows: a, across: a, look: "cube", place: (i) => floorCell(i, a, a, 0, 0), snake: true }, { first: { key: "mulSquare.row", params: { a } }, rows: { key: "mulSquare.rows", params: { a } }, end: { key: "mulSquare.end", params: { a, c } } });
     return [first, rows, { things: [...rows.things, ...smaller, ...larger], say: { key: "mulSquare.compare", params: { small: (a - 1) * (a - 1), big: (a + 1) * (a + 1) } } }, { ...end, things: [...end.things, ...smaller, ...larger] }];
   },
 };

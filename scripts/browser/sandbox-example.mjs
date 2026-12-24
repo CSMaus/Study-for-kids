@@ -91,6 +91,8 @@ const panelCheck = (least) => `(() => {
   const targets = [...document.querySelectorAll('[data-slot="side"] button, [data-slot="side"] [role="tab"], [data-slot="sandbox"][data-part="steps"] button')].filter((el) => el.offsetParent !== null);
   for (const el of targets) {
     const r = el.getBoundingClientRect();
+    // the check of an action in the sheet of the random examples stays 32 px: the tab of the action and its check are pressed apart, and the action is ~50 px wide (решение владельца 24.12.2026)
+    if (el.dataset.part === "op-check" && Math.min(r.width, r.height) >= 31.5) continue;
     if (Math.min(r.width, r.height) < ${least} - 0.5) out.small.push((el.getAttribute("aria-label") ?? el.innerText.trim()).slice(0, 30) + " " + Math.round(r.width) + "x" + Math.round(r.height));
   }
   // what stands in its place (the owner, 23.12.2026: things stuck out of their buttons, buttons pressed into the edges): every part of a button inside the button, every button at
@@ -335,7 +337,7 @@ const solveCheck = `(async () => {
       for (const t of things) { const cx = (t.x0 + t.x1) / 2, cz = (t.z0 + t.z1) / 2; if (cx < bedRect.x0 - 0.3 || cx > bedRect.x1 + 0.3 || cz < bedRect.z0 - 0.3 || cz > bedRect.z1 + 0.3) offBed++; }
     }
     const fw = free.r - free.l, fh = free.b - free.t;
-    out.spread = { n: things.length, gapX: +gap("x0", "x1").toFixed(2), gapZ: +gap("z0", "z1").toFixed(2), wide: +(all.x1 - all.x0).toFixed(1), deep: +(all.z1 - all.z0).toFixed(1), offBed, bed: bedRect && { w: +(bedRect.x1 - bedRect.x0).toFixed(1), d: +(bedRect.z1 - bedRect.z0).toFixed(1) }, fillW: +((sc.r - sc.l) / fw).toFixed(2), fillH: +((sc.b - sc.t) / fh).toFixed(2), cut: sc.l < -1 || sc.t < -1 || sc.r > cr.width + 1 || sc.b > cr.height + 1, least: discs.length ? +Math.min(...discs.map((d) => d.r - d.l)).toFixed(1) : null };
+    out.spread = { n: things.length, gapX: +gap("x0", "x1").toFixed(2), gapZ: +gap("z0", "z1").toFixed(2), wide: +(all.x1 - all.x0).toFixed(1), deep: +(all.z1 - all.z0).toFixed(1), offBed, bed: bedRect && { w: +(bedRect.x1 - bedRect.x0).toFixed(1), d: +(bedRect.z1 - bedRect.z0).toFixed(1) }, fillW: +((sc.r - sc.l) / fw).toFixed(2), fillH: +((sc.b - sc.t) / fh).toFixed(2), cut: sc.l < -1 || sc.t < -1 || sc.r > cr.width + 1 || sc.b > cr.height + 1 || discs.some((d) => d.l < -1 || d.t < -1 || d.r > cr.width + 1 || d.b > cr.height + 1), least: discs.length ? +Math.min(...discs.map((d) => d.r - d.l)).toFixed(1) : null };
   }
   return JSON.stringify(out);
 })()`;
@@ -460,6 +462,10 @@ try {
         await tab.evaluate(typeInto(text));
         await tab.evaluate(enter);
         await pause(300);
+        // a tap on the picture, as a child goes on to the next step: it took the camera from its home, and from then on the camera did not follow the ways shown (24.12.2026)
+        const middle = JSON.parse(await tab.evaluate(`(() => { const r = document.querySelector('[data-slot="stage-world"] canvas').getBoundingClientRect(); return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2]); })()`));
+        await pressAt(tab, middle, size.mobile);
+        await pause(400);
         const ways = JSON.parse(await tab.evaluate(`JSON.stringify([...document.querySelectorAll('[data-part="choice"][data-kind="card"]')].map((b) => b.innerText.trim().replace(/\\s+/g, " ")))`));
         if (!ways.length) note(`${LANG} ${size.name} ${text}: нет способов`);
         for (const way of ways) {
@@ -499,7 +505,7 @@ try {
             if (sp) {
               rows.push({ lang: LANG, size: size.name, text, way, step: n, of: m, ...sp });
               if (sp.offBed) note(`${label}: мимо площадки ${sp.offBed} из ${sp.n}`);
-              if (sp.cut) note(`${label}: предметы за краем картинки`);
+              if (sp.cut) note(`${label}: верх столбца или число вне кадра после шага`);
               if (sp.gapX > SPREAD_GAP || sp.gapZ > SPREAD_GAP) note(`${label}: разрыв между предметами ${Math.max(sp.gapX, sp.gapZ)} блока`);
               if (size.mobile && sp.least !== null && sp.least < 17.95) note(`${label}: число мельче 18 px (${sp.least})`);
             }
@@ -510,6 +516,18 @@ try {
             }
             if (red > before || process.env.SHOOT_ALL) await tab.shoot(`${OUT}solve-${LANG}-${size.name}-${slug(text)}-${slug(way)}-${String(n).padStart(2, "0")}.png`);
             if (n >= m) break;
+            // ROTATE=1: after the first step the camera is turned by hand (a drag over the picture); from then on it goes back to the scene only when something left the picture,
+            // and the check after each step (верх столбца или число вне кадра) says whether it did (the owner, 24.12.2026: the camera did not always follow the columns)
+            if (process.env.ROTATE && n === 1) {
+              const [cx, cy] = middle;
+              await tab.send("Input.dispatchMouseEvent", { type: "mousePressed", x: cx, y: cy, button: "left", clickCount: 1 });
+              for (let d = 1; d <= 8; d++) {
+                await tab.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: cx + d * 12, y: cy - d * 2, button: "left", buttons: 1 });
+                await pause(16);
+              }
+              await tab.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: cx + 96, y: cy - 16, button: "left", clickCount: 1 });
+              await pause(400);
+            }
             if (!(await press(tab, '[data-part="step-button"][data-kind="next"]', null, size.mobile))) break;
             await pause(120);
             [n, m] = JSON.parse(await tab.evaluate(steps));

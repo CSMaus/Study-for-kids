@@ -10,7 +10,8 @@
 //   atlas    a room chosen on the atlas (the key M, then the room)
 // at 1280x800 and 844x390 (a phone held sideways). its own browser with no window on CDP_PORT (9396 by default); the server of development on localhost:1273.
 //   node scripts/browser/hitches.mjs [move ...]        only the moves named; SIZE=1280 or SIZE=844 for one size; TOP=1 adds the heaviest functions of each move; DEEP=1 names the
-//   functions of three too; TASK_FNS=n how many functions of each long task are told
+//   functions of three too; TASK_FNS=n how many functions of each long task are told; TASK_MS=n from how long a task is told by its functions (80 by default); NIGHT=1 the game at night
+import { mkdirSync } from "node:fs";
 import { browserOnPort, launchBrowser } from "./browser.mjs";
 
 const PORT = Number(process.env.CDP_PORT) || 9396;
@@ -135,15 +136,17 @@ async function measure(tab, act, settled, ready = settled) {
     });
   });
   const list = (map, n) => [...map].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => `${Math.round(v)} ${k}`);
-  const tasks = r.spans.map(([, d], j) => ({ d: Math.round(d), kinds: list(inTask[j].kinds, 4).join(", "), fns: list(inTask[j].fns, Number(process.env.TASK_FNS) || 4) })).filter((t) => t.d >= 80);
+  const tasks = r.spans.map(([, d], j) => ({ d: Math.round(d), kinds: list(inTask[j].kinds, 4).join(", "), fns: list(inTask[j].fns, Number(process.env.TASK_FNS) || 4) })).filter((t) => t.d >= (Number(process.env.TASK_MS) || 80));
   return { ok, ...r, scripts, tasks, kinds: list(kinds, 9).join(", "), top: list(fns, 8) };
 }
 
 /** the main menu, seeded with a castle that is built (every door opens), the language Russian */
+// NIGHT=1: the game at night (the address of development `?night=1`)
+const HOME = process.env.NIGHT ? "/?night=1" : "/";
 async function toMenu(tab) {
-  await tab.goto("/", 2500);
+  await tab.goto(HOME, 2500);
   await tab.evaluate(SEED);
-  await tab.goto("/", 1000);
+  await tab.goto(HOME, 1000);
   const ok = await until(tab, `document.querySelector('[data-slot="game-menu"][data-part="item"]') && ${STATE} === "start"`);
   if (!ok) throw new Error(`no menu: state ${await tab.evaluate(STATE)}, ${await tab.evaluate(`location.href + " " + [...document.querySelectorAll("[data-game]")].map((e) => e.dataset.game).slice(0, 12).join(",")`)}`);
   // the picture behind the menu and the code of the walk brought behind it settle
@@ -168,16 +171,28 @@ async function bySign(tab, id) {
   await pause(1500);
 }
 
+// SHOTS=folder: a picture after the move, shots/<folder>/<move>-<width>[-night]-<n>.png
+const shotCount = { n: 0 };
+async function shot(tab, move) {
+  if (!process.env.SHOTS) return;
+  const dir = new URL(`../../shots/${process.env.SHOTS}/`, import.meta.url).pathname;
+  mkdirSync(dir, { recursive: true });
+  const w = await tab.evaluate("innerWidth");
+  await tab.shoot(`${dir}${move}-${w}${process.env.NIGHT ? "-night" : ""}-${++shotCount.n}.png`);
+}
+
 const MOVES = {
   async start(tab) {
     await toMenu(tab);
     const r = await measure(tab, () => pressPlay(tab), `${inPlace("world")} && document.querySelector('[data-slot="mini-map"][data-part="lens"]:not([data-empty])')`, inPlace("world"));
-    console.log("DBG", await tab.evaluate(STATE), await tab.evaluate(WHERE));
+    await shot(tab, "start");
     return r;
   },
   async castle(tab) {
     const door = await doorTo(tab, "vestibule");
-    return measure(tab, () => go(tab, door), inPlace("vestibule"));
+    const r = await measure(tab, () => go(tab, door), inPlace("vestibule"));
+    await shot(tab, "castle");
+    return r;
   },
   async room(tab) {
     const to = await tab.evaluate(`(window.__walk.doors().find((d) => d.to !== "world" && d.state !== "locked") ?? {}).to ?? null`);

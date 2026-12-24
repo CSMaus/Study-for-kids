@@ -243,6 +243,8 @@ html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="exa
 /* a card of a way: its picture at the left, its name at the right */
 /* room at the right for the check of the chosen card: it lay over the end of the name ("Разложить по ящикам", 23.12.2026) */
 [data-slot="sandbox"][data-part="choice"][data-kind="card"] { justify-content: flex-start; padding: 3px 19px 3px 4px; text-align: left; font-size: 14px; }
+/* the name of a way breaks between words only: with the room for the check, "вокруг" of «Забор вокруг грядки» was cut by a hyphen (24.12.2026) */
+[data-slot="sandbox"][data-part="choice"][data-kind="card"] > [data-part="name"] { overflow-wrap: normal; hyphens: manual; }
 [data-slot="sandbox"][data-part="choice"][data-kind="card"] > [data-part="picture"] { width: 34px; height: 34px; padding: 2px; border-radius: 8px; background: rgba(14, 10, 40, 0.45); }
 [data-slot="sandbox"][data-part="choice"][data-kind="card"][aria-pressed="true"] > [data-part="picture"] { background: rgba(255, 255, 255, 0.16); }
 /* an icon of a thing: the picture over a small name */
@@ -631,8 +633,7 @@ html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-page][data
   [data-slot="sandbox"][data-part="round"] { padding: 0 4px; }
   [data-slot="sandbox"][data-part="round"] > [data-part="round-caption"] { font-size: 10.5px; }
   [data-slot="sandbox"][data-part="settings"] [data-part="settings-title"] { font-size: 13px; }
-  [data-slot="sandbox"][data-part="settings"] [data-part="settings-summary"] { font-size: 12px; }
-  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="sandbox"][data-part="sheet"] [data-slot="example-pad"][data-part="key"] { font-size: 18px; }
+  [data-slot="sandbox"][data-part="settings"] [data-part="settings-summary"] { font-size: 12px; }  html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="sandbox"][data-part="sheet"] [data-slot="example-pad"][data-part="key"] { font-size: 18px; }
   html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] [data-slot="sandbox"][data-part="sheet"] [data-slot="example-pad"][data-part="key"][data-kind="enter"] { font-size: 14px; }
   /* the sheet of the random examples fits without scrolling: five tiles a row, the switch and "Готово" in one row (the brief: "Готово" was below the edge) */
   [data-slot="sandbox"][data-part="sheet"] { gap: 5px; padding: 6px 8px; }

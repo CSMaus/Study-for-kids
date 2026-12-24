@@ -11,7 +11,7 @@ import { TAP_PIXELS, actionOf, applyCommand, commandOf, gestureAt, groundAt, key
 import { catAt, catPlan, previewCats, type CatPlan, type CatPose } from "./cat";
 import { createCreatures, type CatRig, type RewardRig } from "./creatures";
 import { MOON_FROM, doorLampAt, lightAt, moveNight, nightGiven } from "./daylight";
-import { createFrameMeter, frameMeter, setFrameMeter } from "./frames";
+import { createFrameMeter, frameMeter, setFrameMeter, workNow } from "./frames";
 import { qualityGiven, shareOf, type Quality } from "./quality";
 import { lensAllowed, type Lens } from "./lens";
 import { createLensPass, type LensPass } from "./lensPass";
@@ -34,6 +34,9 @@ import { SKY_BODY_SIZE, clouds, drift, mountains, skyBodyAt, stars } from "./sky
 import { CHEST_BASE, CHEST_LOCK, CHEST_LOCK_FRONT, CHEST_LOCK_RISE, CHEST_TOP, CHEST_TOP_RISE, GLOW_GROWTH, KNOB_SIZE, LAMP_BULB_RISE, LAMP_BULB_SIZE, LAMP_POST_RISE, LAMP_POST_SIZE, POST_SIZE, SIGN_BOARD_SIZE, SIGN_POST, SLAB_SIZE, boxesOf, highlightBoxes, middleOf } from "./solids";
 import { FLOWER_VARIETIES, GROUND_TOP, LID_KNOB_HEIGHT, PLATE_SIZE, SIGN_HEIGHT, describe, extentOf, leaveWaves, sameTap, yardOf, yardsOf, type Anchor, type AnchorSpot, type Footprint, type Highlight, type Item, type Picture, type PlotWord, type Scene, type Tap, type Vec3 } from "./vocabulary";
 import { bunnyAt, bunnyPlan, type BunnyPlan } from "./roam";
+import { createTravelEngine, type TravelEngine } from "./travel/engine";
+import { handPending, takeAsked, takeBaton } from "./travel/handoff";
+import type { TravelLink } from "./travel/link";
 import { GROUND_LIFT, YARD_MARGIN, blockedBy, evict, lift, spawnAnimals, type Animal, type Blocked } from "./wander";
 
 /**
@@ -66,6 +69,17 @@ const OFFSET_FACTOR = 1;
 const OFFSET_UNITS = 1;
 /** the longest frame a loop counts, in seconds, so a stalled frame does not jump the picture */
 const FRAME_CAP = 0.05;
+/**
+ * a page that covers the whole window says so by this mark on the root of the document (the atlas on its desk, ui-kit castle-atlas.tsx `HOLD_MARK`): while it is there the picture under
+ * it is neither moved nor drawn (the coordinator's word of 24.12.2026)
+ */
+/** a passage handed over to a world that has no link reads its place once the world has drawn it this many times */
+const ARRIVE_AFTER = 2;
+/** how far a world with no walk (the view from above) reads the blocks of a passage, at most (world units) */
+const READ_FAR = 300;
+/** the giver a world with no passage of its own yet is: none (it gave nothing) */
+const NOBODY = {};
+const heldByPage = (): boolean => typeof document !== "undefined" && document.documentElement.hasAttribute("data-scene-held");
 /** how fast the camera goes to its new home, as the share of the way it goes in a second (it takes about a second to arrive) */
 const CAMERA_EASE = 4;
 const CAMERA_ARRIVED = 0.02;
@@ -131,6 +145,8 @@ export type WorldView = {
   setStage(stage: Stage | null): void;
   /** the lens the world's own scene is drawn through (lens.ts): one point sharp, the rest blurred by its depth; `null`, as it is for every page that does not ask, draws the picture as it is */
   setLens(lens: Lens | null): void;
+  /** the link a page asks for a passage of cubes through (travel/link.ts): the engine of the passage is made when the first link is given, and drawn in this loop; `null` lets go of the link */
+  setTravel(link: TravelLink | null): void;
   /**
    * the shaders of what the scene holds now are made ahead, as the browser can make them beside the page, and nothing is drawn until they are: the first drawing then does not make them
    * all in one long step (the title picture, which is made behind a kept image). a browser that cannot make them beside the page makes them at the first drawing, as before
@@ -326,6 +342,13 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   setFrameMeter(meter);
   let driver: Driver | null = null;
   let driven = "";
+  /** the passage of cubes (travel/engine.ts), made when a page first gives a link, and the link it is bound to; it is warmed with the first frame drawn after it is made */
+  let travel: TravelEngine | null = null;
+  let travelLink: TravelLink | null = null;
+  let travelWarm = false;
+  /** when this world was made, and how many frames it has drawn since: a passage handed over from another world (travel/handoff.ts) goes to the world made after it */
+  const born = workNow();
+  let drawnFrames = 0;
 
   /* the ground: the platform of grass blocks, and the same grass flat on to the horizon */
   const half = PLATFORM / 2;
@@ -1071,7 +1094,32 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     const namedKey = JSON.stringify([named, namedParts]);
     if (namedKey === namedSent) return;
     namedSent = namedKey;
-    if (home) goHome(ease);
+    // a camera the player turned stays where they put it, unless what is now to be held no longer is all in its picture: then it goes home (the owner, 24.12.2026)
+    if (home || !allInView()) goHome(ease);
+  };
+  /**
+   * a guest that is held (the example of the sandbox) has ended a move, a step of its showing: a camera the player turned stays, unless something of what is held has left its
+   * picture; then it goes home (the owner, 24.12.2026: "камера не всегда поворачивается вслед за изменением высоты столбцов"). the held box of a showing is the same at every step,
+   * so holdNamed is not called again within it
+   */
+  let heldMoved = false;
+  const heldSettled = () => {
+    if (home || gesture || easing || driver !== null || allInView()) return;
+    goHome(!stillNow);
+  };
+  const corner = new THREE.Vector3();
+  /** every corner of what is to be held (its parts, or its box) lies in the picture of the camera as it stands */
+  const allInView = (): boolean => {
+    const boxes = namedParts ?? (named ? [named] : []);
+    camera.updateMatrixWorld();
+    for (const b of boxes)
+      for (const x of b.x)
+        for (const y of b.y)
+          for (const z of b.z) {
+            corner.set(x, y, z).project(camera);
+            if (corner.z > 1 || Math.abs(corner.x) > 1 || Math.abs(corner.y) > 1) return false;
+          }
+    return true;
   };
   let name: CameraName = "lesson";
   let home = true;
@@ -1113,7 +1161,9 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     goal = null;
     camera.position.set(...pose.position);
     controls.target.set(...pose.target);
+    easing = true;
     controls.update();
+    easing = false;
   };
   /** one step of the camera toward its home: it covers a share of what is left, and arrives when little is left */
   const easeCamera = (dt: number) => {
@@ -1127,10 +1177,27 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       goal = null;
       flying = false;
     }
+    easing = true;
     controls.update();
+    easing = false;
     dirty = true;
   };
+  /**
+   * the player has the camera only when a press of theirs moves it. the controls say "start" on every press of the canvas, a tap too: a tap that went on to the next step of an
+   * example took the camera from its home, and from then on it no longer followed what the picture holds (a new example, a way, columns grown), and a tap while it glided stopped
+   * it half way (the owner, 24.12.2026: "камера не всегда поворачивается вслед за изменением высоты столбцов"). so a press only marks a gesture, and the first change of the camera
+   * within it, not made by the easing to the home, gives the camera to the player
+   */
+  let gesture = false;
+  let easing = false;
   controls.addEventListener("start", () => {
+    gesture = true;
+  });
+  controls.addEventListener("end", () => {
+    gesture = false;
+  });
+  controls.addEventListener("change", () => {
+    if (!gesture || easing || !home) return;
     home = false;
     goal = null;
     flying = false;
@@ -1141,6 +1208,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     // what the renderer holds now (geometries, textures, programs) and what the last drawing asked: the scripts that measure the cost of a scene read it (scripts/browser/outside-probe.mjs)
     (canvas as HTMLCanvasElement & { __info?: unknown }).__info = () => ({ ...renderer.info.memory, programs: renderer.info.programs?.length ?? 0, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, grass: grass.stats() });
     (canvas as HTMLCanvasElement & { __scene?: unknown }).__scene = () => stage?.scene ?? scene;
+    // the passage of cubes: its phase, its blocks and the time of its readings (scripts/browser/travel-look.mjs)
+    (canvas as HTMLCanvasElement & { __travel?: unknown }).__travel = () => travel?.stats() ?? null;
     (canvas as HTMLCanvasElement & { __camera?: unknown }).__camera = () => ({ position: vec3(camera.position), target: vec3(controls.target), named, home, flying, goal: goal ? { position: vec3(goal.position), target: vec3(goal.target) } : null, aspect: camera.aspect, fov: camera.fov, view: camera.view ? [camera.view.fullWidth, camera.view.fullHeight, camera.view.width, camera.view.height] : null, free: [freeRight, freeBottom], size: [sizeW, sizeH], ratio: renderer.getPixelRatio() });
   }
 
@@ -1168,23 +1237,83 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   const draw = () => {
     // the one drawing: the world's own scene, or the scene of the stage a guest gave, with its own camera
     const shown = stage ?? { scene, camera };
-    // whatever the driver lays on the screen first is covered by the drawing that follows: it is never seen
-    if (stage) stage.beforeDraw?.(renderer);
-    else driver?.beforeDraw?.(renderer);
-    // the grass and the bushes lean in the wind of the world's own clock; the tiles of grass are chosen for the camera of this drawing (after the driver's map, which shows no grass)
-    WIND_TIME.value = clockTime;
-    if (stage === null) {
-      followGrass();
-      grass.update(camera, quality?.blades ?? 1);
+    // a passage of cubes going on: the world is drawn under it or not, and the scene shown is drawn to the screen to be made into blocks (then covered, when the world is not to be seen)
+    const passage = travel !== null && travel.active() ? travel : null;
+    const capture = passage?.wantsCapture() ?? false;
+    const world = passage ? passage.wantsWorld() : true;
+    if (world || capture) {
+      // whatever the driver lays on the screen first is covered by the drawing that follows: it is never seen
+      if (stage) stage.beforeDraw?.(renderer);
+      else driver?.beforeDraw?.(renderer);
+      // the grass and the bushes lean in the wind of the world's own clock; the tiles of grass are chosen for the camera of this drawing (after the driver's map, which shows no grass)
+      WIND_TIME.value = clockTime;
+      if (stage === null) {
+        followGrass();
+        grass.update(camera, quality?.blades ?? 1);
+      }
+      // through a lens (lens.ts) the world's own scene is drawn to the pass, which lays it on the screen; a stage, a low quality and a page that asked for no lens draw straight to the screen
+      const through = stage === null && lens !== null && lensAllowed(quality) ? (lensPass ??= createLensPass(renderer)) : null;
+      const lensed = through !== null && through.begin();
+      renderer.render(shown.scene, shown.camera);
+      meter.drawn(renderer.info.render.calls, renderer.info.render.triangles);
+      if (lensed && through !== null && lens !== null) through.end(camera, lens);
     }
-    // through a lens (lens.ts) the world's own scene is drawn to the pass, which lays it on the screen; a stage, a low quality and a page that asked for no lens draw straight to the screen
-    const through = stage === null && lens !== null && lensAllowed(quality) ? (lensPass ??= createLensPass(renderer)) : null;
-    const lensed = through !== null && through.begin();
-    renderer.render(shown.scene, shown.camera);
-    meter.drawn(renderer.info.render.calls, renderer.info.render.triangles);
-    if (lensed && through !== null && lens !== null) through.end(camera, lens);
+    // the blades of grass have no place of their own to be read by: the ground under them is read
+    const flat = stage === null ? [grass.object] : [];
+    if (passage) {
+      // nothing of the world was drawn in this frame: the screen is cleared, so no frame before shows through the whirl
+      if (!world && !capture) renderer.clear();
+      // a world with no walk (the view from above, looked at from afar; the page of a house) reads its blocks further than the walk's own reach
+      if (capture) passage.capture(shown.scene, shown.camera, flat, travelLink !== null ? 0 : Math.min(shown.camera.far, READ_FAR));
+      passage.draw(world, night);
+    } else if (travel !== null && !travelWarm && compiling.size === 0) {
+      travelWarm = true;
+      travel.warm(shown.scene, shown.camera, flat);
+    }
     if (stage === null) sendAnchors();
+    // frames drawn since the shaders were made, whether the world was seen in them or the passage covered it
+    if (compiling.size === 0) drawnFrames++;
     dirty = false;
+  };
+
+  /** the passage alone over the whole canvas, while the world's own shaders are still made (a world that has just come, in a passage handed over to it) */
+  const drawPassageAlone = () => {
+    if (travel === null || !travel.active() || travel.wantsCapture()) return;
+    // nothing of the world is drawn under it: the screen and its depths are cleared first
+    renderer.clear();
+    travel.draw(false, night);
+  };
+
+  /**
+   * a passage of cubes between two worlds (travel/handoff.ts): the world shown takes a page's asking to read its place (the page goes on when the place is in blocks); the world that comes
+   * takes the blocks and plays the passage. the walk (a world with a link) takes what is handed to the walk, another world what was handed over before it was made
+   */
+  const followHandoff = () => {
+    if (!handPending()) return;
+    const visible = canvas.isConnected && canvas.clientWidth > 0 && canvas.clientHeight > 0;
+    if (!visible) return;
+    const busy = travel !== null && travel.busy();
+    const baton = busy ? null : takeBaton(travelLink !== null, born, travel?.token ?? NOBODY);
+    if (baton) {
+      travel ??= createTravelEngine(renderer);
+      travel.receive(baton, stage ? stage.camera : camera);
+      dirty = true;
+      return;
+    }
+    if (busy || compiling.size > 0 || drawnFrames === 0) return;
+    const asked = takeAsked(travelLink !== null);
+    if (!asked) return;
+    travel ??= createTravelEngine(renderer);
+    const went = travel.depart({ pace: asked.pace, still: asked.still, tint: asked.tint, seed: asked.seed, hero: () => null, captured: asked.then, done: () => asked.done?.(), event: asked.event, handOff: asked.to });
+    if (!went) asked.then();
+    dirty = true;
+  };
+
+  /** a passage handed over reads this world's place when it is ready: the walk says so through its link; another world once its shaders are made and it has drawn its place twice */
+  const followArrival = () => {
+    if (travel === null || !travel.awaiting()) return;
+    const ready = travelLink !== null ? travelLink.isReady() : compiling.size === 0 && drawnFrames >= ARRIVE_AFTER;
+    if (ready) travel.arrive();
   };
   // the controls tell, when the camera moves, that the picture is to be drawn: the frame loop draws it, once, and not on every change
   controls.addEventListener("change", () => {
@@ -1384,7 +1513,14 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       stageMoving = stage.advance(tick);
       return;
     }
-    guestsMoving = guestList.reduce((moving, g) => g.advance(tick) || moving, false);
+    let heldMoves = false;
+    guestsMoving = guestList.reduce((moving, g) => {
+      const moves = g.advance(tick);
+      if (moves && g.holds !== undefined) heldMoves = true;
+      return moves || moving;
+    }, false);
+    if (heldMoved && !heldMoves) heldSettled();
+    heldMoved = heldMoves;
     stageMoving = false;
     // the blocks of water of the picture (the fountain of the square) shimmer with the river: the same pictures at the same time
     kit.showWater(waterFrameAt(clockTime, still));
@@ -1428,10 +1564,10 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
 
   /** the frame as the loop itself has it: counted first, so a frame that draws nothing is counted too */
   const frame = (now: number) => {
-    const began = performance.now();
+    const began = workNow();
     const since = lastNow === null ? 0 : now - lastNow;
     turn(now);
-    meter.add(since, performance.now() - began);
+    meter.add(since, workNow() - began);
   };
 
   const loop = (now: number) => {
@@ -1442,19 +1578,40 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
 
   /** the mark of what the example of the sandbox showed when it was last drawn with less motion (`turn`) */
   let stillMark = -1;
+  /** the picture was held by a page over the whole window on the last frame (`turn`) */
+  let wasHeld = false;
   const turn = (now: number) => {
     const dt = lastNow === null ? 0 : Math.min(FRAME_CAP, Math.max(0, (now - lastNow) / 1000));
     lastNow = now;
+    // a page over the whole window hides the picture (the atlas lies on its desk, ui-kit castle-atlas.tsx): nothing is moved or drawn till it goes, and the frame after it is drawn
+    // anew, so the picture is there before the page has gone
+    if (heldByPage()) {
+      wasHeld = true;
+      return;
+    }
+    if (wasHeld) {
+      wasHeld = false;
+      dirty = true;
+    }
     // while the shaders are made ahead nothing moves and nothing is drawn: a drawing would make the rest of them at once. each frame asks which are made (a material let go of meanwhile
     // has none and is no longer waited for)
+    followHandoff();
     if (compiling.size > 0) {
       compiling.forEach((m) => {
         const program = (renderer.properties.get(m) as { currentProgram?: { isReady(): boolean } }).currentProgram;
         if (!program || program.isReady()) compiling.delete(m);
       });
-      if (compiling.size > 0) return;
+      if (compiling.size > 0) {
+        // a passage handed over turns on meanwhile, alone: the world is not drawn till its shaders are made
+        if (travel !== null && travel.active()) {
+          travel.advance(dt);
+          drawPassageAlone();
+        }
+        return;
+      }
       dirty = true;
     }
+    followArrival();
     followQuality();
     followFree();
     lookUnderMouse();
@@ -1485,7 +1642,13 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       if (mark !== stillMark) {
         stillMark = mark;
         dirty = true;
+        heldSettled();
       }
+    }
+    // a passage of cubes moves by its own clock and is drawn every frame, under a pause too (it is not left half way)
+    if (travel !== null && travel.active()) {
+      travel.advance(dt);
+      dirty = true;
     }
     // a picture that stands and has not changed is not drawn again
     if (stillNow && !dirty) return;
@@ -1501,7 +1664,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     }
     advance(dt);
     // with a stage, a frame in which nothing moved and nothing was asked for is not drawn, though the story is in motion
-    if (stage !== null && !dirty && !stageMoving && !guestsMoving) return;
+    if (stage !== null && !dirty && !stageMoving && !guestsMoving && !(travel !== null && travel.active())) return;
     draw();
   };
 
@@ -1727,6 +1890,14 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       }
       dirty = true;
     },
+    setTravel(next) {
+      if (next === travelLink) return;
+      travelLink?.bind(null);
+      travelLink = next;
+      if (next === null) return;
+      travel ??= createTravelEngine(renderer);
+      next.bind(travel);
+    },
     prepare() {
       // a browser that cannot make shaders beside the page makes them at the first drawing, as before
       if (!renderer.extensions.has("KHR_parallel_shader_compile")) return;
@@ -1764,6 +1935,10 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       disposables.forEach((d) => d.dispose());
       lensPass?.dispose();
       lensPass = null;
+      travelLink?.bind(null);
+      travelLink = null;
+      travel?.dispose();
+      travel = null;
       renderer.dispose();
     },
   };

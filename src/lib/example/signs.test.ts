@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { labelPoint } from "@/world/example/scene";
 import { writeExample, type Example } from "./example";
 import { bothStep, showsAll } from "./both";
-import { declutterSteps, isCounted } from "./labels";
+import { MANY_NUMBERS, declutterSteps, isCounted } from "./labels";
 import { showingOf } from "./session";
 import { THINGS } from "./steps";
 import { WAYS } from "./ways";
@@ -28,7 +28,17 @@ describe("the numbers on the things", () => {
         for (const things of way.things ? THINGS : (["blocks"] as const)) {
           declutterSteps(showingOf(way, ex, things)).forEach((step, n) => {
             const where = `${way.id} ${writeExample(ex)} ${things} step ${n + 1} (${step.say.key})`;
-            const counted = step.things.filter(isCounted);
+            const all = step.things.filter(isCounted);
+            // a count of more than MANY_NUMBERS is written by its rows (labels.ts, `thinCount`; the owner, 24.12.2026): its last number is its whole, and it is not checked one by one
+            const keyOf = (t: (typeof all)[number]) => (t.group !== undefined ? `g${t.group}` : "all");
+            const sizes = new Map<string, number>();
+            for (const t of all) sizes.set(keyOf(t), (sizes.get(keyOf(t)) ?? 0) + 1);
+            for (const [key, size] of sizes) {
+              if (size <= MANY_NUMBERS) continue;
+              const most = Math.max(...all.filter((t) => keyOf(t) === key).map((t) => t.num ?? 0));
+              if (most !== size) faults.push(`${where}: a big count of ${size} ends at ${most}`);
+            }
+            const counted = all.filter((t) => (sizes.get(keyOf(t)) ?? 0) <= MANY_NUMBERS);
             const bare = counted.filter((t) => t.num === undefined);
             if (bare.length) faults.push(`${where}: ${bare.length} of ${counted.length} without a number`);
             // a bar counts ten and a plate a hundred: 10, 20 on the bars, then 21, 22 on the cubes

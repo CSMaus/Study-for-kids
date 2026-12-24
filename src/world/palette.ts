@@ -186,6 +186,18 @@ export const PAINT = {
 } as const;
 export type PaintKey = keyof typeof PAINT;
 
+/**
+ * the passage of cubes (travel/): the light of the place it goes to, which the whirl glows with and its rune is drawn in (wood and green for the village, moon silver for the castle, warm
+ * gold for a house), the deep of the whirl by day and by night, and the spark that is struck when a block lands
+ */
+export const TRAVEL_WOOD = 0x8ee27a;
+export const TRAVEL_MOON = 0xcfd8ff;
+export const TRAVEL_GOLD = 0xffc65a;
+export const TRAVEL_DEEP_DAY = 0x3b3a8c;
+export const TRAVEL_DEEP_NIGHT = 0x0b0f3a;
+export const TRAVEL_SPARK = 0xfff4d6;
+export const TRAVEL_SPARK_WARM = 0xffbfe6;
+
 export type Rgb = readonly [number, number, number];
 
 /** the three channels of a colour number */

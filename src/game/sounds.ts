@@ -21,7 +21,8 @@ export type SoundRow = {
 export type SoundFilter = { type: "lowpass" | "bandpass" | "highpass"; freq: number; q?: number };
 
 export type SoundLayer = {
-  wave: "sine" | "triangle" | "noise";
+  /** a tone (sine, triangle, and the brighter square and sawtooth) or the noise */
+  wave: "sine" | "triangle" | "square" | "sawtooth" | "noise";
   /** the pitch at the beginning and at the end, in hertz (a noise has none) */
   freq?: number;
   to?: number;
@@ -31,7 +32,18 @@ export type SoundLayer = {
   decay: number;
   gain: number;
   filter?: SoundFilter;
+  /** where the layer is heard, -1 left to 1 right (the event may move it further) */
+  pan?: number;
+  /** a tone that a second tone wobbles: its pitch is `ratio` times the tone's, and it moves the tone's pitch by `depth` times the tone's own (a bell, a shimmer) */
+  fm?: { ratio: number; depth: number };
+  /** the layer played as many small grains: `count` of them within `within` seconds, each at a pitch up to `spread` off (a crackle of many pieces) */
+  grains?: { count: number; within: number; spread: number };
+  /** how much of the layer goes into a short room of echo made of the noise, 0 to 1 */
+  verb?: number;
 };
+
+/** a playing of a sound tuned by the one who asks for it: its pitch as a rate (1 as it is) and where it is heard (-1 left to 1 right) */
+export type SoundTune = { rate?: number; pan?: number };
 
 export type SoundSpec = {
   gain: number;
@@ -66,7 +78,7 @@ export function soundEvents(rows: readonly SoundRow[] = SOUND_ROWS): string[] {
 
 /** how long a sound lasts from its beginning to the end of its last layer, in seconds */
 export function soundLength(spec: SoundSpec): number {
-  return Math.max(0, ...spec.layers.map((l) => (l.at ?? 0) + l.attack + l.decay));
+  return Math.max(0, ...spec.layers.map((l) => (l.at ?? 0) + (l.grains?.within ?? 0) + l.attack + l.decay));
 }
 
 /** how loud the effects are for a value of the setting (0 to 1): nothing at zero, and a curve that is gentle at the low end, as the ear hears */

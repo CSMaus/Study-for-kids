@@ -343,7 +343,10 @@ html[data-theme="game"] body { background: var(--c-background); color: var(--c-f
 [data-slot="game-menu"][data-part="keys"] > [data-part="how"] > [data-part="icon"] > svg { width: 22px; height: 22px; }
 
 /* ---- the controls of the walk (section 4): the button of the menu at the top on the left, the map and the settings at the top on the right, the diamond in the middle ---- */
-[data-slot="game-menu"][data-part="hud"] { position: absolute; z-index: 3; display: flex; align-items: flex-start; gap: 10px; }
+[data-slot="game-menu"][data-part="hud"] { position: absolute; z-index: 3; display: flex; align-items: flex-start; gap: 10px; transition: opacity 150ms ease-out; }
+/* while the place falls apart into cubes and the next is put together, the buttons over the picture step away (and come back as it ends) */
+[data-slot="game"][data-travel] [data-slot="game-menu"]:is([data-part="hud"], [data-part="toast"]) { opacity: 0; pointer-events: none; }
+[data-slot="game"][data-travel] [data-slot="walk-pad"][data-part="hint"] { opacity: 0; transition: opacity 150ms ease-out; }
 [data-slot="game-menu"][data-part="hud"][data-corner="top-left"] { left: max(var(--hud-x), env(safe-area-inset-left)); top: max(var(--hud-y), env(safe-area-inset-top)); }
 [data-slot="game-menu"][data-part="hud"][data-corner="top-right"] { right: max(var(--hud-x), env(safe-area-inset-right)); top: max(var(--hud-y), env(safe-area-inset-top)); }
 [data-slot="game-menu"][data-part="round-box"] { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; }

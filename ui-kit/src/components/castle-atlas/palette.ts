@@ -159,6 +159,40 @@ export type EntityPaint = {
   text: string;
   soft: string;
   halo: string;
+  /** the illustrated land (land.ts, pix.ts): the light and dark of the grass and its tufts and flowers, rocks and snow of the mountains, the sea and its beach, fields, foam, smoke, the ink of the outlines, the roofs, walls and windows of the houses */
+  land: LandPaint;
+};
+
+export type LandPaint = {
+  light: string;
+  dark: string;
+  tuft: string;
+  flower: string;
+  flower2: string;
+  hill: string;
+  rock: string;
+  rockLight: string;
+  rockDark: string;
+  snow: string;
+  sea: string;
+  seaDeep: string;
+  beach: string;
+  field: string;
+  field2: string;
+  foam: string;
+  smoke: string;
+  outline: string;
+  roof: string;
+  roofDark: string;
+  wall: string;
+  wallDark: string;
+  window: string;
+  door: string;
+  flag: string;
+  birch: string;
+  pencil: string;
+  serpent: string;
+  serpentLight: string;
 };
 
 export const DAY_ENT: EntityPaint = {
@@ -195,6 +229,37 @@ export const DAY_ENT: EntityPaint = {
   text: "#47365c",
   soft: "#8d8299",
   halo: "#f6ead0",
+  land: {
+    light: "#eaf4c6",
+    dark: "#bfd894",
+    tuft: "#8fb86c",
+    flower: "#fff3a0",
+    flower2: "#f2a2bd",
+    hill: "#cde39c",
+    rock: "#a8987e",
+    rockLight: "#ddd0b4",
+    rockDark: "#6e5f52",
+    snow: "#ffffff",
+    sea: "#86b9e4",
+    seaDeep: "#5f97cf",
+    beach: "#efdcaa",
+    field: "#e9cd72",
+    field2: "#c9a94e",
+    foam: "#ffffff",
+    smoke: "#b7aec2",
+    outline: "#3f2f52",
+    roof: "#c8604a",
+    roofDark: "#8f3f33",
+    wall: "#f3e6c8",
+    wallDark: "#cdb894",
+    window: "#8fc0e8",
+    door: "#6b4226",
+    flag: "#d0577a",
+    birch: "#fbf6ea",
+    pencil: "#7d7290",
+    serpent: "#4f9a8a",
+    serpentLight: "#a8dccf",
+  },
 };
 
 export const NIGHT_ENT: EntityPaint = {
@@ -232,6 +297,37 @@ export const NIGHT_ENT: EntityPaint = {
   text: "#fbefd6",
   soft: "#ddd3f2",
   halo: "#100d28",
+  land: {
+    light: "#2e2590",
+    dark: "#1a145a",
+    tuft: "#3d33a6",
+    flower: "#f3dfc0",
+    flower2: "#b3a9ee",
+    hill: "#2a2282",
+    rock: "#4a4682",
+    rockLight: "#7c76ba",
+    rockDark: "#221f4a",
+    snow: "#e9defa",
+    sea: "#1f4384",
+    seaDeep: "#152e60",
+    beach: "#5c547a",
+    field: "#4d4190",
+    field2: "#3a3174",
+    foam: "#c4dbff",
+    smoke: "#8a80c8",
+    outline: "#09071a",
+    roof: "#5b74c4",
+    roofDark: "#3a4c8a",
+    wall: "#cdbfa6",
+    wallDark: "#8f8270",
+    window: "#ffd98a",
+    door: "#3a2414",
+    flag: "#f07fb0",
+    birch: "#e8dec8",
+    pencil: "#b3a9ee",
+    serpent: "#3f9f8f",
+    serpentLight: "#9fe0c4",
+  },
 };
 
 /** the marks over the art: the hero (a little man of glowing warm gold with a dark outline, the same by day and by night) and the beacons (glowing green), so they are seen on any ground */
@@ -268,8 +364,8 @@ export const NIGHT_MARKS = {
 };
 
 /** the fog over what is not explored (the owner's word of 23.12.2026): by day milky like the paper, by night blue-violet with a haze of stars */
-export const DAY_FOG = { body: "#ebe6dc", light: "#ffffff", dark: "#bdb6ac", star: "#ffffff", stars: 0 };
-export const NIGHT_FOG = { body: "#2a2466", light: "#6a5ec8", dark: "#0e0b2c", star: "#e9defa", stars: 1 };
+export const DAY_FOG = { body: "#efe4cc", light: "#fbf5e6", dark: "#bdb6ac", star: "#ffffff", stars: 0, ink: "#7a6a86" };
+export const NIGHT_FOG = { body: "#2a2466", light: "#4a3fa6", dark: "#0e0b2c", star: "#e9defa", stars: 1, ink: "#b3a9ee" };
 
 /** the book: by day a cover of red-brown leather with gilt and cream stitching, by night of deep blue leather with gold and lilac; the edges of the leaves, the tabs of the sections */
 export const DAY_BOOK = {
@@ -285,6 +381,28 @@ export const DAY_BOOK = {
   tabs: { world: "#d0577a", village: "#6f9a4a", castle: "#7a68c0" },
   tabText: "#fff8ec",
   shadow: "#120a06",
+  page: "#f6ead0",
+  ink: "#47365c",
+  inkGlow: "#ffcf6a",
+  age: "#a3753c",
+  spot: "#7a4a22",
+  marble: ["#2d4a73", "#c4863a", "#8f2f3a", "#efe0bd"],
+  brass: "#c99a3e",
+  brassLight: "#ffe9a8",
+  brassDark: "#6e4a14",
+  ribbon: "#a8263a",
+  ribbonDark: "#5e1220",
+  headband: ["#b8323f", "#f1d58a"],
+  gem: "#2fae8f",
+  gemLight: "#c8fff0",
+  wood: "#6a4127",
+  woodLight: "#8c5c38",
+  woodDark: "#3a2013",
+  light: "#ffcf86",
+  mote: "#fff0c9",
+  glint: "#ffffff",
+  smoke: "#b7aec2",
+  flag: "#d0577a",
 };
 export const NIGHT_BOOK = {
   leather: "#1f1b52",
@@ -299,6 +417,28 @@ export const NIGHT_BOOK = {
   tabs: { world: "#7a68dc", village: "#3f9f8f", castle: "#c0609a" },
   tabText: "#fbefd6",
   shadow: "#000000",
+  page: "#211d52",
+  ink: "#e2ac58",
+  inkGlow: "#ffe2a0",
+  age: "#9a8cff",
+  spot: "#e9defa",
+  marble: ["#14113d", "#d9a54e", "#4b3aa8", "#c9b8ff"],
+  brass: "#c99a3e",
+  brassLight: "#fff0c0",
+  brassDark: "#4f3410",
+  ribbon: "#d9a54e",
+  ribbonDark: "#7a5418",
+  headband: ["#4b3aa8", "#e2ac58"],
+  gem: "#9b7bff",
+  gemLight: "#f0e6ff",
+  wood: "#2a2340",
+  woodLight: "#3d3460",
+  woodDark: "#120e22",
+  light: "#a9c4ff",
+  mote: "#dfe8ff",
+  glint: "#cfe4ff",
+  smoke: "#8a80c8",
+  flag: "#f07fb0",
 };
 
 /** the colour of each room: by night the room's own light, by day its wash of paint on paper */

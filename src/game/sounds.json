@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "Звуки игры (docs/story-pack-k2-cas-fix/23-WORLD-SOUND.md). Чужих файлов нет: каждый звук собирается в коде из слоёв. events: таблица «событие шины → звук», читается сверху вниз, берётся первая подходящая строка. on: имя события (src/game/bus.ts). when: какие поля события должны совпасть (нет when: подходит любое). sound: имя звука из sounds. mix: world (звук мира, молчит на паузе и при скрытой вкладке) или menu (звук меню, слышен и на паузе). Новый звук добавляется строкой в events и записью в sounds. sounds: gain (громкость звука, 0..1), spread (случайный разброс высоты, доля: 0.08 значит плюс-минус 8%), gapMs (не чаще, чем раз в столько миллисекунд), layers (слои). Слой: wave (sine, triangle или noise), freq и to (частота в начале и в конце, Гц; у шума не нужны), at (задержка, с), attack (нарастание, с), decay (затухание, с), gain (громкость слоя), filter (для шума и не только: type lowpass, bandpass или highpass, freq, q). master: общий множитель громкости эффектов. surfaces: какие поверхности бывают под ногой; шаг по неизвестной звучит как stone.",
+  "note": "Звуки игры (docs/story-pack-k2-cas-fix/23-WORLD-SOUND.md). Чужих файлов нет: каждый звук собирается в коде из слоёв. events: таблица «событие шины → звук», читается сверху вниз, берётся первая подходящая строка. on: имя события (src/game/bus.ts). when: какие поля события должны совпасть (нет when: подходит любое). sound: имя звука из sounds. mix: world (звук мира, молчит на паузе и при скрытой вкладке) или menu (звук меню, слышен и на паузе). Новый звук добавляется строкой в events и записью в sounds. sounds: gain (громкость звука, 0..1), spread (случайный разброс высоты, доля: 0.08 значит плюс-минус 8%), gapMs (не чаще, чем раз в столько миллисекунд), layers (слои). Слой: wave (sine, triangle, square, sawtooth или noise), pan (где слышно, от -1 слева до 1 справа), fm (второй тон качает высоту: ratio, во сколько раз он выше; depth, на какую долю качает), grains (слой как россыпь мелких зёрен: count штук за within секунд, высота каждого до spread в сторону), verb (доля слоя в короткое эхо из шума), freq и to (частота в начале и в конце, Гц; у шума не нужны), at (задержка, с), attack (нарастание, с), decay (затухание, с), gain (громкость слоя), filter (для шума и не только: type lowpass, bandpass или highpass, freq, q). master: общий множитель громкости эффектов. surfaces: какие поверхности бывают под ногой; шаг по неизвестной звучит как stone.",
   "master": 0.6,
   "surfaces": ["stone", "carpet", "wood", "grass", "path"],
   "events": [
@@ -25,8 +25,15 @@
     { "on": "menu.hover", "sound": "menu.hover", "mix": "menu" },
     { "on": "menu.press", "sound": "menu.press", "mix": "menu" },
     { "on": "menu.book", "when": { "what": "turn" }, "sound": "book.turn", "mix": "menu" },
+    { "on": "menu.book", "when": { "what": "swish" }, "sound": "book.swish", "mix": "menu" },
+    { "on": "menu.book", "when": { "what": "land" }, "sound": "book.land", "mix": "menu" },
     { "on": "menu.book", "when": { "what": "open" }, "sound": "book.open", "mix": "menu" },
     { "on": "menu.book", "when": { "what": "close" }, "sound": "book.close", "mix": "menu" },
+    { "on": "menu.book", "when": { "what": "slam" }, "sound": "book.slam", "mix": "menu" },
+    { "on": "menu.book", "when": { "what": "clasp" }, "sound": "book.clasp", "mix": "menu" },
+    { "on": "menu.book", "when": { "what": "reveal" }, "sound": "book.reveal", "mix": "menu" },
+    { "on": "menu.book", "when": { "what": "beacon" }, "sound": "book.beacon", "mix": "menu" },
+    { "on": "menu.book", "when": { "what": "tab" }, "sound": "book.tab", "mix": "menu" },
     { "on": "opened", "sound": "opened", "mix": "world" },
     { "on": "block", "when": { "what": "pop" }, "sound": "block.pop", "mix": "world" },
     { "on": "block", "when": { "what": "burst" }, "sound": "block.burst", "mix": "world" },
@@ -35,7 +42,14 @@
     { "on": "block", "when": { "what": "steam" }, "sound": "block.steam", "mix": "world" },
     { "on": "block", "when": { "what": "hop" }, "sound": "block.hop", "mix": "world" },
     { "on": "block", "when": { "what": "move" }, "sound": "block.move", "mix": "world" },
-    { "on": "block", "when": { "what": "answer" }, "sound": "block.answer", "mix": "world" }
+    { "on": "block", "when": { "what": "answer" }, "sound": "block.answer", "mix": "world" },
+    { "on": "travel", "when": { "what": "crumble" }, "sound": "travel.crumble", "mix": "world" },
+    { "on": "travel", "when": { "what": "tear" }, "sound": "travel.tear", "mix": "world" },
+    { "on": "travel", "when": { "what": "whirl" }, "sound": "travel.whirl", "mix": "world" },
+    { "on": "travel", "when": { "what": "click" }, "sound": "travel.click", "mix": "world" },
+    { "on": "travel", "when": { "what": "done" }, "sound": "travel.done", "mix": "world" },
+    { "on": "travel", "when": { "what": "fade" }, "sound": "travel.fade", "mix": "world" },
+    { "on": "travel", "when": { "what": "clear" }, "sound": "travel.clear", "mix": "world" }
   ],
   "sounds": {
     "step.stone": {
@@ -193,34 +207,115 @@
       "layers": [{ "wave": "sine", "freq": 660, "to": 880, "attack": 0.006, "decay": 0.1, "gain": 0.16 }]
     },
     "book.turn": {
-      "gain": 0.4,
-      "spread": 0.1,
-      "gapMs": 120,
+      "gain": 0.42,
+      "spread": 0.14,
+      "gapMs": 90,
       "layers": [
-        { "wave": "noise", "attack": 0.03, "decay": 0.22, "gain": 0.32, "filter": { "type": "bandpass", "freq": 2600, "q": 0.8 } },
-        { "wave": "noise", "at": 0.12, "attack": 0.02, "decay": 0.16, "gain": 0.22, "filter": { "type": "bandpass", "freq": 1500, "q": 0.9 } },
-        { "wave": "noise", "at": 0.3, "attack": 0.006, "decay": 0.09, "gain": 0.18, "filter": { "type": "lowpass", "freq": 700, "q": 0.7 } }
+        { "wave": "noise", "attack": 0.02, "decay": 0.18, "gain": 0.3, "filter": { "type": "bandpass", "freq": 3200, "q": 0.7 } },
+        { "wave": "noise", "at": 0.05, "attack": 0.03, "decay": 0.2, "gain": 0.24, "filter": { "type": "bandpass", "freq": 1700, "q": 1 } },
+        { "wave": "noise", "attack": 0.006, "decay": 0.06, "gain": 0.12, "filter": { "type": "highpass", "freq": 5200, "q": 0.7 } },
+        { "wave": "noise", "at": 0.1, "attack": 0.04, "decay": 0.14, "gain": 0.12, "filter": { "type": "lowpass", "freq": 600, "q": 0.7 } }
+      ]
+    },
+    "book.swish": {
+      "gain": 0.44,
+      "spread": 0.12,
+      "gapMs": 70,
+      "layers": [
+        { "wave": "noise", "attack": 0.06, "decay": 0.18, "gain": 0.28, "filter": { "type": "bandpass", "freq": 900, "q": 0.8 } },
+        { "wave": "noise", "at": 0.05, "attack": 0.05, "decay": 0.16, "gain": 0.26, "filter": { "type": "bandpass", "freq": 2200, "q": 0.9 } },
+        { "wave": "noise", "at": 0.1, "attack": 0.03, "decay": 0.12, "gain": 0.16, "filter": { "type": "bandpass", "freq": 4200, "q": 1 } },
+        { "wave": "sine", "freq": 220, "to": 140, "at": 0.02, "attack": 0.05, "decay": 0.15, "gain": 0.06 }
+      ]
+    },
+    "book.land": {
+      "gain": 0.42,
+      "spread": 0.1,
+      "gapMs": 60,
+      "layers": [
+        { "wave": "noise", "attack": 0.004, "decay": 0.07, "gain": 0.38, "filter": { "type": "lowpass", "freq": 900, "q": 0.8 } },
+        { "wave": "noise", "attack": 0.004, "decay": 0.03, "gain": 0.16, "filter": { "type": "bandpass", "freq": 2500, "q": 1.2 } },
+        { "wave": "sine", "freq": 170, "to": 90, "attack": 0.004, "decay": 0.06, "gain": 0.2 }
       ]
     },
     "book.open": {
-      "gain": 0.42,
-      "spread": 0.04,
-      "gapMs": 200,
+      "gain": 0.46,
+      "spread": 0.05,
+      "gapMs": 300,
       "layers": [
-        { "wave": "noise", "attack": 0.008, "decay": 0.12, "gain": 0.26, "filter": { "type": "lowpass", "freq": 900, "q": 0.8 } },
-        { "wave": "sine", "freq": 120, "to": 80, "attack": 0.006, "decay": 0.14, "gain": 0.2 },
-        { "wave": "noise", "at": 0.35, "attack": 0.04, "decay": 0.3, "gain": 0.2, "filter": { "type": "bandpass", "freq": 2200, "q": 0.8 } },
-        { "wave": "noise", "at": 0.8, "attack": 0.006, "decay": 0.12, "gain": 0.22, "filter": { "type": "lowpass", "freq": 500, "q": 0.7 } }
+        { "wave": "triangle", "freq": 140, "to": 190, "attack": 0.06, "decay": 0.35, "gain": 0.14, "filter": { "type": "lowpass", "freq": 700, "q": 0.9 } },
+        { "wave": "triangle", "freq": 160, "to": 235, "at": 0.12, "attack": 0.04, "decay": 0.28, "gain": 0.1, "filter": { "type": "lowpass", "freq": 900, "q": 0.9 } },
+        { "wave": "noise", "at": 0.1, "attack": 0.12, "decay": 0.3, "gain": 0.22, "filter": { "type": "bandpass", "freq": 900, "q": 0.7 } },
+        { "wave": "noise", "at": 0.2, "attack": 0.08, "decay": 0.25, "gain": 0.14, "filter": { "type": "bandpass", "freq": 2200, "q": 0.8 } }
       ]
     },
     "book.close": {
       "gain": 0.45,
-      "spread": 0.04,
-      "gapMs": 200,
+      "spread": 0.06,
+      "gapMs": 300,
       "layers": [
-        { "wave": "noise", "attack": 0.04, "decay": 0.3, "gain": 0.2, "filter": { "type": "bandpass", "freq": 2000, "q": 0.8 } },
-        { "wave": "noise", "at": 0.75, "attack": 0.006, "decay": 0.16, "gain": 0.32, "filter": { "type": "lowpass", "freq": 420, "q": 0.8 } },
-        { "wave": "sine", "at": 0.75, "freq": 110, "to": 60, "attack": 0.005, "decay": 0.16, "gain": 0.26 }
+        { "wave": "noise", "attack": 0.2, "decay": 0.12, "gain": 0.2, "filter": { "type": "bandpass", "freq": 700, "q": 0.7 } },
+        { "wave": "noise", "at": 0.1, "attack": 0.14, "decay": 0.1, "gain": 0.16, "filter": { "type": "bandpass", "freq": 1800, "q": 0.8 } },
+        { "wave": "triangle", "freq": 200, "to": 130, "attack": 0.1, "decay": 0.2, "gain": 0.08, "filter": { "type": "lowpass", "freq": 600, "q": 0.8 } }
+      ]
+    },
+    "book.slam": {
+      "gain": 0.5,
+      "spread": 0.05,
+      "gapMs": 300,
+      "layers": [
+        { "wave": "sine", "freq": 95, "to": 48, "attack": 0.004, "decay": 0.28, "gain": 0.5 },
+        { "wave": "noise", "attack": 0.004, "decay": 0.18, "gain": 0.45, "filter": { "type": "lowpass", "freq": 500, "q": 0.8 } },
+        { "wave": "noise", "attack": 0.004, "decay": 0.06, "gain": 0.2, "filter": { "type": "bandpass", "freq": 1400, "q": 0.9 } },
+        { "wave": "sine", "freq": 190, "to": 120, "attack": 0.004, "decay": 0.09, "gain": 0.2 },
+        { "wave": "noise", "at": 0.05, "attack": 0.05, "decay": 0.35, "gain": 0.07, "filter": { "type": "bandpass", "freq": 3500, "q": 0.6 } }
+      ]
+    },
+    "book.clasp": {
+      "gain": 0.42,
+      "spread": 0.05,
+      "gapMs": 150,
+      "layers": [
+        { "wave": "sine", "freq": 2400, "to": 2100, "attack": 0.004, "decay": 0.03, "gain": 0.2 },
+        { "wave": "sine", "freq": 3600, "attack": 0.004, "decay": 0.05, "gain": 0.12 },
+        { "wave": "triangle", "freq": 1200, "to": 900, "at": 0.05, "attack": 0.004, "decay": 0.05, "gain": 0.16 },
+        { "wave": "noise", "attack": 0.004, "decay": 0.02, "gain": 0.2, "filter": { "type": "bandpass", "freq": 5000, "q": 2 } },
+        { "wave": "noise", "at": 0.05, "attack": 0.004, "decay": 0.02, "gain": 0.16, "filter": { "type": "bandpass", "freq": 3000, "q": 2 } },
+        { "wave": "sine", "freq": 5200, "at": 0.06, "attack": 0.004, "decay": 0.18, "gain": 0.05 }
+      ]
+    },
+    "book.reveal": {
+      "gain": 0.42,
+      "spread": 0.02,
+      "gapMs": 600,
+      "layers": [
+        { "wave": "triangle", "freq": 784, "attack": 0.01, "decay": 0.5, "gain": 0.12 },
+        { "wave": "triangle", "freq": 988, "at": 0.07, "attack": 0.01, "decay": 0.5, "gain": 0.11 },
+        { "wave": "triangle", "freq": 1175, "at": 0.14, "attack": 0.01, "decay": 0.55, "gain": 0.1 },
+        { "wave": "triangle", "freq": 1568, "at": 0.21, "attack": 0.01, "decay": 0.7, "gain": 0.09 },
+        { "wave": "sine", "freq": 2637, "at": 0.28, "attack": 0.01, "decay": 0.8, "gain": 0.05 },
+        { "wave": "sine", "freq": 3136, "at": 0.34, "attack": 0.01, "decay": 0.6, "gain": 0.04 },
+        { "wave": "noise", "at": 0.05, "attack": 0.2, "decay": 0.5, "gain": 0.04, "filter": { "type": "highpass", "freq": 6000, "q": 0.7 } }
+      ]
+    },
+    "book.beacon": {
+      "gain": 0.4,
+      "spread": 0.04,
+      "gapMs": 120,
+      "layers": [
+        { "wave": "sine", "freq": 1318, "attack": 0.006, "decay": 0.25, "gain": 0.1 },
+        { "wave": "sine", "freq": 1975, "at": 0.03, "attack": 0.006, "decay": 0.3, "gain": 0.06 },
+        { "wave": "triangle", "freq": 659, "attack": 0.006, "decay": 0.12, "gain": 0.05 }
+      ]
+    },
+    "book.tab": {
+      "gain": 0.42,
+      "spread": 0.08,
+      "gapMs": 80,
+      "layers": [
+        { "wave": "noise", "attack": 0.004, "decay": 0.04, "gain": 0.22, "filter": { "type": "bandpass", "freq": 1600, "q": 1 } },
+        { "wave": "sine", "freq": 520, "to": 380, "attack": 0.004, "decay": 0.05, "gain": 0.14 },
+        { "wave": "noise", "at": 0.03, "attack": 0.004, "decay": 0.05, "gain": 0.14, "filter": { "type": "lowpass", "freq": 700, "q": 0.7 } }
       ]
     },
     "opened": {
@@ -312,6 +407,76 @@
         { "wave": "triangle", "freq": 783.99, "at": 0.18, "attack": 0.01, "decay": 0.3, "gain": 0.16 },
         { "wave": "triangle", "freq": 1046.5, "at": 0.28, "attack": 0.01, "decay": 0.5, "gain": 0.15 },
         { "wave": "sine", "freq": 2093, "at": 0.3, "attack": 0.01, "decay": 0.45, "gain": 0.05 }
+      ]
+    },
+    "travel.crumble": {
+      "gain": 0.55,
+      "spread": 0.05,
+      "gapMs": 300,
+      "layers": [
+        { "wave": "sine", "freq": 170, "to": 42, "attack": 0.006, "decay": 0.38, "gain": 0.55, "fm": { "ratio": 0.5, "depth": 0.35 } },
+        { "wave": "noise", "attack": 0.004, "decay": 0.22, "gain": 0.32, "filter": { "type": "lowpass", "freq": 520, "q": 0.9 } },
+        { "wave": "noise", "attack": 0.004, "decay": 0.04, "gain": 0.26, "filter": { "type": "bandpass", "freq": 2600, "q": 2.2 }, "grains": { "count": 16, "within": 0.42, "spread": 0.45 }, "verb": 0.25 },
+        { "wave": "square", "freq": 720, "to": 430, "attack": 0.004, "decay": 0.035, "gain": 0.06, "filter": { "type": "lowpass", "freq": 2400 }, "grains": { "count": 9, "within": 0.38, "spread": 0.5 } }
+      ]
+    },
+    "travel.tear": {
+      "gain": 0.4,
+      "spread": 0.35,
+      "gapMs": 28,
+      "layers": [
+        { "wave": "noise", "attack": 0.004, "decay": 0.035, "gain": 0.34, "filter": { "type": "bandpass", "freq": 2300, "q": 2.4 }, "grains": { "count": 3, "within": 0.04, "spread": 0.4 } },
+        { "wave": "square", "freq": 980, "to": 610, "attack": 0.004, "decay": 0.028, "gain": 0.07, "filter": { "type": "lowpass", "freq": 2600 } },
+        { "wave": "sine", "freq": 260, "to": 120, "attack": 0.004, "decay": 0.05, "gain": 0.18 }
+      ]
+    },
+    "travel.whirl": {
+      "gain": 0.42,
+      "spread": 0.14,
+      "gapMs": 380,
+      "layers": [
+        { "wave": "noise", "attack": 0.22, "decay": 0.5, "gain": 0.4, "filter": { "type": "bandpass", "freq": 760, "q": 0.9 } },
+        { "wave": "noise", "attack": 0.18, "decay": 0.45, "gain": 0.18, "filter": { "type": "bandpass", "freq": 2600, "q": 1.4 }, "pan": -0.5 },
+        { "wave": "sine", "freq": 196, "to": 294, "attack": 0.2, "decay": 0.5, "gain": 0.09, "fm": { "ratio": 2.01, "depth": 0.08 }, "pan": 0.4 },
+        { "wave": "triangle", "freq": 587, "to": 523, "attack": 0.16, "decay": 0.42, "gain": 0.05, "verb": 0.4 }
+      ]
+    },
+    "travel.click": {
+      "gain": 0.45,
+      "spread": 0.01,
+      "gapMs": 16,
+      "layers": [
+        { "wave": "triangle", "freq": 784, "to": 760, "attack": 0.004, "decay": 0.09, "gain": 0.26 },
+        { "wave": "sine", "freq": 1568, "attack": 0.004, "decay": 0.06, "gain": 0.08, "fm": { "ratio": 3.5, "depth": 0.6 } },
+        { "wave": "square", "freq": 392, "to": 300, "attack": 0.004, "decay": 0.03, "gain": 0.05, "filter": { "type": "lowpass", "freq": 2200 } },
+        { "wave": "noise", "attack": 0.004, "decay": 0.014, "gain": 0.14, "filter": { "type": "highpass", "freq": 4200 } }
+      ]
+    },
+    "travel.done": {
+      "gain": 0.5,
+      "spread": 0,
+      "gapMs": 900,
+      "layers": [
+        { "wave": "sine", "freq": 783.99, "at": 0.02, "attack": 0.006, "decay": 0.9, "gain": 0.16, "fm": { "ratio": 3.5, "depth": 0.12 }, "verb": 0.35 },
+        { "wave": "sine", "freq": 987.77, "at": 0.08, "attack": 0.006, "decay": 0.9, "gain": 0.14, "pan": -0.3, "verb": 0.35 },
+        { "wave": "sine", "freq": 1174.66, "at": 0.14, "attack": 0.006, "decay": 0.95, "gain": 0.13, "pan": 0.3, "verb": 0.35 },
+        { "wave": "triangle", "freq": 1567.98, "at": 0.2, "attack": 0.006, "decay": 1.1, "gain": 0.1, "verb": 0.4 },
+        { "wave": "noise", "at": 0.1, "attack": 0.004, "decay": 0.03, "gain": 0.12, "filter": { "type": "highpass", "freq": 6000 }, "grains": { "count": 10, "within": 0.7, "spread": 0.6 } }
+      ]
+    },
+    "travel.fade": {
+      "gain": 0.3,
+      "spread": 0.04,
+      "gapMs": 300,
+      "layers": [{ "wave": "noise", "attack": 0.12, "decay": 0.22, "gain": 0.22, "filter": { "type": "lowpass", "freq": 900, "q": 0.7 } }]
+    },
+    "travel.clear": {
+      "gain": 0.3,
+      "spread": 0,
+      "gapMs": 300,
+      "layers": [
+        { "wave": "sine", "freq": 783.99, "attack": 0.01, "decay": 0.4, "gain": 0.12 },
+        { "wave": "sine", "freq": 1174.66, "at": 0.06, "attack": 0.01, "decay": 0.45, "gain": 0.09 }
       ]
     }
   }

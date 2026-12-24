@@ -114,6 +114,8 @@ export type AtlasWords = {
   empty: string;
   /** the line at the foot: how the atlas is shut, without the key */
   hint: string;
+  /** the old map's warning in the unexplored land: "here be dragons" */
+  dragons?: string;
 };
 
 export type AtlasScene = {
@@ -148,13 +150,17 @@ export type AtlasPage = {
   beacons: AtlasBeacon[];
   /** the fog over what is not explored yet (the page of the whole map): the box of the map and the explored boxes, in points of the page */
   fog?: AtlasFog;
+  /** what moves on the page (the Fx layer, on the compositor), in points of the page: the smoke of the chimneys, the flags of the castle */
+  live?: { smoke: Pt[]; flags: Pt[] };
+  /** what is drawn over the fog (the sea serpent, the whale, "here be dragons", the cartouche): markup of the svg in points of the page */
+  over?: string;
 };
 
 /** the fog of a page: the box it lies in and the boxes it leaves clear, in points of the page */
 export type AtlasFog = { box: Box; open: Box[] };
 
 /** the paints of the fog: its body, its light and dark puffs, the dust of stars in it (by night) */
-export type AtlasFogPaint = { body: string; light: string; dark: string; star: string; stars: number };
+export type AtlasFogPaint = { body: string; light: string; dark: string; star: string; stars: number; ink: string };
 
 /** the paints of the book: its cover (leather and its light and dark), the gilt and the stitching on it, the edges of the leaves, the tabs of the sections */
 export type AtlasBookPaint = {
@@ -170,6 +176,36 @@ export type AtlasBookPaint = {
   tabs: { world: string; village: string; castle: string };
   tabText: string;
   shadow: string;
+  /** the ground of a page (the paper before the ink of the map comes on it), the ink of the cover's compass and frames, and the glow of the ink as it is drawn */
+  page: string;
+  ink: string;
+  inkGlow: string;
+  /** the tone of the paper's age (laid over the pages) and its brown spots */
+  age: string;
+  spot: string;
+  /** the four paints of the marbled paper inside the cover */
+  marble: readonly string[];
+  /** the brass of the corners, the clasp and the studs: its body, its shine, its shade */
+  brass: string;
+  brassLight: string;
+  brassDark: string;
+  /** the ribbon of the bookmark and the silk of the headbands */
+  ribbon: string;
+  ribbonDark: string;
+  headband: readonly string[];
+  /** the gem in the title of the cover */
+  gem: string;
+  gemLight: string;
+  /** the desk the book lies on: its wood, and the light over it (a candle by day, the moon by night) and the motes in it */
+  wood: string;
+  woodLight: string;
+  woodDark: string;
+  light: string;
+  mote: string;
+  /** the glints of water on the map, the smoke of its chimneys, the flags of its castle */
+  glint: string;
+  smoke: string;
+  flag: string;
 };
 
 /** the paints of the marks that lie over the art: the hero, the beacons and the words by them */

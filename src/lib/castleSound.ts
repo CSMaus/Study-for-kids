@@ -1,4 +1,4 @@
-import { SOUNDS, effectsGain, type SoundLayer, type SoundMix } from "@/game/sounds";
+import { SOUNDS, effectsGain, type SoundLayer, type SoundMix, type SoundTune } from "@/game/sounds";
 
 /**
  * the sounds of the game made by the browser (docs/story-pack-k2-cas-fix/23-WORLD-SOUND.md): every sound is put together here from the layers its entry of data names (src/game/sounds.json),
@@ -26,8 +26,8 @@ export type SoundCounts = {
 export type SoundEngine = {
   /** the player has pressed: the browser's sound is made, or woken */
   allow(): void;
-  /** plays a sound by its name; `gain` makes this one playing louder or softer. the answer is whether it was given to the browser */
-  play(name: string, mix: SoundMix, gain?: number): boolean;
+  /** plays a sound by its name; `gain` makes this one playing louder or softer, `tune` sets its pitch and where it is heard. the answer is whether it was given to the browser */
+  play(name: string, mix: SoundMix, gain?: number, tune?: SoundTune): boolean;
   /** the setting of the loudness of the effects, 0 to 1; it acts at once */
   setVolume(value: number): void;
   /** whether the world is heard (not under a pause) */
@@ -47,8 +47,11 @@ const FLOOR = 0.0001;
 const LEAD = 0.012;
 const FOLLOW = 0.03;
 const NOISE_SECONDS = 1;
+/** the short room of echo (a layer's `verb`): the noise fading over this long, made once when a sound first asks for it */
+const ROOM_SECONDS = 0.9;
+const ROOM_FADE = 3;
 
-type Graph = { ctx: AudioContext; master: GainNode; world: GainNode; menu: GainNode; noise: AudioBuffer };
+type Graph = { ctx: AudioContext; master: GainNode; world: GainNode; menu: GainNode; noise: AudioBuffer; rooms?: Map<AudioNode, ConvolverNode> };
 
 function contextClass(): typeof AudioContext | null {
   if (typeof window === "undefined") return null;
@@ -98,8 +101,35 @@ export function createSoundEngine(first: { volume: number; random?: () => number
     graph.ctx.resume().catch(() => {});
   };
 
-  /** one layer of a sound: a tone or the noise, through its filter when it has one, under an envelope that rises softly and fades */
-  const layer = (g: Graph, l: SoundLayer, out: AudioNode, t0: number, rate: number, level: number) => {
+  /** the short room of echo for an output, made the first time a layer sends into it: the noise of the graph fading out, as the answer of a small hall */
+  const roomOf = (g: Graph, out: AudioNode): ConvolverNode => {
+    g.rooms ??= new Map();
+    const made = g.rooms.get(out);
+    if (made) return made;
+    const length = Math.floor(g.ctx.sampleRate * ROOM_SECONDS);
+    const answer = g.ctx.createBuffer(2, length, g.ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const samples = answer.getChannelData(c);
+      for (let i = 0; i < length; i++) samples[i] = (random() * 2 - 1) * Math.pow(1 - i / length, ROOM_FADE);
+    }
+    const room = g.ctx.createConvolver();
+    room.buffer = answer;
+    room.connect(out);
+    g.rooms.set(out, room);
+    return room;
+  };
+
+  /**
+   * one layer of a sound: a tone or the noise, through its filter when it has one, under an envelope that rises softly and fades; heard where its pan says, wobbled by a second tone when it
+   * has one, sent into the room of echo by its share, and as many small grains when it is a crackle
+   */
+  const layer = (g: Graph, l: SoundLayer, out: AudioNode, t0: number, rate: number, level: number, pan = 0) => {
+    if (l.grains) {
+      const { count, within, spread } = l.grains;
+      const one: SoundLayer = { ...l, grains: undefined };
+      for (let k = 0; k < count; k++) layer(g, { ...one, at: (l.at ?? 0) + random() * within }, out, t0, rate * (1 + (random() * 2 - 1) * spread), level, pan + (random() * 2 - 1) * spread);
+      return;
+    }
     const at = t0 + (l.at ?? 0);
     const attack = Math.max(SOFT_ATTACK, l.attack);
     const end = at + attack + l.decay;
@@ -107,7 +137,22 @@ export function createSoundEngine(first: { volume: number; random?: () => number
     envelope.gain.setValueAtTime(FLOOR, at);
     envelope.gain.linearRampToValueAtTime(Math.max(FLOOR, l.gain * level), at + attack);
     envelope.gain.exponentialRampToValueAtTime(FLOOR, end);
-    envelope.connect(out);
+    const side = Math.max(-1, Math.min(1, (l.pan ?? 0) + pan));
+    const extra: AudioNode[] = [];
+    if (side !== 0 && typeof g.ctx.createStereoPanner === "function") {
+      const panner = g.ctx.createStereoPanner();
+      panner.pan.value = side;
+      panner.connect(out);
+      envelope.connect(panner);
+      extra.push(panner);
+    } else envelope.connect(out);
+    if (l.verb && l.verb > 0) {
+      const send = g.ctx.createGain();
+      send.gain.value = l.verb;
+      envelope.connect(send);
+      send.connect(roomOf(g, out));
+      extra.push(send);
+    }
     let into: AudioNode = envelope;
     if (l.filter) {
       const filter = g.ctx.createBiquadFilter();
@@ -131,6 +176,17 @@ export function createSoundEngine(first: { volume: number; random?: () => number
       const from = (l.freq ?? 440) * rate;
       tone.frequency.setValueAtTime(from, at);
       if (l.to !== undefined) tone.frequency.exponentialRampToValueAtTime(Math.max(1, l.to * rate), end);
+      if (l.fm) {
+        const wobble = g.ctx.createOscillator();
+        wobble.frequency.value = from * l.fm.ratio;
+        const depth = g.ctx.createGain();
+        depth.gain.value = from * l.fm.depth;
+        wobble.connect(depth);
+        depth.connect(tone.frequency);
+        wobble.start(at);
+        wobble.stop(end + 0.05);
+        extra.push(wobble, depth);
+      }
       tone.connect(into);
       tone.start(at);
       source = tone;
@@ -139,6 +195,7 @@ export function createSoundEngine(first: { volume: number; random?: () => number
     source.onended = () => {
       source.disconnect();
       envelope.disconnect();
+      for (const node of extra) node.disconnect();
     };
   };
 
@@ -147,7 +204,7 @@ export function createSoundEngine(first: { volume: number; random?: () => number
       graph ??= make();
       wake();
     },
-    play(name, mix, gain = 1) {
+    play(name, mix, gain = 1, tune = {}) {
       const spec = SOUNDS[name];
       if (!spec) return false;
       add(called, name);
@@ -164,10 +221,10 @@ export function createSoundEngine(first: { volume: number; random?: () => number
       }
       last.set(name, now);
       wake();
-      const rate = 1 + (random() * 2 - 1) * spec.spread;
+      const rate = (1 + (random() * 2 - 1) * spec.spread) * (tune.rate ?? 1);
       const out = mix === "world" ? graph.world : graph.menu;
       try {
-        for (const l of spec.layers) layer(graph, l, out, now + LEAD, rate, spec.gain * gain);
+        for (const l of spec.layers) layer(graph, l, out, now + LEAD, rate, spec.gain * gain, tune.pan ?? 0);
       } catch {
         add(silent, "none");
         return false;

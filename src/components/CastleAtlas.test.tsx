@@ -45,6 +45,7 @@ const IDS = [
   "atlas.sandbox",
   "atlas.world",
   "atlas.worldAbout",
+  "atlas.dragons",
   ...ROOMS.map((id) => `short.${id}`),
   ...PICTURES.map((id) => `note.door.${id}`),
   "note.chest",

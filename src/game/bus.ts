@@ -27,12 +27,19 @@ export type GameEvent =
   /** the pointer came over a button of the menu, and a button of the menu was pressed */
   | { type: "menu.hover"; id: string }
   | { type: "menu.press"; id: string }
-  /** the atlas, a book: it was opened, shut, a leaf of it was turned (a sound of the menu: it is heard over a pause too) */
-  | { type: "menu.book"; what: "open" | "close" | "turn" }
+  /** the atlas, a book (a sound of the menu: it is heard over a pause too): its cover opened, swung shut and slammed, its clasp undone or done up, a leaf lifted, swept over and laid
+   * down, the ink of the map coming, a beacon pointed at, a tab pulled */
+  | { type: "menu.book"; what: "open" | "close" | "slam" | "clasp" | "turn" | "swish" | "land" | "reveal" | "beacon" | "tab" }
   /** something was opened for the player: a room, a set, a find */
   | { type: "opened"; what: string }
   /** a block of the sandbox: it pops in, bursts, clicks into a ten, crumbles, a thing hops or moves, an example is answered */
   | { type: "block"; what: "pop" | "burst" | "click" | "crumble" | "hop" | "move" | "answer" | "steam" }
+  /**
+   * the passage of cubes (world/travel/): the place begins to fall apart (`crumble`), blocks tore off (`tear`, `n` of them), the whirl turns while the next place is made (`whirl`), blocks
+   * landed (`click`, `n` of them, on the `step` of the scale the clicks climb by), the last block is home (`done`); with less motion the screen fades (`fade`) and clears (`clear`). `pan`
+   * is where it is heard, -1 left to 1 right. `away` is said at the press (the buttons step away) and `back` when the hero can be led again
+   */
+  | { type: "travel"; what: "away" | "crumble" | "tear" | "whirl" | "click" | "done" | "fade" | "clear" | "back"; n?: number; step?: number; pan?: number }
   /** a setting was changed */
   | { type: "setting"; id: string; value: string | number | boolean }
   /** how the hero looks was changed (the editor of the hero) */

@@ -5,6 +5,7 @@ import type { CameraName } from "./cameras";
 import type { Driver, Guest, Stage } from "./guest";
 import type { Lens } from "./lens";
 import type { Anchor, AnchorSpot, Highlight, Picture, Tap } from "./vocabulary";
+import type { TravelLink } from "./travel/link";
 import { createWorldView, type AnimalMode, type WorldView } from "./view";
 
 export type WorldProps = {
@@ -50,6 +51,8 @@ export type WorldProps = {
    * the guests and the shaders of them (the walk, which is covered by its loading screen meanwhile: in one step they held the page some 115 ms). left out, all of it at once, as always
    */
   split?: boolean;
+  /** the link a page asks for a passage of cubes through (travel/link.ts): the world draws the passage in its one loop; left out, the world has none */
+  travel?: TravelLink | null;
 };
 
 const NO_GUESTS: readonly Guest[] = [];
@@ -64,7 +67,7 @@ const NO_GUESTS: readonly Guest[] = [];
  * right button and two fingers move the world, the wheel and a pinch zoom. the number that brings the camera home comes
  * from the page through `CameraControlContext`; the canvas takes the focus, so its keys (arrows, Q and E, plus and minus) can be pressed.
  */
-export function World({ picture, camera, night, reducedMotion, resetCamera = 0, flyIn = false, animals = "walk", label, onTap, onHover, highlight, anchors, onAnchors, guests = NO_GUESTS, driver = null, stage = null, lens = null, warm = true, split = false }: WorldProps) {
+export function World({ picture, camera, night, reducedMotion, resetCamera = 0, flyIn = false, animals = "walk", label, onTap, onHover, highlight, anchors, onAnchors, guests = NO_GUESTS, driver = null, stage = null, lens = null, warm = true, split = false, travel = null }: WorldProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<WorldView | null>(null);
   /** 0 while a split world waits for its second step, then 1: every effect below that tells the view something is told again then, with the view there (a world not split is 1 at once) */
@@ -194,6 +197,10 @@ export function World({ picture, camera, night, reducedMotion, resetCamera = 0, 
   useEffect(() => {
     view.current?.setStage(stage);
   }, [stage, step]);
+
+  useEffect(() => {
+    view.current?.setTravel(travel);
+  }, [travel, step]);
 
   // the lens is told as its numbers, so a page that writes the same lens anew each time does not ask for a drawing
   const lensSignature = JSON.stringify(lens);

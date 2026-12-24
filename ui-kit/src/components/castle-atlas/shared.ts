@@ -267,7 +267,8 @@ export function villageNotes(svg: Element, g: Element, fs: number, scene: AtlasS
     // first the places round the house itself, a little away from it so a short leader shows which house is meant, then farther out, then the free margins of the sheet
     const lh = fs * 1.12;
     const near = [...around(b, n.lines.length, fs, lh, 4), ...around(b, n.lines.length, fs, lh, 9)];
-    if (!place(svg, el, [...near, ...VNOTE_POOL], 3)) {
+    // a clear margin round the note, so it never sits tight on the name of a house (ko, 24.12.2026)
+    if (!place(svg, el, [...near, ...VNOTE_POOL], 7)) {
       el.remove();
       continue;
     }

@@ -80,7 +80,9 @@ export const way: Way = {
     const iceLaid = (): Thing[] =>
       countParts({
         plates: ice.plates.map((t, i) => ({ ...t, at: plateWaits() && i === ice.plates.length - 1 ? ([crumbleX, BAR_Y, crumbleZ] as Vec3) : plateSpot(i, cols.plates, 0) })),
-        bars: ice.bars.map((t, i) => ({ ...t, at: barAt(i, 0) })),
+        // the bars of ice stand at the right of their column, against the ones: when the last of them go, the rest close up to the right with their counts, and no gap opens
+        // between the tens and the ones (52 − 27 left eight blocks there, 24.12.2026)
+        bars: ice.bars.map((t, i) => ({ ...t, at: barAt(mostBars - ice.bars.length + i, 0) })),
         ones: ice.ones.map((t, i) => ({ ...t, at: oneSpot(i, cols.ones, 0) })),
       });
     /** the fire in front: each bar in front of the gap at the right of the ice bar it will meet, its ones in the column of the ones, counted */
@@ -88,7 +90,8 @@ export const way: Way = {
       countParts({
         plates: [],
         bars: fireBars.map((t, i) => {
-          const at = barAt(Math.max(0, ice.bars.length - fireBars.length) + i, BARS_ROW);
+          // beside the last ice bars, the ones it will meet
+          const at = barAt(mostBars - fireBars.length + i, BARS_ROW);
           return { ...t, at: [at[0] + BESIDE, at[1], at[2]] as Vec3 };
         }),
         ones: fireOnes.map((t, i) => ({ ...t, at: oneSpot(i, fireOnesX, ROW) })),
@@ -124,7 +127,8 @@ export const way: Way = {
     const crumblePlate = () => {
       const plate = iceLaid().filter((t) => t.look === "hundred").pop() as Thing;
       const fresh = Array.from({ length: TEN }, (_, k): Thing => thing(`iq${k}`, "ten", "ice", [0, BAR_Y, 0]));
-      ice = { plates: ice.plates.slice(0, -1), bars: [...ice.bars, ...fresh], ones: ice.ones };
+      // the new bars come at the left of those there are, which stay where they stand
+      ice = { plates: ice.plates.slice(0, -1), bars: [...fresh, ...ice.bars], ones: ice.ones };
       const things = scene().map((t) => (t.id.startsWith("iq") ? { ...t, from: [plate.at[0] - (TEN - 1) / 2 + Number(t.id.slice(2)), BAR_Y, plate.at[2]] as Vec3, order: Number(t.id.slice(2)) } : t));
       push({ things, say: { key: "subBorrow.plate" }, leave: "crumble" });
     };

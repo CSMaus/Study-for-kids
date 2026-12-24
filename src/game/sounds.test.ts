@@ -30,8 +30,11 @@ describe("The table of the sounds", () => {
     expect(of({ type: "menu.hover", id: "x" })).not.toBe(of({ type: "menu.press", id: "x" }));
     expect(of({ type: "opened", what: "x" })).toBe("opened");
     // the atlas, a book: a rustle of a leaf, the cover opened and shut, each its own
-    const book = ["turn", "open", "close"].map((what) => of({ type: "menu.book", what }));
-    expect(book).toEqual(["book.turn", "book.open", "book.close"]);
+    const kinds = ["turn", "swish", "land", "open", "close", "slam", "clasp", "reveal", "beacon", "tab"];
+    const book = kinds.map((what) => of({ type: "menu.book", what }));
+    expect(book).toEqual(kinds.map((what) => `book.${what}`));
+    // each sounds a little different each time
+    for (const name of book) expect(SOUNDS[name as string].spread, name).toBeGreaterThan(0);
     expect(of({ type: "state", from: "a", to: "b" })).toBeUndefined();
     expect(soundEvents()).toEqual(expect.arrayContaining(["step", "jump", "land", "door", "chest", "action", "menu.hover", "menu.press", "opened"]));
   });

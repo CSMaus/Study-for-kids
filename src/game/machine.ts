@@ -29,7 +29,8 @@ export const WHEEL = "wheel";
 export const TASK = "task";
 
 export type GameState =
-  | { id: "loading"; to: "start" | "walk" | "pause" | "hero" }
+  /** `cubes`: the walk is brought behind a passage of cubes (world/travel/handoff.ts), not behind the loading screen */
+  | { id: "loading"; to: "start" | "walk" | "pause" | "hero"; cubes?: boolean }
   | { id: "start"; page: string | null }
   | { id: "walk" }
   | { id: "action" }
@@ -42,7 +43,7 @@ export type GameInput =
   /** Escape, and every button that says "back" */
   | { type: "back" }
   /** "play", "continue", "into the game"; `fresh` when the game is new (nothing was played yet): the walk opens with the editor of the hero over it */
-  | { type: "play"; fresh?: boolean }
+  | { type: "play"; fresh?: boolean; cubes?: boolean }
   /** a page of a menu: the settings of the start screen, a page of the pause */
   | { type: "open"; page: string }
   /** the fly-round of the castle, from the start screen or the pause; `owner` when the walk that is left was the view of a grown-up */
@@ -58,8 +59,11 @@ export type GameInput =
   | { type: "task" }
   /** the hero began or ended an action (it sat down, it stood up) */
   | { type: "act"; on: boolean }
-  /** the hero is taken to another place from the map: the walk is brought again */
-  | { type: "travel" }
+  /**
+   * the hero is taken to another place from the map: the walk is brought again behind the loading screen; with `cubes` the walk itself covers it (the passage of cubes, world/travel/),
+   * and the game goes straight back into the walk, whose world and its sounds go on
+   */
+  | { type: "travel"; cubes?: boolean }
   /** in the view of the castle: the plan of the rooms is opened or shut, a room is gone into (seen from inside) or left for the outside (null), the view of a grown-up is opened or left */
   | { type: "plan"; open: boolean }
   | { type: "room"; id: string | null }
@@ -110,6 +114,7 @@ export function step(s: GameState, input: GameInput): Step {
     case "play":
       // over the game the first item of the menu is "continue"
       if (s.id === "pause") return to({ id: s.over });
+      if ((s.id === "start" || s.id === "overview") && input.cubes && !input.fresh) return to({ id: "loading", to: "walk", cubes: true });
       return s.id === "start" || s.id === "overview" ? to({ id: "loading", to: input.fresh ? "hero" : "walk" }) : to(s);
     case "open":
       if (s.id === "start") return to({ id: "start", page: START_PAGES.includes(input.page) ? input.page : null });
@@ -137,6 +142,7 @@ export function step(s: GameState, input: GameInput): Step {
       if (s.id === "pause") return to({ ...s, over: input.on ? "action" : "walk" });
       return to(s);
     case "travel":
+      if (input.cubes && (s.id === "pause" || s.id === "walk" || s.id === "action")) return to({ id: "walk" });
       return s.id === "pause" || s.id === "walk" || s.id === "action" ? to({ id: "loading", to: "walk" }) : to(s);
     case "plan":
       return s.id === "overview" ? to({ ...s, plan: input.open }) : to(s);

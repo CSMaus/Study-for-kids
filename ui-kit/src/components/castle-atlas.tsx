@@ -4,11 +4,14 @@ import "./castle-atlas.css";
 import { Leaf, type LeafGeo, type V } from "./castle-atlas/book";
 import { cellsPath, placed, type AtlasRoomId } from "./castle-atlas/core";
 import { DAY_LOOK } from "./castle-atlas/day";
+import { craftMade, craftSome, type CraftPictures } from "./castle-atlas/craft";
+import { Brass, Cartouche, Clasp, Compass, Desk, Fx, LidBack, LidFront, Ribbon, TabIcon } from "./castle-atlas/dress";
+import { fxOf } from "./castle-atlas/fx";
 import { fogMade, fogPictures } from "./castle-atlas/fog";
 import { NIGHT_LOOK } from "./castle-atlas/night";
 import { BOOK, LIVE, SPREAD, pagesSize } from "./castle-atlas/prepare";
 import { beaconRing, beaconStar, manHead, manPath, roughWidth } from "./castle-atlas/shared";
-import type { AtlasBeacon, AtlasHot, AtlasKind, AtlasLook, AtlasPage, AtlasScene } from "./castle-atlas/types";
+import type { AtlasBeacon, AtlasBookPaint, AtlasHot, AtlasKind, AtlasLook, AtlasPage, AtlasScene } from "./castle-atlas/types";
 import { woodVersion } from "./castle-atlas/world";
 
 export type { AtlasRoomId } from "./castle-atlas/core";
@@ -25,6 +28,10 @@ export { LEGEND_KINDS } from "./castle-atlas/types";
  * on a map only the beacons are pressed (a glowing green star): over it, or at the first touch of it, it pulses and "go there" stands beside it; a press of the beacon (on a phone the
  * second touch, or a press of the words) takes the hero there by `onGo` (a room) or `onPlace` (a place of the world). a press anywhere else on a map does nothing. the hero is a little
  * man of glowing gold on every page it is on. on the whole map what is not explored lies under a fog (castle-atlas/fog.ts).
+ *
+ * it is an old book of a fantasy world (the owner's word of 24.12.2026; its dress is castle-atlas/dress.tsx, its leather and paper castle-atlas/craft.ts): it lies on a desk in candle
+ * light (the moon's by night) with motes in the air; it comes onto the desk shut, its brass clasp is undone with a click, its tooled cover swings over with weight and settles, a few
+ * leaves fan after it, and the map is inked onto the page before the eyes. it shuts the other way round: the ink goes, the cover slams with a puff of dust and the clasp is done up.
  *
  * the art is drawn as markup and its labels are set in the page by one rule (castle-atlas/core.ts); over it lie what is pressed and the marks. every room says its name and its state to a
  * reader of the screen; what was opened just now is said once in `notice`.
@@ -45,8 +52,8 @@ export type CastleAtlasProps = {
   first?: "castle" | "village";
   /** the key that shuts it, shown at the foot; none where there are no keys */
   keyLabel?: string | null;
-  /** the book makes a sound: it is opened, shut, a leaf is turned (the page gives them to the sounds of the game) */
-  onSound?: (what: "open" | "close" | "turn") => void;
+  /** the book makes a sound (AtlasSound): the page gives them to the sounds of the game */
+  onSound?: (what: AtlasSound) => void;
   /** the codes of the keys (KeyboardEvent.code) that shut the open book by its cover, as the cross does */
   closeKeys?: readonly string[];
 };
@@ -170,7 +177,16 @@ function Tip({ b, look, W, go, label }: { b: AtlasBeacon; look: AtlasLook; W: nu
   );
 }
 
-/** the fog over a page (the whole map): a still body with the explored parts cut out softly, and a band of puffs drifting through it; it is pictures, so a copy of the page has it too */
+/** what a page draws over its fog (the sea serpent, the whale, "here be dragons"): markup of its own, set once */
+function Over({ markup }: { markup: string }) {
+  const g = React.useRef<SVGGElement>(null);
+  React.useLayoutEffect(() => {
+    if (g.current) g.current.innerHTML = markup;
+  }, [markup]);
+  return <g ref={g} data-part="over" />;
+}
+
+/** the fog over a page (the whole map): a veil with clouds of ink round the explored land, and a band of puffs drifting through it; it is pictures, so a copy of the page has it too */
 function Fog({ look, page, W, H }: { look: AtlasLook; page: AtlasPage; W: number; H: number }) {
   const fog = page.fog;
   // the fog made before (by the preparing, in an idle moment) is laid at once; one not made yet (a new size of the window) is made just after the frame that opens the book
@@ -209,12 +225,15 @@ function Sheet({ look, page, kind, phone, W, H, scene, label, onGo, onPlace, hot
     let alive = true,
       frame = 0,
       timer = 0,
-      again = false;
+      again = false,
+      shown: ResizeObserver | null = null;
     // in a browser the art is shown at once and its labels are set in a task of their own after the first frame, so the opening is never held by them; where nothing is measured, at once
     const live = typeof root.getScreenCTM === "function" && typeof requestAnimationFrame === "function";
     const stop = () => {
       if (frame) cancelAnimationFrame(frame);
       clearTimeout(timer);
+      shown?.disconnect();
+      shown = null;
     };
     const draw = () => {
       stop();
@@ -229,6 +248,15 @@ function Sheet({ look, page, kind, phone, W, H, scene, label, onGo, onPlace, hot
       g.innerHTML = page.inner;
       const set = () => {
         if (!alive) return;
+        // a page built beforehand and not shown yet (a spread asleep) has no frames on the screen: its labels would be set blind to everything they keep off, and kept so. they are
+        // set when it is shown (the names of the hall and of the throne room on a phone, 24.12.2026)
+        if (live && typeof ResizeObserver === "function" && root.getBoundingClientRect().width < 1) {
+          shown = new ResizeObserver(() => {
+            if (alive && root.getBoundingClientRect().width >= 1) draw();
+          });
+          shown.observe(root);
+          return;
+        }
         look.finish(root, kind, page.map.k, phone, scene);
         // the labels are measured by their letters: a page set while the faces of the letters were still coming is set again when they are there, and only a page set with them is kept
         if (!document.fonts || document.fonts.status === "loaded") memo(FINISHED, key, () => g.innerHTML);
@@ -259,6 +287,7 @@ function Sheet({ look, page, kind, phone, W, H, scene, label, onGo, onPlace, hot
   }, [marks]);
   const m = page.map;
   const w = scene.words;
+  const fx = React.useMemo(() => fxOf(kind, page, scene), [kind, page, scene]);
   const rooms = new Map(scene.rooms.map((r) => [r.id, r]));
   // a beacon is shown only where it takes the hero somewhere
   const shown = page.beacons.filter((b) => ("room" in b.go ? !!onGo && !!rooms.get(b.go.room)?.pressable : !!onPlace));
@@ -303,8 +332,23 @@ function Sheet({ look, page, kind, phone, W, H, scene, label, onGo, onPlace, hot
         ) : null}
       </svg>
       {kind === "world" ? <Fog look={look} page={page} W={W} H={H} /> : null}
+      {marks ? <Fx glints={fx.glints} sparks={shown.map((b) => [b.at[0], b.at[1]] as [number, number])} smoke={page.live?.smoke ?? []} flags={page.live?.flags ?? []} W={W} H={H} /> : null}
       {/* the marks lie in a layer of their own over the art and the fog: their glow and pulse move all the time, and so only this small layer is drawn again, not the page */}
       <svg data-part="overlay" viewBox={`0 0 ${W} ${H}`} aria-hidden={marks ? undefined : true}>
+        {page.over ? <Over markup={page.over} /> : null}
+        {kind === "world" && page.fog ? (
+          <Cartouche x={page.fog.box.x0 + (phone ? 34 : 62)} y={page.fog.box.y0 + (phone ? 34 : 62)} r={phone ? 22 : 38} ink={look.book.ink} paper={look.book.page} gilt={look.book.gilt} />
+        ) : null}
+        {kind === "world" && page.fog ? (
+          <Compass
+            x={page.fog.box.x0 + (phone ? 34 : 62)}
+            y={page.fog.box.y0 + (phone ? 34 : 62)}
+            r={phone ? 22 : 38}
+            ink={look.book.ink}
+            north={look.book.ribbon}
+            paper={look.book.page}
+          />
+        ) : null}
         {marks ? (
           <g data-part="marks">
             {page.hero ? <Hero at={page.hero} look={look} here={w.here} /> : null}
@@ -328,32 +372,44 @@ type Spread = "world" | "detail" | "village" | "castle";
 const SECTIONS: Section[] = ["world", "village", "castle"];
 const spreadsOf = (phone: boolean): Spread[] => (phone ? ["world", "village", "castle"] : ["world", "detail"]);
 const spreadOf = (s: Section, phone: boolean): Spread => (phone ? s : s === "world" ? "world" : "detail");
-/** how long the book takes: a leaf turned by itself, a leaf of a quick run to a tab, the cover opening and shutting, the soft change where less motion is asked for */
-const TURN_MS = 660,
+/** how long the book takes: a leaf turned by itself, a leaf of a quick run to a tab, the soft change where less motion is asked for */
+const TURN_MS = 680,
   QUICK_MS = 360,
-  LID_MS = 820,
   FADE_MS = 240;
 /** how near a corner of the pages a press takes the corner (a tap there turns the leaf), in pixels */
 const CORNER = 84;
 
 type Phase = "shut" | "opening" | "open" | "closing";
 
-/** the cover of the book, shut: leather with a gilt frame, stitching, a star rose and the title pressed into it */
-function Lid({ title }: { title: string }) {
-  return (
-    <div data-part="lid-front">
-      <div data-part="lid-frame" />
-      <svg data-part="lid-rose" viewBox="-50 -50 100 100" aria-hidden="true">
-        <circle r="40" fill="none" strokeWidth="1.6" />
-        <circle r="31" fill="none" strokeWidth="0.8" strokeDasharray="2 3" />
-        <path d="M0 -46L7 -7L46 0L7 7L0 46L-7 7L-46 0L-7 -7Z" />
-        <path d="M0 -26L4 -4L26 0L4 4L0 26L-4 4L-26 0L-4 -4Z" transform="rotate(45)" opacity="0.7" />
-        <circle r="5" />
-      </svg>
-      <div data-part="lid-title">{title}</div>
-    </div>
-  );
+/** the crafted pictures of the book (craft.ts): made in free moments before the book is opened; if not yet, one by one in short tasks after the frame that opens it */
+function useCraft(B: AtlasBookPaint): CraftPictures | null {
+  const live = LIVE();
+  const [, made] = React.useReducer((n: number) => n + 1, 0);
+  const pics = live ? craftMade(B) : null;
+  React.useEffect(() => {
+    if (!live || pics !== undefined) return;
+    let t = 0;
+    const one = () => {
+      if (craftSome(B)) made();
+      else t = window.setTimeout(one, 16);
+    };
+    t = window.setTimeout(one, 60);
+    return () => window.clearTimeout(t);
+  }, [live, pics, B]);
+  return pics ?? null;
 }
+
+/** what the book says, as sounds: the clasp, the cover opening and slammed shut, a leaf lifted, swept over and laid down, the ink of the map coming, a beacon pointed at, a tab pulled */
+export type AtlasSound = "open" | "close" | "slam" | "clasp" | "turn" | "swish" | "land" | "reveal" | "beacon" | "tab";
+
+/** the times of the opening of the book, in milliseconds from its start: it comes onto the desk, its clasp is undone, the cover swings over, three leaves fan after it, the ink comes */
+const OPEN = { slide: 380, clasp: 240, lid: 340, lidMs: 700, fan: 800, fanMs: 440, fanGap: 80, ink: 1160, inkMs: 560 } as const;
+/** the times of the shutting: the ink goes, the cover swings back and slams, the clasp is done up, the book goes off the desk */
+const SHUT = { ink: 0, inkMs: 340, lid: 260, lidMs: 620, clasp: 960, slide: 1100, slideMs: 280 } as const;
+/** where in its swing the cover is over the left side of the book (and the left side may be seen under it), as a part of the swing */
+const LID_OVER = { open: 0.74, shut: 0.55 } as const;
+/** the mark on the root of the document while the desk covers the whole window: the game's picture under it is not drawn then (src/world/view.ts) */
+const HOLD_MARK = "data-scene-held";
 
 export function CastleAtlas({ scene, night, open, onOpenChange, toggle, notice, onGo, onPlace, keyLabel, onSound, closeKeys }: CastleAtlasProps) {
   const id = React.useId();
@@ -395,8 +451,31 @@ export function CastleAtlas({ scene, night, open, onOpenChange, toggle, notice, 
     }
   }
   const visible = phase !== "shut";
+  // the pages come a moment after the frame that opens the book: the cover is shut over them then, and the book and its desk are drawn in a task of their own, not in one with the map
+  const [paged, setPaged] = React.useState(phase === "open");
+  if ((phase === "open" || phase === "closing") && !paged) setPaged(true);
+  else if (phase === "shut" && paged) setPaged(false);
   React.useEffect(() => {
-    if (!visible || !LIVE()) return;
+    if (phase !== "opening" || paged) return;
+    const t = window.setTimeout(() => setPaged(true), 90);
+    return () => window.clearTimeout(t);
+  }, [phase, paged]);
+  // while the desk covers the whole window (from the end of the book's coming in to the start of its shutting) the game's picture under it is not drawn (the coordinator's word of
+  // 24.12.2026): the mark on the root of the document says so to the game's loop (src/world/view.ts). it goes as the shutting begins, so the picture is drawn again under the desk before
+  // the book leaves
+  React.useEffect(() => {
+    if (!LIVE() || (phase !== "open" && phase !== "opening")) return;
+    const root = document.documentElement;
+    const hold = () => root.setAttribute(HOLD_MARK, "");
+    const t = phase === "opening" && animated ? window.setTimeout(hold, OPEN.slide + 40) : 0;
+    if (!t) hold();
+    return () => {
+      window.clearTimeout(t);
+      root.removeAttribute(HOLD_MARK);
+    };
+  }, [phase, animated]);
+  React.useEffect(() => {
+    if (!visible || !paged || !LIVE()) return;
     const next = all.find((s) => s !== shown && !ready.includes(s));
     if (!next) return;
     const idle = (go: () => void): (() => void) => {
@@ -408,11 +487,11 @@ export function CastleAtlas({ scene, night, open, onOpenChange, toggle, notice, 
       return () => clearTimeout(t);
     };
     return idle(() => setReady((was) => (was.includes(next) ? was : [...was, next])));
-  }, [visible, shown, ready, all]);
+  }, [visible, paged, shown, ready, all]);
   // the spreads mounted, as text: a new array of the same spreads builds nothing again
   const mounted = all.filter((s) => s === shown || ready.includes(s)).join(",");
   const spreads = React.useMemo(() => {
-    if (!visible) return [];
+    if (!visible || !paged) return [];
     const said = JSON.stringify(scene);
     const page = (kind: AtlasKind, W: number, H: number, make: () => AtlasPage) => ({ kind, W, H, page: memo(PAGES, `${night ? "night" : "day"}|${phone}|${kind}|${W}x${H}|w${woodVersion()}|${said}`, make) });
     return (mounted.split(",") as Spread[]).map((s) => {
@@ -424,11 +503,13 @@ export function CastleAtlas({ scene, night, open, onOpenChange, toggle, notice, 
       if (s === "world") return { spread: s, pages: [page("world", SPREAD.W * 2, SPREAD.H, () => look.worldPage(SPREAD.W * 2, SPREAD.H, scene))] };
       return { spread: s, pages: [page("village", SPREAD.W, SPREAD.H, () => look.villagePage(SPREAD.W, SPREAD.H, scene)), page("castle", SPREAD.W, SPREAD.H, () => look.castlePage(SPREAD.W, SPREAD.H, scene))] };
     });
-  }, [visible, phone, AW, AH, mounted, look, scene, night]);
+  }, [visible, paged, phone, AW, AH, mounted, look, scene, night]);
 
   const pagesRef = React.useRef<HTMLDivElement>(null);
   const bookRef = React.useRef<HTMLDivElement>(null);
   const lidRef = React.useRef<HTMLDivElement>(null);
+  const stageRef = React.useRef<HTMLDivElement>(null);
+  const inkRef = React.useRef<HTMLDivElement>(null);
   /** a leaf is moving (by the book or under a hand): nothing else turns till it lies down */
   const busy = React.useRef(false);
   const sound = React.useRef(onSound);
@@ -443,67 +524,172 @@ export function CastleAtlas({ scene, night, open, onOpenChange, toggle, notice, 
     else if (phase !== "closing") onOpenChange(false);
   };
 
-  // the cover opens (its leather lifts at the spine and falls over to the left, carrying the left page on its back) and shuts the same way back; the closed book then goes
+  /*
+   * the opening: the shut book comes onto the desk with a little weight, its clasp is undone with a click and the strap falls aside, the cover swings over past its place and settles
+   * back with a soft bump, three leaves fan after it, and the map is inked onto the pages from left to right with a glowing edge and a chime. the shutting: the ink goes, the cover swings
+   * back faster and faster and slams (the book gives a little, a puff of dust, a thud), the clasp is done up, and the book goes off the desk. a press or a key during the opening shows
+   * the open book at once. on a wide screen the shut book is the right half of the open one; on a phone the cover is the whole book and turns only partly, fading.
+   */
   React.useLayoutEffect(() => {
     if (phase !== "opening" && phase !== "closing") return;
     const lid = lidRef.current,
       book = bookRef.current,
-      pages = pagesRef.current;
-    if (!lid || !book || !pages || typeof lid.animate !== "function") {
+      stage = stageRef.current,
+      ink = inkRef.current;
+    if (!lid || !book || !stage || typeof lid.animate !== "function") {
       setPhase(phase === "opening" ? "open" : "shut");
       return;
     }
     const opening = phase === "opening";
-    sound.current?.(opening ? "open" : "close");
-    // on a wide screen the back of the cover carries the left page of the spread shown
-    const back = lid.querySelector<HTMLElement>('[data-part="lid-back"]');
-    if (back && !phone) {
-      const src = pages.querySelector<HTMLElement>(`[data-spread="${shown}"]`);
-      back.replaceChildren();
-      if (src) {
-        const copy = src.cloneNode(true) as HTMLElement;
-        copy.removeAttribute("data-asleep");
-        copy.removeAttribute("inert");
-        copy.setAttribute("aria-hidden", "true");
-        back.appendChild(copy);
-      }
+    const anims: Animation[] = [];
+    const timers: number[] = [];
+    const at = (ms: number, go: () => void) => timers.push(window.setTimeout(go, ms));
+    const play = (el: Element | null, frames: Keyframe[], o: KeyframeAnimationOptions): Animation | null => {
+      if (!el) return null;
+      const a = el.animate(frames, { fill: "both", ...o });
+      anims.push(a);
+      return a;
+    };
+    const say = (what: AtlasSound) => sound.current?.(what);
+    const clasp = lid.querySelector('[data-part="clasp"]'),
+      strap = book.querySelector('[data-part="strap"]'),
+      leaves = [...book.querySelectorAll('[data-part="fan"]')],
+      // the faces of the cover fade, not the cover: a cover made see-through would be drawn flat, both its faces seen at once
+      faces = [...lid.querySelectorAll('[data-part="lid-front"], [data-part="lid-back"]')];
+    // the ink: a sheet of blank page with a soft glowing edge, drawn off the pages to the right (and back over them to shut)
+    const inkOff = "translateX(77%)",
+      inkOn = "translateX(-23%)";
+    let last: Animation | null;
+    if (opening) {
+      // only moved, never turned or scaled: the labels of the map are laid out while it comes, by the frame of the page on the screen, and a turned frame takes the slow way
+      play(stage, [{ transform: "translateY(72px)", opacity: 0 }, { transform: "translateY(-5px)", opacity: 1, offset: 0.72 }, { transform: "none", opacity: 1 }], {
+        duration: OPEN.slide,
+        easing: "cubic-bezier(0.2, 0.8, 0.3, 1)",
+      });
+      play(clasp, [{ transform: "none", opacity: 1 }, { transform: "translateX(-4px) rotate(-6deg)", opacity: 1, offset: 0.3 }, { transform: "translateX(46px) rotate(24deg)", opacity: 0 }], {
+        duration: 260,
+        delay: OPEN.clasp,
+        easing: "cubic-bezier(0.5, 0, 0.8, 0.6)",
+      });
+      at(OPEN.clasp + 70, () => say("clasp"));
+      play(strap, [{ opacity: 0, transform: "rotate(-48deg)" }, { opacity: 1, transform: "rotate(16deg)", offset: 0.55 }, { opacity: 1, transform: "rotate(4deg)", offset: 0.8 }, { opacity: 1, transform: "rotate(8deg)" }], {
+        duration: 520,
+        delay: OPEN.clasp + 160,
+        easing: "ease-out",
+      });
+      const over = phone
+        ? [{ transform: "rotateY(0deg)" }, { transform: "rotateY(-60deg)", offset: 0.55 }, { transform: "rotateY(-108deg)" }]
+        : [
+            { transform: "rotateY(0deg)", easing: "cubic-bezier(0.45, 0.05, 0.55, 0.95)" },
+            { transform: "rotateY(-186deg)", offset: 0.74, easing: "ease-out" },
+            { transform: "rotateY(-177deg)", offset: 0.88, easing: "ease-in-out" },
+            { transform: "rotateY(-180deg)" },
+          ];
+      play(lid, over, { duration: OPEN.lidMs, delay: OPEN.lid });
+      // a phone's cover turns only partly and fades as it goes
+      if (phone) for (const f of faces) play(f, [{ opacity: 1 }, { opacity: 1, offset: 0.55 }, { opacity: 0 }], { duration: OPEN.lidMs, delay: OPEN.lid });
+      at(OPEN.lid, () => say("open"));
+      // the cover lies over the left side: what is under it may be there now
+      at(OPEN.lid + OPEN.lidMs * LID_OVER.open, () => {
+        book.setAttribute("data-lid-over", "");
+        if (!phone) say("land");
+      });
+      // the leaves fan over after it; once the first lies on the inside of the cover, the cover is not seen any more
+      leaves.forEach((el, i) =>
+        play(el, [{ transform: "rotateY(0deg)", opacity: 1 }, { transform: "rotateY(-174deg)", opacity: 1, offset: 0.82 }, { transform: "rotateY(-180deg)", opacity: 0 }], {
+          duration: OPEN.fanMs,
+          delay: OPEN.fan + i * OPEN.fanGap,
+          easing: "cubic-bezier(0.4, 0, 0.3, 1)",
+        }),
+      );
+      if (!phone) for (const f of faces) play(f, [{ opacity: 1 }, { opacity: 0 }], { duration: 1, delay: OPEN.fan + OPEN.fanMs * 0.82 });
+      at(OPEN.fan + 40, () => say("swish"));
+      last = play(ink, [{ transform: inkOn }, { transform: inkOff }], { duration: OPEN.inkMs, delay: OPEN.ink, easing: "cubic-bezier(0.45, 0, 0.35, 1)" });
+      at(OPEN.ink + 40, () => say("reveal"));
+    } else {
+      book.setAttribute("data-lid-over", "");
+      at(SHUT.lid + SHUT.lidMs * LID_OVER.shut, () => book.removeAttribute("data-lid-over"));
+      play(ink, [{ transform: inkOff }, { transform: inkOn }], { duration: SHUT.inkMs, delay: SHUT.ink, easing: "cubic-bezier(0.5, 0, 0.6, 1)" });
+      at(SHUT.ink, () => say("swish"));
+      const back = phone
+        ? [{ transform: "rotateY(-108deg)" }, { transform: "rotateY(-50deg)", offset: 0.45 }, { transform: "rotateY(0deg)" }]
+        : [
+            { transform: "rotateY(-180deg)", easing: "cubic-bezier(0.55, 0, 0.9, 0.45)" },
+            { transform: "rotateY(0deg)", offset: 0.86, easing: "ease-out" },
+            { transform: "rotateY(-4deg)", offset: 0.93, easing: "ease-in" },
+            { transform: "rotateY(0deg)" },
+          ];
+      play(lid, back, { duration: SHUT.lidMs, delay: SHUT.lid });
+      if (phone) for (const f of faces) play(f, [{ opacity: 0 }, { opacity: 1, offset: 0.45 }, { opacity: 1 }], { duration: SHUT.lidMs, delay: SHUT.lid });
+      at(SHUT.lid, () => say("close"));
+      const slam = SHUT.lid + SHUT.lidMs * 0.86;
+      at(slam, () => {
+        say("slam");
+        book.setAttribute("data-dust", "");
+      });
+      play(stage, [{ transform: "none" }, { transform: "scale(1.012, 0.986)", offset: 0.3 }, { transform: "none" }], { duration: 220, delay: slam, easing: "ease-out", fill: "none" });
+      play(strap, [{ opacity: 1, transform: "rotate(8deg)" }, { opacity: 0, transform: "rotate(-48deg)" }], { duration: 240, delay: SHUT.clasp - 200, easing: "ease-in" });
+      play(clasp, [{ transform: "translateX(46px) rotate(24deg)", opacity: 0 }, { transform: "translateX(-3px) rotate(-4deg)", opacity: 1, offset: 0.75 }, { transform: "none", opacity: 1 }], {
+        duration: 240,
+        delay: SHUT.clasp,
+        easing: "ease-out",
+      });
+      at(SHUT.clasp + 180, () => say("clasp"));
+      last = play(stage, [{ transform: "none", opacity: 1 }, { transform: "translateY(64px) rotate(1.2deg)", opacity: 0 }], { duration: SHUT.slideMs, delay: SHUT.slide, easing: "cubic-bezier(0.5, 0, 0.9, 0.6)" });
     }
-    const shut = "rotateY(0deg)",
-      over = phone ? "rotateY(-105deg)" : "rotateY(-180deg)";
-    const frames = opening ? [{ transform: shut }, { transform: over }] : [{ transform: over }, { transform: shut }];
-    const turn = lid.animate(frames, { duration: LID_MS, delay: opening ? 160 : 0, easing: "cubic-bezier(0.42, 0.02, 0.22, 1)", fill: "both" });
-    const fade = phone ? lid.animate(opening ? [{ opacity: 1 }, { opacity: 1, offset: 0.6 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 1 }], { duration: LID_MS, delay: opening ? 160 : 0, fill: "both" }) : null;
-    const whole = book.animate(opening ? [{ opacity: 0, transform: "scale(0.94)" }, { opacity: 1, transform: "scale(1)" }] : [{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(0.94)" }], {
-      duration: 220,
-      delay: opening ? 0 : LID_MS,
-      easing: "ease-out",
-      fill: "both",
-    });
     let stopped = false;
-    const end = opening ? turn.finished : whole.finished;
-    void end.then(
-      () => {
-        if (stopped) return;
-        if (opening) setPhase("open");
-        else {
-          setPhase("shut");
-          setAtNow("world");
-          setReady([]);
-          if (told.current.open) told.current.onOpenChange(false);
-        }
-      },
-      () => undefined,
-    );
+    const finish = () => {
+      if (stopped) return;
+      stopped = true;
+      if (opening) setPhase("open");
+      else {
+        setPhase("shut");
+        setAtNow("world");
+        setReady([]);
+        if (told.current.open) told.current.onOpenChange(false);
+      }
+    };
+    void last?.finished.then(finish, () => undefined);
+    // a press or a key while the book opens: it is open at once (its sounds are not played after)
+    const hurry = (e: Event) => {
+      if (!opening || stopped) return;
+      if (e instanceof KeyboardEvent && closeKeys?.includes(e.code)) return;
+      for (const t of timers) clearTimeout(t);
+      for (const a of anims) a.finish();
+    };
+    const root = book.closest('[data-part="atlas"]');
+    root?.addEventListener("pointerdown", hurry, true);
+    window.addEventListener("keydown", hurry, true);
     return () => {
       stopped = true;
-      turn.cancel();
-      fade?.cancel();
-      whole.cancel();
-      back?.replaceChildren();
+      root?.removeEventListener("pointerdown", hurry, true);
+      window.removeEventListener("keydown", hurry, true);
+      for (const t of timers) clearTimeout(t);
+      for (const a of anims) a.cancel();
+      book.removeAttribute("data-dust");
+      book.removeAttribute("data-lid-over");
     };
-    // the phase starts it; the spread shown is read as it is then
+    // the phase starts it
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
+
+  // the desk and the book move a little with the pointer, the desk the most, so the book seems to stand over it (not while a leaf is turned, nor by a finger)
+  const deskRef = React.useRef<HTMLDivElement>(null);
+  const tiltRef = React.useRef<HTMLDivElement>(null);
+  const lean = React.useRef({ frame: 0, x: 0, y: 0 });
+  const onLean = (e: React.PointerEvent) => {
+    if (e.pointerType !== "mouse" || !animated || busy.current) return;
+    const l = lean.current;
+    l.x = (e.clientX / window.innerWidth - 0.5) * 2;
+    l.y = (e.clientY / window.innerHeight - 0.5) * 2;
+    if (l.frame) return;
+    l.frame = requestAnimationFrame(() => {
+      l.frame = 0;
+      if (deskRef.current) deskRef.current.style.transform = `translate(${(-l.x * 10).toFixed(1)}px, ${(-l.y * 7).toFixed(1)}px) scale(1.04)`;
+      if (tiltRef.current) tiltRef.current.style.transform = `translate(${(l.x * 3).toFixed(1)}px, ${(l.y * 2).toFixed(1)}px)`;
+    });
+  };
+  React.useEffect(() => () => cancelAnimationFrame(lean.current.frame), []);
 
   /** the frame of a leaf on this screen: the page that turns, its spine, its side */
   const geoOf = (forward: boolean): LeafGeo | null => {
@@ -524,7 +710,7 @@ export function CastleAtlas({ scene, night, open, onOpenChange, toggle, notice, 
   };
 
   /** takes a leaf in hand: forward (to the next spread) or back, by its lower or upper corner. null where there is no leaf that way */
-  const take = (from: Spread, forward: boolean, corner: "top" | "bottom"): { leaf: Leaf; to: Spread } | null => {
+  const take = (from: Spread, forward: boolean, corner: "top" | "bottom", byHand = false): { leaf: Leaf; to: Spread } | null => {
     const toAt = all.indexOf(from) + (forward ? 1 : -1);
     if (toAt < 0 || toAt >= all.length || !pagesRef.current) return null;
     const to = all[toAt];
@@ -558,12 +744,14 @@ export function CastleAtlas({ scene, night, open, onOpenChange, toggle, notice, 
       reverse,
     });
     pagesRef.current.setAttribute("data-turning", "");
-    sound.current?.("turn");
+    // taken by a hand the leaf is lifted with a soft rustle; turned by the book it sweeps over at once
+    sound.current?.(byHand ? "turn" : "swish");
     return { leaf, to };
   };
 
-  /** a leaf lies down: turned over, the book is open on the next spread; fallen back, as it was */
+  /** a leaf lies down: turned over, the book is open on the next spread (with the soft slap of the leaf); fallen back, as it was */
   const lay = (leaf: Leaf, to: Spread, done: boolean) => {
+    if (done) sound.current?.("land");
     if (done) flushSync(() => setAt(to));
     leaf.dispose();
     pagesRef.current?.removeAttribute("data-turning");
@@ -661,7 +849,7 @@ export function CastleAtlas({ scene, night, open, onOpenChange, toggle, notice, 
       if (!animated) return;
       const forward = h.zone ? h.zone === "next" : dx < 0;
       busy.current = true;
-      const got = take(shown, forward, h.corner);
+      const got = take(shown, forward, h.corner, true);
       if (!got) {
         busy.current = false;
         hand.current = null;
@@ -669,6 +857,7 @@ export function CastleAtlas({ scene, night, open, onOpenChange, toggle, notice, 
       }
       h.leaf = got.leaf;
       h.to = got.to;
+      got.leaf.air(true);
       h.start = { ...got.leaf.P };
       h.s = phone ? 1 : forward ? 1 : -1;
       // a corner follows the finger; a swipe in the middle of the page turns the leaf faster than the finger goes
@@ -702,6 +891,8 @@ export function CastleAtlas({ scene, night, open, onOpenChange, toggle, notice, 
     // how fast the corner went at the end: none if the hand stood still a moment before letting go
     const vx = last && first && last[0] > first[0] && e.timeStamp - last[0] < 90 ? (last[1] - first[1]) / (last[0] - first[0]) : 0;
     const { done, settled } = leaf.release(e.type === "pointerup" ? vx : 0);
+    // flung over: the leaf sweeps through the air
+    if (done && Math.abs(vx) > 0.6) sound.current?.("swish");
     void settled.then(() => {
       lay(leaf, to, done);
       busy.current = false;
@@ -717,14 +908,17 @@ export function CastleAtlas({ scene, night, open, onOpenChange, toggle, notice, 
         touch.current = e.pointerType !== "mouse";
       },
       onPointerEnter: (e) => {
-        if (e.pointerType === "mouse") setArmed(key);
+        if (e.pointerType !== "mouse") return;
+        if (armed !== key) sound.current?.("beacon");
+        setArmed(key);
       },
       onFocus: () => setArmed(key),
       onClick: (e) => {
         e.stopPropagation();
-        // by a finger: the first touch shows where it goes, the second goes
+        // by a finger: the first touch shows where it goes (with a soft chime), the second goes
         if (touch.current && armed !== key) {
           touch.current = false;
+          sound.current?.("beacon");
           setArmed(key);
           return;
         }
@@ -736,6 +930,7 @@ export function CastleAtlas({ scene, night, open, onOpenChange, toggle, notice, 
   };
 
   const B = look.book;
+  const craft = useCraft(B);
   const G = phone ? BOOK.phone : BOOK.wide;
   // the edges of the leaves: thicker on the side where more leaves lie
   const left = all.length > 1 ? index / (all.length - 1) : 0;
@@ -759,7 +954,31 @@ export function CastleAtlas({ scene, night, open, onOpenChange, toggle, notice, 
     "--gutter": B.gutter,
     "--tab-text": B.tabText,
     "--shadow": B.shadow,
+    "--page": B.page,
+    "--ink-glow": B.inkGlow,
+    "--brass": B.brass,
+    "--brass-light": B.brassLight,
+    "--brass-dark": B.brassDark,
+    "--ribbon": B.ribbon,
+    "--ribbon-dark": B.ribbonDark,
+    "--band-a": B.headband[0],
+    "--band-b": B.headband[1],
+    "--light": B.light,
+    "--mote": B.mote,
+    "--glint": B.glint,
+    "--smoke": B.smoke,
+    "--flag": B.flag,
+    "--wood": B.wood,
+    "--wood-dark": B.woodDark,
+    "--leather-tex": craft ? `url(${craft.leather})` : "none",
+    "--paper-tex": craft ? `url(${craft.paper})` : "none",
+    "--marble-tex": craft ? `url(${craft.marble})` : "none",
+    "--wood-tex": craft ? `url(${craft.wood})` : "none",
   } as React.CSSProperties;
+  // the cover, shut: on a wide screen the right half of the book, on a phone all of it; its spine is the strip at its left edge
+  const lidW = phone ? AW + 2 * (G.pad + G.edge) : AW / 2 + G.pad + G.edge,
+    lidH = AH + 2 * (G.pad + G.edge);
+  const moving = phase === "opening" || phase === "closing";
 
   return (
     <div data-slot="castle-atlas" data-open={open ? "true" : "false"} data-look={night ? "night" : "day"}>
@@ -781,10 +1000,27 @@ export function CastleAtlas({ scene, night, open, onOpenChange, toggle, notice, 
                 data-phone={phone ? "" : undefined}
                 role="dialog"
                 aria-label={w.title}
+                onPointerMove={onLean}
+                style={bookStyle}
               >
-                <div data-part="veil" onClick={shut} />
-                <div ref={bookRef} data-part="book" data-spread-at={shown} style={bookStyle}>
-                  <div data-part="cover" />
+                <Desk ref={deskRef} night={night} onClick={shut} />
+                <div ref={stageRef} data-part="stage">
+                <div ref={tiltRef} data-part="tilt">
+                <div ref={bookRef} data-part="book" data-spread-at={shown}>
+                  <div data-part="cover">
+                    <Brass B={B} at="top-left" />
+                    <Brass B={B} at="top-right" />
+                    <Brass B={B} at="bottom-left" />
+                    <Brass B={B} at="bottom-right" />
+                  </div>
+                  {phone ? null : (
+                    <>
+                      <div data-part="headband" data-at="top" aria-hidden="true" />
+                      <div data-part="headband" data-at="bottom" aria-hidden="true" />
+                      <Ribbon />
+                      <Clasp B={B} part="strap" />
+                    </>
+                  )}
                   <div data-part="edges" data-side="left" />
                   <div data-part="edges" data-side="right" />
                   <nav data-part="tabs" aria-label={w.title}>
@@ -801,8 +1037,12 @@ export function CastleAtlas({ scene, night, open, onOpenChange, toggle, notice, 
                           data-here={here ? "" : undefined}
                           aria-current={here ? "page" : undefined}
                           style={{ "--tab": B.tabs[s], "--tab-at": i } as React.CSSProperties}
-                          onClick={() => void goTo(sp)}
+                          onClick={() => {
+                            if (!here) sound.current?.("tab");
+                            void goTo(sp);
+                          }}
                         >
+                          <TabIcon s={s} />
                           <span>{tabName[s]}</span>
                         </button>
                       );
@@ -842,13 +1082,29 @@ export function CastleAtlas({ scene, night, open, onOpenChange, toggle, notice, 
                     {phone ? null : <div data-part="gutter" aria-hidden="true" />}
                     {index > 0 ? <div data-part="grip" data-side="prev" aria-hidden="true" /> : null}
                     {index < all.length - 1 ? <div data-part="grip" data-side="next" aria-hidden="true" /> : null}
+                    {moving ? (
+                      <div ref={inkRef} data-part="ink" aria-hidden="true">
+                        <div data-part="ink-edge" />
+                      </div>
+                    ) : null}
                   </div>
-                  {phase === "opening" || phase === "closing" ? (
+                  {phase === "opening" ? [0, 1, 2].map((i) => <div key={i} data-part="fan" data-at={i} aria-hidden="true" />) : null}
+                  {moving ? (
                     <div ref={lidRef} data-part="lid" aria-hidden="true">
-                      <Lid title={w.title} />
-                      <div data-part="lid-back" />
+                      <LidFront B={B} w={lidW} h={lidH} title={w.title} spine={phone ? 14 : 22} />
+                      <Clasp B={B} part="clasp" />
+                      <LidBack />
                     </div>
                   ) : null}
+                  {phase === "closing" ? (
+                    <div data-part="dust" aria-hidden="true">
+                      {Array.from({ length: 14 }, (_, i) => (
+                        <span key={i} style={{ "--i": i } as React.CSSProperties} />
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
+                </div>
                 </div>
                 <button type="button" data-part="close" aria-label={w.close} autoFocus onClick={shut}>
                   <svg viewBox="0 0 24 24" aria-hidden="true">

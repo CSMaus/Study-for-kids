@@ -7,7 +7,8 @@ import { lineText } from "@/explain/texts";
 import { useGameLook } from "@/lib/gameTheme";
 import { ErrorNotice, NotFoundNotice } from "@/components/Notices";
 import { PageTurnHint } from "@/components/TurnHint";
-import { useMotionAttribute } from "@/lib/motion";
+import { useMotionAttribute, useReducedMotion } from "@/lib/motion";
+import { leaveByCubes } from "@/lib/travelPages";
 import { takeBack } from "@/lib/walkReturn";
 
 export const Route = createRootRoute({
@@ -29,9 +30,13 @@ function Shell() {
   const inGame = useRouterState({ select: (s) => ["/", "/castle"].includes(s.location.pathname.replace(/(.)\/$/, "$1")) });
   // a page the game opens: the sandbox, a training, a house
   const opened = useRouterState({ select: (s) => /^\/(sandbox|topics\/)/.test(s.location.pathname) });
+  const still = useReducedMotion();
   const leave = () => {
     const back = takeBack();
-    void navigate({ to: "/", search: back ? { back } : {} });
+    const go = () => void navigate({ to: "/", search: back ? { back } : {} });
+    // back into the walk or the view from above: the page's picture falls apart into cubes and the game's is put together (world/travel/handoff.ts)
+    if (opened && back) leaveByCubes({ to: back === "walk" ? "walk" : "new", tint: back === "walk" ? "wood" : "moon", way: `page:back:${back}`, still }, go);
+    else go();
   };
   // Escape on a page the game opened does what the round button does, as Escape opens the pause in the game: unless it closes something of the page first (the hint of the camera, a dialogue)
   useEffect(() => {

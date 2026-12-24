@@ -21,16 +21,16 @@ export function build(b: Builder): void {
   buildSet(b);
   buildFinds(b);
 
-  /* ---------- the lights of the room: two at the braziers and one over the throne at once, one over each chandelier with the set ---------- */
+  /* ---------- the lights of the room: two at the braziers at once, one over each chandelier with the set (four a place at most: src/castle/q1-lights.test.ts) ----------
+     (the weak light over the throne, a fifth, is gone: the braziers beside the throne reach a little further and shine a little more in its stead) */
   const lamp = (layer: Layer, x: number, y: number, z: number, color: number, reach: number, weight: number) => {
     b.into(layer).as("lights");
     b.light(x, y, z, color, reach, weight);
   };
-  lamp("always", b.X(16.4), 2.8, b.Z(7.2), C.LAMP_BRAZIER, 13, 0.55);
-  lamp("always", b.X(22.6), 2.8, b.Z(7.2), C.LAMP_BRAZIER, 13, 0.55);
+  lamp("always", b.X(16.4), 2.8, b.Z(7.2), C.LAMP_BRAZIER, 15, 0.65);
+  lamp("always", b.X(22.6), 2.8, b.Z(7.2), C.LAMP_BRAZIER, 15, 0.65);
   lamp("set", 0, 8.6, b.Z(14), C.LAMP_CHANDELIER, 26, 1);
   lamp("set", 0, 8.6, b.Z(22.5), C.LAMP_CHANDELIER, 26, 1);
-  lamp("always", 0, 7, b.Z(7), C.LAMP_THRONE, 18, 0.25);
 }
 
 /** the finds: a white rabbit on a pedestal in the west hall, a cluster of crystals on a pedestal in the east hall */

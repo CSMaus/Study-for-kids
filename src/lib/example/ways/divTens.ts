@@ -17,7 +17,8 @@ const MATS_ROW = 3;
  * the ones stand as a wall three across to the right of the bars, at the front (they stood inside the lying bars, and in rows one behind another their numbers lay on each other,
  * 72 : 3, 23.12.2026)
  */
-const BAR_DEEP = 1.9;
+// 2.4: at 1.9 the numbers, never smaller than 19 px on the screen (guest.ts), still lay on each other when the camera stood far (24.12.2026)
+const BAR_DEEP = 2.4;
 const ONES_ACROSS = 3;
 const ONES_LEFT = TEN + 0.5;
 const MAT_PAD = 0.7;
@@ -92,7 +93,9 @@ export const way: Way = {
     let n = 0;
     for (let round = 0; round < qt; round++) {
       for (let k = 0; k < b; k++) {
-        const bar = bars.pop() as Thing;
+        // from the back of the pile: the bar that is left stays at its front, by the ones and the mats (taken from the front, the last bar of 72 : 3 waited eleven blocks behind
+        // them, 24.12.2026)
+        const bar = bars.shift() as Thing;
         const [x, z] = inMat(k);
         given.push({ ...bar, at: barAt(x, z, round), order: n++, group: k, num: undefined });
       }

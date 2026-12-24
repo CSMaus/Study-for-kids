@@ -15,12 +15,22 @@ const CRATE_GAP = 1;
 const CRATE_HIGH = 0.2;
 const PILE_ROW = 10;
 const PILE_GAP = 2.5;
+/**
+ * the rows of the pile and of a crate stand this much further apart than things side by side: a row right behind another had its numbers under the numbers of the row in front,
+ * as the camera looks from above and in front (81 : 9 and 12 : 3, 24.12.2026)
+ */
+const ROW_DEEP = 1.9;
 
 export function crateSteps(ex: Example, things: Things, key: string): Step[] {
   const [a, b] = ex.terms;
   const { value: q, rest: r } = answerOf(ex);
   const look = foodLook(things);
-  const dz = spacing(look)[1];
+  const dz = spacing(look)[1] * ROW_DEEP;
+  /** groupSpot with the rows ROW_DEEP apart */
+  const spot = (i: number, x0: number, z0: number, perRow: number): Vec3 => {
+    const [x, y] = groupSpot(i, look, x0, z0, perRow);
+    return [x, y, z0 + Math.floor(i / perRow) * dz];
+  };
   const inner = [groupWidth(b, look, IN_CRATE_ROW), Math.ceil(b / IN_CRATE_ROW) * dz];
   const crateW = inner[0] + CRATE_PAD;
   const crateD = inner[1] + CRATE_PAD;
@@ -34,14 +44,14 @@ export function crateSteps(ex: Example, things: Things, key: string): Step[] {
   /** the place of the i-th thing in crate k: on its floor */
   const inCrate = (k: number, i: number): Vec3 => {
     const [x, z] = crateAt(k);
-    const [gx, gy, gz] = groupSpot(i, look, x - inner[0] / 2 + 0.5, z - inner[1] / 2 + dz / 2, IN_CRATE_ROW);
+    const [gx, gy, gz] = spot(i, x - inner[0] / 2 + 0.5, z - inner[1] / 2 + dz / 2, IN_CRATE_ROW);
     return [gx, gy + CRATE_HIGH, gz];
   };
   const pileX = -groupWidth(a, look, PILE_ROW) / 2 + 0.5;
   const pileZ = -PILE_GAP - (Math.ceil(a / PILE_ROW) - 1) * dz;
   /** the numbers are only on the crate filled last and what is in it */
   const quiet = (list: readonly Thing[], k: number) => list.map((t) => (t.group !== undefined && t.group < k ? plain([t])[0] : t));
-  let shown: Thing[] = Array.from({ length: a }, (_, i) => thing(`p${i}`, look, "b", groupSpot(i, look, pileX, pileZ, PILE_ROW)));
+  let shown: Thing[] = Array.from({ length: a }, (_, i) => thing(`p${i}`, look, "b", spot(i, pileX, pileZ, PILE_ROW)));
   const steps: Step[] = [{ things: shown, say: { key: `${key}.pile`, params: { a, b } } }];
   const crates: Thing[] = [];
   for (let k = 0; k < q; k++) {

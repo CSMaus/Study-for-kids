@@ -48,6 +48,8 @@ import { offerOf, type Offer } from "@/lib/castleTasks";
 import { castleNewer } from "@/lib/castle";
 import { lineText } from "@/explain/texts";
 import { useReducedMotion } from "@/lib/motion";
+import { leaveByCubes } from "@/lib/travelPages";
+import { batonWaiting } from "@/world/travel/handoff";
 import { whenIdle } from "@/lib/idle";
 import { walkVillage } from "@/lib/sandboxYard";
 
@@ -296,6 +298,16 @@ export function Castle() {
       setArrival((n) => n + 1);
     }
   }
+  // while the place falls apart into cubes and the next is put together, the buttons over the picture step away (the walk says so on the bus)
+  const [travelling, setTravelling] = useState(false);
+  useEffect(
+    () =>
+      bus.on("travel", (e) => {
+        if (e.what === "away") setTravelling(true);
+        if (e.what === "back") setTravelling(false);
+      }),
+    [bus],
+  );
   // the place the walk begins in is on the screen: the game is told (the loading screen goes), and whoever listens is told the place; a door gone through after that is said as a door
   const arrived = useRef(false);
   const onReady = useCallback(() => {
@@ -328,7 +340,8 @@ export function Castle() {
       arrived.current = false;
       setStart({ place: room, by: doorInto(room) });
       setArrival((n) => n + 1);
-      press({ type: "travel" });
+      // the walk covers the way there itself: the place falls apart into cubes and the room is put together (world/travel/)
+      press({ type: "travel", cubes: true });
     },
     [press],
   );
@@ -339,7 +352,7 @@ export function Castle() {
       arrived.current = false;
       setStart({ place: "world", by: "village", at: { x, z, floor: 0, yaw, pitch: 0, free } });
       setArrival((n) => n + 1);
-      press({ type: "travel" });
+      press({ type: "travel", cubes: true });
     },
     [press],
   );
@@ -366,21 +379,31 @@ export function Castle() {
       const sign = to?.kind === "sandbox" ? signsOf(progress).find((s) => s.kind === "sandbox") : undefined;
       const page = sign ? pageOf(sign) : null;
       if (page) {
-        leaveGame("walk");
-        void navigate(page);
+        // the atlas is shut first, so the walk is seen and falls apart into cubes; the sandbox's own picture is put together (world/travel/handoff.ts)
+        press({ type: "resume" });
+        leaveByCubes({ to: "new", tint: "wood", way: "page:atlas:sandbox", still, say: (e) => bus.emit(e), by: "walk" }, () => {
+          press({ type: "pause" });
+          leaveGame("walk");
+          void navigate(page);
+        });
       }
     },
-    [progress, walkTo, navigate],
+    [progress, walkTo, navigate, press, still, bus],
   );
   // development only: the scripts that check the signs put the hero at a point of the world; a built page has no such hook
   useEffect(() => {
     if (!dev) return;
-    const hook = window as unknown as { __walkTo?: unknown };
+    const hook = window as unknown as { __walkTo?: unknown; __goPlace?: unknown; __goRoom?: unknown };
     hook.__walkTo = walkTo;
+    // the check of the passage of cubes presses a place of the atlas and a room of its plan the way the atlas does
+    hook.__goPlace = goPlace;
+    hook.__goRoom = goTo;
     return () => {
       delete hook.__walkTo;
+      delete hook.__goPlace;
+      delete hook.__goRoom;
     };
-  }, [dev, walkTo]);
+  }, [dev, walkTo, goPlace, goTo]);
   // in the view of the castle a room pressed on the plan is chosen: from outside its part of the castle glows for a moment (the camera turns only when the part is out of sight), and from
   // inside the view goes to that room
   const choose = useCallback((what: Chosen) => setChosen((was) => ({ what, at: (was?.at ?? 0) + 1 })), []);
@@ -425,7 +448,8 @@ export function Castle() {
   const hasSave = castle.hasSave;
   useEffect(() => {
     if (!backTo || !atStart) return;
-    if (backTo === "walk" && hasSave) press({ type: "play" });
+    // a page that went back by a passage of cubes (its picture is in blocks, handed to the walk) brings the walk with no loading screen
+    if (backTo === "walk" && hasSave) press({ type: "play", cubes: batonWaiting("walk") });
     else if (backTo === "above") press({ type: "overview", owner: false });
     void navigate({ search: (() => ({})) as never, replace: true });
   }, [backTo, atStart, hasSave, press, navigate]);
@@ -433,7 +457,7 @@ export function Castle() {
   if (fillsWindow(game)) {
     return (
       <GameContext.Provider value={castle.hold}>
-        <GameScreen state={nameOf(game)} icons={icons} buttons={buttons} data-locked={castle.locked ? "" : undefined}>
+        <GameScreen state={nameOf(game)} icons={icons} buttons={buttons} data-locked={castle.locked ? "" : undefined} data-travel={travelling ? "" : undefined}>
           <StageTitle>{t("nav.castle")}</StageTitle>
           {walking ? (
             <WorldFrame>
@@ -510,7 +534,10 @@ export function Castle() {
             onBack={() => press({ type: "back" })}
             onSide={onSide}
             onRoom={setInside}
-            onPlay={() => press({ type: "play" })}
+            onPlay={() =>
+              // the view from above falls apart into cubes and the walk is put together from them (world/travel/handoff.ts); with no blocks handed over, the loading screen as before
+              leaveByCubes({ to: "walk", tint: "wood", way: "page:above:walk", still, say: (e) => bus.emit(e), by: "other" }, () => press({ type: "play", cubes: batonWaiting("walk") }))
+            }
             onChild={() => press({ type: "owner", on: false })}
           />
         }

@@ -86,6 +86,28 @@ const SIGN_DROP = 5;
 const SIGN_SIZE = LABEL_SIZE;
 const SIGN_LIFT = LABEL_LIFT;
 const SIGN_ORDER = 9;
+/**
+ * a number is never smaller on the screen than this, its circle top to bottom, in pixels of the page: a scene that is wide stands far from the camera, and on a phone held across
+ * its numbers were 10 to 16 px (99 + 99, 9 + 4; the owner wants 18 px at the least, 24.12.2026). the sign grows, at most SIGN_GROW_MOST times, as the camera sees it
+ */
+const SIGN_LEAST_PX = 19;
+const SIGN_GROW_MOST = 2.2;
+const signView = new THREE.Vector3();
+/** before a sign is drawn: how large it would stand on the screen, and how much it grows to stand SIGN_LEAST_PX; the next frame's scale keeps the growth (userData.grow) */
+function growSign(this: THREE.Sprite, renderer: THREE.WebGLRenderer, _scene: THREE.Scene, camera: THREE.Camera) {
+  if (!(camera instanceof THREE.PerspectiveCamera)) return;
+  signView.setFromMatrixPosition(this.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+  const depth = -signView.z;
+  const high = renderer.domElement.clientHeight;
+  if (depth <= 0 || high <= 0) return;
+  const was = (this.userData.grow as number | undefined) ?? 1;
+  const px = ((SIGN_SIZE * SIGN_RADIUS * 2) / SIGN_CANVAS) * (high / (2 * depth * Math.tan((camera.fov * Math.PI) / 360)));
+  const grow = Math.min(SIGN_GROW_MOST, Math.max(1, SIGN_LEAST_PX / px));
+  if (Math.abs(grow - was) < 1e-3) return;
+  this.userData.grow = grow;
+  this.scale.multiplyScalar(grow / was);
+  this.updateMatrixWorld();
+}
 const GONE = 0.0001;
 /** the bed of sand under the example: how thick it is over the ground (thinner than a tile of a number line, so nothing sinks into it that is seen) */
 const PLATFORM_HIGH = 0.04;
@@ -431,7 +453,7 @@ export function createExampleStage(): ExampleStage {
           else if (onTopCell(b.thing) && Math.abs(spin) < 1e-3) b.label.position.set(at[0], at[1] + (sizeOf(b.thing)[1] / 2 - 0.5) * Math.max(scale, 0), at[2] + (sizeOf(b.thing)[2] / 2) * Math.max(scale, 0) + FACE_OUT);
           else b.label.position.set(at[0], at[1] + half * Math.max(scale, 0) + SIGN_LIFT, at[2]);
           b.label.visible = scale > GONE && (b.popStart === null || now >= b.popStart);
-          b.label.scale.setScalar(SIGN_SIZE * Math.min(1, Math.max(scale, 0)));
+          b.label.scale.setScalar(SIGN_SIZE * Math.min(1, Math.max(scale, 0)) * ((b.label.userData.grow as number | undefined) ?? 1));
         }
       });
       pool.mesh.instanceMatrix.needsUpdate = true;
@@ -461,6 +483,7 @@ export function createExampleStage(): ExampleStage {
       if (b.thing.num !== undefined) {
         const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTexture(b.thing.num, b.thing.answer === true && b.thing.look !== "tile"), depthTest: false, transparent: true, fog: false }));
         sprite.renderOrder = SIGN_ORDER;
+        sprite.onBeforeRender = growSign;
         sprite.visible = false;
         signs.add(sprite);
         b.label = sprite;

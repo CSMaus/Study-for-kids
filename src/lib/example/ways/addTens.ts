@@ -9,7 +9,8 @@ import type { Head, Step, Way } from "../steps";
  * tens and ones: 38 + 27. the bars go to the bars (3 + 2 = 5 tens), the cubes to the cubes (8 + 7 = 15). ten cubes gather and click into a bar: 6 tens and 5, 65. ten bars click
  * into a plate the same way, when there are ten of them. the numbers stand one behind another, and come together in the middle
  */
-const ROW_GAP = 7;
+/** two numbers one behind another this far apart: at 7 the ones that wait stood six blocks from the bars come together (99 + 99, 24.12.2026) */
+const ROW_GAP = 4.5;
 const SIDE_GAP = 1.6;
 const ROW_MOST = 22;
 const TONES: readonly Tone[] = ["a", "b", "c", "take"];

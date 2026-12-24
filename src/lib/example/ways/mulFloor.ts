@@ -20,6 +20,6 @@ export const way: Way = {
       const [x, , z] = floorCell(i, b, a, 0, 0);
       return [x, standing("tile"), z];
     };
-    return rowSteps("f", { rows: a, across: b, look: "tile", place, value: 1 }, { first: { key: "mulFloor.row", params: { b } }, rows: { key: "mulFloor.rows", params: { a, b } }, end: { key: "mulFloor.end", params: { a, b, c } } });
+    return rowSteps("f", { rows: a, across: b, look: "tile", place, value: 1, snake: true }, { first: { key: "mulFloor.row", params: { b } }, rows: { key: "mulFloor.rows", params: { a, b } }, end: { key: "mulFloor.end", params: { a, b, c } } });
   },
 };

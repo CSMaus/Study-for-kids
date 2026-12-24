@@ -1,42 +1,50 @@
-import { pickTree, around, f, icon, makeText, place, rng, silhouette, spriteInto, type Box, type Pt, type Tree } from "./core";
+import { pickTree, around, esc, f, makeText, place, rng, silhouette, spriteInto, type Box, type Cand, type Pt } from "./core";
+import { depths, landMade, landVersion, wantLand, type LandSpec } from "./land";
 import type { EntityPaint } from "./palette";
-import { bridgeArt, houseArt, plotArt, treeArt } from "./shared";
+import { mix } from "./pix";
+import { roughWidth } from "./shared";
+import { bridgeSvg, campSvg, castleSvg, chimneyOf, houseSvg, plotSketch, sandSvg, treeSvg } from "./sketch";
 import type { AtlasBeacon, AtlasFog, AtlasHot, AtlasRect, AtlasScene as Scene, AtlasWorld } from "./types";
 
 type AtlasScene = Scene & { world: AtlasWorld };
 
 /**
  * the map of the whole world fitted into a box of a page (in points of the page): its markup, its place and scale, what is pressed on it (the castle, the village), the hero and the
- * beacons. the page round it (the paper, the title, the tabs) is the look's own. a scene without the world draws nothing
+ * beacons, what moves on it (smoke, flags) and what stands over its fog (the sea serpent, the whale, "here be dragons"). the page round it (the paper, the title, the tabs) is the look's own.
+ * a scene without the world draws nothing
  */
-export function worldPageOf(E: EntityPaint, scene: Scene, box: Box): { art: string; map: M; hot: AtlasHot[]; hero: Pt | null; beacons: AtlasBeacon[]; fog?: AtlasFog } {
+export function worldPageOf(
+  E: EntityPaint,
+  scene: Scene,
+  box: Box,
+): { art: string; map: M; hot: AtlasHot[]; hero: Pt | null; beacons: AtlasBeacon[]; fog?: AtlasFog; live?: { smoke: Pt[]; flags: Pt[] }; over?: string } {
   if (!scene.world) return { art: "", map: { x: 0, y: 0, k: 1 }, hot: [], hero: null, beacons: [] };
   const s = widened(scene as AtlasScene, (box.x1 - box.x0) / (box.y1 - box.y0));
   const F = s.world.frame;
   const k = Math.min((box.x1 - box.x0) / (F.x1 - F.x0), (box.y1 - box.y0) / (F.z1 - F.z0));
   const map = { x: (box.x0 + box.x1) / 2 - ((F.x0 + F.x1) / 2) * k, y: (box.y0 + box.y1) / 2 - ((F.z0 + F.z1) / 2) * k, k };
-  const art = `<g class="map" transform="translate(${f(map.x)} ${f(map.y)}) scale(${f(k)})">${worldArt(E, s, 1.2 / k)}</g>
-    <rect data-ob="stroke" x="${f(map.x + F.x0 * k)}" y="${f(map.y + F.z0 * k)}" width="${f((F.x1 - F.x0) * k)}" height="${f((F.z1 - F.z0) * k)}" fill="none" stroke="${E.ink}" stroke-width="1"/>`;
-  const toPage = (q: AtlasRect): Box => ({ x0: f(map.x + q.x0 * k), x1: f(map.x + q.x1 * k), y0: f(map.y + q.z0 * k), y1: f(map.y + q.z1 * k) });
   // with no word of what is explored, the world's own frame is, with room at its sides for the names that stand out past it (the camp's)
   const W0 = scene.world.frame,
     side = (W0.x1 - W0.x0) * OPEN_SIDE;
   const explored = scene.world.explored ?? [{ ...W0, x0: W0.x0 - side, x1: W0.x1 + side }];
+  const open = explored.reduce((b, q) => ({ x0: Math.min(b.x0, q.x0), x1: Math.max(b.x1, q.x1), z0: Math.min(b.z0, q.z0), z1: Math.max(b.z1, q.z1) }), { x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity });
+  const drawn = worldArt(E, s, 1.2 / k, W0, open);
+  const art = `<g class="map" transform="translate(${f(map.x)} ${f(map.y)}) scale(${f(k)})">${drawn.svg}</g>
+    <rect data-ob="stroke" x="${f(map.x + F.x0 * k)}" y="${f(map.y + F.z0 * k)}" width="${f((F.x1 - F.x0) * k)}" height="${f((F.z1 - F.z0) * k)}" fill="none" stroke="${E.ink}" stroke-width="1"/>`;
+  const toPage = (q: AtlasRect): Box => ({ x0: f(map.x + q.x0 * k), x1: f(map.x + q.x1 * k), y0: f(map.y + q.z0 * k), y1: f(map.y + q.z1 * k) });
+  const pt = (p: Pt): Pt => [f(map.x + p[0] * k), f(map.y + p[1] * k)];
   const fog = { box: toPage(F), open: explored.map(toPage) };
-  return { art, map, hot: worldHot(s, map), hero: worldHero(s, map), beacons: worldBeacons(s, map), fog };
+  const live = { smoke: drawn.smoke.map(pt), flags: drawn.flags.map(pt) };
+  const over = wildOver(E, scene, toPage(F), toPage(open), k);
+  return { art, map, hot: worldHot(s, map), hero: worldHero(s, map), beacons: worldBeacons(s, map), fog, live, over };
 }
 
-/**
- * how far apart the trees of the wood are set beyond the world's own wood, in blocks, how far they keep off the water, and how far beyond the explored land they grow: past it the
- * land is under the fog (the owner's word of 23.12.2026), and only a fringe of wood goes in under its edge
- */
-const WIDE_TREES = { step: 4.4, jitter: 1.6, offWater: 1.8, fringe: 7 } as const;
-/** with no word of what is explored, how much land beside the world's own frame is out of the fog, as a share of its width: room for the names standing out past it */
+/** how much land beside the world's own frame is out of the fog when no word of what is explored is given, as a share of its width: room for the names standing out past it */
 const OPEN_SIDE = 0.18;
 
 /**
  * the world widened to the shape of the page (the owner's word of 23.12.2026: the whole map fills the spread, and on a phone the page): the land goes on east and west of the world's
- * own frame, the river runs on to the new edges, and the wood grows on there. so the map fills its box at the scale the height allows, with nothing cut off
+ * own frame, and the river runs on to the new edges. what grows there (groves, mountains in the west, the sea in the east) is the picture of the land's own (land.ts)
  */
 function widened(scene: AtlasScene, ratio: number): AtlasScene {
   const w = scene.world,
@@ -46,24 +54,10 @@ function widened(scene: AtlasScene, ratio: number): AtlasScene {
   const more = ((F.z1 - F.z0) * ratio - (F.x1 - F.x0)) / 2;
   const frame = { ...F, x0: F.x0 - more, x1: F.x1 + more };
   const water = w.water.map((q) => ({ ...q, x0: q.x0 <= F.x0 + 0.01 ? frame.x0 : q.x0, x1: q.x1 >= F.x1 - 0.01 ? frame.x1 : q.x1 }));
-  const wet = (x: number, z: number) => water.some((q) => x > q.x0 - WIDE_TREES.offWater && x < q.x1 + WIDE_TREES.offWater && z > q.z0 - WIDE_TREES.offWater && z < q.z1 + WIDE_TREES.offWater);
-  const r = rng(29);
-  const trees: Pt[] = [...w.trees];
-  const reach = (F.x1 - F.x0) * OPEN_SIDE + WIDE_TREES.fringe;
-  for (const [a, b] of [
-    [Math.max(frame.x0, F.x0 - reach), F.x0],
-    [F.x1, Math.min(frame.x1, F.x1 + reach)],
-  ])
-    for (let x = a + WIDE_TREES.step / 2; x < b - 1; x += WIDE_TREES.step)
-      for (let z = F.z0 + WIDE_TREES.step / 2; z < F.z1 - 1; z += WIDE_TREES.step) {
-        const tx = x + (r() - 0.5) * WIDE_TREES.jitter,
-          tz = z + (r() - 0.5) * WIDE_TREES.jitter;
-        if (!wet(tx, tz)) trees.push([f(tx), f(tz)]);
-      }
-  return { ...scene, world: { ...w, frame, water, trees } };
+  return { ...scene, world: { ...w, frame, water } };
 }
 
-/** the names on the map of the world, for the look's `finish` (nothing without the world); `ratio`: the shape of the map's box, as given to `worldPageOf` */
+/** the names on the map of the world, for the look's `finish` (nothing without the world) */
 export function worldFinish(svg: Element, g: Element, fs: number, scene: Scene, E: EntityPaint, phone: boolean): void {
   if (scene.world) worldLabels(svg, g, fs, scene as AtlasScene, E, phone);
 }
@@ -82,84 +76,12 @@ export const spineShade = (W: number, H: number, id: string, shade: string): str
 type M = { x: number; y: number; k: number };
 /** how far round a named place (the castle, the square, the camp, the sandbox) its trees stay each its own, to be taken from under its name; in blocks */
 const NAME_ROOM = 9;
-/** the size of a dot of a tree of the whole map, in blocks */
-const TREE_DOT = 0.36;
+/** the size of a cell of the picture of the land, in blocks (and of a tree's cell drawn by the page) */
+const CELL = 0.4;
 
-/**
- * the wood of the whole map as one picture: the many dots of its trees are drawn once on a canvas, in a free moment before the atlas is opened (the walk asks for it,
- * castle-atlas.tsx `prepareCastleAtlas`), and the page lays the picture under the rest instead of the paths, so the opening reads and paints little. the picture is the same dots,
- * scaled with no smoothing. by its paints, its frame and its trees
- */
-type WoodTree = { x: number; z: number; t: Tree };
-/** a key's picture (an address of the browser), null while it is drawn or where it cannot be */
-const WOOD = new Map<string, string | null>();
-let woodMade = 0;
-/** how many pictures of the wood are ready: a page built before one was keeps its paths, so its key in the cache of pages has this in it */
-export const woodVersion = (): number => woodMade;
-/** pixels of the picture for a dot of a tree; less where the picture would be too wide */
-const WOOD_PX = { dot: 4, widest: 4096 } as const;
-const woodKey = (E: EntityPaint, F: AtlasRect, n: number): string => `${E.grass}|${E.tree.a}|${f(F.x0)}|${f(F.x1)}|${f(F.z0)}|${f(F.z1)}|${n}`;
+/** the pictures of the land are kept by land.ts; a page built before one was ready keeps the flat land, so the key of the cache of pages has this in it */
+export const woodVersion = (): number => landVersion();
 
-function wantWood(key: string, E: EntityPaint, F: AtlasRect, trees: WoodTree[]): void {
-  if (typeof document === "undefined" || typeof window === "undefined" || typeof window.requestIdleCallback !== "function") return;
-  WOOD.set(key, null);
-  window.requestIdleCallback(
-    () => {
-      const done = (url: string | null) => {
-        WOOD.set(key, url);
-        if (url) woodMade++;
-      };
-      try {
-        drawWood(E, F, trees, done);
-      } catch {
-        done(null);
-      }
-    },
-    { timeout: 3000 },
-  );
-}
-
-function drawWood(E: EntityPaint, F: AtlasRect, trees: WoodTree[], done: (url: string | null) => void): void {
-  const fw = F.x1 - F.x0,
-    fh = F.z1 - F.z0;
-  const dot = Math.max(1, Math.min(WOOD_PX.dot, Math.floor((WOOD_PX.widest * TREE_DOT) / fw)));
-  const ppb = dot / TREE_DOT;
-  const W = Math.ceil(fw * ppb),
-    H = Math.ceil(fh * ppb);
-  const canvas = document.createElement("canvas"),
-    shadow = document.createElement("canvas");
-  canvas.width = shadow.width = W;
-  canvas.height = shadow.height = H;
-  const g = canvas.getContext("2d"),
-    sg = shadow.getContext("2d");
-  if (!g || !sg || typeof canvas.toBlob !== "function") return done(null);
-  // where a tree's dots begin, in whole pixels, so every dot is a clean square
-  const at = (t: WoodTree, shift: number) => {
-    const m = t.t.map;
-    return [Math.round((t.x - F.x0 - (m[0].length / 2) * TREE_DOT) * ppb + shift), Math.round((t.z - F.z0 - (m.length / 2) * TREE_DOT) * ppb + shift)];
-  };
-  // the shades all in one paint on their own canvas, laid on at once (as one path is), then the trees
-  sg.fillStyle = E.ink;
-  for (const t of trees) {
-    const [x0, y0] = at(t, dot * 0.75);
-    t.t.map.forEach((row, j) => [...row].forEach((c, i) => c !== "." && sg.fillRect(x0 + i * dot, y0 + j * dot, dot, dot)));
-  }
-  g.globalAlpha = 0.4;
-  g.drawImage(shadow, 0, 0);
-  g.globalAlpha = 1;
-  for (const t of trees) {
-    const paint = (t.t.fir ? E.fir : E.tree) as Record<string, string>;
-    const [x0, y0] = at(t, 0);
-    t.t.map.forEach((row, j) =>
-      [...row].forEach((c, i) => {
-        if (!paint[c]) return;
-        g.fillStyle = paint[c];
-        g.fillRect(x0 + i * dot, y0 + j * dot, dot, dot);
-      }),
-    );
-  }
-  canvas.toBlob((b) => done(b ? URL.createObjectURL(b) : null), "image/png");
-}
 const rect = (r: AtlasRect, attrs: string): string => `<rect x="${f(r.x0)}" y="${f(r.z0)}" width="${f(r.x1 - r.x0)}" height="${f(r.z1 - r.z0)}" ${attrs}/>`;
 
 /** the part of the world that is the village (a press on it turns to its page): south of the river */
@@ -173,64 +95,220 @@ export const castleArea = (scene: AtlasScene): AtlasRect => {
   return { x0: t.x0 - 6, x1: t.x1 + 6, z0: scene.world.frame.z0, z1: t.z1 + 6 };
 };
 
-/** the map of the world, in blocks; `hatch`: the id of the pencil pattern of the day (the empty sites), if any */
-export function worldArt(E: EntityPaint, scene: AtlasScene, sw: number): string {
+/** the sizes of the houses of the whole map, in blocks */
+const HOUSE = { home: 3.6, task: 4.4, training: 5.4 } as const;
+
+/** what the picture of the land of the whole map is drawn from */
+function landSpec(E: EntityPaint, scene: AtlasScene, W0: AtlasRect, open: AtlasRect, named: (x: number, z: number) => boolean): LandSpec {
   const w = scene.world,
     V = scene.village,
+    F = w.frame;
+  const keepAt = [...V.homes.map((at) => ({ at, r: HOUSE.home * 0.7 })), ...V.sites.map((s) => ({ at: s.at, r: 3.4 })), ...V.trainings.map((h) => ({ at: h.at, r: HOUSE.training * 0.7 }))];
+  const mountEnd = open.x0 - (open.x0 - F.x0) * 0.2;
+  const coast = open.x1 + (F.x1 - open.x1) * 0.18;
+  const groves: AtlasRect[] = [];
+  if (F.x0 < W0.x0 - 1) groves.push({ x0: mountEnd - 6, x1: W0.x0 + 1, z0: F.z0, z1: F.z1 });
+  if (F.x1 > W0.x1 + 1) groves.push({ x0: W0.x1 - 1, x1: coast - 3, z0: F.z0, z1: F.z1 });
+  return {
+    key: `world|${E.grass}|${E.tree.a}|${f(F.x0)}|${f(F.x1)}|${f(F.z0)}|${f(F.z1)}|${w.trees.length}|${f(open.x0)}|${f(open.x1)}|${V.sites.map((s) => (s.built ? 1 : 0)).join("")}`,
+    F,
+    ppb: 1 / CELL,
+    seed: 17,
+    water: w.water,
+    roads: w.roads,
+    path: { pts: w.path, w: 3 },
+    paved: [w.square],
+    keep: [
+      { x0: w.terrace.x0 - 1, x1: w.terrace.x1 + 1, z0: w.terrace.z0 - 3, z1: w.terrace.z1 + 1 },
+      w.camp,
+      ...w.sand,
+      ...w.bridges,
+      w.gateBridge,
+    ],
+    keepAt,
+    trees: w.trees,
+    skip: named,
+    groves,
+    wild: F.x0 < W0.x0 - 1 ? { inner: W0, open } : undefined,
+    fields: 4,
+    hills: 5,
+  };
+}
+
+/**
+ * the map of the world, in blocks: the picture of the land (when it is drawn; till then the flat land of before), and over it in paths what is named and pressed: the castle, the bridges,
+ * the camp, the sandbox, the houses, the sites, the trees by the names. gives also where its chimneys smoke and its flags fly
+ */
+export function worldArt(E: EntityPaint, scene: AtlasScene, sw: number, W0: AtlasRect = scene.world.frame, open: AtlasRect = scene.world.frame): { svg: string; smoke: Pt[]; flags: Pt[] } {
+  const w = scene.world,
+    V = scene.village,
+    F = w.frame;
+  const namedBoxes = [w.terrace, w.square, w.camp, ...w.sand].map((q) => ({ x0: q.x0 - NAME_ROOM, x1: q.x1 + NAME_ROOM, z0: q.z0 - NAME_ROOM, z1: q.z1 + NAME_ROOM }));
+  const named = (x: number, z: number) => namedBoxes.some((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1);
+  const spec = landSpec(E, scene, W0, open, named);
+  const picture = landMade(spec.key);
+  let s = "";
+  if (typeof picture === "string") {
+    s += `<image href="${picture}" x="${f(F.x0)}" y="${f(F.z0)}" width="${f(F.x1 - F.x0)}" height="${f(F.z1 - F.z0)}" preserveAspectRatio="none" style="image-rendering:pixelated"/>`;
+    // the water, unseen, for the labels to keep off
+    for (const q of w.water) s += rect(q, `data-ob="fill" data-pass fill="${E.water}" opacity="0"`);
+  } else {
+    s += flatLand(E, scene, sw, named);
+    if (picture === undefined) wantLand(spec, E);
+  }
+  // the trees by the names: each its own, so a label takes it from under itself
+  const deep = depths(w.trees);
+  w.trees
+    .map((p, i) => ({ p, d: deep[i] }))
+    .filter(({ p }) => named(p[0], p[1]))
+    .sort((a, b) => a.p[1] - b.p[1])
+    .forEach(({ p, d }) => (s += `<g data-deco>${treeSvg(E, p[0], p[1], d, CELL)}</g>`));
+  // the castle
+  const castle = castleSvg(E, w.terrace, w.court, w.towers, w.castle);
+  s += `<g data-ob="box">${bridgeSvg(E, w.gateBridge.x0, w.gateBridge.z0, w.gateBridge.x1, w.gateBridge.z1)}</g>`;
+  s += castle.svg;
+  // the bridges over the river
+  for (const q of w.bridges) s += `<g data-ob="box">${bridgeSvg(E, q.x0, q.z0, q.x1, q.z1)}</g>`;
+  // the camp and the sandbox
+  s += `<g data-ob="box" data-place="camp">${campSvg(E, w.camp.x0, w.camp.z0, w.camp.x1, w.camp.z1)}</g>`;
+  for (const q of w.sand) s += `<g data-ob="box" data-place="sandbox">${sandSvg(E, q.x0, q.z0, q.x1, q.z1)}</g>`;
+  // the square of the village, unseen: the place its name belongs to (the measure of the names, scripts/browser/atlas-art.mjs)
+  s += `<rect data-place="village" x="${f(w.square.x0)}" y="${f(w.square.z0)}" width="${f(w.square.x1 - w.square.x0)}" height="${f(w.square.z1 - w.square.z0)}" fill="none"/>`;
+  // the village: the houses of the villagers, of the trainings (violet roofs), of the tasks (yellow roofs), the sites not built yet (a pencil sketch)
+  const smoke: Pt[] = [];
+  for (const [x, z] of V.homes) {
+    s += `<g data-ob="box">${houseSvg(E, "home", x, z, HOUSE.home)}</g>`;
+    smoke.push(chimneyOf("home", x, z, HOUSE.home));
+  }
+  for (const st of V.sites) s += `<g data-ob="box" data-sign="${st.built ? "task" : "plot"}">${st.built ? houseSvg(E, "task", st.at[0], st.at[1], HOUSE.task) : plotSketch(E, st.at[0], st.at[1], 2.4)}</g>`;
+  for (const h of V.trainings) {
+    s += `<g data-ob="box" data-sign="training">${houseSvg(E, "training", h.at[0], h.at[1], HOUSE.training)}</g>`;
+    smoke.push(chimneyOf("training", h.at[0], h.at[1], HOUSE.training));
+  }
+  return { svg: s, smoke, flags: castle.flags };
+}
+
+/** the flat land of before, while the picture is drawn (and where nothing is drawn on a canvas: the tests) */
+function flatLand(E: EntityPaint, scene: AtlasScene, sw: number, named: (x: number, z: number) => boolean): string {
+  const w = scene.world,
     F = w.frame,
     r = rng(17);
   let s = rect(F, `fill="${E.grass}"`);
-  // the trees: those near a name are ornaments of their own, taken from under the labels; the wood away from the names is drawn in one path of each colour, so the whole map is light to
-  // draw and to turn
-  const named = [w.terrace, w.square, w.camp, ...w.sand].map((q) => ({ x0: q.x0 - NAME_ROOM, x1: q.x1 + NAME_ROOM, z0: q.z0 - NAME_ROOM, z1: q.z1 + NAME_ROOM }));
-  // drawn from the back row to the front
-  const trees = w.trees.map(([x, z]) => ({ x, z, t: pickTree(r()) })).sort((a, b) => a.z - b.z);
-  const far: WoodTree[] = [];
-  for (const tree of trees) {
-    const { x, z, t } = tree;
-    if (named.some((q) => x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1)) s += `<g data-deco>${treeArt(E, t, x, z, TREE_DOT)}</g>`;
-    else far.push(tree);
+  const far = w.trees.map(([x, z]) => ({ x, z, t: pickTree(r()) })).filter(({ x, z }) => !named(x, z));
+  const wood: Record<string, string> = {},
+    firs: Record<string, string> = {};
+  let shade = "";
+  for (const { x, z, t } of far) {
+    shade += silhouette(t.map, x + 0.27, z + 0.27, 0.36);
+    spriteInto(t.fir ? firs : wood, t.map, x, z, 0.36, t.fir ? E.fir : E.tree);
   }
-  // the wood is a picture once it is drawn (in a free moment, wantWood); till then it is paths
-  const key = woodKey(E, F, far.length);
-  const picture = WOOD.get(key);
-  if (typeof picture === "string") s += `<image href="${picture}" x="${f(F.x0)}" y="${f(F.z0)}" width="${f(F.x1 - F.x0)}" height="${f(F.z1 - F.z0)}" preserveAspectRatio="none" style="image-rendering:pixelated"/>`;
-  else {
-    const wood: Record<string, string> = {},
-      firs: Record<string, string> = {};
-    let shade = "";
-    for (const { x, z, t } of far) {
-      shade += silhouette(t.map, x + TREE_DOT * 0.75, z + TREE_DOT * 0.75, TREE_DOT);
-      spriteInto(t.fir ? firs : wood, t.map, x, z, TREE_DOT, t.fir ? E.fir : E.tree);
-    }
-    const paths = (d: Record<string, string>, paint: Record<string, string>) => Object.entries(d).map(([c, p]) => `<path d="${p}" fill="${paint[c]}"/>`).join("");
-    s += `<path d="${shade}" fill="${E.ink}" opacity="0.4"/>` + paths(wood, E.tree) + paths(firs, E.fir);
-    if (picture === undefined) wantWood(key, E, F, far);
-  }
-  // the water: the river and the moat
+  const paths = (d: Record<string, string>, paint: Record<string, string>) => Object.entries(d).map(([c, p]) => `<path d="${p}" fill="${paint[c]}"/>`).join("");
+  s += `<path d="${shade}" fill="${E.ink}" opacity="0.4"/>` + paths(wood, E.tree) + paths(firs, E.fir);
   for (const q of w.water) s += rect(q, `data-ob="fill" data-pass fill="${E.water}"`);
   for (const q of w.water) s += rect(q, `fill="none" stroke="${E.waterEdge}" stroke-width="${f(sw * 0.5)}" opacity="0.6"`);
-  // the castle: its terrace, its court in its walls, its towers, its bridge over the moat
-  s += rect(w.terrace, `fill="${E.terrace}" stroke="${E.ink}" stroke-width="${f(sw * 0.5)}"`);
-  s += rect(w.court, `data-ob="fill" fill="${E.court}" stroke="${E.ink}" stroke-width="${f(sw * 1.4)}"`);
-  for (const t of w.towers) s += `<circle cx="${f(t.at[0])}" cy="${f(t.at[1])}" r="${f(t.r)}" fill="${E.tower}" stroke="${E.ink}" stroke-width="${f(sw)}"/><circle cx="${f(t.at[0])}" cy="${f(t.at[1])}" r="${f(t.r * 0.5)}" fill="${E.roof}"/>`;
-  s += `<g data-ob="box">${bridgeArt(E, w.gateBridge.x0, w.gateBridge.z0, w.gateBridge.x1, w.gateBridge.z1, true, sw * 0.6)}</g>`;
-  s += `<path d="${icon("crown", w.castle[0], w.castle[1], 1.1)}" fill="${E.ink}" opacity="0.75"/>`;
-  // the path to the gate, the roads and the square
   const path = "M" + w.path.map((p) => `${f(p[0])} ${f(p[1])}`).join("L");
   s += `<path d="${path}" fill="none" stroke="${E.roadEdge}" stroke-width="3.6" stroke-linejoin="round" opacity="0.5"/><path d="${path}" fill="none" stroke="${E.road}" stroke-width="3" stroke-linejoin="round"/>`;
   for (const q of w.roads) s += rect(q, `fill="${E.road}"`);
   s += rect(w.square, `fill="${E.square}" stroke="${E.roadEdge}" stroke-width="${f(sw * 0.5)}"`);
-  // the bridges over the river
-  for (const q of w.bridges) s += `<g data-ob="box">${bridgeArt(E, q.x0, q.z0, q.x1, q.z1, true, sw * 0.6)}</g>`;
-  // the camp and the sandbox
-  s += `<g data-ob="box">${rect(w.camp, `fill="${E.camp}" stroke="${E.ink}" stroke-width="${f(sw * 0.6)}" stroke-dasharray="${f(sw * 2)} ${f(sw * 1.4)}"`)}<path d="${icon("tent", (w.camp.x0 + w.camp.x1) / 2, (w.camp.z0 + w.camp.z1) / 2, 1)}" fill="${E.ink}" opacity="0.8"/></g>`;
-  for (const q of w.sand) s += rect(q, `data-ob="box" fill="${E.sand}" stroke="${E.sandEdge}" stroke-width="${f(sw * 0.6)}"`);
-  // the village: the houses of the villagers, of the trainings (violet), of the tasks (yellow), the empty sites (dashed)
-  for (const [x, z] of V.homes) s += `<g data-ob="box">${houseArt(E, x, z, 0.5, E.home)}</g>`;
-  for (const st of V.sites) s += `<g data-ob="box" data-sign="${st.built ? "task" : "plot"}">${st.built ? houseArt(E, st.at[0], st.at[1], 0.6, E.task) : plotArt(E, st.at[0], st.at[1], 2.6)}</g>`;
-  for (const h of V.trainings) s += `<g data-ob="box" data-sign="training">${houseArt(E, h.at[0], h.at[1], 0.7, E.training)}</g>`;
   return s;
+}
+
+/**
+ * what stands over the fog of the whole map, in points of the page (the coordinator's word of 24.12.2026: "at the edges mountains, a wood, the sea with a sea serpent or a whale, 'here be
+ * dragons'"): the serpent and the whale in the sea of the east, the old warning over the mountains of the west on a ribbon. `F` the box of the map, `open` the explored land, `k` points
+ * for a block
+ */
+function wildOver(E: EntityPaint, scene: Scene, F: Box, open: Box, k: number): string {
+  const L = E.land;
+  const westW = open.x0 - F.x0,
+    eastW = F.x1 - open.x1;
+  if (westW < 40 || eastW < 40) return "";
+  const H = F.y1 - F.y0;
+  let s = "";
+  // the sea serpent: three humps out of the water and its head, in ink with a light belly and scales
+  const sea0 = open.x1 + eastW * 0.18 + 10;
+  const sx = sea0 + (F.x1 - sea0) * 0.45,
+    sy = F.y0 + H * 0.36,
+    u = Math.min(1.6, Math.max(0.7, k * 0.32));
+  s += serpent(L, sx, sy, u);
+  s += whale(L, sea0 + (F.x1 - sea0) * 0.5, F.y0 + H * 0.78, u);
+  // the warning over the mountains, on a ribbon
+  const words = scene.words.dragons;
+  if (words) {
+    const cx = F.x0 + westW * 0.5,
+      cy = F.y0 + H * 0.56;
+    const room = westW - 24;
+    const fs = Math.max(9, Math.min(15, (room - 26) / Math.max(1, roughWidth(words, 1))));
+    const tw = roughWidth(words, fs) + 22;
+    const x0 = cx - tw / 2,
+      x1 = cx + tw / 2;
+    const rib = mix(L.wall, L.flag, 0.12);
+    s += `<g data-part="dragons">
+      <path d="M${f(x0 - 12)} ${f(cy - 4)}l10 -5v18l-10 -5l5 -4z" fill="${mix(rib, L.outline, 0.25)}" stroke="${L.outline}" stroke-width="0.9"/>
+      <path d="M${f(x1 + 12)} ${f(cy - 4)}l-10 -5v18l10 -5l-5 -4z" fill="${mix(rib, L.outline, 0.25)}" stroke="${L.outline}" stroke-width="0.9"/>
+      <path d="M${f(x0)} ${f(cy - 11)}Q${f(cx)} ${f(cy - 15)} ${f(x1)} ${f(cy - 11)}V${f(cy + 9)}Q${f(cx)} ${f(cy + 5)} ${f(x0)} ${f(cy + 9)}Z" fill="${rib}" stroke="${L.outline}" stroke-width="1.1"/>
+      <text x="${f(cx)}" y="${f(cy + fs * 0.32 - 1)}" text-anchor="middle" font-size="${f(fs)}" font-style="italic" font-weight="700" fill="${L.outline}">${esc(words)}</text>
+      ${dragon(L, cx, cy - 34, u)}
+    </g>`;
+  }
+  return `<g data-part="wild" aria-hidden="true">${s}</g>`;
+}
+
+/** the sea serpent: its middle at (x, y), `u` its scale */
+function serpent(L: EntityPaint["land"], x: number, y: number, u: number): string {
+  const body = L.serpent,
+    light = L.serpentLight;
+  const hump = (cx: number, r: number) => `M${f(cx - r)} ${f(y)}A${f(r)} ${f(r * 1.05)} 0 0 1 ${f(cx + r)} ${f(y)}`;
+  const humps: [number, number][] = [
+    [x - 30 * u, 7 * u],
+    [x - 8 * u, 9 * u],
+    [x + 14 * u, 7.5 * u],
+  ];
+  let s = "";
+  for (const [cx, r] of humps) {
+    s += `<path d="${hump(cx, r)}" fill="none" stroke="${L.outline}" stroke-width="${f(6.4 * u)}" stroke-linecap="round"/>
+      <path d="${hump(cx, r)}" fill="none" stroke="${body}" stroke-width="${f(4.2 * u)}" stroke-linecap="round"/>
+      <path d="M${f(cx - r * 0.7)} ${f(y - r * 0.55)}A${f(r * 0.9)} ${f(r * 0.9)} 0 0 1 ${f(cx + r * 0.2)} ${f(y - r * 0.98)}" fill="none" stroke="${light}" stroke-width="${f(1.1 * u)}" stroke-linecap="round"/>
+      <path d="M${f(cx - r * 0.3)} ${f(y - r - 2.4 * u)}l${f(1.2 * u)} ${f(-2.2 * u)}l${f(1.2 * u)} ${f(2.2 * u)}M${f(cx + r * 0.25)} ${f(y - r - 1.8 * u)}l${f(1 * u)} ${f(-1.8 * u)}l${f(1 * u)} ${f(1.8 * u)}" fill="${light}" stroke="${L.outline}" stroke-width="${f(0.6 * u)}" stroke-linejoin="round"/>`;
+  }
+  // the head rising at the front, with an eye and a fin, and the tail's tip curling at the back
+  const hx = x + 30 * u,
+    hy = y - 12 * u;
+  s += `<path d="M${f(x + 22 * u)} ${f(y)}C${f(x + 22 * u)} ${f(y - 8 * u)} ${f(hx - 6 * u)} ${f(hy - 2 * u)} ${f(hx)} ${f(hy)}" fill="none" stroke="${L.outline}" stroke-width="${f(6.4 * u)}" stroke-linecap="round"/>
+    <path d="M${f(x + 22 * u)} ${f(y)}C${f(x + 22 * u)} ${f(y - 8 * u)} ${f(hx - 6 * u)} ${f(hy - 2 * u)} ${f(hx)} ${f(hy)}" fill="none" stroke="${body}" stroke-width="${f(4.2 * u)}" stroke-linecap="round"/>
+    <path d="M${f(hx - 3 * u)} ${f(hy - 3.6 * u)}Q${f(hx + 8 * u)} ${f(hy - 6 * u)} ${f(hx + 10 * u)} ${f(hy + 0.5 * u)}Q${f(hx + 4 * u)} ${f(hy + 3.6 * u)} ${f(hx - 3 * u)} ${f(hy + 2.6 * u)}Z" fill="${body}" stroke="${L.outline}" stroke-width="${f(1.1 * u)}" stroke-linejoin="round"/>
+    <circle cx="${f(hx + 2.6 * u)}" cy="${f(hy - 1.2 * u)}" r="${f(1 * u)}" fill="${L.foam}" stroke="${L.outline}" stroke-width="${f(0.5 * u)}"/>
+    <path d="M${f(hx - 2 * u)} ${f(hy - 3.4 * u)}l${f(-2 * u)} ${f(-4.6 * u)}l${f(3.8 * u)} ${f(2.4 * u)}" fill="${light}" stroke="${L.outline}" stroke-width="${f(0.8 * u)}" stroke-linejoin="round"/>
+    <path d="M${f(x - 40 * u)} ${f(y)}q${f(-3 * u)} ${f(-6 * u)} ${f(-7 * u)} ${f(-4 * u)}q${f(-2 * u)} ${f(2.5 * u)} ${f(1.5 * u)} ${f(3 * u)}" fill="none" stroke="${L.outline}" stroke-width="${f(2.2 * u)}" stroke-linecap="round"/>`;
+  // the water round it: little arcs where it breaks the surface
+  let ripples = "";
+  for (const [cx, r] of [...humps, [x + 22 * u, 3 * u] as [number, number], [x - 40 * u, 3 * u] as [number, number]]) ripples += `M${f(cx - r - 4 * u)} ${f(y + 1.6 * u)}q${f(2 * u)} ${f(-1.6 * u)} ${f(4 * u)} 0M${f(cx + r + 0.5 * u)} ${f(y + 1.6 * u)}q${f(2 * u)} ${f(-1.6 * u)} ${f(4 * u)} 0`;
+  s += `<path d="${ripples}" fill="none" stroke="${L.foam}" stroke-width="${f(1.2 * u)}" stroke-linecap="round"/><path d="${ripples}" fill="none" stroke="${L.outline}" stroke-width="${f(0.5 * u)}" stroke-linecap="round" opacity="0.6" transform="translate(0 ${f(1 * u)})"/>`;
+  return `<g data-part="serpent">${s}</g>`;
+}
+
+/** a whale with its spout, its back out of the water */
+function whale(L: EntityPaint["land"], x: number, y: number, u: number): string {
+  const body = mix(L.seaDeep, L.outline, 0.35),
+    belly = mix(L.seaDeep, L.foam, 0.45);
+  return `<g data-part="whale">
+    <path d="M${f(x - 20 * u)} ${f(y)}C${f(x - 18 * u)} ${f(y - 10 * u)} ${f(x + 10 * u)} ${f(y - 12 * u)} ${f(x + 18 * u)} ${f(y)}Z" fill="${body}" stroke="${L.outline}" stroke-width="${f(1.2 * u)}" stroke-linejoin="round"/>
+    <path d="M${f(x - 14 * u)} ${f(y - 2 * u)}C${f(x - 8 * u)} ${f(y - 5 * u)} ${f(x + 6 * u)} ${f(y - 5 * u)} ${f(x + 12 * u)} ${f(y - 1.5 * u)}" fill="none" stroke="${belly}" stroke-width="${f(1 * u)}"/>
+    <circle cx="${f(x + 10 * u)}" cy="${f(y - 4.2 * u)}" r="${f(0.9 * u)}" fill="${L.outline}"/>
+    <path d="M${f(x - 20 * u)} ${f(y - 1 * u)}l${f(-6 * u)} ${f(-6 * u)}l${f(2 * u)} ${f(5.5 * u)}l${f(-5 * u)} ${f(1 * u)}z" fill="${body}" stroke="${L.outline}" stroke-width="${f(1 * u)}" stroke-linejoin="round"/>
+    <path d="M${f(x + 2 * u)} ${f(y - 10 * u)}q${f(-1 * u)} ${f(-6 * u)} ${f(-5 * u)} ${f(-8 * u)}M${f(x + 2 * u)} ${f(y - 10 * u)}q${f(0)} ${f(-7 * u)} ${f(1 * u)} ${f(-10 * u)}M${f(x + 2 * u)} ${f(y - 10 * u)}q${f(1.5 * u)} ${f(-6 * u)} ${f(6 * u)} ${f(-8 * u)}" fill="none" stroke="${L.foam}" stroke-width="${f(1.5 * u)}" stroke-linecap="round"/>
+    <path d="M${f(x - 26 * u)} ${f(y + 1.5 * u)}q${f(2.5 * u)} ${f(-1.6 * u)} ${f(5 * u)} 0t${f(5 * u)} 0M${f(x + 14 * u)} ${f(y + 1.5 * u)}q${f(2.5 * u)} ${f(-1.6 * u)} ${f(5 * u)} 0t${f(5 * u)} 0" fill="none" stroke="${L.foam}" stroke-width="${f(1.1 * u)}" stroke-linecap="round"/>
+  </g>`;
+}
+
+/** a little dragon in flight over the mountains, a silhouette in ink with its wings up */
+function dragon(L: EntityPaint["land"], x: number, y: number, u: number): string {
+  const body = mix(L.flag, L.outline, 0.35);
+  return `<g data-part="dragon">
+    <path d="M${f(x - 10 * u)} ${f(y + 2 * u)}C${f(x - 4 * u)} ${f(y - 1 * u)} ${f(x + 4 * u)} ${f(y - 1 * u)} ${f(x + 9 * u)} ${f(y - 3 * u)}l${f(3 * u)} ${f(-1 * u)}l${f(-1 * u)} ${f(2.4 * u)}C${f(x + 4 * u)} ${f(y + 3 * u)} ${f(x - 4 * u)} ${f(y + 4 * u)} ${f(x - 10 * u)} ${f(y + 2 * u)}Z" fill="${body}" stroke="${L.outline}" stroke-width="${f(0.8 * u)}" stroke-linejoin="round"/>
+    <path d="M${f(x - 2 * u)} ${f(y)}L${f(x - 8 * u)} ${f(y - 11 * u)}L${f(x - 5 * u)} ${f(y - 8 * u)}L${f(x - 3 * u)} ${f(y - 12 * u)}L${f(x - 1 * u)} ${f(y - 8 * u)}L${f(x + 2 * u)} ${f(y - 11 * u)}L${f(x + 3 * u)} ${f(y - 1 * u)}Z" fill="${body}" stroke="${L.outline}" stroke-width="${f(0.8 * u)}" stroke-linejoin="round"/>
+    <path d="M${f(x - 10 * u)} ${f(y + 2 * u)}q${f(-5 * u)} ${f(1 * u)} ${f(-7 * u)} ${f(-3 * u)}l${f(-1.6 * u)} ${f(1.6 * u)}" fill="none" stroke="${L.outline}" stroke-width="${f(1 * u)}" stroke-linecap="round"/>
+  </g>`;
 }
 
 /** the beacons of the world, the same as on the pages of the castle and the village: the castle (by its road past the moat), the square of the village, the sandbox, the camp */
@@ -259,16 +337,86 @@ export function worldHot(scene: AtlasScene, m: M): AtlasHot[] {
 export function worldLabels(svg: Element, g: Element, fs: number, scene: AtlasScene, E: EntityPaint, phone: boolean): void {
   const w = scene.world,
     words = scene.words;
-  const attrs = (size: number, weight = 700) => ({ "font-size": f(size), "font-weight": weight, "font-style": "italic", fill: E.text, stroke: E.halo, "stroke-width": f(size * 0.26), "stroke-linejoin": "round", "paint-order": "stroke" });
+  const attrs = (size: number, weight = 700) => ({ "font-size": f(size), "font-weight": weight, "font-style": "italic", fill: E.text, stroke: E.halo, "stroke-width": f(size * 0.3), "stroke-linejoin": "round", "paint-order": "stroke" });
   const lh = fs * 1.05;
-  const put = (text: string, size: number, b: Box, weight?: number) => {
+  // the houses of the village in the units of the map, with a little room round them: a name is set beside them, never over one (the frames of the screen may be read before the
+  // page has come to rest, so this is asked in the units of the map, 24.12.2026)
+  // they are read from what is drawn (the houses, the sketches of the sites, the camp, the sandbox and the bridges: the things of the map kept off), in the units of the map
+  const map = g.parentElement;
+  const houses: Box[] = [];
+  if (map)
+    for (const h of map.querySelectorAll<SVGGraphicsElement>(':scope > g[data-ob="box"]')) {
+      if (typeof h.getBBox !== "function") continue;
+      const r = h.getBBox();
+      if (r.width > 0 && r.height > 0) houses.push({ x0: r.x - 0.3, x1: r.x + r.width + 0.3, y0: r.y - 0.3, y1: r.y + r.height + 0.3 });
+    }
+  /** the places round b for a name of the size given, the ones clear of the things drawn first; `clear` tells whether there is one at all. `own`: places on the ground of the place itself */
+  const placesFor = (el: SVGTextElement, text: string, size: number, b: Box, own: (s: number) => Cand[] = () => []): { all: Cand[]; clear: Cand[] } => {
+    const measured = typeof el.getComputedTextLength === "function" ? el.getComputedTextLength() : 0;
+    const wide = measured > 0 ? measured : text.length * size * 0.62;
+    const frame = ([x, y, a]: Cand): Box => {
+      const x0 = a === "middle" ? x - wide / 2 : a === "end" ? x - wide : x;
+      return { x0, x1: x0 + wide, y0: y - size * 0.95, y1: y + size * 0.35 };
+    };
+    // how much of the things drawn a place would cover (0 when it is clear of them all)
+    const covers = (c: Cand) => {
+      const r = frame(c);
+      return houses.reduce((sum, h) => sum + Math.max(0, Math.min(r.x1, h.x1) - Math.max(r.x0, h.x0)) * Math.max(0, Math.min(r.y1, h.y1) - Math.max(r.y0, h.y0)), 0);
+    };
+    // round the square of the village the houses stand close: the places a line farther out (above and below it, past the houses at its sides) are offered too
+    const near = around(b, 1, size, size * 1.05, size * 0.4);
+    const far = around(b, 1, size, size * 1.05, size * 1.5);
+    const all = near.map((c) => ({ c, n: covers(c) })).sort((a, z) => a.n - z.n).map((x) => x.c);
+    // a name stays on the map, inside its frame (the castle's name is not set up in the margin of the page)
+    const F = scene.world.frame;
+    const onMap = (c: Cand) => frame(c).x0 >= F.x0 && frame(c).x1 <= F.x1 && frame(c).y0 >= F.z0 && frame(c).y1 <= F.z1;
+    // a name stands by its own place, so it is read as its name (the coordinator's word of 24.12.2026: the castle's name stood over the camp): the places are taken nearest first, and
+    // none farther than a line or two from the place's edge
+    const away = (c: Cand) => {
+      const r = frame(c);
+      return Math.hypot(Math.max(b.x0 - r.x1, 0, r.x0 - b.x1), Math.max(b.y0 - r.y1, 0, r.y0 - b.y1));
+    };
+    const byNear = (list: Cand[]) => list.filter((c) => away(c) <= size * 1.6).sort((p, q) => away(p) - away(q));
+    const fits = (c: Cand) => frame(c).x0 >= b.x0 && frame(c).x1 <= b.x1;
+    const mine = own(size).filter((c) => onMap(c) && covers(c) === 0);
+    const clear = byNear([...near, ...far].filter((c) => onMap(c) && covers(c) === 0));
+    // where the houses stand close all round (the square of the village on a phone), the name is written on its own ground, along its upper edge, as on an old map: its beacon
+    // stands in its middle, below the name
+    const inside: Cand[] = [[(b.x0 + b.x1) / 2, b.y0 + size * 1.05, "middle"]];
+    return { all, clear: [...mine, ...(clear.length ? clear : inside.filter((c) => fits(c) && covers(c) === 0))] };
+  };
+  const put = (id: string, text: string, size: number, b: Box, weight?: number, own?: (s: number) => Cand[], floor?: string) => {
     const el = makeText(g, [text], attrs(size, weight), lh);
-    place(svg, el, around(b, 1, size, size * 1.05, size * 0.4), 2);
+    el.setAttribute("data-for", id);
+    // a name that may be written on the ground of its place (the castle on its court): a label inside its own floor (core.ts `labelHits`)
+    if (floor) {
+      el.setAttribute("data-inside", "");
+      el.setAttribute("data-owner", floor);
+    }
+    const ruler = el as unknown as SVGTextElement;
+    // the name keeps its size where a place clear of the houses is found round it; else it is made a little smaller (on a phone the houses stand close round the square), and only
+    // when no size finds one is it set where it covers the least of them. the measure of the screen is then asked only among the clear places
+    for (const k of [1, 0.86, 0.74]) {
+      const s = size * k;
+      el.setAttribute("font-size", String(f(s)));
+      el.setAttribute("stroke-width", String(f(s * 0.3)));
+      const { clear } = placesFor(ruler, text, s, b, own);
+      if (clear.length) {
+        place(svg, el, clear, 2);
+        return;
+      }
+    }
+    el.setAttribute("font-size", String(f(size)));
+    el.setAttribute("stroke-width", String(f(size * 0.3)));
+    place(svg, el, placesFor(ruler, text, size, b, own).all.slice(0, 1), 2);
   };
   const q = (r: AtlasRect): Box => ({ x0: r.x0, x1: r.x1, y0: r.z0, y1: r.z1 });
-  put(words.castleTab, fs * 1.25, { ...q(w.terrace), pref: "above" });
-  put(words.villageTab, fs * 1.25, q(w.square));
-  put(phone ? words.campShort : words.camp, fs, q(w.camp), 600);
+  // the castle's name on its court, above the keep, inside the walls (the band of the wall lies half over the edge of the court)
+  const C = w.court,
+    wall = Math.max(0.9, (C.x1 - C.x0) * 0.05);
+  put("castle", words.castleTab, fs * 1.25, { ...q(w.terrace), pref: "above" }, 700, (s) => [[(C.x0 + C.x1) / 2, C.z0 + wall * 0.7 + s * 0.95, "middle"]], "castle-court");
+  put("village", words.villageTab, fs * 1.25, q(w.square));
+  put("camp", phone ? words.campShort : words.camp, fs, q(w.camp), 600);
   const sand = w.sand.reduce((b, r) => ({ x0: Math.min(b.x0, r.x0), x1: Math.max(b.x1, r.x1), y0: Math.min(b.y0, r.z0), y1: Math.max(b.y1, r.z1) }), { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity } as Box);
-  put(words.sandbox ?? "", fs, sand, 600);
+  put("sandbox", words.sandbox ?? "", fs, sand, 600);
 }

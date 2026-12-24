@@ -9,6 +9,7 @@ import { createSoundEngine, type SoundCounts, type SoundEngine } from "@/lib/cas
 import type { PlaceSurfaces } from "@/lib/castleSurface";
 import { useReducedMotion } from "@/lib/motion";
 import { setNightSource } from "@/world/daylight";
+import { PENTATONIC } from "@/world/travel/plan";
 
 /**
  * the light and the sound of the game of the castle, as the page asks for them: one hook the page calls once, with the game, and is told whether it is night. the page gives the night to the
@@ -26,6 +27,23 @@ import { setNightSource } from "@/world/daylight";
  */
 
 const nowSeconds = (): number => performance.now() / 1000;
+
+/** the crackle of the blocks that tore off, and the click of those that landed, is louder for more blocks in one frame, up to the loudest (more come as one click, never a mash) */
+const TEAR_LEAST = 0.4;
+const TEAR_MORE = 0.15;
+const CLICK_LEAST = 0.6;
+const CLICK_MORE = 0.12;
+/**
+ * how a sound of the passage of cubes is played: its loudness by how many blocks, the click's pitch by the step of the scale it climbs (world/travel/plan.ts), and where it is heard
+ */
+function travelTune(e: Extract<GameEvent, { type: "travel" }>): [number, { rate?: number; pan?: number }] {
+  const n = Math.max(1, e.n ?? 1);
+  const pan = e.pan ?? 0;
+  if (e.what === "tear") return [Math.min(1, TEAR_LEAST + TEAR_MORE * Math.sqrt(n)), { pan }];
+  if (e.what === "click") return [Math.min(1, CLICK_LEAST + CLICK_MORE * Math.sqrt(n)), { rate: Math.pow(2, (PENTATONIC[e.step ?? 0] ?? 0) / SEMITONES), pan }];
+  return [1, { pan }];
+}
+const SEMITONES = 12;
 /** how often the clock is looked at to see whether the day has become the night, in milliseconds */
 const WATCH_EVERY = 1000;
 
@@ -135,7 +153,8 @@ function createAmbience(game: Game): Ambience {
       if (surfaces && at && e.x !== undefined && e.z !== undefined) said = { ...e, surface: surfaces.at(at, e.x, e.z, e.floor) };
     }
     const row = soundRowOf(said);
-    if (row) engine.play(row.sound, row.mix);
+    if (row && e.type === "travel") engine.play(row.sound, row.mix, ...travelTune(e));
+    else if (row) engine.play(row.sound, row.mix);
   };
 
   return {

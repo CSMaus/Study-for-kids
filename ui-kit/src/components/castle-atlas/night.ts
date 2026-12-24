@@ -1,6 +1,8 @@
-import { ATLAS_ROOM_IDS, ICONS, PLAN, pickTree, type Tree, VILLAGE, around, cellsPath, clearDeco, esc, f, fitTexts, icon, linkRuns, makeText, medalR, outlinePath, place, placed, riverY, rng, roomLabels, silhouette, sparkle, sprite, star5, wavyCircle, type AtlasRoomId, type Box, type Pt } from "./core";
+import { ATLAS_ROOM_IDS, ICONS, PLAN, pickTree, type Tree, VILLAGE, around, bandUnder, cellsPath, clearDeco, esc, f, fitTexts, icon, linkRuns, makeText, medalR, outlinePath, place, placed, riverY, rng, roomLabels, silhouette, sparkle, sprite, star5, wavyCircle, type AtlasRoomId, type Box, type Pt } from "./core";
 import { NIGHT as C, NIGHT_BOOK, NIGHT_ENT, NIGHT_FOG, NIGHT_MARKS, ROOM_LIGHT } from "./palette";
 import { worldFinish, worldPageOf } from "./world";
+import { villageArt } from "./village";
+import { apron, battlements, courtStones, floors, moatWaves, towerRoof } from "./fort";
 import { castleBeacons, castleHero, castleNotes, castleRows, markRoom, roomMarks, roomsOf, treeFree, villageBeacons, villageHero, villageNotes, type NoteStyle } from "./shared";
 import type { AtlasKind, AtlasLook, AtlasPage, AtlasScene } from "./types";
 
@@ -70,7 +72,7 @@ function castleStatic(scene: AtlasScene, id: string): string {
   const rooms = roomsOf(scene);
   const shown = (r: AtlasRoomId) => rooms.has(r);
   const open = (r: AtlasRoomId) => rooms.get(r)?.open === true;
-  let s = "";
+  let s = apron(NIGHT_ENT);
   // the water: its edges first (the outer half of them is seen), then the water itself, and ripples
   s += `<rect data-ob="stroke" data-pass x="${w.x0}" y="${w.y0}" width="${w.x1 - w.x0}" height="${w.y1 - w.y0}" rx="${w.rx}" fill="none" stroke="${C.waterEdge}" stroke-width="1.4"/>
     <circle data-ob="stroke" data-pass cx="${isl.cx}" cy="${isl.cy}" r="${isl.r}" fill="none" stroke="${C.waterEdge}" stroke-width="1.4"/>
@@ -87,13 +89,13 @@ function castleStatic(scene: AtlasScene, id: string): string {
       s += ripple(10.6, y);
       s += ripple(105.6, y);
     }
+  s += moatWaves(NIGHT_ENT);
   s += `<circle cx="${isl.cx}" cy="${isl.cy}" r="${isl.r - 3.4}" fill="${C.grass}" stroke="${C.gardenEdge}" stroke-width="0.5" stroke-opacity="0.5"/>`;
   // the court and the walls
-  s += `<rect x="${q.x0}" y="${q.y0}" width="${q.x1 - q.x0}" height="${q.y1 - q.y0}" fill="${C.grass}"/>
-    <rect x="${q.x0}" y="${q.y0}" width="${q.x1 - q.x0}" height="${q.y1 - q.y0}" fill="url(#lawn${id})"/>
+  s += `<rect x="${q.x0}" y="${q.y0}" width="${q.x1 - q.x0}" height="${q.y1 - q.y0}" fill="${C.grass}"/>${courtStones(NIGHT_ENT, id)}
     <rect x="${q.x0}" y="${q.y0}" width="${q.x1 - q.x0}" height="${q.y1 - q.y0}" fill="none" stroke="${C.ink}" stroke-width="3.4"/>
     <rect data-ob="stroke" data-pass x="${q.x0}" y="${q.y0}" width="${q.x1 - q.x0}" height="${q.y1 - q.y0}" fill="none" stroke="${C.stone}" stroke-width="1.8"/>
-    <rect x="${q.x0 + 1.6}" y="${q.y0 + 1.6}" width="${q.x1 - q.x0 - 3.2}" height="${q.y1 - q.y0 - 3.2}" fill="none" stroke="${C.stone}" stroke-width="0.25" opacity="0.45"/>`;
+    <rect x="${q.x0 + 1.6}" y="${q.y0 + 1.6}" width="${q.x1 - q.x0 - 3.2}" height="${q.y1 - q.y0 - 3.2}" fill="none" stroke="${C.stone}" stroke-width="0.25" opacity="0.45"/>${battlements(NIGHT_ENT, 3.4)}`;
   // the gate and the bridge over the moat
   s += `<rect data-ob="fill" x="${PLAN.gate.x0}" y="${q.y1 - 1.6}" width="${PLAN.gate.x1 - PLAN.gate.x0}" height="3.2" fill="${C.gate}" stroke="${C.stone}" stroke-width="0.5"/>
     <rect data-ob="both" data-part="bridge" x="${b.x0}" y="${b.y0}" width="${b.x1 - b.x0}" height="${b.y1 - b.y0}" fill="${C.wood}" stroke="${C.ink}" stroke-width="1.1"/>
@@ -111,9 +113,9 @@ function castleStatic(scene: AtlasScene, id: string): string {
   }
   // the towers at the corners and by the gate
   for (const [x, y] of PLAN.corners)
-    s += `<g data-ob="box"><circle cx="${x}" cy="${y}" r="4.8" fill="${C.tower}" stroke="${C.ink}" stroke-width="1.6"/><circle cx="${x}" cy="${y}" r="4.8" fill="none" stroke="${C.stone}" stroke-width="0.9"/><circle cx="${x}" cy="${y}" r="2.4" fill="${C.roof}" stroke="${C.stone}" stroke-width="0.3"/></g>`;
+    s += `<g data-ob="box"><circle cx="${x}" cy="${y}" r="4.8" fill="${C.tower}" stroke="${C.ink}" stroke-width="1.6"/><circle cx="${x}" cy="${y}" r="4.8" fill="none" stroke="${C.stone}" stroke-width="0.9"/>${towerRoof(NIGHT_ENT, x, y, 3.4, true)}</g>`;
   for (const [x, y] of PLAN.gateTowers)
-    s += `<g data-ob="box"><circle cx="${x}" cy="${y}" r="3.1" fill="${C.tower}" stroke="${C.ink}" stroke-width="1.3"/><circle cx="${x}" cy="${y}" r="3.1" fill="none" stroke="${C.stone}" stroke-width="0.75"/><circle cx="${x}" cy="${y}" r="1.4" fill="${C.teal}" stroke="${C.stone}" stroke-width="0.25"/></g>`;
+    s += `<g data-ob="box"><circle cx="${x}" cy="${y}" r="3.1" fill="${C.tower}" stroke="${C.ink}" stroke-width="1.3"/><circle cx="${x}" cy="${y}" r="3.1" fill="none" stroke="${C.stone}" stroke-width="0.75"/>${towerRoof(NIGHT_ENT, x, y, 2, false)}</g>`;
   for (const [x, y] of PLAN.gardens)
     s += `<g data-ob="box"><circle cx="${x}" cy="${y}" r="2.9" fill="${C.garden}" stroke="${C.gardenEdge}" stroke-width="0.35" stroke-dasharray="0.7 0.5"/><circle cx="${x}" cy="${y}" r="1" fill="${C.pool}" stroke="${C.cream}" stroke-width="0.25"/></g>`;
   // the ways of the doors
@@ -137,6 +139,7 @@ function castleStatic(scene: AtlasScene, id: string): string {
         <path data-ob="stroke" data-floor="${r.id}" d="${outlinePath(p)}" stroke="${C.lilac}" stroke-width="0.75" fill="none" stroke-dasharray="1.3 0.9"/>`;
     }
   }
+  s += floors(NIGHT_ENT, scene, id);
   // the round pictures of the rooms
   for (const r of scene.rooms) {
     const p = placed(r.id),
@@ -290,11 +293,12 @@ function villageLabels(svg: Element, g: Element, fs: number, phone: boolean, sce
     }
     for (const v of variants) {
       const el = makeText(g, v, attrs, size * 1.05);
-      if (place(svg, el, around(b, v.length, size, size * 1.05, size * gapK))) return;
+      if (place(svg, el, around(b, v.length, size, size * 1.05, size * gapK))) return el;
       el.remove();
     }
     const el = makeText(g, lines, attrs, size * 1.05);
     place(svg, el, around(b, lines.length, size, size * 1.05, size * gapK));
+    return el;
   };
   for (const h of V.trainings) {
     const [x, z] = h.at,
@@ -306,8 +310,9 @@ function villageLabels(svg: Element, g: Element, fs: number, phone: boolean, sce
     const [x, z] = st.at;
     put([st.name], at(st.built ? C.cream : C.lilac, fs * 0.8, { "font-style": "italic", "font-weight": 600 }), { x0: x - 3.4, x1: x + 3.4, y0: z - 3.4, y1: z + 3.4 });
   }
-  put([phone ? scene.words.campShort : scene.words.camp], at(C.cream, fs * 0.85, { "font-weight": 600 }), { x0: 19.4, x1: 24.6, y0: -29.6, y1: -24.4 });
-  put([scene.words.toCastle], at(C.cream, fs * 0.85, { "font-style": "italic", "font-weight": 600 }), { x0: -2.6, x1: 2.6, y0: -35.2, y1: -31.2 });
+  // the camp and the way to the castle stand in the wood: on a strip of the night's ink, so they are read over the trees
+  bandUnder(put([phone ? scene.words.campShort : scene.words.camp], at(C.cream, fs * 0.85, { "font-weight": 600 }), { x0: 19.4, x1: 24.6, y0: -29.6, y1: -24.4 }), C.ink, 0.72);
+  bandUnder(put([scene.words.toCastle], at(C.cream, fs * 0.85, { "font-style": "italic", "font-weight": 600 }), { x0: -2.6, x1: 2.6, y0: -35.2, y1: -31.2 }), C.ink, 0.72);
   const sq = makeText(g, [scene.words.square], at(C.squareWord, fs * (phone ? 0.68 : 0.75), { "font-style": "italic", "font-weight": 600 }));
   place(
     svg,
@@ -365,15 +370,17 @@ function villagePage(W: number, H: number, scene: AtlasScene): AtlasPage {
   const map = { x: W / 2, y: top + 38 * k, k };
   const hero = villageHero(scene, map),
     beacons = villageBeacons(scene, map);
+  const V = villageArt(NIGHT_ENT, scene, 48, (x, y, r) => seal(x, y, r), () => villageStatic(scene, id));
   return {
     map,
     hot: [],
     hero,
     beacons,
+    live: { smoke: V.smoke.map(([x, z]) => [f(map.x + x * k), f(map.y + z * k)]), flags: [] },
     inner: `${defs(id)}
     <defs><clipPath id="vclip${id}"><rect x="-48" y="-38" width="${vw}" height="${vh}"/></clipPath></defs>
     ${paper(W, H, id, "left", 21)}${title(W, w(scene).villageTab, w(scene).villageAbout)}
-    <g class="map" transform="translate(${f(map.x)} ${f(map.y)}) scale(${f(k)})"><g clip-path="url(#vclip${id})">${villageStatic(scene, id)}</g></g>
+    <g class="map" transform="translate(${f(map.x)} ${f(map.y)}) scale(${f(k)})"><g clip-path="url(#vclip${id})">${V.svg}</g></g>
     <rect data-ob="stroke" x="${f(W / 2 - 48 * k)}" y="${top}" width="${f(vw * k)}" height="${f(vh * k)}" fill="none" stroke="${C.gold}" stroke-width="1.4"/>${markRoom(hero, beacons, w(scene).here)}
     <text data-k="label" data-ob="box" x="${W / 2}" y="${f(top + vh * k + 40)}" text-anchor="middle" font-size="17" font-weight="600" fill="${C.cream}">${esc(w(scene).villageCount)}</text>`,
   };
@@ -381,9 +388,11 @@ function villagePage(W: number, H: number, scene: AtlasScene): AtlasPage {
 const w = (scene: AtlasScene) => scene.words;
 
 /** the soft edge of the map on a phone: the map fades into the page, and between it and the list is the light shade of a spine instead of a frame */
-function softEdge(id: string, x: number, y: number, wd: number, h: number): string {
+/** how wide the soft edge of a map on a phone is, where it fades into the page */
+const FADE = 34;
+function softEdge(id: string, x: number, y: number, wd: number, h: number, fade = 52): string {
   return `<defs>
-    <linearGradient id="softG${id}" gradientUnits="userSpaceOnUse" x1="${f(x + wd - 56)}" x2="${f(x + wd - 4)}" y1="0" y2="0"><stop offset="0" stop-color="${C.white}"/><stop offset="1" stop-color="${C.black}"/></linearGradient>
+    <linearGradient id="softG${id}" gradientUnits="userSpaceOnUse" x1="${f(x + wd - fade - 4)}" x2="${f(x + wd - 4)}" y1="0" y2="0"><stop offset="0" stop-color="${C.white}"/><stop offset="1" stop-color="${C.black}"/></linearGradient>
     <linearGradient id="softT${id}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${y}" y2="${f(y + h)}"><stop offset="0" stop-color="${C.black}"/><stop offset="0.03" stop-color="${C.white}"/><stop offset="0.97" stop-color="${C.white}"/><stop offset="1" stop-color="${C.black}"/></linearGradient>
     <mask id="soft${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${f(x + wd + 10)}" height="${f(y + h + 10)}"><rect x="0" y="0" width="${f(x + wd + 10)}" height="${f(y + h + 10)}" fill="url(#softG${id})"/></mask>
     <mask id="softV${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${f(x + wd + 10)}" height="${f(y + h + 10)}"><rect x="0" y="0" width="${f(x + wd + 10)}" height="${f(y + h + 10)}" fill="url(#softT${id})"/></mask>
@@ -403,6 +412,8 @@ function worldPage(W: number, H: number, scene: AtlasScene): AtlasPage {
     hero: P.hero,
     beacons: P.beacons,
     fog: P.fog,
+    live: P.live,
+    over: P.over,
     inner: `${defs(id)}${paper(W, H, id, "single", 3)}${title(W, scene.words.worldTab, scene.words.worldAbout)}${P.art}${markRoom(P.hero, P.beacons, scene.words.here)}`,
   };
 }
@@ -418,14 +429,17 @@ function phoneWorld(W: number, H: number, scene: AtlasScene): AtlasPage {
     hero: P.hero,
     beacons: P.beacons,
     fog: P.fog,
+    live: P.live,
+    over: P.over,
     inner: `${defs(id)}${paper(W, H, id, "single", 3)}${P.art}${markRoom(P.hero, P.beacons, w.here)}
     <text data-k="label" data-ob="box" x="58" y="32" font-size="18" font-weight="700" fill="${C.cream}" letter-spacing="1">${esc(w.worldTab)}</text>`,
   };
 }
-function phoneRow(x: number, y: number, art: string, name: string, note: string, nameCol: string, noteCol: string): string {
+function phoneRow(x: number, y: number, art: string, name: string, note: string, nameCol: string, noteCol: string, fit: number): string {
+  // a long name or note (the door of the greenhouse in English) is narrowed to the width left beside the map, not run past the page
   return `<g transform="translate(${f(x)} ${f(y)})">${art}
-    <text data-k="label" data-ob="box" x="20" y="-2" font-size="15" font-weight="700" fill="${nameCol}">${esc(name)}</text>
-    <text data-k="label" data-ob="box" x="20" y="15" font-size="13.5" font-style="italic" fill="${noteCol}">${esc(note)}</text></g>`;
+    <text data-k="label" data-ob="box" data-fit="${f(fit)}" x="20" y="-2" font-size="15" font-weight="700" fill="${nameCol}">${esc(name)}</text>
+    <text data-k="label" data-ob="box" data-fit="${f(fit)}" x="20" y="15" font-size="13.5" font-style="italic" fill="${noteCol}">${esc(note)}</text></g>`;
 }
 const roomArt = (id: AtlasRoomId, on: boolean) =>
   on
@@ -436,22 +450,23 @@ function phoneCastle(W: number, H: number, scene: AtlasScene): AtlasPage {
   // the map ends a little beyond the island of the tower, so the list beside it stands apart
   const PX = [-23, 148];
   const id = "npc",
-    y0 = -4,
+    y0 = -6,
     y1 = 112,
-    k = (H - 24) / (y1 - y0),
+    // the plan keeps clear of the frames of the page at its top (the nest touched them, 24.12.2026)
+    k = (H - 44) / (y1 - y0),
     mapW = (PX[1] - PX[0]) * k;
-  const map = { x: 14 - PX[0] * k, y: 12 - y0 * k, k };
+  const map = { x: 14 - PX[0] * k, y: 32 - y0 * k, k };
   const colX = 14 + mapW + 14;
   const rows = castleRows(scene, Math.floor((H - 130 - 70) / 37) + 1);
   const hero = castleHero(scene, map),
     beacons = castleBeacons(scene, map);
   let s = `${defs(id)}${paper(W, H, id, "single", 7)}
     <g class="map" transform="translate(${f(map.x)} ${f(map.y)}) scale(${f(k)})">${castleStatic(scene, id)}</g>${markRoom(hero, beacons, scene.words.here)}
-    <text data-k="label" data-ob="box" data-fit="${f(W - 24 - colX)}" x="${f(colX)}" y="70" font-size="27" font-weight="700" fill="${C.cream}" letter-spacing="1">${esc(scene.words.title)}</text>
+    <text data-k="label" data-ob="box" data-fit="${f(W - 60 - colX)}" x="${f(colX)}" y="70" font-size="27" font-weight="700" fill="${C.cream}" letter-spacing="1">${esc(scene.words.title)}</text>
     <text data-k="label" data-ob="box" data-fit="${f(W - 24 - colX)}" x="${f(colX)}" y="93" font-size="15" font-style="italic" fill="${C.soft}">${esc(scene.words.castleCount + " · " + scene.words.seals)}</text>
     <path d="M${f(colX)} 106H${W - 30}" stroke="${C.gold}" stroke-width="0.7" opacity="0.7"/>`;
   if (scene.rooms.length === 0) s += `<text data-k="label" data-ob="box" x="${f(colX)}" y="134" font-size="15" font-style="italic" fill="${C.soft}">${esc(scene.words.empty)}</text>`;
-  rows.forEach((r, i) => (s += phoneRow(colX + 13, 130 + i * 37, roomArt(r.id, r.open), r.short, r.row?.text ?? "", r.open ? C.cream : C.lilac, r.row?.kind === "wait" ? C.noteChest : C.soft)));
+  rows.forEach((r, i) => (s += phoneRow(colX + 13, 130 + i * 37, roomArt(r.id, r.open), r.short, r.row?.text ?? "", r.open ? C.cream : C.lilac, r.row?.kind === "wait" ? C.noteChest : C.soft, W - 24 - (colX + 13) - 20)));
   return { map, hot: [], inner: s, hero, beacons };
 }
 
@@ -459,29 +474,35 @@ function phoneVillage(W: number, H: number, scene: AtlasScene): AtlasPage {
   const id = "npv",
     vw = 86,
     vh = 78,
-    k = (H - 28) / vh,
-    mapW = vw * k,
-    colX = 14 + mapW + 18;
-  const map = { x: 14 + 43 * k, y: 14 + 38 * k, k };
+    // the whole village (86 blocks) stands clear of the soft edge where the map fades into the page; the land goes on under the fade (the houses on the right, their names, the
+    // field and the bridge sank into it, 24.12.2026)
+    k0 = (H - 28) / vh,
+    k = (vw * k0 - FADE) / vw,
+    mapW = vw * k0,
+    colX = 14 + mapW + 18,
+    top = 14 + ((H - 28) - vh * k) / 2,
+    half = Math.min(48, 43 + FADE / k);
+  const map = { x: 14 + 43 * k, y: top + 38 * k, k };
   const hero = villageHero(scene, map),
     beacons = villageBeacons(scene, map, 43);
+  const V = villageArt(NIGHT_ENT, scene, half, (x, y, r) => seal(x, y, r), () => villageStatic(scene, id, half));
   let s = `${defs(id)}
-    <defs><clipPath id="vclip${id}"><rect x="-43" y="-38" width="${vw}" height="${vh}"/></clipPath></defs>
+    <defs><clipPath id="vclip${id}"><rect x="-43" y="-38" width="${f(43 + half)}" height="${vh}"/></clipPath></defs>
     ${paper(W, H, id, "single", 21)}
-    ${softEdge(id, 14, 14, mapW, vh * k)}
-    <g mask="url(#soft${id})"><g mask="url(#softV${id})"><g class="map" transform="translate(${f(map.x)} ${f(map.y)}) scale(${f(k)})"><g clip-path="url(#vclip${id})">${villageStatic(scene, id, 43)}</g></g></g></g>
-    <rect data-ob="stroke" x="14" y="14" width="${f(mapW - 18)}" height="${f(vh * k)}" fill="none" stroke="transparent" stroke-width="1"/>
-    <rect x="${f(14 + mapW - 30)}" y="14" width="44" height="${f(vh * k)}" fill="url(#spine${id})"/>${markRoom(hero, beacons, scene.words.here)}
-    <text data-k="label" data-ob="box" data-fit="${f(W - 24 - colX)}" x="${f(colX)}" y="70" font-size="27" font-weight="700" fill="${C.cream}" letter-spacing="1">${esc(scene.words.villageTab)}</text>
+    ${softEdge(id, 14, top, mapW, vh * k, FADE - 4)}
+    <g mask="url(#soft${id})"><g mask="url(#softV${id})"><g class="map" transform="translate(${f(map.x)} ${f(map.y)}) scale(${f(k)})"><g clip-path="url(#vclip${id})">${V.svg}</g></g></g></g>
+    <rect data-ob="stroke" data-seen="" x="14" y="${f(top)}" width="${f(vw * k)}" height="${f(vh * k)}" fill="none" stroke="transparent" stroke-width="1"/>
+    <rect x="${f(14 + mapW - FADE)}" y="${f(top)}" width="${FADE + 14}" height="${f(vh * k)}" fill="url(#spine${id})"/>${markRoom(hero, beacons, scene.words.here)}
+    <text data-k="label" data-ob="box" data-fit="${f(W - 40 - colX)}" x="${f(colX)}" y="70" font-size="27" font-weight="700" fill="${C.cream}" letter-spacing="1">${esc(scene.words.villageTab)}</text>
     <text data-k="label" data-ob="box" data-fit="${f(W - 24 - colX)}" x="${f(colX)}" y="93" font-size="15" font-style="italic" fill="${C.soft}">${esc(scene.words.villageCount)}</text>
     <path d="M${f(colX)} 106H${W - 30}" stroke="${C.gold}" stroke-width="0.7" opacity="0.7"/>`;
   const art = (col: string, dashed: boolean, ic: "house" | "tent" = "house") =>
     `<circle r="12" fill="${dashed ? C.sealed : col}" stroke="${dashed ? col : C.cream}" stroke-width="1.3" ${dashed ? 'stroke-dasharray="3 2"' : ""}/><path d="${icon(ic, 0, 0, dashed ? 2.2 : 1.9)}" fill="${dashed ? col : C.ink}"/>`;
   scene.village.trainings.forEach((h, i) => {
-    s += phoneRow(colX + 13, 134 + i * 38, art(h.done ? C.built : C.lilac, !h.done), h.name, h.row, h.done ? C.cream : C.lilac, h.done ? C.soft : C.noteChest);
+    s += phoneRow(colX + 13, 134 + i * 38, art(h.done ? C.built : C.lilac, !h.done), h.name, h.row, h.done ? C.cream : C.lilac, h.done ? C.soft : C.noteChest, W - 24 - (colX + 13) - 20);
   });
-  s += phoneRow(colX + 13, 134 + scene.village.trainings.length * 38, art(C.site, false, "tent"), scene.words.camp, scene.words.campRow, C.cream, C.soft);
-  return { map, hot: [], inner: s, hero, beacons };
+  s += phoneRow(colX + 13, 134 + scene.village.trainings.length * 38, art(C.site, false, "tent"), scene.words.camp, scene.words.campRow, C.cream, C.soft, W - 24 - (colX + 13) - 20);
+  return { map, hot: [], inner: s, hero, beacons, live: { smoke: V.smoke.filter(([x]) => Math.abs(x) < 40).map(([x, z]) => [f(map.x + x * k), f(map.y + z * k)]), flags: [] } };
 }
 
 function finish(svg: SVGSVGElement, kind: AtlasKind, k: number, phone: boolean, scene: AtlasScene): void {

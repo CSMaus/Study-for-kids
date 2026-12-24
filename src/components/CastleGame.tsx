@@ -17,6 +17,9 @@ import { useUpright } from "@/components/TurnHint";
 import { startOver, type StartOver } from "@/lib/gameReset";
 import { LANGUAGES } from "@/lib/site";
 import type { CastleGame } from "@/lib/useCastleGame";
+import { useReducedMotion } from "@/lib/motion";
+import { backdropDrawn, backdropPicture, leaveByCubes } from "@/lib/travelPages";
+import { batonWaiting } from "@/world/travel/handoff";
 
 /**
  * the screens the game of the castle has of its own (docs/story-pack-k2-cas-fix/20-MENU.md): the loading screen, the start screen, the pause as a book of two pages, the settings, the list of
@@ -30,10 +33,14 @@ const say = (id: string, values?: Record<string, string>): string => lineText("c
 /** the editor of the hero draws the hero with three, which the start screen does not wait for: it is brought when it is opened */
 const HeroEditor = lazy(() => import("./HeroEditor").then((m) => ({ default: m.HeroEditor })));
 
-type ItemsProps = { items: readonly MenuItem[]; game: Game; press: (input: GameInput) => void; page: string | null; owner: boolean; labelOf?: (item: MenuItem) => string; idOf?: (item: MenuItem) => string; fresh?: boolean };
+type ItemsProps = { items: readonly MenuItem[]; game: Game; press: (input: GameInput) => void; page: string | null; owner: boolean; labelOf?: (item: MenuItem) => string; idOf?: (item: MenuItem) => string; fresh?: boolean; cubes?: boolean };
 
-/** the items of a menu, from its list: each says on the bus that the pointer came over it and that it was pressed, and sends the game what its line of data says. `fresh`: "play" begins a new game */
-function Items({ items, game, press, page, owner, labelOf, idOf, fresh = false }: ItemsProps) {
+/**
+ * the items of a menu, from its list: each says on the bus that the pointer came over it and that it was pressed, and sends the game what its line of data says. `fresh`: "play" begins a new
+ * game; `cubes`: "play" goes into the walk by a passage of cubes (the start screen)
+ */
+function Items({ items, game, press, page, owner, labelOf, idOf, fresh = false, cubes = false }: ItemsProps) {
+  const still = useReducedMotion();
   const inputOf = (item: MenuItem): GameInput =>
     item.do === "play" ? { type: "play", fresh } : item.do === "overview" ? { type: "overview", owner } : { type: "open", page: item.page ?? "" };
   return (
@@ -51,6 +58,12 @@ function Items({ items, game, press, page, owner, labelOf, idOf, fresh = false }
               game.bus.emit({ type: "menu.press", id });
               // Play is the press a browser wants before it fills the screen and fixes it sideways: a phone held sideways by the setting is held so from here
               if (item.do === "play" && game.get().settings.orientation === "landscape") holdLandscape();
+              // into the walk from the start screen: the menu's picture falls apart into cubes and the walk is put together (world/travel/handoff.ts); the walk then needs no loading screen
+              const picture = cubes && item.do === "play" && !fresh ? backdropPicture() : null;
+              if (cubes && item.do === "play" && !fresh && (picture || backdropDrawn())) {
+                leaveByCubes({ to: "walk", tint: "wood", way: "page:menu:walk", still, say: (e) => game.bus.emit(e), picture, by: "other" }, () => press({ type: "play", fresh: false, cubes: batonWaiting("walk") }));
+                return;
+              }
               press(inputOf(item));
             }}
           >
@@ -277,6 +290,7 @@ export type CastleGameMenusProps = {
 export function CastleGameMenus({ castle, owner, map }: CastleGameMenusProps) {
   // the words are read when the screen is drawn, so a change of the language draws it again
   useTranslation();
+  const still = useReducedMotion();
   const { state, settings, press, hold, hasSave } = castle;
   const game = hold.game;
   const back = (
@@ -285,6 +299,8 @@ export function CastleGameMenus({ castle, owner, map }: CastleGameMenusProps) {
     </GameItem>
   );
 
+  // the walk brought behind a passage of cubes covers its own bringing: no loading screen
+  if (state.id === "loading" && state.cubes) return null;
   if (state.id === "loading") {
     return (
       <GameCover kind="loading" data-game="loading" role="status">
@@ -319,7 +335,8 @@ export function CastleGameMenus({ castle, owner, map }: CastleGameMenusProps) {
             else changeSetting(game, "time", night ? "day" : "night");
             press({ type: "wheel" });
           } else if (item.do === "overview") press({ type: "overview", owner });
-          else if (item.do === "menu") press({ type: "menu" });
+          // to the main menu: the walk falls apart into cubes and the menu's picture is put together, when it is drawn live (world/travel/handoff.ts)
+          else if (item.do === "menu") leaveByCubes({ to: "new", tint: "moon", way: "page:pause:menu", still, say: (e) => game.bus.emit(e), by: "walk" }, () => press({ type: "menu" }));
           else press({ type: "open", page: item.page ?? "" });
         }}
       />
@@ -348,6 +365,7 @@ export function CastleGameMenus({ castle, owner, map }: CastleGameMenusProps) {
             page={page}
             owner={owner}
             fresh={!going}
+            cubes={!over}
             idOf={(item) => (item.do === "play" && going ? "start.continue" : item.id)}
             labelOf={(item) => say(item.do === "play" && going ? "start.continue" : item.id)}
           />

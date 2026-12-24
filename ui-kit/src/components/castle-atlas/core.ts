@@ -455,6 +455,23 @@ const frames = new WeakMap<Element, Box>();
 /** the frame of a label in its own units, as it was set (for the leader of a note) */
 const ownFrames = new WeakMap<Element, Box>();
 const readFrame = (el: Element): Box => {
+  // a thing is read the way a label is measured: its own frame through the matrix of the screen. the frame the browser gives for the box of an element also takes in the turn and the
+  // scale of the book round it (the cover opening, a leaf in the air), which a label's matrix does not, and the two did not meet (the castle's name over the camp, a name of a room
+  // over the towers of the gate, 24.12.2026)
+  const g = el as SVGGraphicsElement;
+  const m = el.tagName !== "text" && typeof g.getBBox === "function" ? ctmOf(el) : null;
+  if (m) {
+    const bb = g.getBBox();
+    // the matrix of its parent, or its own where it has a transform of its own (`ctmOf`)
+    const own = m;
+    const pts = [
+      [bb.x, bb.y],
+      [bb.x + bb.width, bb.y],
+      [bb.x, bb.y + bb.height],
+      [bb.x + bb.width, bb.y + bb.height],
+    ].map(([x, y]) => new DOMPoint(x, y).matrixTransform(own));
+    return { x0: Math.min(...pts.map((p) => p.x)), y0: Math.min(...pts.map((p) => p.y)), x1: Math.max(...pts.map((p) => p.x)), y1: Math.max(...pts.map((p) => p.y)) };
+  }
   const r = el.getBoundingClientRect();
   const b = { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom };
   if (el.tagName === "text") {
@@ -896,6 +913,26 @@ function leaderHits(obs: readonly LeaderOb[], s: readonly number[]): number {
 
 const NS = "http://www.w3.org/2000/svg";
 
+/** a strip of paper under a label set over the drawing (trees, a field), so its letters are read on a light ground; laid under it in the same group */
+export function bandUnder(el: El, fill: string, opacity: number): void {
+  if (typeof (el as SVGGraphicsElement).getBBox !== "function" || !el.parentNode) return;
+  const b = (el as SVGGraphicsElement).getBBox();
+  if (!(b.width > 0)) return;
+  const fs = parseFloat(el.getAttribute("font-size") ?? "") || b.height;
+  const padX = fs * 0.35,
+    padY = fs * 0.08;
+  const r = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+  r.setAttribute("x", String(f(b.x - padX)));
+  r.setAttribute("y", String(f(b.y + fs * 0.12 - padY)));
+  r.setAttribute("width", String(f(b.width + padX * 2)));
+  r.setAttribute("height", String(f(b.height - fs * 0.12 + padY * 2)));
+  r.setAttribute("rx", String(f(fs * 0.3)));
+  r.setAttribute("fill", fill);
+  r.setAttribute("opacity", String(opacity));
+  r.setAttribute("data-band", "");
+  el.parentNode.insertBefore(r, el);
+}
+
 /** a text of one line or more; attrs are its attributes, lh the step of its lines */
 export function makeText(parent: Element, lines: readonly string[], attrs: Record<string, string | number | null | undefined>, lh = 0): El {
   const t = document.createElementNS(NS, "text") as unknown as El;
@@ -975,6 +1012,44 @@ export function roomLabels(
   },
 ): void {
   const order: AtlasRoomId[] = ["throne", "vestibule", "nest", "kitchen", "library", "bedroom", "music", "greenhouse", "tower"];
+  // a name is read as the name of the room it stands nearest: a place round a room that is as near another room is not taken (the coordinator's word of 24.12.2026, the names
+  // of the throne room and of the hall stood in a stack between the two)
+  const boxes = new Map(order.map((id) => [id, opt.boxOf(placed(id))] as const));
+  const nearest = (id: AtlasRoomId, lines: string[]) => {
+    const wide = Math.max(...lines.map((l) => l.length)) * opt.fs * 0.55;
+    return (c: Cand): boolean => {
+      const cx = c[2] === "start" ? c[0] + wide / 2 : c[2] === "end" ? c[0] - wide / 2 : c[0];
+      const cy = c[1] - opt.fs * 0.32 + ((lines.length - 1) * opt.lh) / 2;
+      const own = boxes.get(id) as Box;
+      const mine = ptBox(cx, cy, own);
+      return order.every((o) => o === id || ptBox(cx, cy, boxes.get(o) as Box) > mine * 2 + opt.fs);
+    };
+  };
+  // a place is also asked of the page itself, as the eye sees it: the name set there, its frame on the screen beside the frames of the things kept off and of the names set
+  // already (the measure of the frames above let a name of a room stand on the towers of the gate, 24.12.2026)
+  const things = canMeasure(opt.g) ? [...root.querySelectorAll<Element>('[data-ob="box"]')].filter((o) => o.tagName !== "text" && !o.closest('[data-part="labels"]')).map((o) => o.getBoundingClientRect()) : [];
+  /** how many things and names a name set at c covers on the screen */
+  const seenHits = (el: El, c: Cand): number => {
+    if (!things.length) return 0;
+    setAt(el, c[0], c[1], c[2]);
+    const L = el.getBoundingClientRect();
+    const hit = (q: DOMRect) => q.width > 0 && L.left < q.right + 1 && q.left < L.right + 1 && L.top < q.bottom + 1 && q.top < L.bottom + 1;
+    return things.filter(hit).length + [...opt.g.querySelectorAll("text")].filter((t) => t !== el && hit(t.getBoundingClientRect())).length;
+  };
+  const seenClean = (el: El) => (c: Cand): boolean => seenHits(el, c) === 0;
+  // a name written inside a room keeps within its floor, end to end (the tail of «Тронный зал» stood past the hall on a phone, 24.12.2026)
+  const withinFloor = (el: El, p: Placed): boolean => {
+    if (typeof (el as SVGGraphicsElement).getBBox !== "function") return true;
+    const t = (el as SVGGraphicsElement).getBBox(),
+      b = opt.boxOf(p),
+      m = 0;
+    return !(t.width > 0) || (t.x >= b.x0 - m && t.x + t.width <= b.x1 + m);
+  };
+  const roundOf = (id: AtlasRoomId, p: Placed, lines: string[]): Cand[] => {
+    const all = around(opt.boxOf(p), lines.length, opt.fs, opt.lh, opt.gap);
+    const clear = all.filter(nearest(id, lines));
+    return clear.length ? clear : all;
+  };
   for (const id of order) {
     if (!opt.ids.includes(id)) continue;
     const p = placed(id);
@@ -984,7 +1059,7 @@ export function roomLabels(
         const el = makeText(opt.g, lines, opt.attrs(id, true), opt.lh);
         el.dataset.owner = id;
         el.dataset.inside = "";
-        if (place(root, el, [[p.L.inside[0], p.L.inside[1], "middle"]], opt.pad)) {
+        if (place(root, el, [[p.L.inside[0], p.L.inside[1], "middle"]], opt.pad) && withinFloor(el, p)) {
           ok = true;
           break;
         }
@@ -994,17 +1069,85 @@ export function roomLabels(
       for (const lines of opt.names(id)) {
         const el = makeText(opt.g, lines, opt.attrs(id, false), opt.lh);
         el.dataset.owner = id;
-        if (place(root, el, around(opt.boxOf(p), lines.length, opt.fs, opt.lh, opt.gap), opt.pad)) {
+        // only the places that are this room's own: where none is clean, the next way of breaking the name is tried
+        const own = around(opt.boxOf(p), lines.length, opt.fs, opt.lh, opt.gap).filter(nearest(id, lines)).filter(seenClean(el));
+        if (own.length && place(root, el, own, opt.pad)) {
           ok = true;
           break;
         }
         el.remove();
       }
+    // no clean place of its own round the room (the hall on a phone: the throne room's name above it, the lamps at its sides, the gate below): the name is written inside the room,
+    // in its lines, along the upper or the lower edge of its floor
+    // a name of one line is also tried broken in two at the space nearest its middle ("Hall / d'entrée")
+    const broken = (v: string[]): string[][] => {
+      if (v.length !== 1 || !v[0].includes(" ")) return [];
+      const s = v[0];
+      const cut = [...s].map((c, i) => (c === " " ? i : -1)).filter((i) => i > 0).sort((a, z) => Math.abs(a - s.length / 2) - Math.abs(z - s.length / 2))[0];
+      return [[s.slice(0, cut), s.slice(cut + 1)]];
+    };
+    // at most two lines, clear of the medal of the room as it is seen (a name lying on its floor is let over the floor, not over the medal: «Salle / du / trône»), a little
+    // smaller if it must be
+    if (!ok && p.L.inside)
+      outer: for (const s of [1, 0.88, 0.78])
+        for (const lines of [...opt.names(id), ...opt.names(id).flatMap(broken)]) {
+          const n = lines.length;
+          if (n > 2) continue;
+          const fs = opt.fs * s,
+            lh = opt.lh * s;
+          const b = opt.boxOf(p);
+          const cx = (b.x0 + b.x1) / 2;
+          const [ix, iy] = p.L.inside;
+          const spots: Cand[] = [
+            [ix, iy - ((n - 1) * lh) / 2 + fs * 0.3, "middle"],
+            [ix, iy - ((n - 1) * lh) / 2 + fs * 0.7, "middle"],
+            [cx, b.y1 - fs * 0.45 - (n - 1) * lh, "middle"],
+            [cx, b.y0 + fs * 1.05, "middle"],
+          ];
+          const el = makeText(opt.g, lines, { ...opt.attrs(id, true), "font-size": f(fs) }, lh);
+          el.dataset.owner = id;
+          el.dataset.inside = "";
+          const clean = spots.filter(seenClean(el));
+          if (clean.length && place(root, el, clean, opt.pad) && withinFloor(el, p)) {
+            ok = true;
+            break outer;
+          }
+          el.remove();
+        }
+    if (!ok && things.length) {
+      // still no clean place: every way of writing the name, round the room and inside it, is set on the page, and the one that covers the fewest things and names is kept
+      let best: { lines: string[]; c: Cand; inside: boolean; n: number } | null = null;
+      for (const lines of [...opt.names(id), ...opt.names(id).flatMap(broken)]) {
+        const n = lines.length;
+        if (n > 2) continue;
+        const b = opt.boxOf(p);
+        const spots: [Cand, boolean][] = [
+          ...around(b, n, opt.fs, opt.lh, opt.gap)
+            .filter(nearest(id, lines))
+            .map((c) => [c, false] as [Cand, boolean]),
+          ...(p.L.inside ? ([[[p.L.inside[0], p.L.inside[1] - ((n - 1) * opt.lh) / 2 + opt.fs * 0.3, "middle"], true]] as [Cand, boolean][]) : []),
+        ];
+        const el = makeText(opt.g, lines, opt.attrs(id, false), opt.lh);
+        for (const [c, inside] of spots) {
+          const hits = seenHits(el, c);
+          if (inside && !withinFloor(el, p)) continue;
+          if (!best || hits < best.n) best = { lines, c, inside, n: hits };
+        }
+        el.remove();
+      }
+      if (best) {
+        const el = makeText(opt.g, best.lines, opt.attrs(id, best.inside), opt.lh);
+        el.dataset.owner = id;
+        if (best.inside) el.dataset.inside = "";
+        place(root, el, [best.c], opt.pad);
+        ok = true;
+      }
+    }
     if (!ok) {
       const lines = opt.names(id)[0];
       const el = makeText(opt.g, lines, opt.attrs(id, false), opt.lh);
       el.dataset.owner = id;
-      place(root, el, around(opt.boxOf(p), lines.length, opt.fs, opt.lh, opt.gap), opt.pad);
+      place(root, el, roundOf(id, p, lines), opt.pad);
     }
   }
 }

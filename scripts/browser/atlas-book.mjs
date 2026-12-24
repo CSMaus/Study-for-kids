@@ -96,6 +96,7 @@ const say = (ok, line) => {
   console.log(`${ok ? "ok " : "RED"} ${line}`);
 };
 const LONG = 50;
+const REDUCE = !!process.env.REDUCE;
 const calm = (t) => t.long.every((d) => d < LONG);
 
 try {
@@ -189,12 +190,14 @@ try {
     await until(tab, `!(${TURNING})`, 3000);
     await pause(300);
     const right = await tab.evaluate(SHOWN);
+    // the focus on a beacon of the page shown (as after Tab): the arrow still turns the book
+    const onBeacon = await tab.evaluate(`(() => { const b = document.querySelector('[data-slot="castle-atlas"] [data-part="pages"] > [data-part="spread"]:not([data-asleep]) [data-beacon]'); b?.focus(); return !!b && document.activeElement === b; })()`);
     await key(tab, "ArrowLeft", "ArrowLeft", 37);
     await pause(100);
     await until(tab, `!(${TURNING})`, 3000);
     await pause(300);
     t = await took(tab);
-    say(right === nextAt && (await tab.evaluate(SHOWN)) === "world" && calm(t), `${name} arrow right → ${right}, left → ${await tab.evaluate(SHOWN)}; long tasks ${JSON.stringify(t.long)}; focus ${await tab.evaluate(`document.activeElement?.outerHTML.slice(0, 60)`)}`);
+    say(right === nextAt && (await tab.evaluate(SHOWN)) === "world" && calm(t), `${name} arrow right → ${right}, left (focus on a beacon: ${onBeacon}) → ${await tab.evaluate(SHOWN)}; long tasks ${JSON.stringify(t.long)}; focus ${await tab.evaluate(`document.activeElement?.outerHTML.slice(0, 60)`)}`);
     // the cover shuts, and the book opens again on the whole map
     await tab.evaluate(`document.querySelector('[data-slot="castle-atlas"] [data-part="close"]')?.click(); "ok"`);
     await pause(450);
@@ -214,7 +217,48 @@ try {
     const midShut = await tab.evaluate(`(${PHASE})`);
     await tab.shoot(`${DIR}${name}-9-key-shutting.png`);
     const keyGone = await until(tab, `!(${A})`, 5000);
-    say(midShut === "closing" && keyGone, `${name} the key M shuts it by the cover: ${midShut}, then gone ${keyGone}`);
+    say((REDUCE ? midShut === "gone" : midShut === "closing") && keyGone, `${name} the key M shuts it${REDUCE ? " at once" : " by the cover"}: ${midShut}, then gone ${keyGone}`);
+    // the opening and the shutting seen on the way (shots cost time, so nothing is measured here)
+    // every animation of the book is held and set to the moment shot (a shot takes longer than a frame, so the book is not shot running); what the book does by its own
+    // timers at a moment (the cover over the left side, the dust) is set by hand the same way
+    if (!REDUCE) {
+      const hold = (lidOver, dustAt) => `(async (t) => {
+        const anims = document.getAnimations().filter((a) => a.effect?.target?.closest?.('[data-slot="castle-atlas"][data-part="layer"]'));
+        const book = document.querySelector('[data-slot="castle-atlas"] [data-part="book"]');
+        book?.toggleAttribute("data-lid-over", ${lidOver});
+        ${dustAt ? `book?.toggleAttribute("data-dust", t >= ${dustAt});` : ""}
+        await new Promise((r) => requestAnimationFrame(r));
+        for (const a of document.getAnimations().filter((a) => a.effect?.target?.closest?.('[data-slot="castle-atlas"][data-part="layer"]'))) {
+          a.pause();
+          const dust = !!a.effect?.target?.closest?.('[data-part="dust"]');
+          a.currentTime = dust ? Math.max(0, t - ${dustAt || 0}) : t;
+        }
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        return anims.length;
+      })`;
+      const OPEN_OVER = 340 + 700 * 0.74;
+      await pause(600);
+      await key(tab, "m", "KeyM", 77);
+      await until(tab, `(${PHASE}) === "opening"`, 3000);
+      for (const ms of [60, 200, 330, 470, 620, 760, 900, 1000, 1120, 1250, 1400, 1550]) {
+        await tab.evaluate(`${hold(`t >= ${OPEN_OVER}`, 0)}(${ms})`);
+        await tab.shoot(`${DIR}${name}-open-${String(ms).padStart(4, "0")}.png`);
+      }
+      await tab.evaluate(`document.getAnimations().forEach((a) => a.playState === "paused" && a.play()); "ok"`);
+      await until(tab, `(${PHASE}) === "open"`, 6000);
+      await pause(1500);
+      await tab.shoot(`${DIR}${name}-open-done.png`);
+      await tab.evaluate(`document.querySelector('[data-slot="castle-atlas"] [data-part="close"]')?.click(); "ok"`);
+      await until(tab, `(${PHASE}) === "closing"`, 3000);
+      const SHUT_OVER = 260 + 620 * 0.55,
+        SLAM = 260 + 620 * 0.86;
+      for (const ms of [150, 330, 500, 650, 760, 800, 860, 960, 1100, 1250]) {
+        await tab.evaluate(`${hold(`t < ${SHUT_OVER}`, SLAM)}(${ms})`);
+        await tab.shoot(`${DIR}${name}-shut-${String(ms).padStart(4, "0")}.png`);
+      }
+      await tab.evaluate(`document.getAnimations().forEach((a) => a.playState === "paused" && a.play()); "ok"`);
+      say(await until(tab, `!(${A})`, 5000), `${name} shot on the way open and shut`);
+    }
     const errors = tab.lines.filter((l) => !/Download the React DevTools|\[vite\]|tanstack-router/.test(l));
     say(errors.length === 0, `${name} no errors in the page${errors.length ? ": " + errors.slice(0, 3).join(" | ") : ""}`);
     await tab.close();

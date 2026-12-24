@@ -7,6 +7,9 @@
  * this is the folding of turn.js and StPageFlip (a flat fold with light and shade), written here over our own pages: the spread whose page turns is clipped at the fold, the spread under
  * it is shown, and the back of the leaf is a copy of the next spread (or plain paper on a phone) moved and clipped into place. all of it is clip-path and transform, written once a frame.
  *
+ * so the leaf is paper and not a card (the owner's word of 24.12.2026): at the fold the paper is rolled, a band of light and shade like a cylinder seen from the side, where what is
+ * printed on the leaf is lost in the roll; the lifted leaf throws a soft shadow that moves with it on what is under it; and while a hand holds it the leaf breathes a little in the air.
+ *
  * the leaf works in its own frame: the turning page is [0, w] x [0, h], the spine at x = 0, its outer edge at x = w; `s` turns the frame to the screen (1: the right page turning to the
  * left, -1: the left page turning to the right) and `X0` is where the spine is on the screen. a phone has one page, its spine at its left edge.
  */
@@ -78,8 +81,13 @@ export class Leaf {
   private readonly reveal: { box: HTMLElement; band: HTMLElement };
   private readonly bend: { box: HTMLElement; band: HTMLElement };
   private readonly cast: { box: HTMLElement; band: HTMLElement };
+  private readonly drop: HTMLElement;
   private frame = 0;
   private gone = false;
+  /** the leaf in the air under a hand: its little breathing, from when it was taken */
+  private airFrame = 0;
+  private airAt = 0;
+  private wob: V = { x: 0, y: 0 };
 
   constructor(o: LeafSetup) {
     this.o = o;
@@ -93,6 +101,12 @@ export class Leaf {
     this.layer.setAttribute("aria-hidden", "true");
     this.cast = band(this.layer, "leaf-cast");
     this.reveal = band(this.layer, "leaf-shade");
+    // the soft shadow of the lifted leaf: its shape, blurred, a little off it toward the corner
+    const drop = document.createElement("div");
+    drop.setAttribute("data-part", "leaf-drop");
+    this.drop = document.createElement("div");
+    drop.appendChild(this.drop);
+    this.layer.appendChild(drop);
     this.flap = document.createElement("div");
     this.flap.setAttribute("data-part", "leaf-back");
     this.flap.setAttribute("data-kind", o.backKind);
@@ -136,7 +150,8 @@ export class Leaf {
   /** puts the corner at a point of the frame and draws the leaf there */
   set(P: V): void {
     this.P = this.keep(P);
-    this.draw();
+    // in the air the breathing draws it, once a frame
+    if (!this.airFrame) this.draw();
   }
 
   /** the frame to the screen (the pages), and what the back shows to the frame */
@@ -147,12 +162,12 @@ export class Leaf {
   private draw(): void {
     const { w, h, s } = this.o.geo;
     const C = this.C,
-      P = this.P;
+      P = this.wob.x || this.wob.y ? this.keep({ x: this.P.x + this.wob.x, y: this.P.y + this.wob.y }) : this.P;
     const dx = P.x - C.x,
       dy = P.y - C.y,
       d = Math.hypot(dx, dy);
     const hide = (on: boolean) => {
-      for (const el of [this.flap, this.reveal.box, this.bend.box, this.cast.box]) el.style.visibility = on ? "hidden" : "";
+      for (const el of [this.flap, this.reveal.box, this.bend.box, this.cast.box, this.drop]) el.style.visibility = on ? "hidden" : "";
     };
     if (d < 0.5) {
       this.o.front.style.clipPath = "";
@@ -205,8 +220,15 @@ export class Leaf {
     const toSpine = { x: s * n.x, y: n.y },
       toCorner = { x: -s * n.x, y: -n.y };
     const reach = d / 2;
+    const flapOnScreen = lifted.map(mirror).map(this.toScreen);
     put(this.reveal, lifted.map(this.toScreen), toCorner, Math.min(reach * 0.9, w * 0.45) + 18, a);
-    put(this.bend, lifted.map(mirror).map(this.toScreen), toSpine, Math.max(reach * 1.1, 30), 0.35 + 0.65 * a);
+    // the roll of the paper at the fold: as wide as the leaf is high off the page, but never more than a hand's breadth
+    put(this.bend, flapOnScreen, toSpine, Math.min(Math.max(reach * 0.9, 34), w * 0.42), 0.45 + 0.55 * a);
+    // the shadow of the lifted leaf on what is under it: farther from it the higher the leaf is
+    const off = 6 + 16 * a;
+    this.drop.style.clipPath = poly(flapOnScreen);
+    this.drop.style.transform = `translate(${(toCorner.x * off).toFixed(1)}px, ${(toCorner.y * off + 4 * a).toFixed(1)}px)`;
+    this.drop.style.opacity = (0.55 * a).toFixed(3);
     // the lifted leaf darkens the facing page it is about to lie on, most by the spine, more as it comes over it (a phone has no facing page)
     if (this.o.backKind === "spread") {
       const cs = this.cast.band.style;
@@ -220,6 +242,28 @@ export class Leaf {
   private stop(): void {
     if (this.frame) cancelAnimationFrame(this.frame);
     this.frame = 0;
+  }
+
+  /** the leaf held up by a hand breathes in the air: its corner drifts a few points and back, slowly, with a faint flutter; stopped when it is let go */
+  air(on: boolean): void {
+    if (this.airFrame) cancelAnimationFrame(this.airFrame);
+    this.airFrame = 0;
+    if (!on || this.gone) {
+      this.wob = { x: 0, y: 0 };
+      return;
+    }
+    this.airAt = performance.now();
+    const { h } = this.o.geo;
+    const tick = (now: number) => {
+      if (this.gone) return;
+      const t = (now - this.airAt) / 1000,
+        // it comes in softly, so taking the leaf does not jump
+        k = Math.min(1, t / 0.5);
+      this.wob = { x: k * h * 0.006 * Math.sin(t * 2.3), y: k * h * (0.011 * Math.sin(t * 3.1 + 1) + 0.003 * Math.sin(t * 11.7)) };
+      this.draw();
+      this.airFrame = requestAnimationFrame(tick);
+    };
+    this.airFrame = requestAnimationFrame(tick);
   }
 
   /** moves the corner along a path over a time, then lets it sway once where it stops */
@@ -264,6 +308,7 @@ export class Leaf {
   /** let go: whether the leaf goes on over (or back flat), by how far it is turned and how fast it was moving; then it goes there */
   release(vx: number): { done: boolean; settled: Promise<void> } {
     // vx: how fast the corner moved at the end, in points of the frame a millisecond (toward the spine below zero)
+    this.air(false);
     const rev = this.o.reverse;
     const toward = rev ? vx > 0.35 : vx < -0.35,
       away = rev ? vx < -0.35 : vx > 0.35;
@@ -289,6 +334,7 @@ export class Leaf {
   dispose(): void {
     this.gone = true;
     this.stop();
+    this.air(false);
     this.layer.remove();
     this.o.front.style.clipPath = "";
     this.o.front.removeAttribute("data-turn");

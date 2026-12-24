@@ -13,6 +13,11 @@ import { houseDone, plotOf } from "@/lessons/topics/plots";
 import { isTouch } from "@/lib/castleGame";
 import { pageOf, signNear, signsOf, type WorldSign } from "@/lib/castleSigns";
 import { leaveGame } from "@/lib/walkReturn";
+import { useReducedMotion } from "@/lib/motion";
+import { leaveByCubes } from "@/lib/travelPages";
+import type { GameEvent } from "@/game/bus";
+import { handOver } from "@/world/travel/handoff";
+import { seedOf } from "@/world/travel/plan";
 import { useNavigate } from "@tanstack/react-router";
 import type { Offer } from "@/lib/castleTasks";
 import type { CastleGame } from "@/lib/useCastleGame";
@@ -62,6 +67,7 @@ export function CastleSigns({ castle, offer, onCastleSign }: CastleSignsProps) {
   // the words are read when it is drawn, so a change of the language draws it again
   useTranslation();
   const navigate = useNavigate();
+  const still = useReducedMotion();
   const progress = useProgress();
   const signs = useMemo(() => signsOf(progress), [progress]);
   const { state, press, hold } = castle;
@@ -96,24 +102,29 @@ export function CastleSigns({ castle, offer, onCastleSign }: CastleSignsProps) {
     // the sign of a site (the page of its house, the same the top view opens), the board of a house of a training and the sign of the sandbox lead out of the game to their pages; the
     // pause keeps where the hero stands, and the page's way back returns to it
     const page = pageOf(near);
+    // the walk falls apart into cubes and the page that comes is put together from its own picture (world/travel/handoff.ts)
+    const tell = (e: GameEvent) => hold.game.bus.emit(e);
     if (page) {
       hold.game.bus.emit({ type: "menu.press", id: `sign.${near.id}` });
-      press({ type: "pause" });
-      leaveGame("walk");
-      void navigate(page);
+      leaveByCubes({ to: "new", tint: near.kind === "sandbox" ? "wood" : "gold", way: `page:sign:${near.id}`, still, say: tell, by: "walk" }, () => {
+        press({ type: "pause" });
+        leaveGame("walk");
+        void navigate(page);
+      });
       return;
     }
     // the sign of the castle leads to the view from above, where the castle is built before the eyes
     if (near.kind === "castle") {
       hold.game.bus.emit({ type: "menu.press", id: `sign.${near.id}` });
-      onCastleSign();
+      leaveByCubes({ to: "new", tint: "moon", way: `page:sign:${near.id}`, still, say: tell, by: "walk" }, onCastleSign);
       return;
     }
-    // a place of the camp: its dialogue at the side of the walk
+    // a place of the camp: its dialogue at the side of the walk, its world of training put together out of a small whirl
     setRead(near);
     hold.game.bus.emit({ type: "menu.press", id: `sign.${near.id}` });
+    handOver({ pace: "door", tint: "wood", seed: seedOf(`page:camp:${near.id}`), still, to: "new", set: null, picture: null, event: (e) => tell({ type: "travel", what: e.what, n: e.n, step: e.step, pan: e.pan }) });
     press({ type: "task" });
-  }, [near, press, hold, onCastleSign, navigate]);
+  }, [near, press, hold, onCastleSign, navigate, still]);
 
   /* the key of action at a sign opens its task (the walk itself has nothing to do with the key there) */
   useEffect(() => {

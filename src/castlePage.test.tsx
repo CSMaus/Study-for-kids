@@ -20,10 +20,15 @@ import type { WorldProps } from "@/world/World";
 // the world is drawn by WebGL, which a test has not got: what the page hands to it is kept, so a test presses the picture where the camera shows the castle
 const world = vi.hoisted(() => ({ props: null as WorldProps | null }));
 vi.mock("@/world/World", async () => {
-  const { createElement } = await import("react");
+  const { createElement, useEffect } = await import("react");
   return {
     World: (props: WorldProps) => {
       world.props = props;
+      // the world draws a frame with the guests it was given, and tells each of them the frame: the walk that begins outside is ready only then (WalkView, `drawn`)
+      const guests = props.guests;
+      useEffect(() => {
+        for (const g of guests ?? []) g.advance({ time: 0, dt: 0, still: true, night: 0, growing: false });
+      }, [guests]);
       return createElement("canvas", { role: "img", "aria-label": props.label });
     },
   };

@@ -103,6 +103,7 @@ export function atlasScene({ state, here, progress, hero, pressable, places = fa
       go: say("atlas.go"),
       worldTab: say("atlas.world"),
       worldAbout: say("atlas.worldAbout"),
+      dragons: say("atlas.dragons"),
       sandbox: say("atlas.sandbox"),
       castleAbout: say("atlas.castleAbout"),
       villageAbout: say("atlas.villageAbout"),

@@ -24,6 +24,10 @@ const DRAWN_ALWAYS: Record<string, { count: number; why: string }> = {
   "./world/grassView.ts": { count: 1, why: "the grass: its tiles are one pool of meshes moved under the camera every frame, and the field culls its tiles by the camera itself (a tile out of sight is not drawn)" },
   "./castle/walk/mapshot.ts": { count: 1, why: "the mark of no size by which the walk learns the renderer: it must be met in every drawing" },
   "./castle/walk/splash.ts": { count: 1, why: "the drops of a splash fly free of the hero, every frame anew (and none is drawn when there is no splash)" },
+  "./world/travel/engine.ts": {
+    count: 1,
+    why: "the passage of cubes: its one batch of blocks, its sparks, the ground behind the whirl and the rune are placed by the vertex shader in the camera's own space (the whirl is a funnel before the eye) and cover the whole frame; their geometry has no bounds of where they are, and they are drawn only while a passage goes",
+  },
 };
 
 const sources = import.meta.glob<string>(["./**/*.{ts,tsx}", "!./**/*.test.{ts,tsx}"], { query: "?raw", import: "default", eager: true });

@@ -97,7 +97,40 @@ export function clearHeads(step: Step): Step {
   return { ...step, heads: apart };
 }
 
-/** the steps of a showing with every counted thing numbered (the name is kept from when it took numbers off; now it only adds them), and the words on the ground clear of them */
+/** a count with more numbers than this is written by its rows: 81 numbers of a wall of 9 · 9 lay on each other and were 9 to 15 px on a phone held across */
+export const MANY_NUMBERS = 40;
+
+/**
+ * a big count numbered as a good picture book numbers it (the owner, 24.12.2026: "где чисел слишком много для места, подписывай ряды, столбцы и итог"): the first row keeps every
+ * number (1 … 9, how many in a row), every other row only its last (18, 27 … 81, the count going on row by row, and the last is the whole). a row is the things at one height and one
+ * depth. what the way numbered itself is never taken off, and a count of MANY_NUMBERS or fewer keeps every number
+ */
+export function thinCount(raw: readonly Thing[], counted: readonly Thing[]): Thing[] {
+  const keyOf = (t: Thing) => (t.group !== undefined ? `g${t.group}` : "all");
+  const byCount = new Map<string, number[]>();
+  counted.forEach((t, i) => {
+    if (t.num === undefined || !isCounted(t)) return;
+    const list = byCount.get(keyOf(t)) ?? [];
+    list.push(i);
+    byCount.set(keyOf(t), list);
+  });
+  const quiet = new Set<number>();
+  for (const list of byCount.values()) {
+    if (list.length <= MANY_NUMBERS) continue;
+    const rowOf = (i: number) => `${Math.round(counted[i].at[1] * 2)},${Math.round(counted[i].at[2] * 2)}`;
+    const rows = new Map<string, number[]>();
+    for (const i of list) rows.set(rowOf(i), [...(rows.get(rowOf(i)) ?? []), i]);
+    const first = rowOf(list.reduce((a, b) => ((counted[b].num ?? 0) < (counted[a].num ?? 0) ? b : a)));
+    for (const [row, members] of rows) {
+      if (row === first) continue;
+      const last = members.reduce((a, b) => ((counted[b].num ?? 0) > (counted[a].num ?? 0) ? b : a));
+      for (const i of members) if (i !== last && raw[i].num === undefined) quiet.add(i);
+    }
+  }
+  return quiet.size === 0 ? [...counted] : counted.map((t, i) => (quiet.has(i) ? { ...t, num: undefined } : t));
+}
+
+/** the steps of a showing with every counted thing numbered (a big count by its rows, `thinCount`), and the words on the ground clear of them */
 export function declutterSteps(steps: readonly Step[]): Step[] {
-  return steps.map((step) => clearHeads({ ...step, things: countThings(step.things) }));
+  return steps.map((step) => clearHeads({ ...step, things: thinCount(step.things, countThings(step.things)) }));
 }
