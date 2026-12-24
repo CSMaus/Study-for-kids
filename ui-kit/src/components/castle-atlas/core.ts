@@ -1089,7 +1089,8 @@ export function roomLabels(
     // at most two lines, clear of the medal of the room as it is seen (a name lying on its floor is let over the floor, not over the medal: «Salle / du / trône»), a little
     // smaller if it must be
     if (!ok && p.L.inside)
-      outer: for (const s of [1, 0.88, 0.78])
+      // at full size only: 0.88 of the size on a phone came out about 10.5 px on the screen, too small to read (24.12.2026); where it does not fit, the name goes outside
+      outer: for (const s of [1])
         for (const lines of [...opt.names(id), ...opt.names(id).flatMap(broken)]) {
           const n = lines.length;
           if (n > 2) continue;
@@ -1140,6 +1141,11 @@ export function roomLabels(
         el.dataset.owner = id;
         if (best.inside) el.dataset.inside = "";
         place(root, el, [best.c], opt.pad);
+        // a name set outside, beside its room: a thin line to the room shows whose it is (the throne room on a phone, where two lines do not fit under the medal)
+        if (!best.inside) {
+          const fill = String(opt.attrs(id, false).fill ?? "currentColor");
+          leader(root, opt.g, el, opt.boxOf(p), "room-" + id, { stroke: fill, "stroke-width": f(opt.fs * 0.07), fill: "none", opacity: 0.75 });
+        }
         ok = true;
       }
     }

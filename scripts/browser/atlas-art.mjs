@@ -115,6 +115,13 @@ const MEASURE = `(() => {
         if (q.width > 0 && q.right > fadeAt + 1) out.push("in the fade by the edge of the map: " + (e.getAttribute("data-site") || e.getAttribute("data-training") || e.getAttribute("data-part")) + " (" + Math.round(q.right - fadeAt) + " px)");
       }
     }
+    // the names of the rooms are read on the screen: not under 11 px
+    for (const { t } of boxes) {
+      if (!t.closest('[data-part="labels"]') || !t.getAttribute("data-owner") || t.getAttribute("data-k") === "note" || !svg.closest('[data-page="castle"]')) continue;
+      const tm = t.getScreenCTM();
+      const px = parseFloat(t.getAttribute("font-size")) * (tm ? Math.hypot(tm.a, tm.b) : 1);
+      if (px < 11) out.push("room name too small: " + t.textContent.trim() + " " + px.toFixed(1) + " px");
+    }
     // the plan of the castle keeps clear of the top of its page
     const plan = svg.closest('[data-page="castle"]') && svg.querySelector("g.map");
     if (plan && r(plan).top - page.top < 14) out.push("the plan touches the top of the page: " + Math.round(r(plan).top - page.top) + " px");

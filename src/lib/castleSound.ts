@@ -2,7 +2,8 @@ import { SOUNDS, effectsGain, type SoundLayer, type SoundMix, type SoundTune } f
 
 /**
  * the sounds of the game made by the browser (docs/story-pack-k2-cas-fix/23-WORLD-SOUND.md): every sound is put together here from the layers its entry of data names (src/game/sounds.json),
- * a tone or a noise with a soft beginning and a fading end, so nothing clicks and no file is played. which event asks for which sound is the table's (src/game/sounds.ts); this file only
+ * a tone or a noise with a soft beginning and a fading end, so nothing clicks. a sound may also name recorded files (`files`, under public/sounds/): they are loaded after the first press,
+ * and once one is loaded it is played instead of the layers; a missing file only leaves the layers. which event asks for which sound is the table's (src/game/sounds.ts); this file only
  * plays a sound by its name. a browser lets a page sound only after a press, so nothing is made until `allow` is called (the press "play"). the sounds of the world are silent while the
  * world stands (`setWorld(false)`: a pause) and all of it is silent in a hidden tab; the loudness is the setting's, and at zero nothing is played at all.
  *
@@ -53,6 +54,12 @@ const ROOM_FADE = 3;
 
 type Graph = { ctx: AudioContext; master: GainNode; world: GainNode; menu: GainNode; noise: AudioBuffer; rooms?: Map<AudioNode, ConvolverNode> };
 
+/** where the recorded files of the sounds are served from: public/sounds/ of the site */
+export function soundFileUrl(file: string): string {
+  const base = (import.meta.env?.BASE_URL as string | undefined) ?? "/";
+  return `${base.endsWith("/") ? base : `${base}/`}sounds/${file}`;
+}
+
 function contextClass(): typeof AudioContext | null {
   if (typeof window === "undefined") return null;
   const w = window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext };
@@ -70,6 +77,10 @@ export function createSoundEngine(first: { volume: number; random?: () => number
   const played: Record<string, number> = {};
   const silent: Record<string, number> = {};
   const last = new Map<string, number>();
+  /** the recorded files that are loaded, by their path, and the file each sound played last */
+  const buffers = new Map<string, AudioBuffer>();
+  const lastFile = new Map<string, string>();
+  let loading = false;
   const add = (into: Record<string, number>, name: string) => {
     into[name] = (into[name] ?? 0) + 1;
   };
@@ -94,6 +105,58 @@ export function createSoundEngine(first: { volume: number; random?: () => number
     } catch {
       return null;
     }
+  };
+
+  /** loads every recorded file the table names, once, after the first press (a browser decodes sound only with its sound made); one that fails is left out quietly */
+  const loadFiles = (g: Graph) => {
+    if (loading || typeof fetch !== "function" || typeof g.ctx.decodeAudioData !== "function") return;
+    loading = true;
+    const files = new Set<string>();
+    for (const spec of Object.values(SOUNDS)) for (const f of spec.files ?? []) files.add(f);
+    for (const file of files) {
+      fetch(soundFileUrl(file))
+        .then((r) => (r.ok ? r.arrayBuffer() : null))
+        .then((data) => (data ? g.ctx.decodeAudioData(data) : null))
+        .then((buffer) => {
+          if (buffer) buffers.set(file, buffer);
+        })
+        .catch(() => {});
+    }
+  };
+
+  /** one recorded file played: at the pitch of this playing, as loud as asked, where it is heard */
+  const playFile = (g: Graph, buffer: AudioBuffer, out: AudioNode, t0: number, rate: number, level: number, pan: number) => {
+    const source = g.ctx.createBufferSource();
+    source.buffer = buffer;
+    source.playbackRate.value = rate;
+    const loud = g.ctx.createGain();
+    loud.gain.value = level;
+    source.connect(loud);
+    const extra: AudioNode[] = [];
+    const side = Math.max(-1, Math.min(1, pan));
+    if (side !== 0 && typeof g.ctx.createStereoPanner === "function") {
+      const panner = g.ctx.createStereoPanner();
+      panner.pan.value = side;
+      loud.connect(panner);
+      panner.connect(out);
+      extra.push(panner);
+    } else loud.connect(out);
+    source.start(t0);
+    source.onended = () => {
+      source.disconnect();
+      loud.disconnect();
+      for (const node of extra) node.disconnect();
+    };
+  };
+
+  /** the loaded file a sound plays now: one at random, not the one it played last when it has more */
+  const fileOf = (name: string, files: readonly string[] | undefined): AudioBuffer | null => {
+    const ready = (files ?? []).filter((f) => buffers.has(f));
+    if (!ready.length) return null;
+    const others = ready.length > 1 ? ready.filter((f) => f !== lastFile.get(name)) : ready;
+    const file = others[Math.min(others.length - 1, Math.floor(random() * others.length))];
+    lastFile.set(name, file);
+    return buffers.get(file) ?? null;
   };
 
   const wake = () => {
@@ -157,7 +220,13 @@ export function createSoundEngine(first: { volume: number; random?: () => number
     if (l.filter) {
       const filter = g.ctx.createBiquadFilter();
       filter.type = l.filter.type;
-      filter.frequency.value = l.filter.freq * (l.wave === "noise" ? rate : 1);
+      const base = l.filter.freq * (l.wave === "noise" ? rate : 1);
+      filter.frequency.value = base;
+      // a filter that sweeps (a wind that dies down or rises) goes to its second frequency over the sound
+      if (l.filter.to) {
+        filter.frequency.setValueAtTime(base, at);
+        filter.frequency.exponentialRampToValueAtTime(l.filter.to * (l.wave === "noise" ? rate : 1), end);
+      }
       filter.Q.value = l.filter.q ?? 0.7;
       filter.connect(envelope);
       into = filter;
@@ -202,6 +271,7 @@ export function createSoundEngine(first: { volume: number; random?: () => number
   return {
     allow() {
       graph ??= make();
+      if (graph) loadFiles(graph);
       wake();
     },
     play(name, mix, gain = 1, tune = {}) {
@@ -224,7 +294,9 @@ export function createSoundEngine(first: { volume: number; random?: () => number
       const rate = (1 + (random() * 2 - 1) * spec.spread) * (tune.rate ?? 1);
       const out = mix === "world" ? graph.world : graph.menu;
       try {
-        for (const l of spec.layers) layer(graph, l, out, now + LEAD, rate, spec.gain * gain, tune.pan ?? 0);
+        const recorded = fileOf(name, spec.files);
+        if (recorded) playFile(graph, recorded, out, now + LEAD, rate, spec.gain * gain * (spec.fileGain ?? 1), tune.pan ?? 0);
+        else for (const l of spec.layers) layer(graph, l, out, now + LEAD, rate, spec.gain * gain, tune.pan ?? 0);
       } catch {
         add(silent, "none");
         return false;

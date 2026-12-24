@@ -43,13 +43,15 @@
     { "on": "block", "when": { "what": "hop" }, "sound": "block.hop", "mix": "world" },
     { "on": "block", "when": { "what": "move" }, "sound": "block.move", "mix": "world" },
     { "on": "block", "when": { "what": "answer" }, "sound": "block.answer", "mix": "world" },
-    { "on": "travel", "when": { "what": "crumble" }, "sound": "travel.crumble", "mix": "world" },
-    { "on": "travel", "when": { "what": "tear" }, "sound": "travel.tear", "mix": "world" },
-    { "on": "travel", "when": { "what": "whirl" }, "sound": "travel.whirl", "mix": "world" },
-    { "on": "travel", "when": { "what": "click" }, "sound": "travel.click", "mix": "world" },
-    { "on": "travel", "when": { "what": "done" }, "sound": "travel.done", "mix": "world" },
-    { "on": "travel", "when": { "what": "fade" }, "sound": "travel.fade", "mix": "world" },
-    { "on": "travel", "when": { "what": "clear" }, "sound": "travel.clear", "mix": "world" }
+    { "on": "travel", "when": { "what": "breath" }, "sound": "travel.breath", "mix": "menu" },
+    { "on": "travel", "when": { "what": "gust" }, "sound": "travel.gust", "mix": "menu" },
+    { "on": "travel", "when": { "what": "crumble" }, "sound": "travel.crumble", "mix": "menu" },
+    { "on": "travel", "when": { "what": "tear" }, "sound": "travel.tear", "mix": "menu" },
+    { "on": "travel", "when": { "what": "whirl" }, "sound": "travel.whirl", "mix": "menu" },
+    { "on": "travel", "when": { "what": "click" }, "sound": "travel.click", "mix": "menu" },
+    { "on": "travel", "when": { "what": "done" }, "sound": "travel.done", "mix": "menu" },
+    { "on": "travel", "when": { "what": "fade" }, "sound": "travel.fade", "mix": "menu" },
+    { "on": "travel", "when": { "what": "clear" }, "sound": "travel.clear", "mix": "menu" }
   ],
   "sounds": {
     "step.stone": {
@@ -407,6 +409,27 @@
         { "wave": "triangle", "freq": 783.99, "at": 0.18, "attack": 0.01, "decay": 0.3, "gain": 0.16 },
         { "wave": "triangle", "freq": 1046.5, "at": 0.28, "attack": 0.01, "decay": 0.5, "gain": 0.15 },
         { "wave": "sine", "freq": 2093, "at": 0.3, "attack": 0.01, "decay": 0.45, "gain": 0.05 }
+      ]
+    },
+    "travel.breath": {
+      "gain": 0.4,
+      "spread": 0.02,
+      "gapMs": 600,
+      "layers": [
+        { "wave": "sine", "freq": 523.25, "to": 784, "attack": 0.12, "decay": 0.5, "gain": 0.1, "fm": { "ratio": 3.01, "depth": 0.05 }, "verb": 0.5 },
+        { "wave": "triangle", "freq": 1046.5, "at": 0.1, "attack": 0.08, "decay": 0.45, "gain": 0.05, "pan": -0.35, "verb": 0.5 },
+        { "wave": "triangle", "freq": 1318.5, "at": 0.2, "attack": 0.08, "decay": 0.45, "gain": 0.045, "pan": 0.35, "verb": 0.5 },
+        { "wave": "noise", "attack": 0.02, "decay": 0.45, "gain": 0.12, "filter": { "type": "bandpass", "freq": 900, "to": 380, "q": 0.8 } }
+      ]
+    },
+    "travel.gust": {
+      "gain": 0.4,
+      "spread": 0.05,
+      "gapMs": 900,
+      "layers": [
+        { "wave": "noise", "attack": 0.15, "decay": 0.7, "gain": 0.3, "filter": { "type": "bandpass", "freq": 520, "to": 1300, "q": 0.7 }, "pan": -0.4 },
+        { "wave": "noise", "at": 0.12, "attack": 0.12, "decay": 0.6, "gain": 0.16, "filter": { "type": "highpass", "freq": 2800 }, "pan": 0.4 },
+        { "wave": "noise", "at": 0.25, "attack": 0.004, "decay": 0.02, "gain": 0.08, "filter": { "type": "highpass", "freq": 3600 }, "grains": { "count": 8, "within": 0.5, "spread": 0.6 } }
       ]
     },
     "travel.crumble": {

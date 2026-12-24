@@ -61,6 +61,8 @@ function Items({ items, game, press, page, owner, labelOf, idOf, fresh = false, 
               // into the walk from the start screen: the menu's picture falls apart into cubes and the walk is put together (world/travel/handoff.ts); the walk then needs no loading screen
               const picture = cubes && item.do === "play" && !fresh ? backdropPicture() : null;
               if (cubes && item.do === "play" && !fresh && (picture || backdropDrawn())) {
+                // this press is the player's: the sound is let in now, so the passage is heard from its first breath (not only once the walk is there)
+                game.bus.emit({ type: "audio.allowed" });
                 leaveByCubes({ to: "walk", tint: "wood", way: "page:menu:walk", still, say: (e) => game.bus.emit(e), picture, by: "other" }, () => press({ type: "play", fresh: false, cubes: batonWaiting("walk") }));
                 return;
               }

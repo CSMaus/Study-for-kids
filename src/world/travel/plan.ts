@@ -26,8 +26,19 @@ const SWAP_LEAD = 0.15;
  * how a passage goes: `time` is the share of the sample's times it takes (a passage across the village is quicker than the sample; the owner's word was that it be quick, and the time to the
  * hero that can be led again is held to the time it took before plus 0.6 s), `size` is the share of the sample's whirl (the whirl of a door is small, in its opening)
  */
-export type Pace = { readonly time: number; readonly size: number };
-export const PACES = { far: { time: 0.5, size: 1 }, door: { time: 0.4, size: 0.5 } } as const satisfies Record<string, Pace>;
+export type Pace = {
+  readonly time: number;
+  readonly size: number;
+  /** the breath before the falling apart (s): the world holds still, the light warms, the circle of runes kindles under the hero, the first motes rise */
+  readonly breath?: number;
+  /** the calm in the whirl (s): everything floats before the putting together begins */
+  readonly hold?: number;
+};
+/**
+ * the beats (owner's round 3, 24.12.2026: slower, cinematic): far ~2.6 s from the press to rest (breath 0.35, falling apart 0.7, whirl with its calm 0.6, putting together 0.7, out
+ * breath), a door ~1.7 s with the same beats smaller
+ */
+export const PACES = { far: { time: 0.85, size: 1, breath: 0.35, hold: 0.55 }, door: { time: 0.55, size: 0.5, breath: 0.22, hold: 0.25 } } as const satisfies Record<string, Pace>;
 export type PaceName = keyof typeof PACES;
 
 /** the most blocks a place falls into, and the most instances of the one mesh (the place left, the place come to, the sparks drawn from the same) */
@@ -45,8 +56,10 @@ export type Timing = {
   /** the two sets begin to cross in the whirl here, and take this long */
   swap: number;
   cross: number;
-  /** the putting together begins at the earliest here (with nothing to wait for) */
+  /** the putting together begins at the earliest here (with nothing to wait for), after the calm in the whirl */
   start: number;
+  /** the breath before the falling apart */
+  breath: number;
   /** the arc, the turns, the whirl's height and width, in blocks */
   arc: number;
   spin: number;
@@ -61,7 +74,7 @@ export function timingOf(pace: Pace): Timing {
   const T = (HERO_KEY + HERO_SPAN) * W + J + D;
   const swap = T - SWAP_LEAD * pace.time;
   const cross = MOTION.swap * pace.time;
-  return { W, J, D, T, swap, cross, start: swap + cross / 2, arc: MOTION.arc, spin: MOTION.spin, height: MOTION.height * pace.size, width: MOTION.width * pace.size };
+  return { W, J, D, T, swap, cross, start: swap + cross / 2 + (pace.hold ?? 0), breath: pace.breath ?? 0, arc: MOTION.arc, spin: MOTION.spin, height: MOTION.height * pace.size, width: MOTION.width * pace.size };
 }
 
 /** the moment a block tears off its place, from its key and its scatter (0 to 1 each) */

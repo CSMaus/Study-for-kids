@@ -61,8 +61,12 @@ export const way: Way = {
     const width = base.end + extra + lead;
     const cols = { plates: base.plates - width / 2, bars: base.bars + lead - width / 2, ones: base.ones + lead + extra - width / 2, end: base.end + lead + extra - width / 2 };
     const barAt = (i: number, z: number): Vec3 => [cols.bars + i * ICE_BAR_STEP, BAR_Y, z];
-    // the fire ones end where the bars of ice end, and reach to the left of them as far as they need
-    const fireOnesX = cols.bars + Math.max(0, mostBars - 1) * ICE_BAR_STEP + 1 - Math.min(fireOnesAll, ONES_ACROSS);
+    // the fire ones end where the bars of ice end, and reach to the left of them as far as they need; those left after a meeting close up to the right, toward the ice ones (left
+    // where they stood, the last two of 15 − 7 waited 4.2 blocks from the ice a bar crumbled into, 24.12.2026)
+    // while a plate waits to crumble in the middle of the column of the tens, they end at its right edge (under the last bar to come they stood 4.85 blocks from it, 100 − 1)
+    const barsEnd = cols.bars + Math.max(0, mostBars - 1) * ICE_BAR_STEP + 1;
+    const fireOnesFrom = (count: number) => (plateWaits() ? Math.min(barsEnd, crumbleX + TEN / 2 + 0.5) : barsEnd) - Math.min(count, ONES_ACROSS);
+    const fireOnesX = barsEnd - Math.min(fireOnesAll, ONES_ACROSS);
 
     let ice: Parts = {
       plates: Array.from({ length: hundreds }, (_, i) => thing(`ip${i}`, "hundred", "ice", [0, BAR_Y, 0])),
@@ -94,7 +98,7 @@ export const way: Way = {
           const at = barAt(mostBars - fireBars.length + i, BARS_ROW);
           return { ...t, at: [at[0] + BESIDE, at[1], at[2]] as Vec3 };
         }),
-        ones: fireOnes.map((t, i) => ({ ...t, at: oneSpot(i, fireOnesX, ROW) })),
+        ones: fireOnes.map((t, i) => ({ ...t, at: oneSpot(i, fireOnesFrom(fireOnes.length), ROW) })),
       });
     // the words of the tens at the left of all that stands in their column (the fire ones may reach further left than the bars), the ones' at the right of the ones; with plates,
     // the words lie in front of the columns, where there is room for all three
@@ -138,9 +142,12 @@ export const way: Way = {
       iceGo.forEach((t, k) => pairOf.set(t.id, k));
       fireGo.forEach((t, k) => pairOf.set(t.id, k));
       const iceAt = new Map(iceGo.map((t) => [t.id, t] as const));
+      // the fire ones that do not meet close up to the right at once, toward the ice (one left behind stood 5.2 blocks from all the rest, 33 − 29)
+      const stay = fireOnes.filter((t) => !pairOf.has(t.id));
+      const stayAt = new Map(stay.map((t, i) => [t.id, oneSpot(i, fireOnesFrom(stay.length), ROW)] as const));
       const met = scene().map((t): Thing => {
         const k = pairOf.get(t.id);
-        if (k === undefined) return t;
+        if (k === undefined) return stayAt.has(t.id) ? { ...t, at: stayAt.get(t.id) as Vec3 } : t;
         if (iceAt.has(t.id)) return { ...t, order: k };
         return { ...t, at: to(iceGo[k]), order: k };
       });

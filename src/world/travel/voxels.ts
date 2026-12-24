@@ -9,7 +9,7 @@ import type { BlockList } from "./plan";
  */
 
 /** the sizes a block can have, in blocks of the world */
-export const LEVELS = [0.25, 0.5, 1, 2, 4] as const;
+export const LEVELS = [0.125, 0.25, 0.5, 1, 2, 4] as const;
 /** a block is the smallest size that is at least this share of the size wanted */
 const LEVEL_SLACK = 0.7;
 /** the face a pixel is seen by: +x, -x, +y, -y, +z, -z of the world (1 to 6; 0 is nothing) */
@@ -30,6 +30,8 @@ const SLOTS_PER = 4;
 /** the sky is told apart by the top third of the picture and the rest */
 const SKY_TOP = 3;
 const CHANNEL = 255;
+/** in the mask of the sky: a pixel no block was made for (the blocks were too many), kept as the picture (the back shader reads the mask with no blending, so the two marks never mix) */
+const HELD = 128;
 
 /** how a frame is read: the camera's place in the world (16 numbers, by columns), pixels of the small picture for one block of the world at distance one, the radius, the pixels a block is to be across, the hero's body */
 export type Look = { M: ArrayLike<number>; focal: number; R: number; px: number; hero: HeroBody | null };
@@ -117,7 +119,9 @@ export function addRows(v: Voxels, pos: Float32Array, col: Uint8Array, w: number
       v.whole[k * 3 + 2] += col[i + 2];
       const open = face < 0.5 || -vz > R;
       // the mask of the sky, one byte a pixel, when it is asked for (the ground behind the blocks shows the sky as it was)
-      if (sky !== null) sky[py * w + x] = open ? CHANNEL : 0;
+      // a pixel no block is made for (the blocks were too many already) is shown as it was seen too, not as sky: no pale hole where a tower stood
+      // (HELD, half: shown as it was, but never carried down as sky in place of a block that flew away)
+      if (sky !== null) sky[py * w + x] = open ? CHANNEL : v.full ? HELD : 0;
       if (open) {
         v.skyCount[k]++;
         v.sky[k * 3] += col[i];
@@ -141,6 +145,8 @@ export function addRows(v: Voxels, pos: Float32Array, col: Uint8Array, w: number
           break;
         }
       }
+      // the smallest blocks (the hero right before the camera seen from behind) only where their keys still fit the grid of cells
+      while (L < LEVELS.length - 1 && Math.max(Math.abs(wx), Math.abs(wy), Math.abs(wz)) >= (HALF - 2) * LEVELS[L]) L++;
       const s = LEVELS[L];
       const fi = Math.min(NX.length - 1, Math.max(0, Math.round(face) - 1));
       const ix = Math.floor((wx - NX[fi] * s * INSIDE) / s);

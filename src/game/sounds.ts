@@ -18,7 +18,8 @@ export type SoundRow = {
   mix: SoundMix;
 };
 
-export type SoundFilter = { type: "lowpass" | "bandpass" | "highpass"; freq: number; q?: number };
+/** `to`: the filter sweeps to this frequency over the sound (a wind that dies down or rises) */
+export type SoundFilter = { type: "lowpass" | "bandpass" | "highpass"; freq: number; q?: number; to?: number };
 
 export type SoundLayer = {
   /** a tone (sine, triangle, and the brighter square and sawtooth) or the noise */
@@ -52,6 +53,13 @@ export type SoundSpec = {
   /** the least time between two playings, in milliseconds */
   gapMs: number;
   layers: readonly SoundLayer[];
+  /**
+   * recorded files of the sound (paths under public/sounds/, e.g. "sfx/step-grass-1.mp3"): when any of them is loaded, one of them is played (never the same one twice in a row when there
+   * are more), at the sound's pitch spread; until they are loaded, or when they are missing, the layers are played instead
+   */
+  files?: readonly string[];
+  /** how loud the files are played against the layers' `gain`, 1 as they are */
+  fileGain?: number;
 };
 
 export const SOUND_ROWS: readonly SoundRow[] = data.events as SoundRow[];

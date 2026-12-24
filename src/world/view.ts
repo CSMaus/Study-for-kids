@@ -75,10 +75,29 @@ const FRAME_CAP = 0.05;
  */
 /** a passage handed over to a world that has no link reads its place once the world has drawn it this many times */
 const ARRIVE_AFTER = 2;
+/** frames running with the same things in the scene before a world with no walk counts as whole */
+const SETTLE_FRAMES = 3;
 /** how far a world with no walk (the view from above) reads the blocks of a passage, at most (world units) */
 const READ_FAR = 300;
 /** the giver a world with no passage of its own yet is: none (it gave nothing) */
 const NOBODY = {};
+/**
+ * the worlds whose passage of cubes goes now: while any does, the page is marked (`data-passage` on the root), and the prompts and hints over the picture step away (ui-kit game-menu.css)
+ * from the breath to the end of the landing, and fade back after it
+ */
+const passing = new Set<object>();
+function markPassage(who: object, on: boolean): void {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  if (on) {
+    // said again every frame: a page that put the mark away while this passage goes (its own wait ran out) is answered at once
+    passing.add(who);
+    if (!root.hasAttribute("data-passage")) root.setAttribute("data-passage", "");
+    return;
+  }
+  if (!passing.delete(who)) return;
+  if (passing.size === 0) root.removeAttribute("data-passage");
+}
 const heldByPage = (): boolean => typeof document !== "undefined" && document.documentElement.hasAttribute("data-scene-held");
 /** how fast the camera goes to its new home, as the share of the way it goes in a second (it takes about a second to arrive) */
 const CAMERA_EASE = 4;
@@ -267,6 +286,8 @@ const UNIT_SIZE: Vec3 = [1, 1, 1];
 const cellOf = (x: number, z: number): readonly [number, number] => [Math.round(x), Math.round(z)];
 
 export function createWorldView(canvas: HTMLCanvasElement): WorldView {
+  /** this world, as the set of the worlds in a passage knows it */
+  const self = {};
   // a stencil buffer: the windows of the castle's rooms show a deep view through the opening of a mask (castle/surround)
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PIXEL_RATIO_MAX));
@@ -1311,9 +1332,58 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
 
   /** a passage handed over reads this world's place when it is ready: the walk says so through its link; another world once its shaders are made and it has drawn its place twice */
   const followArrival = () => {
-    if (travel === null || !travel.awaiting()) return;
-    const ready = travelLink !== null ? travelLink.isReady() : compiling.size === 0 && drawnFrames >= ARRIVE_AFTER;
+    markPassage(self, travel !== null && travel.busy());
+    // a mesh bent by joints is counted point by point the first time it is drawn (some 15 to 20 ms for the dragon at once): while a passage goes, one of them a frame, before it is drawn
+    if (travel !== null && travel.busy() && boundOneBent(stage?.scene ?? scene)) return;
+    if (travel === null || !travel.awaiting()) {
+      settle.frames = 0;
+      settle.made = false;
+      return;
+    }
+    // development only: a check of the passage holds the arrival (a slow loading made by hand), and the whirl is to wait
+    if (typeof document !== "undefined" && document.documentElement.hasAttribute("data-travel-hold")) return;
+    const ready = travelLink !== null ? travelLink.isReady() : sceneSettled();
     if (ready) travel.arrive();
+  };
+  const boundOneBent = (root: THREE.Object3D): boolean => {
+    let unbound: THREE.SkinnedMesh | null = null;
+    root.traverse((o) => {
+      if (unbound === null && (o as THREE.SkinnedMesh).isSkinnedMesh && (o as THREE.SkinnedMesh).boundingSphere === null) unbound = o as THREE.SkinnedMesh;
+    });
+    const bent = unbound as THREE.SkinnedMesh | null;
+    if (bent === null) return false;
+    bent.updateWorldMatrix(true, false);
+    bent.skeleton.update();
+    bent.computeBoundingSphere();
+    return true;
+  };
+
+  /**
+   * a world with no walk is whole when what it holds stands still: the same number of things in its scene for some frames running, its shaders made (the things that came late are made
+   * too: their shaders are asked for once the count stands, and waited for), and it has drawn at least twice
+   */
+  const settle = { count: -1, frames: 0, made: false };
+  const sceneSettled = (): boolean => {
+    const shownScene = stage?.scene ?? scene;
+    let count = 0;
+    shownScene.traverse(() => {
+      count++;
+    });
+    if (count !== settle.count) {
+      settle.count = count;
+      settle.frames = 0;
+      settle.made = false;
+      return false;
+    }
+    settle.frames++;
+    if (settle.frames < SETTLE_FRAMES || compiling.size > 0 || drawnFrames < ARRIVE_AFTER) return false;
+    if (!settle.made) {
+      settle.made = true;
+      if (renderer.extensions.has("KHR_parallel_shader_compile")) renderer.compile(shownScene, stage?.camera ?? camera).forEach((m) => compiling.add(m));
+      settle.frames = 0;
+      return false;
+    }
+    return true;
   };
   // the controls tell, when the camera moves, that the picture is to be drawn: the frame loop draws it, once, and not on every change
   controls.addEventListener("change", () => {
@@ -1650,8 +1720,9 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       travel.advance(dt);
       dirty = true;
     }
-    // a picture that stands and has not changed is not drawn again
-    if (stillNow && !dirty) return;
+    // a picture that stands and has not changed is not drawn again. a stage is told every frame all the same: the walk in a room is led from it (the child's keys, a door gone into), and
+    // with less motion nothing else would ask for its frame, so the hero stood frozen in every room (24.12.2026); a frame of it in which nothing moved is not drawn (below)
+    if (stillNow && !dirty && stage === null) return;
     controls.enableDamping = !stillNow;
     if (!stillNow && driver === null) controls.update();
     const boost = thinBoost(pixelsPerBlock(camera.position.distanceTo(controls.target), sizeH || 1));
@@ -1911,6 +1982,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     dispose() {
       if (disposed) return;
       disposed = true;
+      markPassage(self, false);
       cancelAnimationFrame(frameId);
       if (frameMeter() === meter) setFrameMeter(null);
       stage?.detach();

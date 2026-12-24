@@ -36,7 +36,7 @@ const CLICK_MORE = 0.12;
 /**
  * how a sound of the passage of cubes is played: its loudness by how many blocks, the click's pitch by the step of the scale it climbs (world/travel/plan.ts), and where it is heard
  */
-function travelTune(e: Extract<GameEvent, { type: "travel" }>): [number, { rate?: number; pan?: number }] {
+export function travelTune(e: Extract<GameEvent, { type: "travel" }>): [number, { rate?: number; pan?: number }] {
   const n = Math.max(1, e.n ?? 1);
   const pan = e.pan ?? 0;
   if (e.what === "tear") return [Math.min(1, TEAR_LEAST + TEAR_MORE * Math.sqrt(n)), { pan }];

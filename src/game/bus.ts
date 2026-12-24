@@ -39,7 +39,7 @@ export type GameEvent =
    * landed (`click`, `n` of them, on the `step` of the scale the clicks climb by), the last block is home (`done`); with less motion the screen fades (`fade`) and clears (`clear`). `pan`
    * is where it is heard, -1 left to 1 right. `away` is said at the press (the buttons step away) and `back` when the hero can be led again
    */
-  | { type: "travel"; what: "away" | "crumble" | "tear" | "whirl" | "click" | "done" | "fade" | "clear" | "back"; n?: number; step?: number; pan?: number }
+  | { type: "travel"; what: "away" | "breath" | "gust" | "crumble" | "tear" | "whirl" | "click" | "done" | "fade" | "clear" | "back"; n?: number; step?: number; pan?: number }
   /** a setting was changed */
   | { type: "setting"; id: string; value: string | number | boolean }
   /** how the hero looks was changed (the editor of the hero) */

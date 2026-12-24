@@ -381,7 +381,7 @@ export function Castle() {
       if (page) {
         // the atlas is shut first, so the walk is seen and falls apart into cubes; the sandbox's own picture is put together (world/travel/handoff.ts)
         press({ type: "resume" });
-        leaveByCubes({ to: "new", tint: "wood", way: "page:atlas:sandbox", still, say: (e) => bus.emit(e), by: "walk" }, () => {
+        leaveByCubes({ to: "new", tint: "rose", way: "page:atlas:sandbox", still, say: (e) => bus.emit(e), by: "walk" }, () => {
           press({ type: "pause" });
           leaveGame("walk");
           void navigate(page);
@@ -491,7 +491,8 @@ export function Castle() {
             }
           />
           {/* the picture behind the start screen: over the ground of the cover, which comes before it here, and under the book; it goes when the game leaves the start screen, before the walk makes its world */}
-          {game.id === "start" || firstLoad ? <CastleBackdrop picture={picture} night={dark} reducedMotion={still} at={nameOf(game)} /> : null}
+          {/* the walk brought behind a passage of cubes keeps the menu's picture under it until its own canvas plays the passage (no empty frame between) */}
+          {game.id === "start" || firstLoad || (game.id === "loading" && game.cubes) ? <CastleBackdrop picture={picture} night={dark} reducedMotion={still} at={nameOf(game)} /> : null}
         </GameScreen>
       </GameContext.Provider>
     );

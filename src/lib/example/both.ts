@@ -1,4 +1,4 @@
-import { GROUND, TEN, valueOf, type Thing, type Tone } from "@/world/example/scene";
+import { GROUND, TEN, sizeOf, valueOf, type Thing, type Tone } from "@/world/example/scene";
 import type { Example } from "./example";
 import { BAR_STEP, BAR_Y, countLook, cube, foodLook, group, groupWidth, placeValue, placeWidth, standing, thing, wallCell } from "./layout";
 import type { Head, Step, Things } from "./steps";
@@ -17,6 +17,8 @@ const WALL = 10;
 const HUNDRED = 100;
 /** the pile of a sharing stands behind the parts it is shared into */
 const PILE_Z = -2.5;
+/** the empty ground between the front row of that pile and the parts in front of it, in blocks (the things of a step stand at most 2 apart: spread.ts) */
+const PARTS_GAP = 1.6;
 /** the ones of a number stand as a wall this many across, so the number on the face of each is seen (ones lying in rows toward the viewer hid one another's numbers) */
 const ONES_ACROSS = 5;
 const onesWidth = (ones: number) => Math.min(ones, ONES_ACROSS);
@@ -147,7 +149,10 @@ export function bothStep(ex: Example, things: Things): Step {
     const tones = ex.op === "sub" ? ((iceFire ? ["ice", "fire"] : ["a", "take"]) as Tone[]) : ADD_TONES;
     const small = ex.terms.every((n) => n <= 2 * TEN) && look !== "cube";
     const widths = ex.terms.map((n) => (small ? groupWidth(n, look) : n >= HUNDRED ? placeWidth(n) : wallWidth(n)));
-    let x = -(widths.reduce((s, w) => s + w, 0) + GAP * (ex.terms.length - 1)) / 2;
+    // a group's width counts a block for its last thing; an animal or a food is narrower, so the groups stand closer by the difference and the empty ground between them is GAP
+    // (it was 2.4 for rabbits, 24.12.2026)
+    const gap = small ? GAP - (1 - sizeOf({ look })[0]) : GAP;
+    let x = -(widths.reduce((s, w) => s + w, 0) + gap * (ex.terms.length - 1)) / 2;
     const all: Thing[] = [];
     const heads: Head[] = [];
     ex.terms.forEach((n, i) => {
@@ -157,7 +162,7 @@ export function bothStep(ex: Example, things: Things): Step {
       let count = 0;
       all.push(...part.map((t) => ({ ...t, ...(t.look === "ten" || t.look === "hundred" ? { tone: tones[i] } : {}), num: (count += valueOf(t)) })));
       heads.push(head(iceFire ? (i === 0 ? "ice" : "fire") : i === 0 ? "first" : ex.op === "sub" ? "take" : "more", n, [x + widths[i] / 2, GROUND, 4]));
-      x += widths[i] + GAP;
+      x += widths[i] + gap;
     });
     return { things: all, say: { key: ex.op === "sub" && !iceFire ? "both.subGo" : `both.${ex.op}`, params: { a: ex.terms[0], b: ex.terms.slice(1).join(", ") } }, heads };
   }
@@ -190,8 +195,10 @@ export function bothStep(ex: Example, things: Things): Step {
       : group("n", a, food, "b", -groupWidth(a, food, TEN) / 2 + 0.5, PILE_Z - Math.floor((a - 1) / TEN), () => ({}), TEN);
   const apart = 2.4;
   const keeper = things === "blocks" ? "tile" : things === "cats" ? "cat" : "bunny";
+  // the parts stand PARTS_GAP in front of the front row of the pile (at z 1.5 a tile stood 3 blocks from it, an animal more, and the two read as two scenes, 24.12.2026)
+  const partsZ = PILE_Z + 0.5 + PARTS_GAP + sizeOf({ look: keeper })[2] / 2;
   const parts = Array.from({ length: b }, (_, j) =>
-    thing(`nk${j}`, keeper, j % 2 === 0 ? "a" : "c", [(j - (b - 1) / 2) * apart, standing(keeper), 1.5], { value: 0 }),
+    thing(`nk${j}`, keeper, j % 2 === 0 ? "a" : "c", [(j - (b - 1) / 2) * apart, standing(keeper), partsZ], { value: 0 }),
   );
   const heads = [head("all", a, [-Math.min(a, TEN) / 2 - 2, GROUND, PILE_Z]), head("parts", b, [0, GROUND, 3.5])];
   return { things: [...pile, ...parts], say: { key: "both.div", params: { a, b } }, heads };

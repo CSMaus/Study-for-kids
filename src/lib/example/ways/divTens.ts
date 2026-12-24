@@ -24,7 +24,9 @@ const ONES_LEFT = TEN + 0.5;
 const MAT_PAD = 0.7;
 const MAT_GAP = 1.2;
 const MAT_HIGH = 0.12;
-const PILE_GAP = 3;
+/** the empty ground between the front of the pile (its front bar and its ones) and the back of the mats: at 3 the ones of the pile stood 3 blocks behind the mats (72 : 3,
+ * 99 : 9, 24.12.2026; the things of a step stand at most 2 apart: spread.ts) */
+const PILE_GAP = 2;
 
 /** the places in a heap laid flat from its back left corner: the bars one behind another, the ones in rows of two after them */
 const barAt = (x: number, z: number, i: number): Vec3 => [x + TEN / 2, FIRST, z + i * BAR_DEEP + 0.5];
@@ -67,7 +69,8 @@ export const way: Way = {
     const plates = Math.floor(a / (TEN * TEN));
     const allTens = tens0 + plates * TEN;
     const pileX = -HEAP_WIDE / 2;
-    const pileZ = -PILE_GAP - heapDeep(allTens);
+    // the front bar's front edge PILE_GAP behind the mats, as the ones' (a bar is a block deep, and the bars stand BAR_DEEP apart)
+    const pileZ = -PILE_GAP - heapDeep(allTens) + (allTens > 0 ? BAR_DEEP - 1 : 0);
     // the ones of the pile stand at its front, near the mats: at its back they stood alone far behind them once the bars were dealt (72 : 3, 23.12.2026)
     const onesZ = -PILE_GAP - 1;
     const steps: Step[] = [];

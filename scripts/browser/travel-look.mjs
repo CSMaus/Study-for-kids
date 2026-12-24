@@ -6,7 +6,7 @@
 //     the world (the seam, as a mean difference of the pixels)
 // the strips and the numbers go to shots/travel/, the page for the owner to .local/transition/strips.html.
 //   CDP_PORT=9431 node scripts/browser/travel-look.mjs          (ONLY=atlas-square,door-in to run some; SIZES=1280 or 844; TIMES=day or night; NO_REDUCED=1)
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { browserOnPort, launchBrowser } from "./browser.mjs";
 
 const PORT = Number(process.env.CDP_PORT) || 9431;
@@ -16,8 +16,10 @@ const { openTab, pause, DIR, limit } = await import("./castle-cdp.mjs");
 mkdirSync(DIR, { recursive: true });
 const PAGE_DIR = new URL("../../.local/transition/", import.meta.url).pathname;
 mkdirSync(PAGE_DIR, { recursive: true });
-limit(3000000, "travel-look");
-const own = (await browserOnPort(PORT)) ? null : await launchBrowser({ port: PORT });
+// LIMIT_S: how long the whole run may go (the full matrix is about an hour); REBUILD=<log of a run>: no browser, the page and results.json made again from that run's lines and its frames
+const REBUILD = process.env.REBUILD ?? null;
+limit((Number(process.env.LIMIT_S) || 3000) * 1000, "travel-look");
+const own = REBUILD || (await browserOnPort(PORT)) ? null : await launchBrowser({ port: PORT });
 
 const STATE = `(document.querySelector('[data-slot="game"]')?.getAttribute("data-game-state") ?? "none")`;
 const until = async (tab, expression, most = 30000) => {
@@ -31,9 +33,23 @@ const SEED = `(async () => {
   const { storeCastle } = await import("/src/lib/castle.ts");
   const { previewState } = await import("/src/castle/state/preview.ts");
   storeCastle(previewState("built"));
-  await (await import("/src/i18n.ts")).default.changeLanguage("ru");
+  await (await import("/src/i18n.ts")).default.changeLanguage(${JSON.stringify(process.env.LANG_UI ?? "en")});
   return "seeded";
 })()`;
+
+/** the counts of the sounds of each engine apart: the castle's ambience, and the engine a page without it plays the passage with (src/lib/travelPages.ts) */
+const SOUNDS = `(() => ({ ambience: window.__ambience?.soundCounts?.() ?? null, page: window.__pageSound?.() ?? null }))()`;
+/** the travel sounds one engine asked for and gave to the browser between two counts, as "asked/played" */
+function travelOf(s0, s1) {
+  const out = {};
+  for (const [k, v] of Object.entries(s1?.called ?? {})) {
+    if (!k.startsWith("travel.")) continue;
+    const was = s0?.called?.[k] ?? 0;
+    const played = (s1?.played?.[k] ?? 0) - (s0?.played?.[k] ?? 0);
+    if (v - was) out[k] = `${v - was}/${played}`;
+  }
+  return out;
+}
 
 /** what the page keeps of every frame: its moment and the phase of the passage; the long tasks; the moment of the press and of the hero that can be led */
 const INSTRUMENT = `(() => {
@@ -90,6 +106,8 @@ const CASES = [
   { id: "above-walk", title: "Вид сверху → прогулка", before: { 1280: 400, 844: 400 }, rule: "cover", from: "above", target: "*", press: `(() => { const b = document.querySelector('[data-castle="walk"]'); b?.click(); return b ? "pressed" : "no button"; })()` },
   { id: "house-in", title: "Табличка дома → страница дома", before: { 1280: 330, 844: 330 }, rule: "cover", from: "sign:house", target: "world", until: `location.pathname.includes("/house/")`, press: `(() => { const b = document.querySelector('[data-game="sign.prompt"]'); b?.click(); return b ? "pressed" : "no prompt"; })()` },
   { id: "house-out", title: "Дом → прогулка", before: { 1280: 577, 844: 680 }, rule: "cover", from: "house", target: "*", press: `(() => { const b = document.querySelector('[data-game="home"]'); b?.click(); return b ? "pressed" : "no back"; })()` },
+  // a place of the camp: its dialogue at the side, the building training chosen at once (as a quick child would), its world put together from the whirl
+  { id: "camp-run", title: "Лагерь → тренировка (мир сбоку)", before: { 1280: 650, 844: 650 }, rule: "cover", from: "sign:camp", target: "world", until: `document.querySelector('[data-game="camp.scene"] canvas')`, press: `(() => { const b = document.querySelector('[data-game="sign.prompt"]'); b?.click(); const pick = () => { const t = document.querySelector('[data-training="build"]'); const e = document.querySelector('[data-example="addition"]'); if (e) return e.click(); t?.click(); requestAnimationFrame(pick); }; requestAnimationFrame(pick); return b ? "pressed" : "no prompt"; })()` },
   { id: "pause-menu", title: "Колесо (пауза) → главное меню", before: { 1280: 100, 844: 65 }, rule: "cover", from: "pause", target: "world", until: `(${STATE}).startsWith("start")`, press: `(() => { const b = document.querySelector('[data-wheel="pause.menu"]'); b?.click(); return b ? "pressed" : "no item"; })()` },
 ];
 
@@ -103,6 +121,8 @@ async function walk(tab, night) {
   await tab.evaluate(SEED);
   await tab.goto(`/castle${night ? "?night=1" : ""}`, 3000);
   await until(tab, `document.querySelector('[data-slot="game"]') && ${STATE} !== "loading"`);
+  // a real press of the mouse in the corner first (the browser lets a page sound only after one), as the child's first press would
+  for (const type of ["mousePressed", "mouseReleased"]) await tab.send("Input.dispatchMouseEvent", { type, x: 2, y: 2, button: "left", clickCount: 1 });
   for (let n = 0; n < 4 && !String(await tab.evaluate(STATE)).startsWith("walk"); n++) {
     await tab.evaluate(`(document.querySelector('[data-slot="game-menu"][data-part="item"][data-main]') ?? document.querySelector('[data-slot="game-menu"][data-part="item"]'))?.click(); "ok"`);
     await until(tab, `(${STATE}).startsWith("walk")`, 30000);
@@ -141,6 +161,7 @@ async function bring(tab, from) {
     if (!(await onCastle())) await tab.evaluate(`document.querySelector('[data-game="home"]')?.click(); "ok"`);
     else if (String(await tab.evaluate(STATE)).startsWith("start")) await tab.evaluate(`(document.querySelector('[data-game="start.continue"]') ?? document.querySelector('[data-slot="game-menu"][data-part="item"][data-main]'))?.click(); "ok"`);
     else if (String(await tab.evaluate(STATE)).startsWith("pause")) await tab.evaluate(`document.querySelector('[data-game="pause.continue"]') ? document.querySelector('[data-game="pause.continue"]').click() : document.querySelector('[data-slot="game-menu"][data-part="item"][data-main]')?.click(); "ok"`);
+    else if (String(await tab.evaluate(STATE)).startsWith("task")) await key(tab, "Escape", "Escape", 27);
     else if (String(await tab.evaluate(STATE)).startsWith("overview")) await tab.evaluate(`document.querySelector('[data-castle="walk"]')?.click(); "ok"`);
     await settle(null);
     await tab.evaluate(INSTRUMENT);
@@ -149,15 +170,29 @@ async function bring(tab, from) {
     // the game opened afresh: the main menu over its kept picture, as the child sees it first
     await tab.goto(`/castle${tab.night ? "?night=1" : ""}`, 3000);
     await until(tab, `(${STATE}).startsWith("start") && document.querySelector('[data-game="start.continue"]')`, 30000);
+    for (const type of ["mousePressed", "mouseReleased"]) await tab.send("Input.dispatchMouseEvent", { type, x: 2, y: 2, button: "left", clickCount: 1 });
     await pause(3500);
     await tab.evaluate(INSTRUMENT);
     if (process.env.THIRD) await tab.evaluate(`window.__game?.set("camera", "third"); "ok"`);
     return "menu";
   }
   if (from === "pause") {
-    // the main menu is an item of the wheel (C)
-    await key(tab, "c", "KeyC", 67);
-    await until(tab, `document.querySelector('[data-wheel="pause.menu"]')`, 5000);
+    // the main menu is an item of the wheel (C). after the camp's training its world and dialogue stay open and the wheel does not come: the game is opened afresh into the walk first
+    if (!(await until(tab, `!document.querySelector('[data-game="camp.scene"]')`, 100))) {
+      await tab.goto(`/castle${tab.night ? "?night=1" : ""}`, 3000);
+      await until(tab, `(${STATE}).startsWith("start") && document.querySelector('[data-game="start.continue"]')`, 30000);
+      for (const type of ["mousePressed", "mouseReleased"]) await tab.send("Input.dispatchMouseEvent", { type, x: 2, y: 2, button: "left", clickCount: 1 });
+      await tab.evaluate(`document.querySelector('[data-game="start.continue"]')?.click(); "ok"`);
+      await settle(null);
+      await tab.evaluate(INSTRUMENT);
+    }
+    for (let n = 0; n < 3; n++) {
+      await key(tab, "c", "KeyC", 67);
+      if (await until(tab, `document.querySelector('[data-wheel="pause.menu"]')`, 4000)) break;
+      // a dialogue left open (the camp's) or the focus in it: shut, back to the walk, and again
+      await key(tab, "Escape", "Escape", 27);
+      await settle(null);
+    }
     await pause(600);
     return "pause";
   }
@@ -216,19 +251,25 @@ async function bring(tab, from) {
 /** the timed go */
 async function timed(tab, c) {
   if (c.press.startsWith("atlas:") && !(await atlasReady(tab, c.press.slice(6)))) return { error: "the atlas did not open on its beacon" };
-  const sounds0 = JSON.parse(await tab.evaluate(`JSON.stringify(window.__ambience?.soundCounts?.() ?? null)`));
+  const sounds0 = JSON.parse(await tab.evaluate(`JSON.stringify(${SOUNDS})`));
   await tab.send("Profiler.enable");
   await tab.send("Profiler.setSamplingInterval", { interval: 500 });
   await tab.send("Profiler.start");
   // a mark in both clocks: a function of a known name runs 6 ms from a known moment of the page, and its samples in the profile say where that moment is in the profile's clock
   const startPage = await tab.evaluate(`(function __travelMark() { const t = performance.now(); while (performance.now() - t < 6) {} return t; })()`);
-  const said = await tab.evaluate(`(() => { window.__tl.reset(); window.__tl.until = ${c.until ? `() => (${c.until})` : "null"}; window.__tl.target = ${JSON.stringify(c.target)}; window.__tl.want = true; window.__tl.press = performance.now(); const r = ${pressOf(c)}; return String(r); })()`);
+  // HOLD=ms: the new scene is held "not ready" that long after the press (data-travel-hold), as a slow load would: the whirl has to go round until it is let go
+  const hold = Number(process.env.HOLD) || 0;
+  const holding = hold ? `document.documentElement.setAttribute("data-travel-hold", ""); window.__holdUntil = performance.now() + ${hold}; const off = () => performance.now() >= window.__holdUntil ? document.documentElement.removeAttribute("data-travel-hold") : requestAnimationFrame(off); requestAnimationFrame(off);` : "";
+  const said = await tab.evaluate(`(() => { ${holding} window.__tl.reset(); window.__tl.until = ${c.until ? `() => (${c.until})` : "null"}; window.__tl.target = ${JSON.stringify(c.target)}; window.__tl.want = true; window.__tl.press = performance.now(); const r = ${pressOf(c)}; return String(r); })()`);
   const done = await until(tab, `window.__tl.ready > 0`, 15000);
+  // never there: where the walk stands then, for the log
+  const stuck = done ? null : await tab.evaluate(`JSON.stringify({ where: window.__walk?.where?.() ?? null, busy: window.__walk?.busy?.() ?? null, paused: document.querySelector('[data-slot="game"]')?.getAttribute("data-travel"), held: document.documentElement.hasAttribute("data-scene-held"), attrs: [...document.documentElement.attributes].map((a) => a.name), state: ${STATE}, target: window.__tl.target, travel: window.__tl.canvas()?.__travel?.() ?? null })`).catch((e) => String(e));
+  if (stuck) console.log(`    stuck: ${stuck}`);
   await pause(2600);
   const { result } = await tab.send("Profiler.stop");
   await tab.send("Profiler.disable");
   const tl = JSON.parse(await tab.evaluate(`JSON.stringify({ frames: window.__tl.frames, long: window.__tl.long, press: window.__tl.press, ready: window.__tl.ready, target: window.__tl.target, travel: window.__tl.canvas()?.__travel?.() ?? null })`));
-  const sounds1 = JSON.parse(await tab.evaluate(`JSON.stringify(window.__ambience?.soundCounts?.() ?? null)`));
+  const sounds1 = JSON.parse(await tab.evaluate(`JSON.stringify(${SOUNDS})`));
   // the frames from the press to the hero that can be led (and half a second after)
   const end = (tl.ready || tl.press + 15000) + 500;
   const f = tl.frames.filter(([t]) => t >= tl.press && t <= end);
@@ -259,13 +300,14 @@ async function timed(tab, c) {
     return { at: Math.round(l.start - tl.press), ms: Math.round(l.duration), top };
   });
   // the sounds of the passage asked for, and given to the browser (called/played)
-  const travelSounds = {};
-  for (const [k, v] of Object.entries(sounds1?.called ?? {})) {
-    if (!k.startsWith("travel.")) continue;
-    const was = sounds0?.called?.[k] ?? 0;
-    const played = (sounds1?.played?.[k] ?? 0) - (sounds0?.played?.[k] ?? 0);
-    if (v - was) travelSounds[k] = `${v - was}/${played}`;
-  }
+  // each engine counted apart; the row's sounds are the ambience's if it played the passage, else the page engine's (never the two added)
+  const byAmbience = travelOf(sounds0?.ambience, sounds1?.ambience);
+  const byPage = travelOf(sounds0?.page, sounds1?.page);
+  const travelSounds = Object.keys(byAmbience).length ? byAmbience : byPage;
+  const engine = Object.keys(byAmbience).length ? (Object.keys(byPage).length ? "both" : "ambience") : Object.keys(byPage).length ? "page" : "none";
+  const own = engine === "page" ? "page" : "ambience";
+  const sounds1All = sounds1?.[own] ?? null;
+  const sounds0All = sounds0?.[own] ?? null;
   return {
     said,
     ready: done ? Math.round(tl.ready - tl.press) : null,
@@ -276,7 +318,12 @@ async function timed(tab, c) {
     over50: gaps.filter((g) => g > 50).length,
     long,
     sounds: travelSounds,
-    soundContext: sounds1?.context ?? null,
+    soundEngine: engine,
+    soundsAmbience: byAmbience,
+    soundsPage: byPage,
+    soundContext: sounds1All?.context ?? null,
+    // why sounds of the go were not played, in the engine that played it (any sound: the reasons are counted together)
+    silent: Object.fromEntries(Object.entries(sounds1All?.silent ?? {}).map(([k, v]) => [k, v - (sounds0All?.silent?.[k] ?? 0)]).filter(([, v]) => v > 0)),
     travel: tl.travel,
   };
 }
@@ -313,7 +360,9 @@ async function seen(tab, c, name) {
   await tab.send("Page.startScreencast", { format: "jpeg", quality: 80, everyNthFrame: 1 });
   await pause(300);
   const origin = await tab.evaluate(`performance.timeOrigin`);
-  const pressAt = await tab.evaluate(`(() => { window.__tl.reset(); window.__tl.until = ${c.until ? `() => (${c.until})` : "null"}; window.__tl.target = ${JSON.stringify(c.target)}; window.__tl.want = true; window.__tl.press = performance.now(); ${pressOf(c)}; return window.__tl.press; })()`);
+  const hold = Number(process.env.HOLD) || 0;
+  const holding = hold ? `document.documentElement.setAttribute("data-travel-hold", ""); window.__holdUntil = performance.now() + ${hold}; const off = () => performance.now() >= window.__holdUntil ? document.documentElement.removeAttribute("data-travel-hold") : requestAnimationFrame(off); requestAnimationFrame(off);` : "";
+  const pressAt = await tab.evaluate(`(() => { ${holding} window.__tl.reset(); window.__tl.until = ${c.until ? `() => (${c.until})` : "null"}; window.__tl.target = ${JSON.stringify(c.target)}; window.__tl.want = true; window.__tl.press = performance.now(); ${pressOf(c)}; return window.__tl.press; })()`);
   await until(tab, `window.__tl.ready > 0`, 15000);
   const readyAt = await tab.evaluate(`window.__tl.ready`);
   await pause(700);
@@ -330,10 +379,12 @@ async function seen(tab, c, name) {
   })()`));
   const press = origin + pressAt;
   const ready = origin + (readyAt || pressAt + 4000);
-  const inside = frames.filter((x) => x.at >= press - 40 && x.at <= ready + 100);
+  const inside = frames.filter((x) => x.at >= press - 40 && x.at <= ready + 250);
   const strip = [];
-  for (let k = 0; k < 12 && inside.length; k++) {
-    const want = press + ((ready - press) * k) / 11;
+  // a frame every 100 ms from the press to the hero that can be led (and one after)
+  const count = Math.min(60, Math.ceil((ready - press) / 100) + 2);
+  for (let k = 0; k < count && inside.length; k++) {
+    const want = press + k * 100;
     let best = inside[0];
     for (const x of inside) if (Math.abs(x.at - want) < Math.abs(best.at - want)) best = x;
     const file = `${name}-${String(k).padStart(2, "0")}.jpg`;
@@ -348,6 +399,49 @@ async function seen(tab, c, name) {
 }
 
 const results = [];
+/** the rows of a run read back from its lines (REBUILD): the numbers as it printed them, the strip from the frames it kept (one every 100 ms) */
+function rebuild(log) {
+  const LINE = /^(\d+) (day|night)( still)? ([\w-]+): ready (\S+) ms .*?first frame (\S+) ms, worst (\S+) ms, >20 (\S+), >50 (\S+), long (.*?), sounds (\{.*?\}) ctx (\S+) silent (\{.*?\}), seam (null|\{.*?\}), blocks/;
+  const files = readdirSync(DIR);
+  const num = (s) => (s === "-" ? null : Number(s));
+  for (const line of readFileSync(log, "utf8").split("\n")) {
+    const m = LINE.exec(line);
+    if (!m) continue;
+    const [, w, time, still, id, ready, first, worst, over20, over50, long, sounds, ctx, silent, seam] = m;
+    const c = CASES.find((x) => x.id === id);
+    if (!c) continue;
+    const name = `${id}-${w}-${time}${still ? "-still" : ""}`;
+    const strip = files.filter((f) => f.startsWith(`${name}-`) && /-\d\d\.jpg$/.test(f) && f.length === name.length + 7).sort().map((file) => ({ file, ms: Number(file.slice(-6, -4)) * 100 }));
+    results.push({
+      case: id, title: c.title, w: Number(w), time, reduced: !!still, before: c.before[w], rule: c.rule,
+      timed: { ready: num(ready), firstFrame: num(first), worst: num(worst), over20: num(over20), over50: num(over50), long: long === "none" ? [] : long.split(" ").map((x) => ({ ms: Number(x.split("@")[0]), at: Number(x.split("@")[1]) })), sounds: JSON.parse(sounds), soundContext: ctx, silent: JSON.parse(silent) },
+      seen: { strip, seam: JSON.parse(seam) },
+    });
+  }
+}
+/** the page and the numbers, written after every row (a run cut short keeps what it did), the rows of runs before kept with MERGE=1 */
+function save() {
+  const keyOf = (r) => `${r.case}|${r.w}|${r.time}|${r.reduced}`;
+  let all = results;
+  if (process.env.MERGE) {
+    let was = [];
+    try {
+      was = JSON.parse(readFileSync(`${DIR}results.json`, "utf8"));
+    } catch {
+      was = [];
+    }
+    const fresh = new Set(results.map(keyOf));
+    all = [...was.filter((r) => !fresh.has(keyOf(r))), ...results];
+  }
+  writeFileSync(`${DIR}results.json`, JSON.stringify(all, null, 2));
+  writeFileSync(`${PAGE_DIR}strips.html`, page(all));
+}
+if (REBUILD) {
+  rebuild(REBUILD);
+  save();
+  console.log(`rebuilt ${results.length} rows`);
+  process.exit(0);
+}
 try {
   const runs = [];
   for (const [w, h, mobile] of sizes) for (const time of times) runs.push({ w, h, mobile, time, reduced: false });
@@ -373,29 +467,17 @@ try {
         row.error = String(e).slice(0, 300);
       }
       const t = row.timed;
-      console.log(`${run.w} ${run.time}${run.reduced ? " still" : ""} ${c.id}: ready ${t?.ready ?? "-"} ms (before ${row.before}), first frame ${t?.firstFrame ?? "-"} ms, worst ${t?.worst ?? "-"} ms, >20 ${t?.over20 ?? "-"}, >50 ${t?.over50 ?? "-"}, long ${t?.long?.map((l) => `${l.ms}@${l.at}`).join(" ") || "none"}, sounds ${JSON.stringify(t?.sounds ?? {})}, seam ${JSON.stringify(row.seen?.seam ?? null)}, blocks ${JSON.stringify(t?.travel ?? null)}${row.error ? ` ERROR ${row.error}` : ""}${t?.error ? ` ERROR ${t.error}` : ""}`);
+      console.log(`${run.w} ${run.time}${run.reduced ? " still" : ""} ${c.id}: ready ${t?.ready ?? "-"} ms (before ${row.before}), first frame ${t?.firstFrame ?? "-"} ms, worst ${t?.worst ?? "-"} ms, >20 ${t?.over20 ?? "-"}, >50 ${t?.over50 ?? "-"}, long ${t?.long?.map((l) => `${l.ms}@${l.at}`).join(" ") || "none"}, sounds ${t?.soundEngine ?? "-"} ${JSON.stringify(t?.sounds ?? {})} (ambience ${JSON.stringify(t?.soundsAmbience ?? {})}, page ${JSON.stringify(t?.soundsPage ?? {})}) ctx ${t?.soundContext ?? "-"} silent ${JSON.stringify(t?.silent ?? {})}, seam ${JSON.stringify(row.seen?.seam ?? null)}, blocks ${JSON.stringify(t?.travel ?? null)}${row.error ? ` ERROR ${row.error}` : ""}${t?.error ? ` ERROR ${t.error}` : ""}`);
       for (const l of t?.long ?? []) if (l.ms >= 50) console.log(`    long ${l.ms} ms at ${l.at}: ${l.top.join(" | ")}`);
       results.push(row);
+      save();
     }
     console.log(`    console: ${[...new Set(tab.lines)].filter((l) => !/tanstack/i.test(l)).slice(0, 6).join(" | ") || "clean"}`);
     await tab.close();
   }
 } finally {
   // MERGE=1: the rows of this run take the place of the same rows of the runs before, the others are kept (one page for every run)
-  const keyOf = (r) => `${r.case}|${r.w}|${r.time}|${r.reduced}`;
-  let all = results;
-  if (process.env.MERGE) {
-    let was = [];
-    try {
-      was = JSON.parse(readFileSync(`${DIR}results.json`, "utf8"));
-    } catch {
-      was = [];
-    }
-    const fresh = new Set(results.map(keyOf));
-    all = [...was.filter((r) => !fresh.has(keyOf(r))), ...results];
-  }
-  writeFileSync(`${DIR}results.json`, JSON.stringify(all, null, 2));
-  writeFileSync(`${PAGE_DIR}strips.html`, page(all));
+  save();
   await own?.stop();
 }
 
@@ -416,8 +498,8 @@ function page(rows) {
 <div class="strip">${frames}</div></section>`;
   });
   return `<!DOCTYPE html><html lang="ru"><head><meta charset="utf-8"><title>Переход кубиками: раскадровки</title>
-<style>body{font:15px/1.4 system-ui,sans-serif;background:#1b1830;color:#efe8f5;margin:24px}h1{font-size:22px}h2{font-size:17px;margin:28px 0 6px}small{color:#b9b0c9;font-weight:400}.strip{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}figure{margin:0}img{width:100%;display:block;border-radius:4px}figcaption{font-size:12px;color:#b9b0c9}.ok{color:#9fe39a}.bad{color:#ffb4a8}.sound{color:#cfc6dd;font-size:13px}</style></head><body>
-<h1>Переход кубиками: 12 кадров от нажатия до героя, которым можно управлять</h1>
+<style>body{font:15px/1.4 system-ui,sans-serif;background:#1b1830;color:#efe8f5;margin:24px}h1{font-size:22px}h2{font-size:17px;margin:28px 0 6px}small{color:#b9b0c9;font-weight:400}.strip{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}figure{margin:0}img{width:100%;display:block;border-radius:4px}figcaption{font-size:12px;color:#b9b0c9}.ok{color:#9fe39a}.bad{color:#ffb4a8}.sound{color:#cfc6dd;font-size:13px}</style></head><body>
+<h1>Переход кубиками: кадр каждые 100 мс от нажатия до героя, которым можно управлять</h1>
 <p>Снято скриптом scripts/browser/travel-look.mjs${load ? `, средняя загрузка машины при замере: ${esc(load)}` : ""}. Зелёным — время укладывается в предел задания, красным — нет.</p>
 ${blocks.join("\n")}
 </body></html>`;

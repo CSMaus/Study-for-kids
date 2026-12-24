@@ -17,6 +17,7 @@ import { CELL } from "../kit/reach";
 import { createRoomStage, type RoomStage } from "../kit/roomStage";
 import { createOuterCastle, type OuterCastle } from "../outer/castle/castle";
 import { createSite, type Site } from "../outer/site/site";
+import { CASTLE_AT } from "../outer/place";
 import { settingOf } from "../plan/setting";
 import { loadRoom } from "../rooms/registry";
 import type { CastleState, RoomModule, Seat } from "../types";
@@ -147,8 +148,10 @@ export type WalkViewProps = {
 type Ui = { sitting: boolean; canSit: boolean; canOpen: boolean; said: string | null; go: string | null; thick: boolean; cover: boolean; mark: Mark | null; act: WalkAct | null; travel: boolean };
 const NOTHING: Ui = { sitting: false, canSit: false, canOpen: false, said: null, go: null, thick: false, cover: false, mark: null, act: null, travel: false };
 
-/** the light of the passage to a place: the village's wood and green, the castle's moon silver */
-const tintOf = (to: PlaceId): TravelTint => (to === "world" ? "wood" : "moon");
+/** the light of the passage to a place: the village's jade, the castle's royal blue (its rooms, and outside near it, within this many blocks of it) */
+const CASTLE_NEAR = 40;
+const tintOf = (to: PlaceId, at?: { x: number; z: number } | null): TravelTint =>
+  to !== "world" || (at != null && Math.hypot(at.x - CASTLE_AT.x, at.z - CASTLE_AT.z) < CASTLE_NEAR) ? "moon" : "wood";
 /** the body of the hero, a little wider and taller than it, so the blocks of its body and not of the ground under it are the hero's */
 const HERO_WIDE = 0.35;
 const HERO_OVER = 0.5;
@@ -783,7 +786,7 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
       const point = to.at ? `atlas:${Math.round(to.at.x)}:${Math.round(to.at.z)}` : `atlas:${to.place}:${to.by}`;
       // a passage going already is not broken by a second one: that press is not heard
       if (made.travelling) return;
-      if (!cubesNow.current || !departFrom(made, link, "far", point, tintOf(to.place), live.current.reducedMotion, travelHeard.current, then)) then();
+      if (!cubesNow.current || !departFrom(made, link, "far", point, tintOf(to.place, to.at), live.current.reducedMotion, travelHeard.current, then)) then();
     };
     if (start.place !== "world" && start.place === s.place.id) {
       // the room the child is in: it is put at the door asked for, nothing is brought
@@ -904,7 +907,7 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
   /* development only: where the child is and the way to a point, for the bot and the sheets (hook.ts) */
   useEffect(() => {
     if (!rt || !import.meta.env.DEV) return;
-    return installHook({ session: rt.session, open: () => open(), libs: () => [...rt.libs.keys()], draws: () => rt.stage.room?.draws() ?? 0, camera: () => rt.driver.camera(), hero: () => rt.hero.object, look: (l) => rt.hero.setLook(l), bodies: () => rt.bodies, seen: () => rt.map.seen() });
+    return installHook({ session: rt.session, busy: () => ({ travelling: rt.travelling, loading: rt.loading }), open: () => open(), libs: () => [...rt.libs.keys()], draws: () => rt.stage.room?.draws() ?? 0, camera: () => rt.driver.camera(), hero: () => rt.hero.object, look: (l) => rt.hero.setLook(l), bodies: () => rt.bodies, seen: () => rt.map.seen() });
   }, [rt, open]);
 
   const map = useMemo<WalkMap>(

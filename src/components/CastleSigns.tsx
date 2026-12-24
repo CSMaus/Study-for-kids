@@ -106,7 +106,7 @@ export function CastleSigns({ castle, offer, onCastleSign }: CastleSignsProps) {
     const tell = (e: GameEvent) => hold.game.bus.emit(e);
     if (page) {
       hold.game.bus.emit({ type: "menu.press", id: `sign.${near.id}` });
-      leaveByCubes({ to: "new", tint: near.kind === "sandbox" ? "wood" : "gold", way: `page:sign:${near.id}`, still, say: tell, by: "walk" }, () => {
+      leaveByCubes({ to: "new", tint: near.kind === "sandbox" ? "rose" : "gold", way: `page:sign:${near.id}`, still, say: tell, by: "walk" }, () => {
         press({ type: "pause" });
         leaveGame("walk");
         void navigate(page);
@@ -119,12 +119,18 @@ export function CastleSigns({ castle, offer, onCastleSign }: CastleSignsProps) {
       leaveByCubes({ to: "new", tint: "moon", way: `page:sign:${near.id}`, still, say: tell, by: "walk" }, onCastleSign);
       return;
     }
-    // a place of the camp: its dialogue at the side of the walk, its world of training put together out of a small whirl
+    // a place of the camp: its dialogue at the side of the walk; its world of training is put together out of a small whirl when a training is chosen (`campRun`)
     setRead(near);
     hold.game.bus.emit({ type: "menu.press", id: `sign.${near.id}` });
-    handOver({ pace: "door", tint: "wood", seed: seedOf(`page:camp:${near.id}`), still, to: "new", set: null, picture: null, event: (e) => tell({ type: "travel", what: e.what, n: e.n, step: e.step, pan: e.pan }) });
     press({ type: "task" });
   }, [near, press, hold, onCastleSign, navigate, still]);
+
+  /* a training of the camp is chosen: the world made for it next takes the passage, and puts itself together when it is whole (world/view.ts) */
+  const campRun = useCallback(() => {
+    if (!read) return;
+    const tell = (e: GameEvent) => hold.game.bus.emit(e);
+    handOver({ pace: "door", tint: "wood", seed: seedOf(`page:camp:${read.id}`), still, to: "new", set: null, picture: null, event: (e) => tell({ type: "travel", what: e.what, n: e.n, step: e.step, pan: e.pan }) });
+  }, [read, hold, still]);
 
   /* the key of action at a sign opens its task (the walk itself has nothing to do with the key there) */
   useEffect(() => {
@@ -150,7 +156,7 @@ export function CastleSigns({ castle, offer, onCastleSign }: CastleSignsProps) {
   }
 
   if (state.id !== "pause" || state.page !== TASK || !read) return null;
-  return <SignTask sign={read} offer={offer} onCastle={close} onClose={close} />;
+  return <SignTask sign={read} offer={offer} onCastle={close} onClose={close} onCampRun={campRun} />;
 }
 
 export type SignTaskProps = {
@@ -163,19 +169,21 @@ export type SignTaskProps = {
   /** "build" was pressed before the task of the castle: the camera goes to the place of the next step. given, the task waits for that press */
   onAim?: () => void;
   onClose: () => void;
+  /** a training of the camp is chosen (its world is made next) */
+  onCampRun?: () => void;
 };
 
 /**
  * the task of a place, as a dialogue at the side of the screen: the task of the next step of the castle, or a training of the camp. the walk opens it at a sign on a post, and the view
  * from above opens it for the castle that was pressed. a site of the village opens no dialogue: its sign and the top view both lead to the page of its house
  */
-export function SignTask({ sign: read, offer, onCastle, onAim, onClose: close }: SignTaskProps) {
+export function SignTask({ sign: read, offer, onCastle, onAim, onClose: close, onCampRun }: SignTaskProps) {
   // the castle is first asked to be built ("build"): the camera then goes to the place of the next step, and only then is the task asked
   const [asking, setAsking] = useState(onAim === undefined);
   // the step is built and the dialogue stays with the task of the next step at once, until the child closes it
   const built = () => onCastle();
   // a place of the training camp: the window that chooses a training, or the building training at once at the building plot
-  if (read.kind === "camp") return <CampTask station={read.station} onClose={close} />;
+  if (read.kind === "camp") return <CampTask station={read.station} onClose={close} onRun={onCampRun} />;
   if (read.kind === "castle") {
     return (
       <GameDialog side data-game="sign.dialog" data-sign={read.id} name={say("sign.castle")} onClose={close} closeLabel={say("sign.close")}>

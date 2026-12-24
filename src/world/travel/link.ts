@@ -6,8 +6,8 @@ import type { HeroBody } from "./voxels";
  * the page asks through it. a link no world is bound to does what it is asked at once, with nothing shown (a check with no picture).
  */
 
-/** the light of the place gone to: wood and green for the village, moon silver for the castle, warm gold for a house */
-export type TravelTint = "wood" | "moon" | "gold";
+/** the light of the place gone to: jade for the village and the camp, royal blue for the castle, warm amber for a house, rose for the sandbox (palette.ts) */
+export type TravelTint = "wood" | "moon" | "gold" | "rose";
 
 /**
  * what the passage tells as it goes, for the sound (the page says it on the bus of the game): `crumble` the place begins to fall apart, `tear` blocks tore off in this frame (`n` of them),
@@ -15,7 +15,7 @@ export type TravelTint = "wood" | "moon" | "gold";
  * last block is home, `fade` the passage with less motion fades out, `clear` and in. `pan` is where it is heard, -1 left to 1 right
  */
 /** besides the sounds of the engine, the walk says `away` at the press (the buttons over the picture step away) and `back` when the hero can be led again */
-export type TravelEvent = { what: "away" | "crumble" | "tear" | "whirl" | "click" | "done" | "fade" | "clear" | "back"; n: number; step: number; pan: number };
+export type TravelEvent = { what: "away" | "breath" | "gust" | "crumble" | "tear" | "whirl" | "click" | "done" | "fade" | "clear" | "back"; n: number; step: number; pan: number };
 
 export type TravelAsk = {
   /** a long passage (`far`: the atlas, the castle's entrance) or a door (`door`: a small whirl in its opening) */

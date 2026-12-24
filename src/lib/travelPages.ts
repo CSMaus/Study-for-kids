@@ -1,5 +1,9 @@
 import type { GameEvent } from "@/game/bus";
-import { askDeparture, dropAsked, handOver, type HandPicture, type HandTo } from "@/world/travel/handoff";
+import { soundRowOf } from "@/game/sounds";
+import { travelTune } from "@/lib/castleAmbience";
+import { gameSaves } from "@/lib/castleGame";
+import { createSoundEngine, type SoundEngine } from "@/lib/castleSound";
+import { HANDOFF_MOST, askDeparture, dropAsked, handOver, type HandPicture, type HandTo } from "@/world/travel/handoff";
 import type { TravelEvent, TravelTint } from "@/world/travel/link";
 import { seedOf } from "@/world/travel/plan";
 
@@ -27,12 +31,42 @@ export type PageLeave = {
   by?: "walk" | "other";
 };
 
+/** the page of the game (its sounds are the castle's ambience); any other page plays the sounds of the passage itself */
+const onGamePage = (): boolean => typeof location === "undefined" || location.pathname === "/castle" || location.pathname === "/";
+const page: { engine: SoundEngine | null } = { engine: null };
+
+/** a sound of the passage on a page with no ambience of the game (the sandbox, a house): played by an engine of its own, at the loudness of the game's effects */
+function pageSound(e: Extract<GameEvent, { type: "travel" }>): void {
+  const row = soundRowOf(e);
+  if (!row) return;
+  if (!page.engine) {
+    const volume = gameSaves.load().settings.effects;
+    page.engine = createSoundEngine({ volume: typeof volume === "number" ? volume : 0 });
+    if (import.meta.env.DEV) (window as unknown as { __pageSound?: () => unknown }).__pageSound = () => page.engine?.counts();
+  }
+  // the press that left the game was the player's: the browser lets this page sound
+  page.engine.allow();
+  page.engine.play(row.sound, row.mix, ...travelTune(e));
+}
+
 export function leaveByCubes(leave: PageLeave, then: () => void): void {
-  const event = (e: TravelEvent) => leave.say?.({ type: "travel", what: e.what, n: e.n, step: e.step, pan: e.pan });
+  const event = (e: TravelEvent) => {
+    const said: Extract<GameEvent, { type: "travel" }> = { type: "travel", what: e.what, n: e.n, step: e.step, pan: e.pan };
+    // a page with no bus of the game (the way back from the sandbox) plays them itself too
+    if (onGamePage() && leave.say) leave.say(said);
+    else pageSound(said);
+  };
   const done = () => leave.say?.({ type: "travel", what: "back" });
   const seed = seedOf(leave.way);
   leave.say?.({ type: "travel", what: "away" });
   if (leave.picture) {
+    // the breath begins on the picture itself while the next world is made (game-backdrop.css): the root is marked as in a passage; the world that takes the blocks keeps the mark
+    // and puts it away when it is done, and it goes by itself if no world took them
+    if (typeof document !== "undefined") {
+      const root = document.documentElement;
+      root.setAttribute("data-passage", "");
+      setTimeout(() => root.removeAttribute("data-passage"), HANDOFF_MOST + 1000);
+    }
     handOver({ pace: "far", tint: leave.tint, seed, still: leave.still, to: leave.to, set: null, picture: leave.picture, event, done });
     then();
     return;

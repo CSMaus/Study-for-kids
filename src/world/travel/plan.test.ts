@@ -160,6 +160,8 @@ describe("The passage of cubes, as numbers", () => {
     expect(BLOCK_VERTEX).toContain("b.s = b.u * b.u * b.u;");
     expect(BLOCK_VERTEX).toContain("uArc * (0.6 + iC.z * 0.8)");
     expect(BLOCK_VERTEX).toContain("outw * (0.8 + 2.0 * iC.w)");
-    expect(BLOCK_VERTEX).toContain("b.t0 = iC.x * uW + iC.y * uJ;");
+    // leaves of the place leave earlier (order 0.55, never later than startOf), so the whole still ends by the time plan.ts counts
+    expect(BLOCK_VERTEX).toContain("b.t0 = iC.x * order * uW + iC.y * uJ;");
+    expect(BLOCK_VERTEX).toMatch(/order = [^;]*0\.55[^;]*1\.0|order = [^;]*1\.0[^;]*0\.55/);
   });
 });

@@ -61,7 +61,7 @@ const COVER = 0.06;
 const FADE = 0.25;
 /** the last blocks finish their click; then the real place is shown under the blocks, which fade in this long; the fireflies stay this long after the last block */
 const POP_TAIL = 0.06;
-const SETTLE = 0.15;
+const SETTLE = 0.22;
 const FIRE = 2.4;
 /** the whirl is heard again every this many seconds while the next place is made */
 const WHIRL_EVERY = 0.55;
@@ -78,14 +78,16 @@ const SKY_HOLD = 0.6;
 const PICTURE_DEPTH = 12;
 const PICTURE_FACE = 5;
 /** the blocks of a still picture are this many times the size of a place's (a whole screen of picture goes into PLACE_CAP blocks) */
-const PICTURE_COARSE = 1.7;
+const PICTURE_COARSE = 2.6;
+/** how deep the darkest pixels of the picture lie behind its brightest (blocks of the world) */
+const PICTURE_RELIEF = 2.4;
 /** a spark is this many pixels across at distance one, for a page this tall */
 const SPARK_PX = 0.3;
 /** the fireflies by night are this much brighter */
 const NIGHT_GLOW = 0.9;
 const NONE = new THREE.Color(0, 0, 0);
 
-const TINTS: Record<TravelTint, number> = { wood: P.TRAVEL_WOOD, moon: P.TRAVEL_MOON, gold: P.TRAVEL_GOLD };
+const TINTS: Record<TravelTint, number> = { wood: P.TRAVEL_WOOD, moon: P.TRAVEL_MOON, gold: P.TRAVEL_GOLD, rose: P.TRAVEL_ROSE };
 
 type Phase = "idle" | "capA" | "readA" | "cover" | "fly" | "settle" | "fire" | "fadeOut" | "hold" | "fadeIn";
 type CapB = "none" | "asked" | "want" | "reading" | "done";
@@ -174,10 +176,15 @@ export function createTravelEngine(renderer: THREE.WebGLRenderer): TravelEngine 
     uVH: { value: 0 },
     uVR: { value: 0 },
     uVD: { value: WHIRL.depth as number },
+    /** the breath before the falling apart, 0 to 1 (the warm light, the motes that rise) */
+    uBreath: { value: 0 },
+    uGold: { value: new THREE.Color(P.TRAVEL_GOLD) },
   };
   const tint = { value: new THREE.Color(P.TRAVEL_WOOD) };
+  /** how much it is night (0 to 1): the deep of the whirl, and the rim of light on the blocks in the air (they are not dark by night) */
+  const nightness = { value: 0 };
   const blockMaterial = new THREE.ShaderMaterial({
-    uniforms: { ...motion, uSpin: { value: 0 }, uCube: { value: CUBE }, uWave: { value: -1 }, uPop: { value: 1 }, uTint: tint, uAlpha: { value: 1 } },
+    uniforms: { ...motion, uSpin: { value: 0 }, uCube: { value: CUBE }, uWave: { value: -1 }, uPop: { value: 1 }, uTint: tint, uAlpha: { value: 1 }, uNight: nightness },
     vertexShader: BLOCK_VERTEX,
     fragmentShader: BLOCK_FRAGMENT,
     transparent: true,
@@ -207,7 +214,7 @@ export function createTravelEngine(renderer: THREE.WebGLRenderer): TravelEngine 
     uAspect: { value: 1 },
     uInto: { value: 0 },
     uOut: { value: 0 },
-    uNight: { value: 0 },
+    uNight: nightness,
     uAlpha: { value: 1 },
     uHasA: { value: 0 },
     uHasB: { value: 0 },
@@ -218,10 +225,11 @@ export function createTravelEngine(renderer: THREE.WebGLRenderer): TravelEngine 
     uFrameB: { value: null as THREE.Texture | null },
     uMaskB: { value: skies[1].tex as THREE.Texture },
     uG: motion.uG,
+    uGold: motion.uGold,
   };
   const backMaterial = new THREE.ShaderMaterial({ uniforms: back, vertexShader: BACK_VERTEX, fragmentShader: BACK_FRAGMENT, transparent: true, depthTest: false, depthWrite: false });
   const runeMaterial = new THREE.ShaderMaterial({
-    uniforms: { uProjR: { value: new THREE.Matrix4() }, uVH: motion.uVH, uVD: motion.uVD, uSize: { value: RUNE }, uTint: tint, uA: { value: 0 }, uG: motion.uG },
+    uniforms: { uProjR: { value: new THREE.Matrix4() }, uVH: motion.uVH, uVD: motion.uVD, uSize: { value: RUNE }, uTint: tint, uA: { value: 0 }, uG: motion.uG, uRise: { value: 1 }, uGold: motion.uGold, uFeet: { value: new THREE.Vector3(0, -1.55, -4.2) }, uViewR: { value: new THREE.Matrix4() } },
     vertexShader: RUNE_VERTEX,
     fragmentShader: RUNE_FRAGMENT,
     transparent: true,
@@ -322,8 +330,9 @@ export function createTravelEngine(renderer: THREE.WebGLRenderer): TravelEngine 
         s.tex.dispose();
         s.mask = new Uint8Array(w * h);
         s.tex = new THREE.DataTexture(s.mask, w, h, THREE.RedFormat);
-        s.tex.magFilter = THREE.LinearFilter;
-        s.tex.minFilter = THREE.LinearFilter;
+        // read with no blending: its two marks (sky, and a pixel kept as seen) never mix into a third
+        s.tex.magFilter = THREE.NearestFilter;
+        s.tex.minFilter = THREE.NearestFilter;
         s.has = false;
       }
       back.uMaskA.value = skies[0].tex;
@@ -669,9 +678,12 @@ export function createTravelEngine(renderer: THREE.WebGLRenderer): TravelEngine 
         reads.col[i + 1] = img[from + x * 4 + 1];
         reads.col[i + 2] = img[from + x * 4 + 2];
         reads.col[i + 3] = img[from + x * 4 + 3];
-        reads.pos[i] = (((x + 0.5) / w) * 2 - 1) * across;
-        reads.pos[i + 1] = (((py + 0.5) / h) * 2 - 1) * up;
-        reads.pos[i + 2] = -PICTURE_DEPTH;
+        // a little relief: the darker a pixel, the deeper it lies (still where it was on the screen), so the wall is of cubes with sides and not flat cards
+        const lum = (img[from + x * 4] * 0.3 + img[from + x * 4 + 1] * 0.55 + img[from + x * 4 + 2] * 0.15) / 255;
+        const deep = PICTURE_DEPTH + PICTURE_RELIEF * (1 - lum);
+        reads.pos[i] = (((x + 0.5) / w) * 2 - 1) * across * (deep / PICTURE_DEPTH);
+        reads.pos[i + 1] = (((py + 0.5) / h) * 2 - 1) * up * (deep / PICTURE_DEPTH);
+        reads.pos[i + 2] = -deep;
         reads.pos[i + 3] = PICTURE_FACE;
       }
     }
@@ -734,8 +746,8 @@ export function createTravelEngine(renderer: THREE.WebGLRenderer): TravelEngine 
         handSky.frame = new THREE.DataTexture(h.col, h.w, h.h, THREE.RGBAFormat);
         handSky.mask = new THREE.DataTexture(h.mask, h.w, h.h, THREE.RedFormat);
         for (const tex of [handSky.frame, handSky.mask]) {
-          tex.magFilter = THREE.LinearFilter;
-          tex.minFilter = THREE.LinearFilter;
+          tex.magFilter = tex === handSky.mask ? THREE.NearestFilter : THREE.LinearFilter;
+          tex.minFilter = tex.magFilter;
           tex.needsUpdate = true;
         }
         back.uFrameA.value = handSky.frame;
@@ -798,6 +810,8 @@ export function createTravelEngine(renderer: THREE.WebGLRenderer): TravelEngine 
       if (was < now.endB && g >= now.endB) say("done", 0, 0, 0);
       if (g >= now.endB + POP_TAIL) {
         now.phase = "settle";
+        // the out breath: a gust goes over the place whole again
+        say("gust");
         now.clock = 0;
       }
     }
@@ -817,16 +831,18 @@ export function createTravelEngine(renderer: THREE.WebGLRenderer): TravelEngine 
     switch (now.phase) {
       case "readA":
         if (!read()) return;
-        if (now.ask.handOff) {
-          handOn(now);
-          return;
-        }
+        // the breath: the place holds still in warm light before it falls apart (the blocks lie over it as it was seen)
         now.phase = "cover";
         now.clock = 0;
+        say("breath");
         return;
       case "cover":
         now.clock += dt;
-        if (now.clock >= COVER) {
+        if (now.clock >= Math.max(COVER, now.t.breath) && now.ask.handOff) {
+          handOn(now);
+          return;
+        }
+        if (now.clock >= Math.max(COVER, now.t.breath)) {
           now.phase = "fly";
           now.g = 0;
           say("crumble", sets[0].count);
@@ -907,14 +923,19 @@ export function createTravelEngine(renderer: THREE.WebGLRenderer): TravelEngine 
     // the blocks come over the picture at first, and fade over the real place at the end
     blockMaterial.uniforms.uAlpha.value = now.phase === "cover" ? smooth(0, COVER, now.clock) : now.phase === "settle" ? 1 - smooth(0, SETTLE, now.clock) : now.phase === "fire" ? 0 : 1;
     cubeMesh.visible = now.phase !== "fire" && now.phase !== "readA" && now.phase !== "capA";
-    sparkPoints.visible = now.phase === "fly" || now.phase === "settle" || now.phase === "fire";
+    sparkPoints.visible = now.phase === "cover" || now.phase === "fly" || now.phase === "settle" || now.phase === "fire";
+    // the breath: it grows over the cover, and lets go as the first blocks tear off
+    const breathing = now.phase === "cover" ? smooth(0, Math.max(COVER, t.breath), now.clock) : now.phase === "fly" ? 1 - smooth(0, t.W * 1.5 + 0.001, g) : 0;
+    // blocks handed over are not warmed again (the page left warmed its own picture: game-backdrop.css); warmed twice they came out pale
+    motion.uBreath.value = now.phase === "cover" || (now.phase === "fly" && !now.handed) ? breathing : 0;
     const waveFrom = now.endB - WAVE_TIME;
     blockMaterial.uniforms.uWave.value = now.capB === "done" && g > waveFrom ? (g - waveFrom) * WAVE_SPEED : -1;
     sparkMaterial.uniforms.uPx.value = (SPARK_PX * renderer.domElement.clientHeight * renderer.getPixelRatio()) / 2;
     sparkMaterial.uniforms.uNightGlow.value = 1 + NIGHT_GLOW * night;
     // behind: the sky left as it was seen, kept while the first blocks tear off and dissolving into the deep of the whirl (in the light of the place gone to), then the sky come to
     const into = smooth(t.W * SKY_HOLD, t.swap + t.cross / 2, g);
-    const out = now.startB < Infinity ? smooth(now.startB + t.T * 0.35, now.endB, g) : 0;
+    // the sky come to (a small soft picture: far trees and hills in it are blurred patches) comes late, when most blocks have landed in front of it
+    const out = now.startB < Infinity ? smooth(now.startB + t.T * 0.6, now.endB, g) : 0;
     back.uTop.value.copy(colours.deep).lerp(tint.value, 0.22);
     back.uLow.value.copy(colours.deep).lerp(tint.value, 0.4);
     back.uTopA.value.copy(sets[0].top);
@@ -928,7 +949,10 @@ export function createTravelEngine(renderer: THREE.WebGLRenderer): TravelEngine 
     back.uInto.value = into;
     back.uOut.value = out;
     back.uAlpha.value = 1;
-    runeMaterial.uniforms.uA.value = smooth(t.W, t.swap, g) * (1 - out);
+    // the circle lies on the ground in the breath, rises into the heart of the whirl as the place falls apart, and stands there till the place come to is put together
+    const rise = now.phase === "cover" ? 0 : smooth(0, t.swap, g);
+    runeMaterial.uniforms.uRise.value = rise;
+    runeMaterial.uniforms.uA.value = (now.phase === "cover" ? breathing : Math.max(smooth(t.W, t.swap, g), now.handed ? 0 : 1 - rise)) * (1 - out);
     const proj = now.capB === "done" ? sets[1].proj : sets[0].proj;
     runeMaterial.uniforms.uProjR.value.copy(proj);
     heart.set(0, motion.uVH.value, -motion.uVD.value).applyMatrix4(proj);
@@ -978,7 +1002,20 @@ export function createTravelEngine(renderer: THREE.WebGLRenderer): TravelEngine 
       dress(run, night);
       const fade = run.mode === "fade";
       backMesh.visible = fade ? run.phase !== "fadeIn" || back.uAlpha.value > 0 : !world;
-      runeMesh.visible = !fade && !world;
+      // in the breath the circle of runes kindles on the ground over the place still seen
+      runeMesh.visible = !fade && (!world || run.phase === "cover");
+      // on the ground it is drawn over the blocks of the place (they are the place itself then), behind them once it stands in the whirl
+      runeMesh.renderOrder = run.phase === "cover" ? 10 : -1;
+      // it lies on the ground round the hero's feet (in the world, seen by the place's own camera), or before the eye when there is no hero
+      const feet = runeMaterial.uniforms.uFeet.value as THREE.Vector3;
+      const viewR = runeMaterial.uniforms.uViewR.value as THREE.Matrix4;
+      if (sets[0].heroes > 0) {
+        feet.copy(sets[0].origin);
+        viewR.copy(sets[0].view);
+      } else {
+        feet.set(0, -1.55, -4.2);
+        viewR.identity();
+      }
       if (fade) {
         cubeMesh.visible = false;
         sparkPoints.visible = false;

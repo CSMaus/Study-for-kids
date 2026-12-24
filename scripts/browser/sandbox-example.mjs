@@ -34,8 +34,14 @@ const ALL_EXAMPLES = ["9+4", "7+7", "38+27", "99+99", "1+2+3+4", "7+7+7+7", "15-
 // EXAMPLES="33-29,24:4" walks only these
 const EXAMPLES = process.env.EXAMPLES ? process.env.EXAMPLES.split(",") : process.env.PART === "0" ? [] : process.env.PART ? ALL_EXAMPLES.filter((_, i) => i % 2 === Number(process.env.PART) - 1) : ALL_EXAMPLES;
 
-/** the widest empty strip, in blocks, between the things of one step of a solution ("solve"): more, and the scene reads as things scattered over the sand */
-const SPREAD_GAP = Number(process.env.SPREAD_GAP) || 3;
+/**
+ * the widest gap, in blocks, between the things of one step of a solution ("solve"): more, and the scene reads as things scattered over the sand. the owner, 24.12.2026: related heaps
+ * stand at most 2 blocks apart (it was 3, measured on x and z alone). a drawn cube is a hair smaller than its block, so two empty blocks measure up to 2.06: the room is 0.1
+ */
+const SPREAD_GAP = Number(process.env.SPREAD_GAP) || 2;
+const SPREAD_ROOM = 0.1;
+/** the widest gap of each example and way over all its steps, printed at the end of "solve" (the line "разрыв") */
+const widest = new Map();
 
 let red = 0;
 const note = (line) => {
@@ -336,8 +342,22 @@ const solveCheck = `(async () => {
       bedRect = { x0: bed.position.x - bed.scale.x / 2, x1: bed.position.x + bed.scale.x / 2, z0: bed.position.z - bed.scale.z / 2, z1: bed.position.z + bed.scale.z / 2 };
       for (const t of things) { const cx = (t.x0 + t.x1) / 2, cz = (t.z0 + t.z1) / 2; if (cx < bedRect.x0 - 0.3 || cx > bedRect.x1 + 0.3 || cz < bedRect.z0 - 0.3 || cz > bedRect.z1 + 0.3) offBed++; }
     }
+    // the widest gap a look has to jump between the things of the step, straight across the ground: the longest link of the shortest tree joining their footprints (as
+    // src/lib/example/spread.ts measures the steps as data). the gaps of the shadows on x and on z alone missed two heaps apart along the slant
+    const between = (a, b) => Math.hypot(Math.max(0, a.x0 - b.x1, b.x0 - a.x1), Math.max(0, a.z0 - b.z1, b.z0 - a.z1));
+    const near = things.map((t) => between(things[0], t));
+    const joined = things.map((_, i) => i === 0);
+    let link = 0, linkAt = null;
+    const from = things.map(() => 0);
+    for (let k = 1; k < things.length; k++) {
+      let pick = -1;
+      for (let i = 0; i < things.length; i++) if (!joined[i] && (pick < 0 || near[i] < near[pick])) pick = i;
+      if (near[pick] > link) { link = near[pick]; const a = things[from[pick]], b = things[pick]; linkAt = [a, b].map((t) => ((t.x0 + t.x1) / 2).toFixed(1) + "," + ((t.z0 + t.z1) / 2).toFixed(1)).join(" ↔ "); }
+      joined[pick] = true;
+      for (let i = 0; i < things.length; i++) if (!joined[i]) { const d = between(things[pick], things[i]); if (d < near[i]) { near[i] = d; from[i] = pick; } }
+    }
     const fw = free.r - free.l, fh = free.b - free.t;
-    out.spread = { n: things.length, gapX: +gap("x0", "x1").toFixed(2), gapZ: +gap("z0", "z1").toFixed(2), wide: +(all.x1 - all.x0).toFixed(1), deep: +(all.z1 - all.z0).toFixed(1), offBed, bed: bedRect && { w: +(bedRect.x1 - bedRect.x0).toFixed(1), d: +(bedRect.z1 - bedRect.z0).toFixed(1) }, fillW: +((sc.r - sc.l) / fw).toFixed(2), fillH: +((sc.b - sc.t) / fh).toFixed(2), cut: sc.l < -1 || sc.t < -1 || sc.r > cr.width + 1 || sc.b > cr.height + 1 || discs.some((d) => d.l < -1 || d.t < -1 || d.r > cr.width + 1 || d.b > cr.height + 1), least: discs.length ? +Math.min(...discs.map((d) => d.r - d.l)).toFixed(1) : null };
+    out.spread = { n: things.length, link: +link.toFixed(2), linkAt, gapX: +gap("x0", "x1").toFixed(2), gapZ: +gap("z0", "z1").toFixed(2), wide: +(all.x1 - all.x0).toFixed(1), deep: +(all.z1 - all.z0).toFixed(1), offBed, bed: bedRect && { w: +(bedRect.x1 - bedRect.x0).toFixed(1), d: +(bedRect.z1 - bedRect.z0).toFixed(1) }, fillW: +((sc.r - sc.l) / fw).toFixed(2), fillH: +((sc.b - sc.t) / fh).toFixed(2), cut: sc.l < -1 || sc.t < -1 || sc.r > cr.width + 1 || sc.b > cr.height + 1 || discs.some((d) => d.l < -1 || d.t < -1 || d.r > cr.width + 1 || d.b > cr.height + 1), least: discs.length ? +Math.min(...discs.map((d) => d.r - d.l)).toFixed(1) : null };
   }
   return JSON.stringify(out);
 })()`;
@@ -503,10 +523,13 @@ try {
             for (const w of [...new Set(s.words)]) note(`${label}: слово на земле: ${w}`);
             const sp = s.spread;
             if (sp) {
-              rows.push({ lang: LANG, size: size.name, text, way, step: n, of: m, ...sp });
+              // the line of the step, so a shot of one run is set beside the shot of the same step of another (.local/sandbox/before-after.html)
+              rows.push({ lang: LANG, size: size.name, text, way, step: n, of: m, line: (await tab.evaluate(stepLine)).trim(), ...sp });
               if (sp.offBed) note(`${label}: мимо площадки ${sp.offBed} из ${sp.n}`);
               if (sp.cut) note(`${label}: верх столбца или число вне кадра после шага`);
-              if (sp.gapX > SPREAD_GAP || sp.gapZ > SPREAD_GAP) note(`${label}: разрыв между предметами ${Math.max(sp.gapX, sp.gapZ)} блока`);
+              if (sp.link > SPREAD_GAP + SPREAD_ROOM) note(`${label}: разрыв между предметами ${sp.link} блока (${sp.linkAt})`);
+              const key = `${size.name} ${text} «${way}»`;
+              if (!widest.has(key) || widest.get(key).link < sp.link) widest.set(key, { link: sp.link, step: `${n}/${m}` });
               if (size.mobile && sp.least !== null && sp.least < 17.95) note(`${label}: число мельче 18 px (${sp.least})`);
             }
             await checkScene(tab, label);
@@ -546,6 +569,8 @@ try {
       await tab.close();
     }
     writeFileSync(`${OUT}solve-${LANG}${process.env.PART ? "-" + process.env.PART : ""}.jsonl`, rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
+    // the measure of the rule, with its numbers: the widest gap of every example and way, the worst step
+    for (const [key, w] of widest) console.log(`разрыв ${w.link > SPREAD_GAP + SPREAD_ROOM ? "RED" : "ok "} ${w.link.toFixed(2)} ${key} шаг ${w.step}`);
   }
   if (ONLY === "" || ONLY === "check") {
     for (const size of SIZES) {
@@ -620,18 +645,27 @@ try {
         const sheet = `[data-sheet="ranges"]`;
         const allOn = async () => tab.evaluate(`document.querySelector('${sheet} [role="switch"]')?.getAttribute("aria-checked")`);
         const ticked = async () => Number(await tab.evaluate(`document.querySelectorAll('${sheet} [data-part="choices"][data-kind="tiles"] [aria-pressed="true"]').length`));
-        // every action's tab is chosen and shows its own tiles
-        for (const op of ["Сложение", "Вычитание", "Умножение", "Деление"]) {
-          if (!(await press(tab, `${sheet} [data-part="choice"][data-kind="tile"]`, op, touch))) note(`${how}: нет вкладки «${op}»`);
+        // every tab is looked at and shows its own tiles. since 23.12.2026 (the owner) addition and subtraction share one tab, "Сложение и вычитание", with one set of bounds,
+        // and a tab is looked at by its own button (data-part="op-look"), apart from the check of each action on it; the tabs were tiles of their own, one an action
+        // pressed low in the middle, as a child presses the word: the check of an action is the corner at the top right, and on the narrow tab of one action its middle is the check
+        const TAB = '[data-part="op-look"]';
+        const look = async (op) => {
+          const at = await tab.evaluate(`(() => { const el = document.querySelector('${sheet} ${TAB}[aria-label="${op}"]'); if (!el) return null; const r = el.getBoundingClientRect(); return JSON.stringify([r.left + r.width / 2, r.bottom - 8]); })()`);
+          if (!at) return false;
+          await pressAt(tab, JSON.parse(at), touch);
+          return true;
+        };
+        for (const op of ["Сложение и вычитание", "Умножение", "Деление"]) {
+          if (!(await look(op))) note(`${how}: нет вкладки «${op}»`);
           await pause(150);
-          const chosen = await tab.evaluate(`document.querySelector('${sheet} [aria-pressed="true"][aria-label^="${op}"]') ? "yes" : "no"`);
+          const chosen = await tab.evaluate(`document.querySelector('${sheet} ${TAB}[aria-pressed="true"][aria-label="${op}"]') ? "yes" : "no"`);
           if (chosen !== "yes") note(`${how}: вкладка «${op}» не выбралась`);
           const name = await tab.evaluate(`document.querySelectorAll('${sheet} [data-part="group"]')[1]?.getAttribute("aria-label") ?? ""`);
-          const ask = { Сложение: "Какой ответ?", Вычитание: "Из каких чисел вычитаем?", Умножение: "На что умножаем?", Деление: "На что делим?" }[op];
+          const ask = { "Сложение и вычитание": "До какого числа считаем?", Умножение: "На что умножаем?", Деление: "На что делим?" }[op];
           if (name !== ask) note(`${how}: плитки не той вкладки: «${name}» вместо «${ask}»`);
         }
         // multiplication: all on, then one tile off, then all off and two on; division and the rest: all off
-        await press(tab, `${sheet} [data-part="choice"][data-kind="tile"]`, "Умножение", touch);
+        await look("Умножение");
         await pause(150);
         if ((await allOn()) === "true") await press(tab, `${sheet} [role="switch"]`, "Все", touch);
         await pause(100);
@@ -652,8 +686,8 @@ try {
         await press(tab, `${sheet} [data-kind="tiles"] [data-part="choice"]`, "На что умножаем? \u00b7 8", touch);
         await pause(150);
         if ((await ticked()) !== 2) note(`${how}: не поставились две плитки (${await ticked()})`);
-        for (const op of ["Сложение", "Вычитание", "Деление"]) {
-          await press(tab, `${sheet} [data-part="choice"][data-kind="tile"]`, op, touch);
+        for (const op of ["Сложение и вычитание", "Деление"]) {
+          await look(op);
           await pause(150);
           if ((await allOn()) !== "true") await press(tab, `${sheet} [role="switch"]`, "Все", touch);
           await pause(100);
@@ -661,8 +695,8 @@ try {
           await pause(150);
           if ((await ticked()) !== 0) note(`${how}: в «${op}» остались плитки`);
         }
-        // the tab chosen last is the action of the random example (the owner, 23.12.2026)
-        await press(tab, `${sheet} [data-part="choice"][data-kind="tile"]`, "Умножение", touch);
+        // the random example is of the actions whose check is on (now multiplication alone); the sheet opens again on the tab looked at last
+        await look("Умножение");
         await pause(150);
         await press(tab, `${sheet} [data-part="main"]`, "Готово", touch);
         await pause(200);
@@ -686,23 +720,18 @@ try {
         await pause(200);
         const opened = JSON.parse(await tab.evaluate(`JSON.stringify([...document.querySelectorAll('${sheet} [data-kind="tiles"] [aria-pressed="true"]')].map((b) => b.getAttribute("aria-label")))`));
         if (opened.length !== 2) note(`${how}: сразу после открытия отмечено ${opened.join(" | ")}`);
-        await press(tab, `${sheet} [data-part="choice"][data-kind="tile"]`, "Умножение", touch);
+        await look("Умножение");
         await pause(150);
         const kept = JSON.parse(await tab.evaluate(`JSON.stringify([...document.querySelectorAll('${sheet} [data-kind="tiles"] [aria-pressed="true"]')].map((b) => b.innerText.trim().split(/\\s/)[1]))`));
         if (kept.join(",") !== "7,8") note(`${how}: после нового открытия отмечено ${kept.join(",")}`);
-        // back as it was: addition and subtraction up to twenty
-        await press(tab, `${sheet} [data-part="choice"][data-kind="tile"]`, "Умножение", touch);
+        // back as it was: addition and subtraction up to twenty (one tab, its tiles choose both actions at once)
+        await look("Умножение");
         await press(tab, `${sheet} [role="switch"]`, "Все", touch);
         await press(tab, `${sheet} [role="switch"]`, "Все", touch);
-        for (const [op, ask] of [
-          ["Сложение", "Какой ответ?"],
-          ["Вычитание", "Из каких чисел вычитаем?"],
-        ]) {
-          await press(tab, `${sheet} [data-part="choice"][data-kind="tile"]`, op, touch);
-          await pause(100);
-          await press(tab, `${sheet} [data-kind="tiles"] [data-part="choice"]`, `${ask} до 10`, touch);
-          await press(tab, `${sheet} [data-kind="tiles"] [data-part="choice"]`, `${ask} 11\u201320`, touch);
-        }
+        await look("Сложение и вычитание");
+        await pause(100);
+        await press(tab, `${sheet} [data-kind="tiles"] [data-part="choice"]`, "До какого числа считаем? до 10", touch);
+        await press(tab, `${sheet} [data-kind="tiles"] [data-part="choice"]`, "До какого числа считаем? 11\u201320", touch);
         await press(tab, `${sheet} [data-part="main"]`, "Готово", touch);
         await pause(200);
         const back = await summary();

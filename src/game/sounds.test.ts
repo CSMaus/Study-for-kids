@@ -39,8 +39,9 @@ describe("The table of the sounds", () => {
     expect(soundEvents()).toEqual(expect.arrayContaining(["step", "jump", "land", "door", "chest", "action", "menu.hover", "menu.press", "opened"]));
   });
 
-  it("keeps the sounds of the menu under a pause and silences those of the world", () => {
-    for (const row of SOUND_ROWS) expect(row.mix, row.on).toBe(row.on.startsWith("menu.") ? "menu" : "world");
+  it("keeps the sounds of the menu and of travel under a pause and silences those of the world", () => {
+    // travel plays between screens (menu, atlas, top view), where the world is paused, so it rides the menu mix
+    for (const row of SOUND_ROWS) expect(row.mix, row.on).toBe(row.on.startsWith("menu.") || row.on === "travel" ? "menu" : "world");
   });
 
   it("makes every sound soft and short: a rise that does not click, a quiet layer, an end soon", () => {

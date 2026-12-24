@@ -14,7 +14,8 @@ const CRATE_PAD = 0.6;
 const CRATE_GAP = 1;
 const CRATE_HIGH = 0.2;
 const PILE_ROW = 10;
-const PILE_GAP = 2.5;
+/** the middle of the front row of the pile is this far behind the back of the first crates: 1.8 blocks of empty ground in front of a cube, 2 in front of a food (spread.ts) */
+const PILE_GAP = 2.3;
 /**
  * the rows of the pile and of a crate stand this much further apart than things side by side: a row right behind another had its numbers under the numbers of the row in front,
  * as the camera looks from above and in front (81 : 9 and 12 : 3, 24.12.2026)
@@ -47,18 +48,30 @@ export function crateSteps(ex: Example, things: Things, key: string): Step[] {
     const [gx, gy, gz] = spot(i, x - inner[0] / 2 + 0.5, z - inner[1] / 2 + dz / 2, IN_CRATE_ROW);
     return [gx, gy + CRATE_HIGH, gz];
   };
-  const pileX = -groupWidth(a, look, PILE_ROW) / 2 + 0.5;
-  const pileZ = -PILE_GAP - (Math.ceil(a / PILE_ROW) - 1) * dz;
+  // the pile begins where the row of crates begins, so the first crate stands right in front of it and each next one beside the one before (centred under a row of crates wider
+  // than itself, the first crate stood 3 blocks off the pile along the slant, 20 : 5, 24.12.2026); a pile wider than the crates is centred over them
+  const pileW = groupWidth(a, look, PILE_ROW);
+  const cratesW = across * crateW + (across - 1) * CRATE_GAP;
+  const pileX = (cratesW >= pileW ? x0 : -pileW / 2) + 0.5;
+  /**
+   * the pile in rows ten across, the first row nearest the crates and the next ones further back; the crates are filled from the end of the pile, so the back rows go first and
+   * what is left stays in the front row, PILE_GAP from the crates (the pile filled from its back row left the front row's rest of it and the back row's apart, 4.1 blocks, 12 : 3,
+   * 24.12.2026)
+   */
+  const pileAt = (i: number): Vec3 => {
+    const [x, y] = groupSpot(i, look, pileX, 0, PILE_ROW);
+    return [x, y, -PILE_GAP - Math.floor(i / PILE_ROW) * dz];
+  };
   /** the numbers are only on the crate filled last and what is in it */
   const quiet = (list: readonly Thing[], k: number) => list.map((t) => (t.group !== undefined && t.group < k ? plain([t])[0] : t));
-  let shown: Thing[] = Array.from({ length: a }, (_, i) => thing(`p${i}`, look, "b", spot(i, pileX, pileZ, PILE_ROW)));
+  let shown: Thing[] = Array.from({ length: a }, (_, i) => thing(`p${i}`, look, "b", pileAt(i)));
   const steps: Step[] = [{ things: shown, say: { key: `${key}.pile`, params: { a, b } } }];
   const crates: Thing[] = [];
   for (let k = 0; k < q; k++) {
     crates.push(crate(k));
-    // the next b from the back of the pile go into the new crate, one after another: so what is left stays in front, near the crates (taken from the front, the pile went
-    // back row by row and stood ten blocks behind them at the end, 81 : 9, 23.12.2026)
-    const from = k * b;
+    // the next b from the end of the pile, its back row first, go into the new crate, one after another: so what is left stays in front, near the crates (taken from the front,
+    // the pile went back row by row and stood ten blocks behind them at the end, 81 : 9, 23.12.2026)
+    const from = a - (k + 1) * b;
     shown = quiet(
       shown.map((t) => {
         const i = Number(t.id.slice(1));

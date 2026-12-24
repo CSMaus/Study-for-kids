@@ -21,6 +21,8 @@ const EVERY = 6;
 
 export type HookApi = {
   session: Session;
+  /** whether a passage holds the walk: its blocks fly, or the next place is being brought */
+  busy?(): { travelling: boolean; loading: boolean };
   /** the child touches the chest of the place, as the button "open" does */
   open(): void;
   /** the rooms whose libraries (their textures) are held now */
@@ -185,6 +187,7 @@ export function installHook(api: HookApi): () => void {
   };
   w.__walk = {
     where: pose,
+    busy: () => api.busy?.() ?? null,
     /** the point the hero is put back at when it is caught: the last safe point of the place, or where one came in */
     safe: () => {
       const k = s();

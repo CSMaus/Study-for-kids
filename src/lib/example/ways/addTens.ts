@@ -9,10 +9,15 @@ import type { Head, Step, Way } from "../steps";
  * tens and ones: 38 + 27. the bars go to the bars (3 + 2 = 5 tens), the cubes to the cubes (8 + 7 = 15). ten cubes gather and click into a bar: 6 tens and 5, 65. ten bars click
  * into a plate the same way, when there are ten of them. the numbers stand one behind another, and come together in the middle
  */
-/** two numbers one behind another this far apart: at 7 the ones that wait stood six blocks from the bars come together (99 + 99, 24.12.2026) */
-const ROW_GAP = 4.5;
+/**
+ * two numbers one behind another this far apart: at 7 the ones that wait stood six blocks from the bars come together (99 + 99, 24.12.2026); at 4.5 the two rows stood 3.5 blocks
+ * apart, two scenes and not one (the things of a step stand at most 2 apart: spread.ts)
+ */
+const ROW_GAP = 3;
 const SIDE_GAP = 1.6;
 const ROW_MOST = 22;
+/** the empty ground between ten bars that gather into a plate and the bars that stand by */
+const GATHER_GAP = 1.2;
 const TONES: readonly Tone[] = ["a", "b", "c", "take"];
 /** the names of the columns lie on the ground this far in front of them, clear of the cubes */
 const HEAD_Z = 1.5;
@@ -68,17 +73,30 @@ export const way: Way = {
       shown = [...shown, ...countParts(partsOf(inRow ? layRow(p, leftOf(i)) : layParts(p, 0, zOf(i))))];
       steps.push({ things: shown, say: splitSay(ex.terms[i]) });
     });
-    const laidOnes = shown.filter((t) => t.look === "cube");
     const tensAll: Parts = { plates: each.flatMap((p) => p.plates), bars: each.flatMap((p) => p.bars), ones: [] };
     const tensCount = (p: Parts) => p.bars.length + p.plates.length * TEN;
-    // the bars come together first and are counted together; the cubes stay where they are, with their counts
-    steps.push({ things: [...countParts(partsOf(layParts(tensAll, 0, 0))), ...laidOnes], say: { key: "addTens.tens", params: { list: each.map(tensCount).join(" + "), t: tensCount(tensAll), tt: TEN * tensCount(tensAll) } } });
     const all: Parts = { ...tensAll, ones: each.flatMap((p) => p.ones) };
+    // the bars come together first, where they will stand, and are counted together. one behind another the cubes stay where they are, with their counts; in a row they close up
+    // at the right of the bars, each number's wall apart: standing where they were, the bars came to the middle between them, into the cubes of the first number, and the second's
+    // stood 3.4 blocks off (17 + 13, 24.12.2026)
+    const laidAll = layParts(all, 0, 0);
+    const onesLeft = Math.min(...laidAll.filter((t) => t.look === "cube").map((t) => t.at[0])) - 0.5;
+    const laidOnes = inRow
+      ? each.flatMap((p, i) => {
+          const left = onesLeft + each.slice(0, i).reduce((s, q) => s + (q.ones.length > 0 ? Math.min(q.ones.length, ROW_ONES) + SIDE_GAP : 0), 0);
+          return layRow({ plates: [], bars: [], ones: p.ones }, left).map((t) => ({ ...t, num: shown.find((s) => s.id === t.id)?.num }));
+        })
+      : shown.filter((t) => t.look === "cube");
+    const tensLaid = countParts(partsOf(inRow ? laidAll.filter((t) => t.look !== "cube") : layParts(tensAll, 0, 0)));
+    steps.push({ things: [...tensLaid, ...laidOnes], say: { key: "addTens.tens", params: { list: each.map(tensCount).join(" + "), t: tensCount(tensAll), tt: TEN * tensCount(tensAll) } } });
     // all on the picture, each column with its own count: the bars 10, 20; the cubes 1, 2, 3
     let current = countParts(partsOf(layParts(all, 0, 0)));
     steps.push({ things: current, say: { key: "addTens.ones", params: { list: each.map((p) => p.ones.length).join(" + "), o: all.ones.length } } });
     let parts = partsOf(current);
     const without = (things: readonly Thing[], gone: readonly Thing[]) => things.filter((t) => !gone.some((g) => g.id === t.id));
+    // while ten gather, the bars and plates already go to where they stand once the ten have clicked, with the counts they have: they stood where they were, and the column of
+    // the ten gathered more than 2 blocks from them (7 + 13, 24.12.2026). the cubes left over stay with their counts, and go to their place and count again at the click
+    const goingTo = (things: readonly Thing[], laid: readonly Thing[]) => things.map((t) => (t.look === "cube" ? t : { ...t, at: laid.find((l) => l.id === t.id)?.at ?? t.at }));
     // ten cubes click into a bar, which stands after the bars, as many times as there are ten. the cubes gather with the counts they have, 1 to 10; the bar takes the next count of
     // the tens (20 for 7 + 13), and the cubes left over are counted again from 1 in their column
     for (let k = 0; parts.ones.length >= TEN; k++) {
@@ -88,7 +106,7 @@ export const way: Way = {
       const bar = thing(`x${k}`, "ten", cells[0], [0, BAR_Y, 0], cells.every((tone) => tone === cells[0]) ? {} : { cells });
       const laid = countParts(partsOf(layParts({ plates: parts.plates, bars: [...parts.bars, bar], ones: parts.ones.slice(TEN) }, 0, 0)));
       const barAt = laid.find((t) => t.id === bar.id) as Thing;
-      steps.push(...clickTen(gathering, barAt, without(current, gathering), without(laid, [bar]), { key: "addTens.gather" }, { key: "addTens.click" }));
+      steps.push(...clickTen(gathering, barAt, goingTo(without(current, gathering), laid), without(laid, [bar]), { key: "addTens.gather" }, { key: "addTens.click" }));
       current = laid;
       parts = partsOf(laid);
     }
@@ -98,7 +116,12 @@ export const way: Way = {
       const plate = thing(`y${k}`, "hundred", "hundred", [0, BAR_Y, 0]);
       const laid = countParts(partsOf(layParts({ plates: [...parts.plates, plate], bars: parts.bars.slice(TEN), ones: parts.ones }, 0, 0)));
       const plateAt = laid.find((t) => t.id === plate.id) as Thing;
-      steps.push(...clickHundred(gathering, plateAt, without(current, gathering), without(laid, [plate]), { key: "addTens.gatherTens" }, { key: "addTens.clickTens" }));
+      // the ten bars gather just at the left of the bars that stand by, which keep their places and counts while they gather; the plate clicks there and goes to its place (at the
+      // plate's own place they gathered 2.35 blocks off the bars left, 99 + 99, 24.12.2026)
+      const standing = without(current, gathering).filter((t) => t.look !== "hundred");
+      const gatherAt: Vec3 = standing.length > 0 ? [Math.min(...standing.map((t) => t.at[0])) - 0.5 - GATHER_GAP - TEN / 2, BAR_Y, plateAt.at[2]] : plateAt.at;
+      const [gather, click] = clickHundred(gathering, { ...plateAt, at: gatherAt }, without(current, gathering), without(laid, [plate]), { key: "addTens.gatherTens" }, { key: "addTens.clickTens" });
+      steps.push(gather, { ...click, things: click.things.map((t) => (t.id === plate.id ? { ...t, at: plateAt.at, from: gatherAt } : t)) });
       current = laid;
       parts = partsOf(laid);
     }
