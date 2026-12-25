@@ -1,28 +1,14 @@
 import * as THREE from "three";
-import { TILE, faceTextures, paint, type MaterialId } from "@/world/materials";
+import { faceMaterial, faceTexture } from "@/world/faces";
+import { faceTextures, type MaterialId } from "@/world/materials";
 import { WHITE } from "@/world/palette";
+import { Holding } from "@/world/shared";
 
 /**
- * the materials of the site. what is a whole block of the world (the trunks and leaves of the trees, the tiles of the path) has the world's own textures, painted by the world's own
- * code and made the way its kit makes them, so the little wood is of the village's kinds. what is a long thin box (the kerb, the pegs, the beam, the bench) is one plain colour: a texture
+ * the materials of the site. what is a whole block of the world (the trunks and leaves of the trees, the tiles of the path) has the world's own textures and materials, taken from the one
+ * shelf of the page (world/faces.ts), so the little wood is of the village's kinds. what is a long thin box (the kerb, the pegs, the beam, the bench) is one plain colour: a texture
  * on a box is stretched over the whole of its face, and a stone one block wide on a kerb eight blocks long would be a smear. all are Lambert's, as the world's are.
  */
-
-/** the texture of a material of the world: sharp when near, smoothed between its levels when far, so it does not glitter */
-function textureOf(id: string, anisotropy: number): THREE.DataTexture {
-  const pixels = paint(id);
-  // data textures read their first row as the bottom, and the pictures are drawn from the top
-  const flipped = new Uint8Array(pixels.length);
-  for (let y = 0; y < TILE; y++) flipped.set(pixels.subarray(y * TILE * 4, (y + 1) * TILE * 4), (TILE - 1 - y) * TILE * 4);
-  const texture = new THREE.DataTexture(flipped, TILE, TILE, THREE.RGBAFormat);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.magFilter = THREE.NearestFilter;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  texture.anisotropy = anisotropy;
-  texture.needsUpdate = true;
-  return texture;
-}
 
 /** the order three.js gives a box's faces in, and the order a sided box has them in: the four sides together, then the top, then the bottom */
 const SIDED_ORDER = [0, 1, 4, 5, 2, 3] as const;
@@ -59,29 +45,13 @@ export type SiteMaterials = {
 };
 
 export function createMaterials(colours: { bulb: number; shine: number }, anisotropy = 4): SiteMaterials {
-  const textures = new Map<string, THREE.DataTexture>();
+  const holding = new Holding();
   const made: THREE.Material[] = [];
   const keep = <T extends THREE.Material>(m: T): T => {
     made.push(m);
     return m;
   };
-  const texture = (id: string): THREE.DataTexture => {
-    let t = textures.get(id);
-    if (!t) {
-      t = textureOf(id, anisotropy);
-      textures.set(id, t);
-    }
-    return t;
-  };
-  const byTexture = new Map<string, THREE.MeshLambertMaterial>();
-  const get = (id: string): THREE.MeshLambertMaterial => {
-    let m = byTexture.get(id);
-    if (!m) {
-      m = keep(new THREE.MeshLambertMaterial({ map: texture(id) }));
-      byTexture.set(id, m);
-    }
-    return m;
-  };
+  const get = (id: string): THREE.MeshLambertMaterial => faceMaterial(holding, id, anisotropy);
   const sets = new Map<MaterialId, THREE.Material[]>();
   const plains = new Map<number, THREE.MeshLambertMaterial>();
   const lawns: THREE.Texture[] = [];
@@ -100,7 +70,7 @@ export function createMaterials(colours: { bulb: number; shine: number }, anisot
     },
     lawn(w, h) {
       // the texture is the world's own grass, repeated; each lawn has its own copy of it, so its repeat is its own
-      const t = texture("grass.top").clone();
+      const t = faceTexture(holding, "grass.top", anisotropy).clone();
       t.wrapS = t.wrapT = THREE.RepeatWrapping;
       t.repeat.set(w, h);
       t.needsUpdate = true;
@@ -122,10 +92,8 @@ export function createMaterials(colours: { bulb: number; shine: number }, anisot
     bulb,
     dispose() {
       made.forEach((m) => m.dispose());
-      textures.forEach((t) => t.dispose());
       lawns.forEach((t) => t.dispose());
-      textures.clear();
-      byTexture.clear();
+      holding.release();
       sets.clear();
       plains.clear();
       made.length = 0;

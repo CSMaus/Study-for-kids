@@ -58,13 +58,16 @@ export function tree(put: Put, x: number, z: number, h: number, leaf: MatId, y0:
 
 const BUSH_FLOWERS: readonly (readonly [number, number, number])[] = [[0.66, 0.5, 0.2], [-0.3, 1, 0.5], [0.4, 1.1, -0.4], [-0.66, 0.4, -0.2]];
 
-/** a bush of four lumps with four little flowers on it */
+/** a bush is no solid: the hero walks through it, in the court as in the village (the owner's word of 23.12.2026) */
+const BUSH_BODY = false;
+
+/** a bush of four lumps with four little flowers on it, walked through */
 export function bush(put: Put, x: number, y: number, z: number, leaf: MatId, flower: MatId): void {
-  put(leaf, x, y, z, 1.3, 0.8, 1.3);
-  put(leaf, x + 0.35, y + 0.55, z - 0.15, 0.9, 0.6, 0.9);
-  put(leaf, x - 0.4, y + 0.45, z + 0.3, 0.75, 0.55, 0.75);
-  put(leaf, x + 0.05, y + 0.95, z + 0.05, 0.55, 0.45, 0.55);
-  for (const d of BUSH_FLOWERS) put(flower, x + d[0], y + d[1], z + d[2], 0.16, 0.16, 0.16);
+  put(leaf, x, y, z, 1.3, 0.8, 1.3, BUSH_BODY);
+  put(leaf, x + 0.35, y + 0.55, z - 0.15, 0.9, 0.6, 0.9, BUSH_BODY);
+  put(leaf, x - 0.4, y + 0.45, z + 0.3, 0.75, 0.55, 0.75, BUSH_BODY);
+  put(leaf, x + 0.05, y + 0.95, z + 0.05, 0.55, 0.45, 0.55, BUSH_BODY);
+  for (const d of BUSH_FLOWERS) put(flower, x + d[0], y + d[1], z + d[2], 0.16, 0.16, 0.16, BUSH_BODY);
 }
 
 /** a flower: a thin stem and a head */

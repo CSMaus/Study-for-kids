@@ -1,55 +1,110 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { Library } from "../kit/library";
-import { OUTSIDE_VIEW } from "../kit/outlook";
-import { createSurround } from "../surround/surround";
-import { createMapShooter } from "./mapshot";
+import { createMapPicture, type MapWant } from "./mapshot";
+import source from "./mapshot.ts?raw";
 
 /**
- * the picture of the small map leaves out what is seen behind the glass of the windows, as it leaves out the hero: from above, the world far outside would lie over the ground round the room,
- * and it is the heaviest thing of a room to draw. both are shown again after the picture.
+ * the picture of the small map is the place drawn from straight above by the page's renderer, as it was before; but it is drawn once for a place, and again only when the place really
+ * changed (another place or floor, the night, something built that stands whole). while nothing changes nothing is drawn, and nothing is ever read back from the screen.
  */
 
+/** frames a still place is watched for a drawing it should not make */
+const QUIET_FRAMES = 600;
+
+/** a room with a floor and the hero, and a renderer that counts the drawings of the room's scene and refuses to read anything back */
+function roomOf() {
+  const scene = new THREE.Scene();
+  scene.add(new THREE.Mesh(new THREE.BoxGeometry(12, 1, 12), new THREE.MeshBasicMaterial()));
+  const hero = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+  scene.add(hero);
+  const drawn = { place: 0, heroSeen: 0, read: 0 };
+  const renderer = {
+    render: (s: THREE.Scene) => {
+      if (s !== scene) return;
+      drawn.place++;
+      if (hero.visible) drawn.heroSeen++;
+    },
+    readRenderTargetPixels: () => void drawn.read++,
+    readRenderTargetPixelsAsync: () => void drawn.read++,
+    getRenderTarget: () => null,
+    setRenderTarget: () => {},
+    getClearAlpha: () => 1,
+    getClearColor: (c: THREE.Color) => c,
+    setClearColor: () => {},
+    getDrawingBufferSize: (v: THREE.Vector2) => v.set(1280, 800),
+    getPixelRatio: () => 1,
+    getViewport: (v: THREE.Vector4) => v,
+    setViewport: () => {},
+    outputColorSpace: THREE.SRGBColorSpace,
+    capabilities: { maxTextureSize: 4096 },
+    domElement: null,
+  } as unknown as THREE.WebGLRenderer;
+  const want: MapWant = { place: "vestibule", floor: 0, area: { x0: -6, z0: -6, x1: 6, z1: 6 }, cut: 2, world: false, night: 0, leave: [hero] };
+  return { scene, hero, renderer, want, drawn };
+}
+
+/** a map that knows the room's scene and renderer, as when its mark was drawn in the scene */
+function mapIn(room: ReturnType<typeof roomOf>) {
+  const map = createMapPicture();
+  const probe = map.probe as THREE.Mesh;
+  probe.onBeforeRender(room.renderer, room.scene, new THREE.PerspectiveCamera(), probe.geometry, probe.material as THREE.Material, null as never);
+  return map;
+}
+
+/** frames as the walk has them: the tick, then the drawing of the frame when one is drawn; the frames until a picture is whole, or -1 */
+function frames(map: ReturnType<typeof createMapPicture>, room: ReturnType<typeof roomOf>, want: MapWant, most = QUIET_FRAMES, settled = true): number {
+  for (let n = 1; n <= most; n++) {
+    if (map.tick(want, settled)) return n;
+    if (map.busy()) map.draw(room.renderer);
+  }
+  return -1;
+}
+
 describe("The picture of the small map", () => {
-  it("draws the room without the views of its windows and without the hero, and shows them again after", () => {
-    const g = globalThis as unknown as { ImageData?: unknown };
-    g.ImageData ??= class {
-      readonly data: Uint8ClampedArray;
-      constructor(
-        readonly width: number,
-        readonly height: number,
-      ) {
-        this.data = new Uint8ClampedArray(width * height * 4);
-      }
-    };
-    const lib = new Library();
-    const surround = createSurround(lib);
-    const scene = new THREE.Scene();
-    const grid = { w: 30, h: 24 };
-    scene.add(surround.outlook.view({ axis: "z", pos: grid.h / 2, dir: -1, centre: 0, sill: 1, size: [2, 9], shift: 0, faces: "s", room: "vestibule", grid }, [[-1, 0], [-1, 9], [1, 9], [1, 0]]));
-    const hero = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
-    scene.add(hero);
-    const views: THREE.Object3D[] = [];
-    scene.traverse((o) => void (o.userData[OUTSIDE_VIEW] === true && views.push(o)));
-    expect(views).toHaveLength(1);
-    let drawnWith: boolean[] = [];
-    const renderer = {
-      outputColorSpace: THREE.SRGBColorSpace,
-      getClearAlpha: () => 1,
-      setClearAlpha: () => {},
-      getRenderTarget: () => null,
-      setRenderTarget: () => {},
-      render: () => void (drawnWith = [...views.map((v) => v.visible), hero.visible]),
-      readRenderTargetPixels: () => {},
-    } as unknown as THREE.WebGLRenderer;
-    const map = createMapShooter();
-    const probe = map.probe as THREE.Mesh;
-    probe.onBeforeRender(renderer, scene, new THREE.PerspectiveCamera(), probe.geometry, probe.material as THREE.Material, null as never);
-    expect(map.take({ x: 0, y: 3, z: 0 }, 16, [hero])).toBe(true);
-    expect(drawnWith).toEqual([false, false]);
-    expect(views.every((v) => v.visible) && hero.visible).toBe(true);
+  it("is drawn once for a place, without the hero, and never read back", () => {
+    const room = roomOf();
+    const map = mapIn(room);
+    expect(map.ready("vestibule")).toBe(false);
+    expect(frames(map, room, room.want)).toBeGreaterThan(0);
+    expect(map.ready("vestibule")).toBe(true);
+    expect(room.drawn).toEqual({ place: 1, heroSeen: 0, read: 0 });
+    expect(room.hero.visible).toBe(true);
     map.dispose();
-    surround.dispose();
-    lib.dispose();
+  });
+
+  it("draws nothing while the place stays as it is, and once when something was built in it and stands whole", () => {
+    const room = roomOf();
+    const map = mapIn(room);
+    frames(map, room, room.want);
+    expect(frames(map, room, room.want)).toBe(-1);
+    expect(map.busy()).toBe(false);
+    expect(room.drawn.place).toBe(1);
+    // something is built and grows up from the floor: nothing is drawn while it grows, however long that is
+    map.changed();
+    expect(frames(map, room, room.want, QUIET_FRAMES, false)).toBe(-1);
+    expect(room.drawn.place).toBe(1);
+    // it stands whole: the place is drawn once more, and then no more
+    expect(frames(map, room, room.want)).toBeGreaterThan(0);
+    expect(frames(map, room, room.want)).toBe(-1);
+    expect(room.drawn.place).toBe(2);
+    map.dispose();
+  });
+
+  it("is drawn anew for another place, another floor and the night, once each", () => {
+    const room = roomOf();
+    const map = mapIn(room);
+    frames(map, room, room.want);
+    expect(frames(map, room, { ...room.want, place: "library" })).toBeGreaterThan(0);
+    expect(map.ready("library")).toBe(true);
+    expect(frames(map, room, { ...room.want, place: "library", floor: 3 })).toBeGreaterThan(0);
+    // the night eases in: the picture is drawn when it passes a half and when it is whole, not in every frame of it
+    for (let n = 1; n <= 10; n++) frames(map, room, { ...room.want, place: "library", floor: 3, night: n / 10 }, 5);
+    expect(room.drawn.place).toBe(5);
+    expect(room.drawn.read).toBe(0);
+    map.dispose();
+  });
+
+  it("reads nothing back from the screen in its code", () => {
+    for (const word of ["readRenderTargetPixels", "readPixels", "getImageData"]) expect(source.includes(word), word).toBe(false);
   });
 });

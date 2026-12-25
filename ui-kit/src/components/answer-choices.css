@@ -1,0 +1,67 @@
+/* the answers of a task of a house (AnswerChoices, AnswerChoice in answer-choices.tsx): four buttons of lit glass in the look of the cards of the menu of the game (game-menu.css), a
+   number in the serif of the game in each. four in a row on a sheet wide enough, two by two on a narrow one; every button at least 60 pixels high, so a finger of a child hits it on a
+   phone held upright (390 by 844). the one that was right, once chosen, fills with the violet of the game and glows; a chosen answer that was not right leaves no mark: the task
+   then has another example and other answers */
+
+[data-slot="answer-choices"] {
+  --a-glass: var(--g-glass-2, rgba(40, 35, 96, 0.9));
+  --a-line: var(--g-line, #ecd3b0);
+  --a-ink: var(--g-ink, #f3dfc0);
+  --a-glow: var(--g-glow, #f6c1dc);
+  --a-glow-soft: var(--g-glow-soft, rgba(246, 193, 220, 0.6));
+  --a-main-1: var(--g-main-1, #7a68dc);
+  --a-main-2: var(--g-main-2, #4d45ad);
+  --a-font: var(--g-font, "Cormorant Garamond", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif);
+}
+
+[data-slot="answer-choices"][data-part="row"] {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 4px 0;
+}
+@media (max-width: 520px) {
+  [data-slot="answer-choices"][data-part="row"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+[data-slot="answer-choices"][data-part="choice"] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 60px;
+  padding: 6px 10px;
+  border: 1.5px solid var(--a-line);
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 50% 30%, rgba(122, 104, 220, 0.35), transparent 70%), var(--a-glass);
+  color: var(--a-ink);
+  font-family: var(--a-font);
+  font-size: 2rem;
+  font-weight: 700;
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1;
+  text-shadow: 0 0 10px var(--a-glow-soft);
+  box-shadow: 0 2px 0 rgba(14, 10, 40, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
+}
+[data-slot="answer-choices"][data-part="choice"]:not(:disabled):hover {
+  border-color: var(--a-glow);
+  box-shadow: 0 0 0 1px var(--a-glow-soft), 0 0 18px var(--a-glow-soft);
+}
+[data-slot="answer-choices"][data-part="choice"]:focus-visible { outline: 2px solid var(--a-glow); outline-offset: 3px; }
+[data-slot="answer-choices"][data-part="choice"]:not(:disabled):active { transform: translateY(2px); box-shadow: none; }
+[data-slot="answer-choices"][data-part="choice"]:disabled { cursor: default; opacity: 0.45; }
+[data-slot="answer-choices"][data-part="choice"][data-state="right"],
+[data-slot="answer-choices"][data-part="choice"][data-state="right"]:disabled {
+  opacity: 1;
+  border-color: #ffffff;
+  background: linear-gradient(180deg, var(--a-main-1), var(--a-main-2));
+  color: #ffffff;
+  box-shadow: 0 0 0 2px var(--a-glow-soft), 0 0 22px var(--a-glow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="answer-choices"][data-part="choice"] { transition: none; }
+}

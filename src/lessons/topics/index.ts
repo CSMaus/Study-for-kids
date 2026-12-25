@@ -3,10 +3,11 @@ import type { Picture as WorldPicture } from "@/world/vocabulary";
 import { additionEnd } from "./addition/pictures";
 import { additionLesson } from "./addition/lesson";
 import { divisionEnd, divisionLesson } from "./division/lesson";
-import { houseALesson, houseBLesson, houseFinale } from "./house-addsub";
-import { houseFinale as houseMultFinale, multiplicationHouses } from "./house-mult";
+import { DEFAULT_BAND, type Band } from "@/world/band";
+import { houseALesson, houseBLesson, houseFinale, houseSpecOf as addsubSpecOf } from "./house-addsub";
+import { houseFinale as houseMultFinale, houseSpecOf as multSpecOf, multiplicationHouses } from "./house-mult";
 import { multiplicationEnd, multiplicationLesson } from "./multiplication/lesson";
-import { lessonEnd } from "./subtraction/pictures";
+import { lessonEndOf } from "./subtraction/pictures";
 import { subtractionLesson } from "./subtraction/lesson";
 
 /**
@@ -26,7 +27,7 @@ export type Topic = {
 
 export const TOPICS: Readonly<Record<string, Topic>> = {
   addition: { lesson: additionLesson, end: additionEnd },
-  subtraction: { lesson: subtractionLesson, end: (lesson) => lessonEnd(lesson.tasks[lesson.tasks.length - 1].numbers.diff) },
+  subtraction: { lesson: subtractionLesson, end: (lesson) => lessonEndOf(lesson.tasks[lesson.tasks.length - 1].numbers.diff, lesson.steps[lesson.steps.length - 1].after) },
   multiplication: { lesson: multiplicationLesson, end: multiplicationEnd },
   // a training of the camp with no plot of its own: the village reads its plots from plots.ts, where division has none,
   // and it has no houses (HOUSES), so only its lesson is here, for the camp to start
@@ -51,10 +52,18 @@ export const HOUSES: Readonly<Record<string, { readonly a: LessonSpec; readonly 
   multiplication: multiplicationHouses,
 };
 
-/** the house of a topic, or null when the topic has none (yet) or `which` is neither a nor b */
-export function houseOf(topic: string, which: string): LessonSpec | null {
+/** the houses of a topic for a band of classes: the tasks of a band are the topic's (TASK_SETS of its folder), the plan of the house is the same for every band */
+const HOUSES_OF_BAND: Readonly<Record<string, (which: "a" | "b", band: Band) => LessonSpec>> = {
+  addition: addsubSpecOf,
+  subtraction: addsubSpecOf,
+  multiplication: multSpecOf,
+};
+
+/** the house of a topic for a band (the younger classes unless told), or null when the topic has none (yet) or `which` is neither a nor b */
+export function houseOf(topic: string, which: string, band: Band = DEFAULT_BAND): LessonSpec | null {
   if (!Object.hasOwn(HOUSES, topic)) return null;
-  return which === "a" || which === "b" ? HOUSES[topic][which] : null;
+  if (which !== "a" && which !== "b") return null;
+  return band === DEFAULT_BAND ? HOUSES[topic][which] : HOUSES_OF_BAND[topic](which, band);
 }
 
 /** the topic that owns the houses a topic shows: the first topic of `HOUSES` with the same houses, so that two topics of one plot keep one record of their houses */

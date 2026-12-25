@@ -47,12 +47,18 @@ function show(props: Partial<LessonRunProps> = {}) {
   return render(<LessonRun spec={spec} occasion={occasion} seed={seed} freshSeed={() => 12345} {...props} />);
 }
 
-const field = () => screen.getByRole("textbox", { name: ru.task.answer }) as HTMLInputElement;
 const press = (name: string) => screen.getByRole("button", { name });
-const type = (value: string) => fireEvent.change(field(), { target: { value } });
+// every answer is chosen from the numbers offered, never typed (the owner, 23.12.2026: the keyboard of a phone breaks the page)
+const offered = () => [...document.querySelectorAll<HTMLButtonElement>("[data-choice]")];
 const answer = (value: string) => {
-  type(value);
-  fireEvent.click(press(ru.task.submit));
+  const choice = offered().find((b) => b.dataset.choice === value);
+  if (!choice) throw new Error(`${value} is not offered: ${offered().map((b) => b.dataset.choice).join(", ")}`);
+  fireEvent.click(choice);
+};
+/** a wrong number of those offered: the n-th that is not the right one */
+const wrong = (right: number, n = 0) => {
+  const others = offered().filter((b) => b.dataset.choice !== String(right));
+  fireEvent.click(others[n % others.length]);
 };
 const part = (name: string) => document.querySelector(`[data-part="${name}"]`) as HTMLElement;
 const verdict = () => (document.querySelector('[data-slot="verdict"]') as HTMLElement).textContent;
@@ -69,7 +75,7 @@ function solve(spec: LessonSpec, seed: number, from: number, to: number) {
 }
 
 describe("The panel of a task", () => {
-  it("shows where the child is, the condition and the question in elements of their own, the field and the two buttons", () => {
+  it("shows where the child is, the condition and the question in elements of their own, four numbers to choose and the hint", () => {
     show();
     const first = lesson().steps[0];
     expect(panel().getAttribute("data-step")).toBe("1");
@@ -81,9 +87,12 @@ describe("The panel of a task", () => {
     expect(part("condition")).not.toBe(part("question"));
     expect(part("condition").contains(part("question"))).toBe(false);
     expect(part("question").tagName).toBe("H2");
-    expect(field().getAttribute("inputmode")).toBe("numeric");
-    expect(field().disabled).toBe(false);
-    expect(press(ru.task.submit)).toBeTruthy();
+    // no field to type in and no button to send: the answer is one of four numbers, the right one among them
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: ru.task.submit })).toBeNull();
+    expect(offered().map((b) => Number(b.dataset.choice))).toContain(first.answer);
+    expect(offered()).toHaveLength(4);
+    expect(offered().every((b) => !b.disabled)).toBe(true);
     expect(press(ru.task.hint)).toBeTruthy();
     expect(screen.queryByRole("button", { name: ru.task.next })).toBeNull();
   });
@@ -101,35 +110,23 @@ describe("The panel of a task", () => {
     expect(panel().querySelector("[data-part='progress']")?.textContent).toBe("Задача 1 из 3 · строим: пол");
   });
 
-  it("asks for a number when the field is empty or holds no number, and counts it for nothing", () => {
-    show();
-    for (const bad of ["", "abc", "3.5"]) {
-      answer(bad);
-      expect(verdict()).toBe(ru.task.feedback.number);
-    }
-    expect(panel().getAttribute("data-step")).toBe("1");
-    answer(String(lesson().steps[0].answer + 1));
-    // the first slip after only misses of the kind that count for nothing is still the first
-    expect(verdict()).toBe(ru.task.feedback.almost);
-  });
-
   it("says 'almost' to the first wrong answer and to press the hint from the second, and keeps no count on the screen", () => {
     show();
-    const wrong = String(lesson().steps[0].answer + 1);
+    const right = lesson().steps[0].answer;
     const before = panel().textContent!.replace(verdict()!, "");
-    answer(wrong);
+    wrong(right, 0);
     expect(verdict()).toBe(ru.task.feedback.almost);
-    answer(wrong);
+    wrong(right, 1);
     expect(verdict()).toBe(ru.task.feedback.advice);
-    answer(wrong);
-    answer(wrong);
+    wrong(right, 2);
+    wrong(right, 0);
     expect(verdict()).toBe(ru.task.feedback.advice);
     expect(panel().textContent!.replace(verdict()!, "")).toBe(before);
     expect(panel().textContent).not.toMatch(/ошиб|счёт|балл|время|секунд/i);
-    expect(field().disabled).toBe(false);
+    expect(offered().every((b) => !b.disabled)).toBe(true);
   });
 
-  it("opens the hint without closing the field, with the words of the hint and the frame of dots", () => {
+  it("opens the hint without closing the numbers to choose, with the words of the hint and the frame of dots", () => {
     show();
     expect(part("hint")).toBeNull();
     fireEvent.click(press(ru.task.hint));
@@ -138,8 +135,8 @@ describe("The panel of a task", () => {
     const dots = part("hint").querySelector('[data-slot="dots"]') as HTMLElement;
     expect(dots.textContent).toBe(`${"●".repeat(Math.min(first.hintDots![0].filled, 5))}${"○".repeat(5 - Math.min(first.hintDots![0].filled, 5))}\n${"●".repeat(Math.max(first.hintDots![0].filled - 5, 0))}${"○".repeat(5 - Math.max(first.hintDots![0].filled - 5, 0))}`);
     expect(dots.getAttribute("aria-hidden")).toBe("true");
-    expect(field().disabled).toBe(false);
-    expect(press(ru.task.submit)).toBeTruthy();
+    expect(offered()).toHaveLength(4);
+    expect(offered().every((b) => !b.disabled)).toBe(true);
   });
 
   it("shows no right answer in what is said to the child after five wrong answers and the hint, on 100 seeds", () => {
@@ -149,7 +146,8 @@ describe("The panel of a task", () => {
       useStore.setState(emptyStored());
       show({ seed, occasion: occasionKey(trialLesson.id, seed) });
       const right = lesson(trialLesson, seed).steps[0].answer;
-      for (let i = 0; i < 5; i++) answer(String(right + 1 + i));
+      // the right number is among the buttons (that is the choosing); it is never in the words, the hint or the line over the picture
+      for (let i = 0; i < 5; i++) wrong(right, i);
       fireEvent.click(press(ru.task.hint));
       for (const name of ["hint"]) expect(part(name).textContent!.match(/\d+/g)?.map(Number) ?? [], `seed ${seed}`).not.toContain(right);
       expect(verdict()!.match(/\d+/g) ?? []).toEqual([]);
@@ -159,12 +157,13 @@ describe("The panel of a task", () => {
     }
   });
 
-  it("closes the field on a right answer, shows the check line, and offers only 'next'", () => {
+  it("closes the numbers on a right answer, marks the one chosen, shows the check line, and offers only 'next'", () => {
     show();
     const first = lesson().steps[0];
     answer(String(first.answer));
     expect(verdict()).toBe(ru.task.feedback.right);
-    expect(field().disabled).toBe(true);
+    expect(offered().every((b) => b.disabled)).toBe(true);
+    expect(offered().find((b) => b.dataset.choice === String(first.answer))!.getAttribute("data-state")).toBe("right");
     expect(screen.queryByRole("button", { name: ru.task.submit })).toBeNull();
     expect(screen.queryByRole("button", { name: ru.task.hint })).toBeNull();
     expect(part("hint")).toBeNull();
@@ -174,14 +173,14 @@ describe("The panel of a task", () => {
     expect(panel().getAttribute("data-step")).toBe("1");
   });
 
-  it("goes on to the next step with an empty field that takes the focus", () => {
+  it("goes on to the next step with its own numbers, the first of which takes the focus", () => {
     show();
     answer(String(lesson().steps[0].answer));
     fireEvent.click(press(ru.task.next));
     expect(panel().getAttribute("data-step")).toBe("2");
-    expect(field().value).toBe("");
-    expect(field().disabled).toBe(false);
-    expect(document.activeElement).toBe(field());
+    expect(offered().map((b) => Number(b.dataset.choice))).toContain(lesson().steps[1].answer);
+    expect(offered().every((b) => !b.disabled)).toBe(true);
+    expect(document.activeElement).toBe(offered()[0]);
     expect(verdict()).toBe("");
   });
 
@@ -196,11 +195,12 @@ describe("The panel of a task", () => {
 });
 
 describe("The key of entering", () => {
-  it("answers once, and neither holding it nor repeating it skips the next step", () => {
+  it("chooses once, and neither holding it nor repeating it skips the next step", () => {
     show();
     const first = lesson().steps[0];
-    type(String(first.answer));
-    expect(fireEvent.keyDown(field(), { key: "Enter" })).toBe(false);
+    // Enter on a button of a number: the key goes down, the button is pressed by it
+    fireEvent.keyDown(document.body, { key: "Enter" });
+    answer(String(first.answer));
     expect(verdict()).toBe(ru.task.feedback.right);
     // the key is still down: its repeats land on the page, and "next" has not taken the focus
     expect(document.activeElement).not.toBe(press(ru.task.next));
@@ -218,24 +218,10 @@ describe("The key of entering", () => {
     expect(verdict()).toBe("");
   });
 
-  it("does not answer on the repeat of the key, and takes the focus to 'next' at once when the answer was pressed with the mouse", () => {
+  it("takes the focus to 'next' at once when the number was pressed with the mouse", () => {
     show();
-    type("0");
-    fireEvent.keyDown(field(), { key: "Enter", repeat: true });
-    expect(verdict()).toBe("");
-    fireEvent.keyUp(document.body, { key: "Enter" });
     answer(String(lesson().steps[0].answer));
     expect(document.activeElement).toBe(press(ru.task.next));
-  });
-
-  it("answers wrong from the keyboard and selects what was typed, so the next try writes over it", () => {
-    show();
-    type("99");
-    fireEvent.keyDown(field(), { key: "Enter" });
-    fireEvent.keyUp(document.body, { key: "Enter" });
-    expect(verdict()).toBe(ru.task.feedback.almost);
-    expect(field().selectionStart).toBe(0);
-    expect(field().selectionEnd).toBe(2);
   });
 });
 
@@ -335,7 +321,7 @@ describe("The place of the child after a reload", () => {
 
   it("is kept in the browser after every action, under the one key with a version", () => {
     show();
-    answer("1");
+    wrong(lesson().steps[0].answer);
     const stored = JSON.parse(window.localStorage.getItem(STORE_KEY)!);
     expect(stored.version).toBe(1);
     expect(stored.progress[PROGRESS_NAME].version).toBe(1);
@@ -359,7 +345,7 @@ describe("The place of the child after a reload", () => {
     reload();
     show();
     expect(panel().getAttribute("data-step")).toBe("1");
-    expect(field().disabled).toBe(true);
+    expect(offered().every((b) => b.disabled)).toBe(true);
     fireEvent.click(press(ru.task.next));
     expect(panel().getAttribute("data-step")).toBe("2");
   });
@@ -426,9 +412,9 @@ describe("The panel for keyboards and readers", () => {
     await check("end");
   });
 
-  it("gives the field and the buttons names, and speaks what the child is told as it changes", () => {
+  it("gives the group of numbers and the buttons names, and speaks what the child is told as it changes", () => {
     show();
-    expect(field().getAttribute("aria-label")).toBe(ru.task.answer);
+    expect(screen.getByRole("group", { name: ru.task.answer })).toBeTruthy();
     expect((document.querySelector('[data-slot="verdict"]') as HTMLElement).getAttribute("aria-live")).toBe("polite");
     for (const button of screen.getAllByRole("button")) expect(button.textContent?.trim()).not.toBe("");
   });
@@ -570,23 +556,22 @@ describe("The account of examples", () => {
 });
 
 describe("The order of the panel on a narrow screen (T1, T2)", () => {
-  it("puts the question, the field and the buttons before the hint, and the hint last, with the frame of dots inside it", () => {
+  it("puts the question, the numbers and the buttons before the hint, and the hint last, with the frame of dots inside it", () => {
     show();
     fireEvent.click(press(ru.task.hint));
-    const order = [part("progress"), part("condition"), part("question"), field(), press(ru.task.submit), press(ru.task.hint), part("hint")];
+    const order = [part("progress"), part("condition"), part("question"), offered()[0], offered()[3], document.querySelector('[data-task="hint"]') as HTMLElement, part("hint")];
     for (let i = 0; i + 1 < order.length; i++) expect(order[i].compareDocumentPosition(order[i + 1]) & Node.DOCUMENT_POSITION_FOLLOWING, `element ${i}`).toBeTruthy();
     expect(part("hint").querySelector('[data-slot="dots"]')).not.toBeNull();
     const after = (el: Element) => [...panel().querySelectorAll("*")].filter((other) => el.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING && !el.contains(other));
     expect(after(part("hint")).filter((other) => other.matches("input, button, h2"))).toEqual([]);
   });
 
-  it("keeps the field, the question and the two buttons on the panel when the hint is open", () => {
+  it("keeps the numbers, the question and the hint's button on the panel when the hint is open", () => {
     show();
     fireEvent.click(press(ru.task.hint));
-    expect(panel().contains(field())).toBe(true);
+    expect(offered().every((b) => panel().contains(b) && !b.disabled)).toBe(true);
     expect(panel().contains(part("question"))).toBe(true);
-    expect(panel().contains(press(ru.task.submit))).toBe(true);
-    expect(field().disabled).toBe(false);
+    expect(panel().contains(screen.getAllByRole("button").find((b) => b.getAttribute("data-task") === "hint")!)).toBe(true);
   });
 });
 

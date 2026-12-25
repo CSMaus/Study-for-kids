@@ -1,6 +1,6 @@
 {
   "site": {
-    "name": "Maths en blocs"
+    "name": "Le dragon veille"
   },
   "nav": {
     "skip": "Aller au contenu",
@@ -49,6 +49,7 @@
     "answer": "Réponse",
     "submit": "Répondre",
     "hint": "Indice",
+    "hintMore": "Indice suivant",
     "next": "Suivant",
     "restart": "Recommencer",
     "example": "On résout l'exemple : {{example}}",
@@ -57,6 +58,7 @@
       "number": "Écris un nombre avec des chiffres",
       "almost": "Presque. Essaie encore",
       "advice": "Prends ton temps. Appuie sur « Indice », il va t'aider",
+      "another": "Ce n'est pas ce nombre. Voici un autre exemple, essaie-le",
       "right": "C'est juste !"
     },
     "done": {
@@ -164,8 +166,21 @@
         "pairs": "Compléments à dix",
         "add": "Addition en passant la dizaine",
         "sub": "Soustraction en passant la dizaine",
+        "addRound": "Addition de nombres ronds",
+        "addTens": "Addition de nombres à deux chiffres sans passer la dizaine",
+        "addOne": "Deux chiffres plus un chiffre en passant la dizaine",
+        "addCarry": "Addition de nombres à deux chiffres en passant la dizaine",
+        "subRound": "Soustraction de nombres ronds",
+        "subTens": "Soustraction de nombres à deux chiffres sans passer la dizaine",
+        "subOne": "Deux chiffres moins un chiffre en passant la dizaine",
+        "subBorrow": "Soustraction de nombres à deux chiffres en passant la dizaine",
         "mult": "Multiplication",
-        "div": "Division"
+        "div": "Division",
+        "multMid": "Multiplication : 3 et 4 rangées",
+        "multHard": "Multiplication : 6, 7, 8 et 9",
+        "divHard": "Division par 6, 7, 8 et 9",
+        "divRest": "Division avec reste",
+        "compare": "Combien de plus et combien de fois"
       },
       "splits": "Décompositions des nombres",
       "met": "Rencontrés",

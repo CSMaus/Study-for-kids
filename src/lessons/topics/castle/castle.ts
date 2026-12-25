@@ -24,7 +24,7 @@ export type CastleTask = {
   readonly method: Method;
   /** the two numbers of the story, in the order the words name them */
   readonly numbers: { readonly a: number; readonly b: number };
-  /** the number the child is to type */
+  /** the number the child is to choose (the wrong ones beside it: storyChoices of src/lib/castleTasks.ts) */
   readonly answer: number;
   /**
    * the answer is the owner's own and is not the two numbers put together by the method (a story of two actions, say). without it the tests hold the answer to the numbers:

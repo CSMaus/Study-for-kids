@@ -1,6 +1,7 @@
 import * as P from "./palette";
 import { channels, type Rgb } from "./palette";
 import { makeRng, seedOf } from "./rng";
+import { waterFrame } from "./water";
 
 /**
  * the materials of the world and their textures: 16 by 16 pixels, drawn here in code, no picture from outside.
@@ -12,7 +13,9 @@ import { makeRng, seedOf } from "./rng";
 export const TILE = 16;
 export type Pixels = Uint8Array;
 
-export const MATERIALS = ["grass", "earth", "stone", "planks", "log", "leaves", "roofPink", "roofBlue", "door", "window", "slab", "lid", "chest", "plaster", "doorLeaf", "pathTile", "brick", "flowerBox", "porch", "blossom", "sand"] as const;
+export const MATERIALS = ["grass", "earth", "stone", "planks", "log", "leaves", "roofPink", "roofBlue", "door", "window", "slab", "lid", "chest", "plaster", "doorLeaf", "pathTile", "brick", "flowerBox", "porch", "blossom", "sand", "squareTile", "water"] as const;
+/** the one material that is seen through: water, a block of it as a game of blocks has it, with no border (its picture moves, src/world/water.ts) */
+export const SEE_THROUGH: readonly MaterialId[] = ["water"];
 export type MaterialId = (typeof MATERIALS)[number];
 export type Face = "top" | "side" | "bottom";
 
@@ -43,6 +46,7 @@ export const BORDER_STRENGTH: Record<string, number> = {
   porch: 0.65,
   blossom: 0.3,
   sand: 0.35,
+  squareTile: 0.55,
 };
 
 const OPAQUE = 255;
@@ -108,13 +112,26 @@ function earth(): Pixels {
   return px;
 }
 
+/** the tufts of the grass of the ground: one in each square of four by four points, moved about in it, so the grain is even and no one mark stands out to repeat block by block */
+const TUFT_CELL = 4;
+/** a tuft keeps this far from the edge of the tile: the edge stays the one green of the lawn, so the field is no grid far off */
+const TUFT_EDGE = 1;
+
 function grassTop(): Pixels {
-  // an even soft green; a few light blades, one white flower and one yellow one, no noise and no border at all:
-  // a border here folds the field into a grid far off
+  // an even soft green with a fine grain of small tufts: a dark stroke of two points with a light point at its top, leaning one way or the other. no flower and no single mark,
+  // which a block repeats in a grid, no noise and no border at all: a border here folds the field into a grid far off (the owner, 23.12.2026: the old grass was ugly)
   const px = flat(c(P.GRASS));
-  marks(px, c(P.GRASS_LIGHT), [[2, 2, 1, 2], [7, 4, 1, 2], [12, 2, 1, 2], [4, 9, 1, 2], [10, 10, 1, 2], [13, 7, 1, 2], [6, 13, 1, 2]], 0.9);
-  marks(px, c(P.WHITE), [[5, 6]]);
-  marks(px, c(P.YELLOW), [[11, 13]]);
+  const rng = makeRng(seedOf("grass.top"));
+  for (let cy = 0; cy < TILE; cy += TUFT_CELL) {
+    for (let cx = 0; cx < TILE; cx += TUFT_CELL) {
+      const x = Math.min(TILE - 1 - TUFT_EDGE - 1, Math.max(TUFT_EDGE + 1, cx + Math.floor(rng() * TUFT_CELL)));
+      const y = Math.min(TILE - 1 - TUFT_EDGE - 1, Math.max(TUFT_EDGE + 1, cy + Math.floor(rng() * TUFT_CELL)));
+      const lean = rng() < 0.5 ? -1 : 1;
+      put(px, x, y, c(P.GRASS_TUFT));
+      put(px, x, y - 1, c(P.GRASS_TUFT));
+      put(px, x + lean, y - 1, c(P.GRASS_TUFT_LIGHT));
+    }
+  }
   return px;
 }
 
@@ -334,6 +351,18 @@ function sand(): Pixels {
   return px;
 }
 
+function squareTile(): Pixels {
+  // the paving of the square: four big slabs of sandstone, light and dark as a chequer, each with a light edge at its top and left and a chip or two, dark joints between
+  const px = speckled(c(P.SQUARE_TILE), 6, "squareTile");
+  rect(px, 8, 1, 7, 7, c(P.SQUARE_TILE_DARK), 0.85);
+  rect(px, 1, 8, 7, 7, c(P.SQUARE_TILE_DARK), 0.85);
+  marks(px, c(P.SQUARE_TILE_LIGHT), [[1, 1, 6, 1], [1, 2, 1, 5], [9, 9, 6, 1], [9, 10, 1, 5]], 0.8);
+  marks(px, c(P.SQUARE_TILE_JOINT), [[7, 1, 1, 14], [1, 7, 14, 1]], 0.9);
+  marks(px, c(P.SQUARE_TILE_JOINT), [[4, 4], [12, 3], [5, 12], [11, 12, 2]], 0.45);
+  border(px, BORDER_STRENGTH.squareTile);
+  return px;
+}
+
 const PAINTERS: Record<string, () => Pixels> = {
   "grass.top": grassTop,
   "grass.cap": grassCap,
@@ -360,6 +389,9 @@ const PAINTERS: Record<string, () => Pixels> = {
   porch,
   blossom,
   sand,
+  squareTile,
+  // the first picture of the shimmer: the view paints the others over it as the time goes (view.ts)
+  water: () => waterFrame(0),
 };
 
 /** the names of every texture the world draws */

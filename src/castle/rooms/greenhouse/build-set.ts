@@ -92,17 +92,19 @@ export function set(b: Builder, plants: Planting): void {
   b.custom(() => makeGarden(plants.set.sprites, plants.set.crowns), "none");
 
   /* ---------- two white rabbits on the paving ---------- */
+  // the rabbits are no solids: the hero walks through an animal and does not push it (the owner's word of 22.12.2026)
+  const R = (mat: Parameters<typeof P>[0], x: number, y: number, z: number, sx: number, sy: number, sz: number) => P(mat, x, y, z, sx, sy, sz, { body: false });
   RABBITS.forEach(([x, z, f], n) => {
     b.as(`rabbit.${n}`);
-    P(M.white, x, 0, z, 0.7, 0.4, 0.5);
-    P(M.white, x + f * 0.3, 0.4, z, 0.36, 0.36, 0.4);
+    R(M.white, x, 0, z, 0.7, 0.4, 0.5);
+    R(M.white, x + f * 0.3, 0.4, z, 0.36, 0.36, 0.4);
     for (const e of [-0.1, 0.1]) {
-      P(M.white, x + f * 0.3, 0.76, z + e, 0.08, 0.34, 0.08);
-      P(M.pink, x + f * 0.345, 0.8, z + e, 0.01, 0.24, 0.04);
-      P(M.dark, x + f * 0.485, 0.56, z + e * 1.4, 0.01, 0.06, 0.06);
+      R(M.white, x + f * 0.3, 0.76, z + e, 0.08, 0.34, 0.08);
+      R(M.pink, x + f * 0.345, 0.8, z + e, 0.01, 0.24, 0.04);
+      R(M.dark, x + f * 0.485, 0.56, z + e * 1.4, 0.01, 0.06, 0.06);
     }
-    P(M.pink, x + f * 0.485, 0.48, z, 0.01, 0.06, 0.08);
-    P(M.white, x - f * 0.4, 0.14, z, 0.1, 0.18, 0.18);
+    R(M.pink, x + f * 0.485, 0.48, z, 0.01, 0.06, 0.08);
+    R(M.white, x - f * 0.4, 0.14, z, 0.1, 0.18, 0.18);
   });
 
   /* ---------- the finds ---------- */

@@ -1,6 +1,7 @@
 import { fromCandidates } from "@/lessons/engine";
-import type { KindSpec, LessonSpec, Picture, StepBuilder, Task } from "@/lessons/engine";
+import type { KindSpec, LessonSpec, Picture, PlanEntry, StepBuilder, StepSpec, Task } from "@/lessons/engine";
 import { additionAcrossTenGroup, pairsToTenGroup } from "./groups";
+import { carryKind, oneKind, roundKind, slipsOf, tensKind } from "./hundred";
 import { chestBeside, fullFrame, lidOnFrame, stoneFrame, twoChests, woodFrame, woodPile } from "./pictures";
 
 /**
@@ -51,6 +52,7 @@ const pairStep =
       hintPicture: covered ? counted : null,
       after: [fullFrame(n, true, ["n", "k"])],
       summary: { id: "pair.summary", values: { n, k } },
+      slips: slipsOf({ count: { id: "slip.count" } }),
     };
   };
 
@@ -94,6 +96,7 @@ const fill =
       hintPicture: covered ? opened : null,
       after: covered ? [fullFrame(a, true, ["a", "k"]), chestBeside] : [fullFrame(a, true, ["a", "k"]), woodPile(r, ["r"])],
       summary: { id: "add.1.summary", values: { k } },
+      slips: slipsOf({ count: { id: "slip.count" } }),
     };
   };
 
@@ -107,8 +110,9 @@ const left =
     const apart: Picture = [full, woodPile(r, ["r"])];
     return {
       asks: "r",
+      // the wood taken apart into what went into the frame and what is left: 2 + ? = 5, read as 5 = 2 + 3 after the answer
       record: { id: "add.2.record", values: { b, k } },
-      entry: { left: b, op: "−", right: k, result: "?" },
+      entry: { left: k, op: "+", right: "?", result: b },
       example: example(task),
       condition: { id: `add.2.${level}.condition`, values: { b, k } },
       question: { id: `add.2.${level}.question` },
@@ -117,6 +121,7 @@ const left =
       hintPicture: covered ? apart : null,
       after: [full, woodFrame(r, true, ["r"])],
       summary: { id: "add.2.summary", values: { b, k, r } },
+      slips: slipsOf({ count: { id: "slip.count" } }),
     };
   };
 
@@ -136,6 +141,7 @@ const whole: StepBuilder = (task) => {
     hintPicture: null,
     after: frames,
     summary: { id: "add.3.summary", values: { a, b, k, r, sum } },
+    slips: slipsOf({ turned: { id: "slip.turned" }, ten: { id: "add.slip.ten3", picture: frames }, count: { id: "add.slip.count3", values: { r }, picture: frames } }),
   };
 };
 
@@ -148,7 +154,7 @@ const whole: StepBuilder = (task) => {
 export const turnedRound = (task: Task): boolean => (task.numbers.a + task.numbers.b) % 2 === 1;
 
 /** the level of numbers: both addends in chests, the whole asked for in one step */
-const chests: StepBuilder = (task) => {
+const chests: StepBuilder = (task): StepSpec => {
   const { a, b, k, r, sum } = task.numbers;
   const round = turnedRound(task);
   return {
@@ -157,8 +163,21 @@ const chests: StepBuilder = (task) => {
     entry: round ? { left: b, op: "+", right: a, result: "?" } : { left: a, op: "+", right: b, result: "?" },
     // the condition names the numbers in the order of the entry, and the way of working after the answer starts from the larger addend
     condition: { id: round ? "add.numbers.condition.round" : "add.numbers.condition", values: { a, b } },
+    // once the hint, a slip or the check draws the blocks, the condition says they are out of the chests
+    opened: { id: round ? "add.numbers.opened.round" : "add.numbers.opened", values: { a, b } },
     question: { id: "add.numbers.question" },
-    hint: { id: "add.numbers.hint", values: { a, k, r } },
+    // the hint opens in three levels, each the next step of the way: up to ten, the smaller addend taken apart, ten and what is left
+    hint: { id: "add.numbers.hint", values: { a } },
+    hints: [
+      { text: { id: "add.numbers.hint.2", values: { a, b, k } }, picture: [fullFrame(a, true, ["a", "k"]), woodPile(r, ["r"])] },
+      { text: { id: "add.numbers.hint.3", values: { b, k, r } }, picture: [fullFrame(a, false, ["a", "k"]), woodFrame(r, true, ["r"])] },
+    ],
+    slips: slipsOf({
+      turned: { id: "slip.turned" },
+      cross: { id: "add.slip.cross", values: { r }, picture: [fullFrame(a, false, ["a", "k"]), woodFrame(r, true, ["r"])] },
+      ten: { id: "add.slip.ten", picture: [fullFrame(a, false, ["a", "k"]), woodFrame(r, false, ["r"])] },
+      count: { id: "add.slip.count", values: { b, k, r }, picture: [fullFrame(a, false, ["a", "k"]), woodPile(r, ["r"])] },
+    }),
     before: twoChests,
     hintPicture: [stoneFrame(a, ["a", "k"]), woodPile(b, ["b"])],
     after: [fullFrame(a, true, ["a", "k"]), woodFrame(r, true, ["r"])],
@@ -172,21 +191,39 @@ const addKind: KindSpec = {
 };
 
 /**
- * seven tasks, eleven steps. the engine takes the levels in the order visible, covered, numbers for the whole lesson
- * (12-ENGINE.md, rule 3), so the pairs at covered come after the first sum, not before it as the table of the task has
- * them; the tasks and their count at each level are the table's.
+ * eleven tasks, twenty-two steps. the engine takes the levels in the order visible, covered, numbers for the whole lesson (12-ENGINE.md, rule 3). at each level the child
+ * meets the sums within 20 first and then those within 100, in the order of hundred.ts: at visible a pair, 8 + 5, then 40 + 30, 34 + 25, 47 + 5 and 38 + 27, each
+ * step drawn; at covered a pair and 8 + 5; at numbers 8 + 5, 47 + 5 and 38 + 27, each asked whole with a hint that opens step by step (the owner, 23.12.2026)
  */
+const PLAN_23_12: readonly PlanEntry[] = [
+  { kind: "pair", level: "visible" },
+  { kind: "add", level: "visible" },
+  { kind: "round", level: "visible" },
+  { kind: "tens", level: "visible" },
+  { kind: "one", level: "visible" },
+  { kind: "carry", level: "visible" },
+  { kind: "pair", level: "covered" },
+  { kind: "add", level: "covered" },
+  { kind: "add", level: "numbers" },
+  { kind: "one", level: "numbers" },
+  { kind: "carry", level: "numbers" },
+];
+
+/** the plan before the sums within 100 came: seven tasks, eleven steps. a run begun under it goes on in it */
+export const PLAN_WITHIN_20: readonly PlanEntry[] = [
+  { kind: "pair", level: "visible" },
+  { kind: "add", level: "visible" },
+  { kind: "pair", level: "covered" },
+  { kind: "pair", level: "covered" },
+  { kind: "add", level: "covered" },
+  { kind: "add", level: "numbers" },
+  { kind: "add", level: "numbers" },
+];
+
 export const additionLesson: LessonSpec = {
   id: ID,
   form: "lesson",
-  kinds: { pair: pairKind, add: addKind },
-  plan: [
-    { kind: "pair", level: "visible" },
-    { kind: "add", level: "visible" },
-    { kind: "pair", level: "covered" },
-    { kind: "pair", level: "covered" },
-    { kind: "add", level: "covered" },
-    { kind: "add", level: "numbers" },
-    { kind: "add", level: "numbers" },
-  ],
+  kinds: { pair: pairKind, add: addKind, round: roundKind, tens: tensKind, one: oneKind, carry: carryKind },
+  plan: PLAN_23_12,
+  older: [PLAN_WITHIN_20],
 };

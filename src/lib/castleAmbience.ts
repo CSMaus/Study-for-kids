@@ -4,11 +4,16 @@ import { DAYTIME, clockAt, phaseAt, shownNight, timeOf, turnedTo, withRunning, t
 import type { Game } from "@/game/game";
 import { isPlaying } from "@/game/machine";
 import { soundRowOf } from "@/game/sounds";
+import { stingOf } from "@/game/soundscape";
 import { useGameSnapshot } from "@/lib/castleGame";
 import { createSoundEngine, type SoundCounts, type SoundEngine } from "@/lib/castleSound";
 import type { PlaceSurfaces } from "@/lib/castleSurface";
 import { useReducedMotion } from "@/lib/motion";
+import type { PlaceSources } from "@/lib/soundPlaces";
+import { createSoundscape, type Listener, type SoundscapeCounts } from "@/lib/soundscape";
+import { setCreatureEar } from "@/world/creatureEar";
 import { setNightSource } from "@/world/daylight";
+import { PENTATONIC } from "@/world/travel/plan";
 
 /**
  * the light and the sound of the game of the castle, as the page asks for them: one hook the page calls once, with the game, and is told whether it is night. the page gives the night to the
@@ -26,14 +31,39 @@ import { setNightSource } from "@/world/daylight";
  */
 
 const nowSeconds = (): number => performance.now() / 1000;
+
+/** the crackle of the blocks that tore off, and the click of those that landed, is louder for more blocks in one frame, up to the loudest (more come as one click, never a mash) */
+const TEAR_LEAST = 0.4;
+const TEAR_MORE = 0.15;
+const CLICK_LEAST = 0.6;
+const CLICK_MORE = 0.12;
+/**
+ * how a sound of the passage of cubes is played: its loudness by how many blocks, the click's pitch by the step of the scale it climbs (world/travel/plan.ts), and where it is heard
+ */
+export function travelTune(e: Extract<GameEvent, { type: "travel" }>): [number, { rate?: number; pan?: number }] {
+  const n = Math.max(1, e.n ?? 1);
+  const pan = e.pan ?? 0;
+  if (e.what === "tear") return [Math.min(1, TEAR_LEAST + TEAR_MORE * Math.sqrt(n)), { pan }];
+  if (e.what === "click") return [Math.min(1, CLICK_LEAST + CLICK_MORE * Math.sqrt(n)), { rate: Math.pow(2, (PENTATONIC[e.step ?? 0] ?? 0) / SEMITONES), pan }];
+  return [1, { pan }];
+}
+const SEMITONES = 12;
 /** how often the clock is looked at to see whether the day has become the night, in milliseconds */
 const WATCH_EVERY = 1000;
+/** how often the sound picture of the place goes on (the beds, the accents, the sources, the music), in milliseconds */
+const SCAPE_EVERY = 250;
+/** how far ahead of the hero the part of the world it walks into is looked for, so its bed is loaded before it gets there, in blocks */
+const AHEAD = 14;
 
 /** what a check may ask of the light and the sound (development only): `window.__ambience` */
 export type AmbienceDebug = {
   time(): { phase: number; night: number; time: TimeOfDay; cycle: boolean; running: boolean; cycleSeconds: number };
   sounds(): number;
   soundCounts(): SoundCounts;
+  /** what the sound picture plays now: the place, the beds, the sources, the accents and the creatures heard, the music */
+  scape(): SoundscapeCounts & { scene: string; listener: Listener | null; most: number };
+  /** short sounds made in code are given to these folders (a check before the owner's files are there) */
+  probe(folders: readonly string[]): Promise<void>;
   surface(place: string, x: number, z: number, floor?: number): string | null;
 };
 
@@ -58,6 +88,37 @@ function createAmbience(game: Game): Ambience {
   let surfaces: PlaceSurfaces | null = null;
   let surfacesAsked = false;
   let place: string | null = null;
+  /** the sound picture of the place, where the hero is, the part of the world outside it is in (brought with the data of the world), a passage of cubes going on */
+  let scape: ReturnType<typeof createSoundscape> | null = null;
+  let sources: PlaceSources | null = null;
+  let zoneAt: ((x: number, z: number) => string) | null = null;
+  let listener: Listener | null = null;
+  let travelling = false;
+
+  /** the place of the table of sounds the game is in now: the main menu, the atlas, the pause, the view from above, a room, or the part of the world outside the hero is in */
+  const sceneOf = (): string => {
+    const st = game.get().state;
+    if (st.id === "start" || (st.id === "loading" && st.to === "start")) return "menu";
+    if (st.id === "pause") return st.page === "map" ? "atlas" : "menu";
+    if (st.id === "overview") return "overview";
+    if (place && place !== "world") return place;
+    return listener && zoneAt ? zoneAt(listener.x, listener.z) : "village";
+  };
+  /** the place the hero is likely to come into next: outside, the part of the world some blocks ahead of it; in a room, the vestibule it goes out by */
+  const aheadOf = (scene: string): string | null => {
+    if (place && place !== "world") return scene === "vestibule" ? "castle-outside" : "vestibule";
+    if (!listener || !zoneAt) return null;
+    return zoneAt(listener.x + Math.sin(listener.yaw) * AHEAD, listener.z + Math.cos(listener.yaw) * AHEAD);
+  };
+  /** the longest one turn of the sound picture held the page, in milliseconds (a check reads it) */
+  let scapeMost = 0;
+  const scapeTick = () => {
+    if (!scape) return;
+    const from = performance.now();
+    const scene = sceneOf();
+    scape.update(nowSeconds(), { place: scene, night: night(), listener, travelling, ahead: aheadOf(scene) });
+    scapeMost = Math.max(scapeMost, performance.now() - from);
+  };
 
   const turn = (): number => (still ? 0 : DAYTIME.turnSeconds);
   const hiddenNow = (): boolean => typeof document !== "undefined" && document.hidden;
@@ -97,6 +158,15 @@ function createAmbience(game: Game): Ambience {
       },
       () => {},
     );
+    // the points the sources sound from, and the parts of the world outside: the data of the world, brought as the surfaces are
+    import("@/lib/soundPlaces").then(
+      (m) => {
+        sources = m.createPlaceSources();
+        zoneAt = m.zoneAt;
+        if (place) void sources.prepare(place).catch(() => {});
+      },
+      () => {},
+    );
   };
 
   const hear = (e: GameEvent) => {
@@ -105,8 +175,21 @@ function createAmbience(game: Game): Ambience {
         timePressed = false;
         turnTo(e.value === "night" ? "night" : "day");
       } else if (e.id === "effects" && typeof e.value === "number") engine?.setVolume(e.value);
+      else if (e.id === "music" && typeof e.value === "number") engine?.setMusicVolume(e.value);
       sync();
+      // a switch of the settings clicks
+      const toggled = soundRowOf(e);
+      if (toggled && engine) engine.play(toggled.sound, toggled.mix);
       return;
+    }
+    if (e.type === "ear") {
+      listener = { place: e.place, x: e.x, z: e.z, yaw: e.yaw };
+      scape?.dragon(e.dragon ?? null, nowSeconds());
+      return;
+    }
+    if (e.type === "travel") {
+      if (e.what === "away") travelling = true;
+      if (e.what === "back") travelling = false;
     }
     if (e.type === "state") sync();
     if (e.type === "menu.press" && e.id === "settings.time") {
@@ -118,16 +201,22 @@ function createAmbience(game: Game): Ambience {
         turnTo(timeNow());
       });
     }
-    if (e.type === "audio.allowed") {
+    // a press of an item of the menu is the player's own press too: the sound is let in, so the music of the main menu is heard from the first press there, not only from Play
+    if (e.type === "audio.allowed" || e.type === "menu.press") {
       engine?.allow();
       bringSurfaces();
     }
     if (e.type === "place.enter") {
       place = e.place;
       surfaces?.enter(e.place);
+      void sources?.prepare(e.place).catch(() => {});
+      // the hero is at the door it came in by: where it stands is said again by the walk
+      if (listener && listener.place !== e.place) listener = null;
     }
     if (e.type === "chest") surfaces?.enter(e.room);
     if (!engine) return;
+    const sting = stingOf(e);
+    if (sting) engine.sting(sting);
     let said: { readonly type: string } & Readonly<Record<string, unknown>> = e;
     // a step that does not say what is underfoot: the castle's data is asked, by the place and the point
     if ((e.type === "step" || e.type === "land") && e.surface === undefined) {
@@ -135,7 +224,8 @@ function createAmbience(game: Game): Ambience {
       if (surfaces && at && e.x !== undefined && e.z !== undefined) said = { ...e, surface: surfaces.at(at, e.x, e.z, e.floor) };
     }
     const row = soundRowOf(said);
-    if (row) engine.play(row.sound, row.mix);
+    if (row && e.type === "travel") engine.play(row.sound, row.mix, ...travelTune(e));
+    else if (row) engine.play(row.sound, row.mix);
   };
 
   return {
@@ -149,28 +239,40 @@ function createAmbience(game: Game): Ambience {
     },
     attach() {
       const volume = settings().effects;
-      engine = createSoundEngine({ volume: typeof volume === "number" ? volume : 0 });
+      const music = settings().music;
+      const made = createSoundEngine({ volume: typeof volume === "number" ? volume : 0, music: typeof music === "number" ? music : 0 });
+      engine = made;
+      const picture = createSoundscape(made, { points: (at, name, x, z) => sources?.points(at, name, x, z) ?? [] });
+      scape = picture;
       sync();
       setNightSource(night);
+      setCreatureEar((seen) => picture.creature(seen));
       const off = game.bus.on("*", hear);
       const timer = window.setInterval(watch, WATCH_EVERY);
+      const scapeTimer = window.setInterval(scapeTick, SCAPE_EVERY);
       document.addEventListener("visibilitychange", sync);
       const hook = window as unknown as { __ambience?: AmbienceDebug };
       if (import.meta.env.DEV) {
         hook.__ambience = {
           time: () => ({ phase: phaseAt(clock, nowSeconds()), night: night(), time: timeNow(), cycle: settings().cycle === true, running: clock.running, cycleSeconds: DAYTIME.cycleSeconds }),
-          sounds: () => engine?.total() ?? 0,
-          soundCounts: () => engine?.counts() ?? { called: {}, played: {}, silent: {}, context: "none", volume: 0, world: false },
+          sounds: () => made.total(),
+          soundCounts: () => made.counts(),
+          scape: () => ({ ...picture.counts(), scene: sceneOf(), listener, most: scapeMost }),
+          probe: (folders) =>
+            import("@/lib/soundProbe").then((m) => m.probeFiles(folders, (folder, urls) => made.addFiles(folder, urls))),
           surface: (at, x, z, floor) => surfaces?.at(at, x, z, floor) ?? null,
         };
       }
       return () => {
         off();
         window.clearInterval(timer);
+        window.clearInterval(scapeTimer);
         document.removeEventListener("visibilitychange", sync);
         setNightSource(null);
-        engine?.dispose();
+        setCreatureEar(null);
+        made.dispose();
         engine = null;
+        scape = null;
         if (import.meta.env.DEV) delete hook.__ambience;
       };
     },

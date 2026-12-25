@@ -24,6 +24,30 @@ const finished = (lesson: ReturnType<typeof buildLesson>): Run => ({ ...start(le
  */
 const AFTER_KS3 = new Set(["division"]);
 const KS3_TOPICS = TOPIC_IDS.filter((topic) => !AFTER_KS3.has(topic));
+/**
+ * the beginnings of the names of examples and of facts added after the table of `KS3` (the examples within 100 of the trainings of addition and subtraction, and the whole table of
+ * multiplication, 23.12.2026): written whole, as a topic of AFTER_KS3 is, until a new mark brings a longer table
+ */
+const NAMES_AFTER_KS3 = new Set([
+  "round:",
+  "tens:",
+  "one:",
+  "carry:",
+  "borrow:",
+  "add-round:",
+  "add-tens:",
+  "add-one:",
+  "add-carry:",
+  "sub-round:",
+  "sub-tens:",
+  "sub-one:",
+  "sub-borrow:",
+  "rows:",
+  "mid:",
+  "hard:",
+  "mult-mid:",
+  "mult-hard:",
+]);
 
 /** a store in which every lesson and every house of the app was finished at the given seeds, with the account that goes with it, and a sandbox */
 function playedStore(seeds: readonly number[], day = "2026-12-01", withSandbox = false, topics: readonly string[] = KS3_TOPICS): Stored {
@@ -278,11 +302,14 @@ describe("KS2: the codes packed with the dictionary", () => {
     }
     // an empty save is a code of one piece, link and all
     expect(measured[0].dense).toBeLessThanOrEqual(SINGLE);
-    // measured on the day of writing (docs/KIDS-SAVE.md, section 3): empty 248 to 44, all once 1392 to 908, big 9536 to 9264
+    // measured on the day of writing (docs/KIDS-SAVE.md, section 3): empty 248 to 44, all once 1392 to 908, big 9536 to 9264. measured again on 23.12.2026, with the
+    // houses of the size of the village (eight tasks of a house of addition, the names of the parts of multiplication part1 to part7): all once 1344 to 864, big 10492 to 10216.
+    // measured again on 23.12.2026 with the examples within 100 in the trainings of addition and subtraction (eleven and nine tasks, their names not in the dictionary): all once
+    // 1536 to 1044, big 14712 to 14424; and again with the whole table of multiplication and division (eight tasks each, the new names not in the dictionary)
     expect(measured.map((row) => [row.plain, row.dense])).toEqual([
       [248, 44],
-      [1392, 908],
-      [9536, 9264],
+      [1544, 1080],
+      [15152, 14880],
     ]);
   });
 });
@@ -341,8 +368,12 @@ describe("KS3: the save written in binary", () => {
       for (const kind of Object.values(spec.kinds)) {
         for (const task of kind.generator.list?.() ?? []) {
           seen++;
-          expect(names.has(`${task.key.split(":")[0]}:`), task.key).toBe(true);
-          if (task.fact) expect(names.has(`${task.fact.id.split(":")[0]}:`), task.fact.id).toBe(true);
+          const key = `${task.key.split(":")[0]}:`;
+          expect(names.has(key) || NAMES_AFTER_KS3.has(key), task.key).toBe(true);
+          if (task.fact) {
+            const fact = `${task.fact.id.split(":")[0]}:`;
+            expect(names.has(fact) || NAMES_AFTER_KS3.has(fact), task.fact.id).toBe(true);
+          }
         }
       }
     }
@@ -469,12 +500,14 @@ describe("KS3: the save written in binary", () => {
       houses++;
     }
     expect(houses).toBeGreaterThan(5);
-    // measured on the day of writing (docs/KIDS-SAVE.md, section 3): the packed length of KS2 and KS3, and how many of these houses (one example each, a seed of their own) fit
+    // measured on the day of writing (docs/KIDS-SAVE.md, section 3): the packed length of KS2 and KS3, and how many of these houses (one example each, a seed of their own) fit.
+    // measured again on 23.12.2026 with the houses of the size of the village, and again with the examples within 100 in the trainings (their names written whole: 1044 to 880,
+    // 14424 to 10856), and again with the whole table of multiplication and division
     expect({ rows: measured.map((row) => [row.ks2, row.ks3]), houses }).toEqual({
       rows: [
         [44, 40],
-        [908, 680],
-        [9264, 6456],
+        [1080, 916],
+        [14880, 11340],
       ],
       houses: 31,
     });

@@ -1,6 +1,8 @@
 import { fromCandidates } from "@/lessons/engine";
-import type { KindSpec, LessonSpec, Picture, StepBuilder } from "@/lessons/engine";
+import type { KindSpec, LessonSpec, Picture, PlanEntry, StepBuilder, StepSpec } from "@/lessons/engine";
+import { slipsOf } from "../addition/hundred";
 import { subtractionGroup } from "./groups";
+import { borrowKind, oneKind, roundKind, tensKind } from "./hundred";
 import { chest, emptiedSecondFrame, emptySecondFrame, fullStoneFrame, leftFrame, markedFrame, secondFrame } from "./pictures";
 
 /**
@@ -34,10 +36,12 @@ const takeAway: StepBuilder = (task) => {
   const { a, b, e, k } = task.numbers;
   return {
     asks: "k",
-    // b - e = ?: the number in the middle is the one asked for, and the question asks for it
+    // e + ? = b: what is taken away is taken apart into what the second frame holds and what is still to take, read as 7 = 5 + 2 after the answer
     record: { id: "sub.1.record", values: { b, e } },
-    entry: { left: b, op: "−", right: e, result: "?" },
+    entry: { left: e, op: "+", right: "?", result: b },
     example: { a, op: "−", b },
+    // first of all the number is shown as ten and what stands over ten (the owner, 23.12.2026; the audit, point 5)
+    note: { id: "sub.note", values: { a, e } },
     condition: { id: "sub.1.condition", values: { a, e, b } },
     question: { id: "sub.1.question" },
     hint: { id: "sub.1.hint", values: { b, e } },
@@ -46,6 +50,7 @@ const takeAway: StepBuilder = (task) => {
     hintDots: [{ rows: 2, cols: 5, filled: b }],
     after: [fullStoneFrame, emptySecondFrame],
     summary: { id: "sub.1.summary", values: { b, e, k } },
+    slips: slipsOf({ count: { id: "sub.slip.count1", values: { b, e } } }),
   };
 };
 
@@ -62,6 +67,8 @@ const stay =
       record: { id: "sub.2.record", values: { k } },
       entry: { left: 10, op: "−", right: k, result: "?" },
       example: { a, op: "−", b },
+      // the second frame went at the first step: what is left of the number is ten
+      note: { id: "sub.2.note", values: { a, e } },
       condition: { id: `sub.2.${level}.condition`, values: { k } },
       question: { id: "sub.2.question" },
       hint: { id: `sub.2.${level}.hint` },
@@ -69,19 +76,32 @@ const stay =
       hintPicture: covered ? marked : null,
       after: [leftFrame(left, ["left"])],
       summary: { id: "sub.2.summary", values: { a, b, e, k, diff } },
+      slips: slipsOf({ count: { id: "sub.slip.count2", values: { k } } }),
     };
   };
 
 /** the level of numbers: every block lies in a chest, what is left is asked for in one step */
-const chests: StepBuilder = (task) => {
+const chests: StepBuilder = (task): StepSpec => {
   const { a, b, e, k, diff } = task.numbers;
   return {
     asks: "diff",
     record: { id: "sub.numbers.record", values: { a, b } },
     entry: { left: a, op: "−", right: b, result: "?" },
     condition: { id: "sub.numbers.condition", values: { a, b } },
+    // once the hint, a slip or the check draws the blocks, the condition says they are out of the chest
+    opened: { id: "sub.numbers.opened", values: { a, b } },
     question: { id: "sub.numbers.question" },
-    hint: { id: "sub.numbers.hint", values: { e, b, k } },
+    // the hint opens in three levels, each the next step of the way: the number as ten and more, down to ten, then what is still to take from the ten
+    hint: { id: "sub.numbers.hint", values: { a, e } },
+    hints: [
+      { text: { id: "sub.numbers.hint.2", values: { a, e, b } }, picture: [fullStoneFrame, emptiedSecondFrame(e)], dots: [{ rows: 2, cols: 5, filled: b }] },
+      { text: { id: "sub.numbers.hint.3", values: { b, e, k } }, picture: [markedFrame(k, ["left", "k"])] },
+    ],
+    slips: slipsOf({
+      cross: { id: "sub.slip.cross", values: { e, b, k }, picture: [markedFrame(k, ["left", "k"])] },
+      ten: { id: "sub.slip.ten", values: { k }, picture: [markedFrame(k, ["left", "k"])] },
+      count: { id: "sub.slip.count", values: { b, e, k }, picture: [markedFrame(k, ["left", "k"])] },
+    }),
     before: [chest],
     hintPicture: [fullStoneFrame, secondFrame(e, ["e"])],
     // the blocks of the second frame go first, then the others of the first frame
@@ -92,18 +112,33 @@ const chests: StepBuilder = (task) => {
 
 const subKind: KindSpec = { generator: sub, steps: { visible: [takeAway, stay("visible")], covered: [takeAway, stay("covered")], numbers: [chests] } };
 
+/** the plan before the differences within 100 came: four tasks, six steps. a run begun under it goes on in it */
+export const PLAN_WITHIN_20: readonly PlanEntry[] = [
+  { kind: "sub", level: "visible" },
+  { kind: "sub", level: "covered" },
+  { kind: "sub", level: "numbers" },
+  { kind: "sub", level: "numbers" },
+];
+
 /**
- * four tasks, six steps. the engine takes the levels in the order visible, covered, numbers for the whole lesson
- * (12-ENGINE.md, rule 3), which is the order of the table of the task: one visible, one covered, two at numbers.
+ * nine tasks, seventeen steps. the engine takes the levels in the order visible, covered, numbers for the whole lesson (12-ENGINE.md, rule 3). at each level the child meets
+ * the subtraction within 20 first and then the differences within 100, in the order of hundred.ts: at visible 15 − 7, then 70 − 40, 58 − 23, 41 − 3 and 52 − 27, each step
+ * drawn; at covered 15 − 7; at numbers 15 − 7, 41 − 3 and 52 − 27, each asked whole with a hint that opens step by step (the owner, 23.12.2026)
  */
 export const subtractionLesson: LessonSpec = {
   id: ID,
   form: "lesson",
-  kinds: { sub: subKind },
+  kinds: { sub: subKind, round: roundKind, tens: tensKind, one: oneKind, borrow: borrowKind },
   plan: [
     { kind: "sub", level: "visible" },
+    { kind: "round", level: "visible" },
+    { kind: "tens", level: "visible" },
+    { kind: "one", level: "visible" },
+    { kind: "borrow", level: "visible" },
     { kind: "sub", level: "covered" },
     { kind: "sub", level: "numbers" },
-    { kind: "sub", level: "numbers" },
+    { kind: "one", level: "numbers" },
+    { kind: "borrow", level: "numbers" },
   ],
+  older: [PLAN_WITHIN_20],
 };

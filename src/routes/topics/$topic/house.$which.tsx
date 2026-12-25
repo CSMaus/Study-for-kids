@@ -2,16 +2,18 @@ import { Link, createFileRoute, notFound } from "@tanstack/react-router";
 import { lazy, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Actions, Button, Heading, Lede, Panel, Stage, StageTitle, TaskPanel, Text } from "@kit/index";
+import { BackToGame } from "@/components/BackToGame";
 import { LessonRun } from "@/components/LessonRun";
 import { useProgress } from "@/components/VillageProgress";
 import { WorldFrame } from "@/components/WorldFrame";
-import { buildLesson, decodeTasks, occasionKey } from "@/lessons/engine";
+import { buildLesson, occasionKey } from "@/lessons/engine";
 import type { Done, FinishedView, LessonSpec, Progress, View } from "@/lessons/engine";
 import type { Picture as WorldPicture } from "@/world/vocabulary";
 import { HOUSE_FINALES, houseOf, houseTopicOf } from "@/lessons/topics";
-import { TASKS_PARAM, finishCode, isListCode } from "@/lib/homework";
+import { TASKS_PARAM, finishCode, isListCode, tasksOfCode } from "@/lib/homework";
 import { useReducedMotion } from "@/lib/motion";
 import { worldPicture } from "@/lib/picture";
+import { usePageSound } from "@/lib/sandboxSound";
 import { seedSearch } from "@/lib/search";
 import type { SeedSearch } from "@/lib/search";
 
@@ -45,7 +47,8 @@ function House() {
   const { seed, tasks } = Route.useSearch();
   const spec = houseOf(topic, which);
   if (!spec) return <NotYet topic={topic} which={which} message="pages.house.lede" />;
-  const names = tasks === undefined ? undefined : decodeTasks(spec, tasks);
+  // a code of a house of an older plan opens the house of now, made from the code (`tasksOfCode`)
+  const names = tasks === undefined ? undefined : tasksOfCode(spec, tasks);
   // a list that is not a list of this house builds nothing: the page says so, and the way back is there
   if (tasks !== undefined && !names) return <NotYet topic={topic} which={which} message="house.badCode" />;
   return <TopicHouse topic={topic} which={which === "a" ? "a" : "b"} spec={spec} seed={seed} tasks={tasks} names={names ?? undefined} />;
@@ -63,6 +66,8 @@ function TopicHouse({ topic, which, spec, seed, tasks, names }: { topic: string;
   const reduced = useReducedMotion();
   const owner = houseTopicOf(topic) ?? topic;
   const occasion = occasionKey(`${owner}/house/${which}`, tasks ?? seed);
+  // the bed, the music and the answers of a training (src/lib/sandboxSound.ts)
+  usePageSound("house");
 
   /** what the world shows at the end: the topic's own finale (the house with the examples it was made of), or else the last picture of the house */
   const endOf = (finished: FinishedView) => {
@@ -121,9 +126,7 @@ function TopicHouse({ topic, which, spec, seed, tasks, names }: { topic: string;
               </Text>
             </Panel>
           ) : null}
-          <Button asChild>
-            <Link to="/">{t("nav.village")}</Link>
-          </Button>
+          <BackToGame />
           <Button variant="outline" asChild>
             <Link to="/topics/$topic" params={{ topic }}>
               {t("nav.topic")}
@@ -182,9 +185,7 @@ function BuiltHouse({ topic, which, picture, code, onBack }: { topic: string; wh
           <Button variant="outline" onClick={() => setNight(!night)}>
             {night ? t("house.built.day") : t("house.built.night")}
           </Button>
-          <Button variant="outline" asChild>
-            <Link to="/">{t("nav.village")}</Link>
-          </Button>
+          <BackToGame variant="outline" />
           <Button variant="outline" asChild>
             <Link to="/topics/$topic" params={{ topic }}>
               {t("nav.topic")}

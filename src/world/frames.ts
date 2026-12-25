@@ -102,6 +102,19 @@ export function createFrameMeter(size: number = FRAMES.ring): FrameMeter {
   };
 }
 
+/**
+ * the clock the time the loop worked is read on: the world reads no clock of its own, the page gives it (src/lib/pageClock.ts). until it does, and in a check, it stands at nought (the work
+ * is counted as none)
+ */
+const workClock: { now: () => number } = { now: () => 0 };
+
+export function setWorkClock(now: () => number): void {
+  workClock.now = now;
+}
+
+/** the time on the clock of the page, for the work of a frame, in milliseconds */
+export const workNow = (): number => workClock.now();
+
 /** the meter of the picture that is on the page now (the last view of the world that was made), or null: the page and the checks ask it here */
 let current: FrameMeter | null = null;
 

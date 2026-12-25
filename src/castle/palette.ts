@@ -151,3 +151,7 @@ export const SKY_STUB = {
 /* ---------- the picture frame and the sealed door ---------- */
 export const FRAME_LINE = 0x8a6a2a;
 export const CANVAS_EDGE = 0x000000;
+
+/* ---------- the small map ---------- */
+/** where the picture from above shows nothing (beyond the walls of a room): the dark glass of the map's window (ui-kit mini-map.css, `--g-glass-2`) */
+export const MAP_GLASS = 0x282360;

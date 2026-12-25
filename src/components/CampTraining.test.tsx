@@ -93,7 +93,9 @@ describe("The window of the trainings", () => {
     fireEvent.click(screen.getByRole("button", { name: camp["kind.division"] }));
     const dialog = screen.getByRole("dialog", { name: `${camp["build.title"]}: :` });
     expect(dialog.getAttribute("data-topic")).toBe("division");
-    expect(dialog.querySelector('[data-task="submit"]')).not.toBeNull();
+    // the answer is chosen from four numbers, never typed (the owner, 23.12.2026)
+    expect(dialog.querySelectorAll("[data-choice]")).toHaveLength(4);
+    expect(dialog.querySelector("input")).toBeNull();
   });
 
   it("at the building plot begins with the kinds of task, and the sign '+' opens its training in the dialogue with its building beside it, the camera flying in", async () => {
@@ -103,7 +105,8 @@ describe("The window of the trainings", () => {
     const dialog = screen.getByRole("dialog", { name: `${camp["build.title"]}: +` });
     expect(dialog.getAttribute("data-topic")).toBe("addition");
     expect(dialog.querySelector('[data-slot="game-lesson"]')).not.toBeNull();
-    expect(dialog.querySelector('[data-task="submit"]')).not.toBeNull();
+    expect(dialog.querySelectorAll("[data-choice]")).toHaveLength(4);
+    expect(dialog.querySelector("input")).toBeNull();
     const world = await screen.findByRole("img", { name: i18n.t("world.label") });
     expect(world.getAttribute("data-camera")).toBe("lesson");
     expect(world.getAttribute("data-fly")).toBe("true");

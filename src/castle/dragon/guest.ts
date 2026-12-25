@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { GrassGround } from "@/world/grass";
 import type { Guest, Rect, Tick } from "@/world/guest";
 import { createDragon, type Circle, type Dragon, type HopPlan } from "./dragon";
 
@@ -39,6 +40,8 @@ export type DragonGuest = Guest & {
 
 /** the blocks round the landing on the meadow where no tree or flower stands */
 export const MEADOW_FREE = 8;
+/** what the dragon says of its ground to the world's grass: it lays no lawn and covers none */
+const MEADOW_GRASS: GrassGround = { lawns: [], bare: [] };
 
 const vec = (p: readonly [number, number, number]): THREE.Vector3 => new THREE.Vector3(p[0], p[1], p[2]);
 
@@ -83,6 +86,8 @@ export function dragonGuest(o: DragonGuestOptions): DragonGuest {
     id: "dragon",
     object: dragon.root,
     footprints: [free],
+    // the meadow is a meadow: the world's grass grows on it (world/grass.ts)
+    grass: () => MEADOW_GRASS,
     dragon,
     where: () => at,
     fly() {

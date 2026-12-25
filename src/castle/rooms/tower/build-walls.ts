@@ -1,6 +1,5 @@
 import type * as THREE from "three";
-import { Library, dataTexture, raw } from "../../kit/library";
-import { Raster } from "../../kit/raster";
+import { Library, raw } from "../../kit/library";
 import { WHITE } from "../../palette";
 import type { FlatShape, Live, Wall } from "../../types";
 import { data } from "./data";
@@ -76,25 +75,20 @@ export function muralFlats(side: Wall): FlatShape[] {
   });
 }
 
-/** the painting is made once, by the numbers of the prototype, and each wall makes its own texture from it */
-let painted: Raster | null = null;
-const muralRaster = (): Raster => {
-  if (!painted) {
-    painted = new Raster(MURAL_SIZE[0], MURAL_SIZE[1]);
-    paintMural(painted);
-  }
-  return painted;
-};
+/** the painting is made once, by the numbers of the prototype, as one texture for the four walls */
+const MURAL_ID = "tower.mural";
 
 const turns = (x: number, z: number): number => Math.atan2(z, x) / (Math.PI * 2) + 0.5;
 
 /** the part of the painted sky on a wall: quads that go once round the room, a sky that lights itself a little, seen from both sides */
 export function makeMural(T: typeof THREE, side: Wall): Live {
   const lib = new Library();
-  const r = muralRaster();
-  const map = lib.keep(dataTexture(r.data, r.width, r.height, { mipmaps: false }));
-  map.wrapT = T.ClampToEdgeWrapping;
-  map.needsUpdate = true;
+  // the one picture of the sky for the four walls (on the shelf of the page, painted once): it goes on round the room across, and stops at its foot and its head
+  const map = lib.picture(MURAL_ID, MURAL_SIZE[0], MURAL_SIZE[1], paintMural, { clamp: false, mipmaps: false });
+  if (map.wrapT !== T.ClampToEdgeWrapping) {
+    map.wrapT = T.ClampToEdgeWrapping;
+    map.needsUpdate = true;
+  }
   const material = lib.keep(
     new T.MeshPhongMaterial({ map, emissive: raw(WHITE), emissiveMap: map, emissiveIntensity: 0.34, shininess: 3, specular: raw(C.MURAL.specular), side: T.DoubleSide }),
   );
@@ -121,7 +115,5 @@ export function makeMural(T: typeof THREE, side: Wall): Live {
   geometry.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
-  const mesh = new T.Mesh(geometry, material);
-  mesh.frustumCulled = false;
-  return { object: mesh, release: () => lib.dispose() };
+  return { object: new T.Mesh(geometry, material), release: () => lib.dispose() };
 }

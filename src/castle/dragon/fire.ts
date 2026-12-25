@@ -59,6 +59,8 @@ export class Flame {
     this.space = raw ? THREE.LinearSRGBColorSpace : THREE.SRGBColorSpace;
     this.material = new THREE.MeshBasicMaterial({ color: new THREE.Color().setHex(P.FIRE_WHITE, this.space) });
     this.mesh = new THREE.InstancedMesh(this.geometry, this.material, FLAME_MAX);
+    // the flames fly free of the dragon, every frame anew: they are drawn wherever the camera looks
+    this.mesh.name = "dragon.fire";
     this.mesh.frustumCulled = false;
     this.light = new THREE.PointLight(new THREE.Color().setHex(P.FIRE_LIGHT, this.space), 0, LIGHT_REACH, LIGHT_DECAY);
     for (let n = 0; n < FLAME_MAX; n++) {

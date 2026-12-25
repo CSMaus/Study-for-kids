@@ -15,7 +15,8 @@ process.env.CDP_PORT = String(PORT);
 const { openTab, pause, limit } = await import("./castle-cdp.mjs");
 const TAG = process.argv[2] ?? "run";
 const ONLY = process.argv.slice(3);
-const OUT = new URL("../../shots/castle-weigh/", import.meta.url).pathname;
+// WEIGH_DIR=1: the pictures go to shots/castle-weigh/<tag>/ with no tag in their names, so two runs can be compared with shot-diff.mjs
+const OUT = new URL(`../../shots/castle-weigh/${process.env.WEIGH_DIR ? `${TAG}/` : ""}`, import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
 limit(900000, "castle-weigh");
 
@@ -56,7 +57,7 @@ for (const room of ROOMS) {
         result.rooms[`${room}-${n}`] = { draws: m.draws, frameTris: m.tris, worst: m.worst, ...w };
         console.log(`${TAG} ${room} turn ${n}: draws ${m.draws} triangles ${m.tris} | ${JSON.stringify(w)}`);
       }
-      await tab.shoot(`${OUT}${TAG}-${room}-${evening ? "evening" : "day"}-${n}.png`);
+      await tab.shoot(`${OUT}${process.env.WEIGH_DIR ? "" : `${TAG}-`}${room}-${evening ? "evening" : "day"}-${n}.png`);
     }
   }
 }
@@ -98,6 +99,11 @@ if (!ONLY.length || ONLY.includes("round")) {
     console.log(`${TAG} round ${round}: ${JSON.stringify(rounds[rounds.length - 1])}`);
   }
   result.round = rounds;
+  // the one shelf of textures of the page (src/world/shared.ts): after the walk through every room the renderer holds no more than this many (382 when each room had its own copies, 240 on 23.12.2026)
+  const MOST_TEXTURES = 250;
+  const most = Math.max(...rounds.map((r) => r.heldTextures ?? 0));
+  console.log(`${most <= MOST_TEXTURES ? "ok " : "RED"} textures after the walk through every room: ${most} of at most ${MOST_TEXTURES}`);
+  if (most > MOST_TEXTURES) process.exitCode = 1;
 }
 
 for (const l of [...new Set(tab.lines)].slice(0, 20)) console.log(`console ${l}`);
@@ -105,4 +111,4 @@ writeFileSync(`${OUT}${TAG}${ONLY.length ? `-${ONLY.join("-")}` : ""}.json`, JSO
 console.log(`written ${OUT}${TAG}.json`);
 await tab.close();
 await own?.stop();
-process.exit(0);
+process.exit(process.exitCode ?? 0);

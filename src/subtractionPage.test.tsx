@@ -2,7 +2,7 @@ import { RouterProvider, createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
-import { buildLesson } from "@/lessons/engine";
+import { buildLesson, entryText } from "@/lessons/engine";
 import { TOPICS, topicOf } from "@/lessons/topics";
 import { worldPicture } from "@/lib/picture";
 import { emptyStored, useStore } from "@/lib/store";
@@ -53,12 +53,16 @@ const world = () => document.querySelector('[data-slot="stage-world"] > canvas')
 const shownPicture = () => JSON.parse(world()!.getAttribute("data-picture")!) as unknown;
 const panel = () => document.querySelector('[data-slot="task"]') as HTMLElement;
 const part = (name: string) => document.querySelector(`[data-part="${name}"]`) as HTMLElement;
-const field = () => screen.getByRole("textbox", { name: ru.task.answer }) as HTMLInputElement;
 const press = (name: string) => screen.getByRole("button", { name });
+// every answer is chosen from the numbers offered, never typed (the owner, 23.12.2026)
+const offered = () => [...document.querySelectorAll<HTMLButtonElement>("[data-choice]")];
 const answer = (value: number) => {
-  fireEvent.change(field(), { target: { value: String(value) } });
-  fireEvent.click(press(ru.task.submit));
+  const button = offered().find((b) => b.dataset.choice === String(value));
+  if (!button) throw new Error(`${value} is not offered: ${offered().map((b) => b.dataset.choice).join(", ")}`);
+  fireEvent.click(button);
 };
+/** a wrong number of those offered: the first that is not the right one */
+const wrong = (right: number) => fireEvent.click(offered().find((b) => b.dataset.choice !== String(right))!);
 const ready = () => waitFor(() => expect(world()).not.toBeNull());
 
 const SEED = 12;
@@ -69,12 +73,12 @@ describe("The page of the lesson of subtraction", () => {
     expect(topicOf("subtraction")).toBe(TOPICS.subtraction);
     await open(`/topics/subtraction/lesson?seed=${SEED}`);
     await ready();
-    expect(panel().getAttribute("data-count")).toBe("6");
+    expect(panel().getAttribute("data-count")).toBe(String(built.steps.length));
     expect(part("condition").textContent).toBe(say("ru", built.steps[0].condition.id, built.steps[0].condition.values));
     expect(shownPicture()).toEqual(worldPicture(built.steps[0].before));
-    // the entry over the picture is the example whose result is typed: one mark, and the larger example small under it
+    // the entry over the picture is the example of the step (what is taken away to leave ten: e + ? = b): one mark, and the larger example small under it
     const { a, b, e } = built.tasks[0].numbers;
-    expect(part("entry").textContent).toBe(`${b} − ${e} = ?`);
+    expect(part("entry").textContent).toBe(`${e} + ? = ${b}`);
     expect(part("example").textContent).toBe(ru.task.example.replace("{{example}}", `${a} − ${b}`));
   });
 
@@ -82,11 +86,11 @@ describe("The page of the lesson of subtraction", () => {
     await open(`/topics/subtraction/lesson?seed=${SEED}`);
     await ready();
     for (const step of built.steps) {
-      const { a, b, e, k, left, diff } = built.tasks[step.taskIndex].numbers;
-      const marked = step.level === "numbers" ? `${a} − ${b} = ?` : step.asks === "k" ? `${b} − ${e} = ?` : `10 − ${k} = ?`;
+      const marked = entryText(step.entry!);
+      expect(marked.match(/\?/g), `step ${step.index + 1}`).toHaveLength(1);
       expect(part("entry").textContent, `step ${step.index + 1}`).toBe(marked);
       answer(step.answer);
-      expect(part("entry").textContent, `step ${step.index + 1}`).toBe(marked.replace("?", String(step.asks === "k" ? k : step.asks === "left" ? left : diff)));
+      expect(part("entry").textContent, `step ${step.index + 1}`).toBe(marked.replace("?", String(step.answer)));
       expect(part("example"), `step ${step.index + 1}`).toBeNull();
       fireEvent.click(press(ru.task.next));
     }
@@ -113,7 +117,7 @@ describe("The page of the lesson of subtraction", () => {
     await open(`/topics/subtraction/lesson?seed=${SEED}`);
     await ready();
     const step = built.steps[0];
-    answer(step.answer + 1);
+    wrong(step.answer);
     expect(shownPicture()).toEqual(worldPicture(step.before));
     answer(step.answer);
     expect(shownPicture()).toEqual(worldPicture(step.after));
@@ -135,7 +139,7 @@ describe("The page of the lesson of subtraction", () => {
     expect(shownPicture()).toEqual(worldPicture(built.steps[covered].hintPicture!));
   });
 
-  it("goes through all six steps, then shows the end of the lesson with the way back to the topic", async () => {
+  it("goes through every step, then shows the end of the lesson with the way back to the topic", async () => {
     await open(`/topics/subtraction/lesson?seed=${SEED}`);
     await ready();
     for (const step of built.steps) {

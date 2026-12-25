@@ -1,18 +1,21 @@
-import { useEffect, useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Actions, Button, Caption, Heading, Input, Panel, Text, Verdict } from "@kit/index";
+import { Caption, Heading, Text } from "@kit/index";
 import { TaskPicture } from "@kit/components/task-picture";
+import { AnswerPanel } from "@/components/AnswerPanel";
 import { say } from "@/castle/plan/counter";
 import { lineText, textsOf } from "@/explain/texts";
 import i18n from "@/i18n";
 import type { TextRef } from "@/lessons/engine";
 import { TASK_TEXTS, answerTask, hintTask, linesOf, startTask, type CastleTask as Task } from "@/lessons/topics/castle";
+import { storyChoices } from "@/lib/castleTasks";
+import { browserSeed } from "@/lib/lessons";
 
 /**
- * a task of the castle on the panel (src/lessons/topics/castle/): the story, the question, the field of the answer, the hint, and what the child is told. the right answer brings the
- * button that builds the step (`data-castle="next"`, as the button of a step with no task). `proof` is the owner's view: the task is only read there, with its hint and its answer, so
- * that the words can be checked while the owner walks the series by the buttons.
+ * a task of the castle on the panel (src/lessons/topics/castle/): the story, the question, the answers to choose from, the hint, and what the child is told. the answer is chosen
+ * on the one answer panel of the app (AnswerPanel, the same as a step of a training or a house), from the right number and the slips a child makes on it (storyChoices); the
+ * right answer brings the button that builds the step (`data-castle="next"`, as the button of a step with no task). `proof` is the owner's view: the task is only read there, with
+ * its hint and its answer, so that the words can be checked while the owner walks the series by the buttons.
  *
  * in development the wrapper carries the answer (`data-answer`) for the scripts that walk the series; a built page has none.
  */
@@ -31,28 +34,9 @@ const words = (ref: TextRef): string => lineText(TASK_TEXTS, ref.id, ref.values 
 export function CastleTask({ task, onOpen, proof = false }: CastleTaskProps) {
   const { t } = useTranslation();
   const [run, setRun] = useState(startTask);
-  const [value, setValue] = useState("");
-  const [attempts, setAttempts] = useState(0);
-  const field = useRef<HTMLInputElement>(null);
+  // the order of the answers: a seed of its own each time the story is shown, so the place of the right one is never learnt
+  const [choices] = useState(() => storyChoices(task, browserSeed()));
   const lines = linesOf(task, hasLine);
-  const solved = run.phase === "solved";
-
-  // after a wrong answer the typed text is selected, so the next try writes over it
-  useEffect(() => {
-    if (attempts > 0 && !solved) field.current?.select();
-  }, [attempts, solved]);
-
-  const answer = () => {
-    setAttempts((n) => n + 1);
-    setRun((now) => answerTask(task, now, value));
-  };
-  const onKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    // the keys typed into the field are the field's own: the game's keys (W A S D, Esc) do not hear them
-    event.stopPropagation();
-    if (event.key !== "Enter") return;
-    event.preventDefault();
-    if (!event.repeat) answer();
-  };
 
   const scripted = import.meta.env.DEV ? { "data-answer": task.answer } : {};
   return (
@@ -69,50 +53,29 @@ export function CastleTask({ task, onOpen, proof = false }: CastleTaskProps) {
           <Caption data-part="answer">{say("castle.task.answer", { n: task.answer })}</Caption>
         </>
       ) : (
-        <>
-          <Input
-            ref={field}
-            name="answer"
-            value={value}
-            onChange={(event) => setValue(event.target.value)}
-            onKeyDown={onKey}
-            onKeyUp={(event) => event.stopPropagation()}
-            disabled={solved}
-            inputMode="numeric"
-            autoComplete="off"
-            aria-label={t("task.answer")}
-          />
-          <Actions>
-            {solved ? (
-              <Button data-castle="next" autoFocus onClick={onOpen}>
-                {say("castle.task.build")}
-              </Button>
-            ) : (
+        <AnswerPanel
+          choices={choices}
+          solved={run.phase === "solved"}
+          autoFocus={false}
+          onChoose={(input) => setRun((now) => answerTask(task, now, input))}
+          next={{ label: say("castle.task.build"), onClick: onOpen, data: { "data-castle": "next" } }}
+          hintLabel={t("task.hint")}
+          onHint={() => setRun(hintTask)}
+          feedback={run.feedback ? t(`task.feedback.${run.feedback}`) : ""}
+          good={run.feedback === "right"}
+          hintLevel={run.hintShown ? 1 : 0}
+          hint={
+            run.hintShown ? (
               <>
-                <Button data-task="submit" onClick={answer}>
-                  {t("task.submit")}
-                </Button>
-                <Button data-task="hint" variant="outline" onClick={() => setRun(hintTask)}>
-                  {t("task.hint")}
-                </Button>
-              </>
-            )}
-          </Actions>
-          <Verdict good={run.feedback === "right" ? true : undefined} aria-live="polite">
-            {run.feedback ? t(`task.feedback.${run.feedback}`) : ""}
-          </Verdict>
-          <div aria-live="polite">
-            {run.hintShown ? (
-              <Panel tone="muted" data-part="hint">
                 <Text kind="body" as="p">
                   {words(lines.hint)}
                 </Text>
                 {/* the task drawn as squares, to be counted on */}
                 <TaskPicture method={task.method} a={task.numbers.a} b={task.numbers.b} />
-              </Panel>
-            ) : null}
-          </div>
-        </>
+              </>
+            ) : null
+          }
+        />
       )}
     </div>
   );

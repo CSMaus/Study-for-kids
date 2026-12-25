@@ -1,13 +1,11 @@
-import { useState } from "react";
 import type { ReactNode } from "react";
-import { useTranslation } from "react-i18next";
-import { Caption, Stage, StageSay, StageTitle, Text } from "@kit/index";
-import { LessonPanel } from "@/components/LessonPanel";
+import { Stage, StageSay, StageTitle } from "@kit/index";
+import { LessonPanel, StepLines } from "@/components/LessonPanel";
 import { WorldFrame } from "@/components/WorldFrame";
-import { lineText } from "@/explain/texts";
-import { askHint, entryText, exprText, forget, freshLesson, keep, learn, next, occasionKey, resume, start, submit, viewOf } from "@/lessons/engine";
-import type { FinishedView, Lesson, LessonSpec, Run, TextRef, View } from "@/lessons/engine";
-import { browserSeed, storeAccount, storeProgress, storedAccount, storedProgress, today } from "@/lib/lessons";
+import { occasionKey } from "@/lessons/engine";
+import type { FinishedView, LessonSpec, View } from "@/lessons/engine";
+import { browserSeed } from "@/lib/lessons";
+import { useLessonRunner } from "@/lib/useLessonRunner";
 
 export type LessonRunProps = {
   /** the lesson or the house, as its topic describes it */
@@ -46,46 +44,14 @@ export function LessonRun(props: LessonRunProps) {
 }
 
 function Runner({ spec, occasion, title, seed, tasks, renderWorld, finish, aside, freshSeed = browserSeed }: LessonRunProps) {
-  // the page follows the language of the reader: the lines of the lesson are read in it
-  const { t } = useTranslation();
-  const [state, setState] = useState<{ lesson: Lesson; run: Run }>(() => resume(storedProgress(), occasion, spec, { seed, tasks, freshSeed: freshSeed(), account: storedAccount() }));
-  const { lesson, run } = state;
+  // the one runner of a lesson, shared with the dialogue of the game (GameLesson)
+  const { lesson, view, text, onAnswer, onHint, onNext, onRestart } = useLessonRunner({ spec, occasion, seed, tasks, freshSeed });
 
-  /** a new run of the same lesson becomes the state and is kept; a lesson that has just ended is added to the account of examples */
-  const go = (updated: Run) => {
-    storeProgress(keep(storedProgress(), occasion, lesson, updated, today()));
-    if (updated.phase === "finished" && run.phase !== "finished") storeAccount(learn(storedAccount(), lesson, updated));
-    setState({ lesson, run: updated });
-  };
-
-  const restart = () => {
-    const fresh = freshLesson(spec, { seed, tasks, freshSeed: freshSeed(), account: storedAccount() });
-    const begun = start(fresh);
-    storeProgress(keep(forget(storedProgress(), occasion), occasion, fresh, begun));
-    setState({ lesson: fresh, run: begun });
-  };
-
-  const text = (ref: TextRef) => lineText(spec.id, ref.id, ref.values);
-  const view = viewOf(lesson, run);
-
-  // the entry is the example whose result the child types: the mark in it is the number asked for, and the number once it is answered
-  // the line of the way of working is not said a second time when it is the entry with the number in place of the mark (the pairs to ten: 7 + 3 = 10)
-  const entryLine = view.phase === "finished" ? "" : view.entry ? entryText(view.entry) : text(view.record);
-  const summaryLine = view.phase !== "finished" && view.summary ? text(view.summary) : "";
-  const repeated = summaryLine.trim() !== "" && summaryLine.trim() === entryLine.trim();
+  // the lines of the step over the picture, the same the dialogue of the game writes over its task
   const overlay =
     view.phase === "finished" ? null : (
       <StageSay aria-live="polite">
-        <Text kind="heading2" as="p" data-part="entry">
-          {entryLine}
-        </Text>
-        {view.note ? <Caption data-part="note">{text(view.note)}</Caption> : null}
-        {view.example ? <Caption data-part="example">{t("task.example", { example: exprText(view.example) })}</Caption> : null}
-        {summaryLine && !repeated ? (
-          <Text kind="body" as="p" data-part="summary">
-            {summaryLine}
-          </Text>
-        ) : null}
+        <StepLines view={view} text={text} />
       </StageSay>
     );
 
@@ -96,10 +62,10 @@ function Runner({ spec, occasion, title, seed, tasks, renderWorld, finish, aside
       <LessonPanel
         view={view}
         text={text}
-        onSubmit={(input) => go(submit(lesson, run, input))}
-        onHint={() => go(askHint(lesson, run))}
-        onNext={() => go(next(lesson, run))}
-        onRestart={restart}
+        onSubmit={onAnswer}
+        onHint={onHint}
+        onNext={onNext}
+        onRestart={onRestart}
         aside={aside}
         finish={typeof finish === "function" ? (view.phase === "finished" ? finish(view) : null) : finish}
         walk={import.meta.env.DEV ? { examples: lesson.ids.join("|"), seed: lesson.seed } : undefined}

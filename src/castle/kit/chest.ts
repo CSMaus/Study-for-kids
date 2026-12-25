@@ -48,9 +48,7 @@ const mergedBy = (pieces: readonly Piece[], into: THREE.Group): void => {
   for (const [mat, list] of byMaterial) {
     const merged = mergeGeometries(list, false);
     list.forEach((g) => g.dispose());
-    const mesh = new THREE.Mesh(merged, mat);
-    mesh.frustumCulled = false;
-    into.add(mesh);
+    into.add(new THREE.Mesh(merged, mat));
   }
 };
 

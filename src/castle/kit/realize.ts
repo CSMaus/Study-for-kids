@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Tick } from "@/world/guest";
+import { MAP_ALWAYS } from "@/world/topmap";
 import type { DoorId } from "../ids";
 import { SPECULAR_DIM } from "../palette";
 import type { Item, Layer, Layers, Live, MaterialSpec, RoomData, RoomModule, Slot, Wall } from "../types";
@@ -55,6 +56,8 @@ export type RoomScene = {
   update(tick: Tick, camera: THREE.Camera, o?: { cut?: boolean }): boolean;
   /** how many things the room asks the screen to draw now */
   draws(): number;
+  /** a layer is still growing up from the floor (what was given is not yet as it will stand) */
+  growing(): boolean;
   /** whether the seal of a door is shown now (a door that has no seal is not sealed) */
   isSealed(door: DoorId): boolean;
   /** the library the room was made with was taken up by another (kit/library.ts, `adopt`): the room reads the glows and what is shared from that one from now on */
@@ -173,6 +176,8 @@ export function* realizeRoomSteps(module: RoomModule, first: Library, outlook: O
     let b = buckets.get(key);
     if (!b) {
       const group = new THREE.Group();
+      // a group that hides only for where the camera is (a wall it is beyond, what is over its height) is on the small map all the same: the map does not hang on the camera
+      if (!own && (s.wall !== undefined || s.above !== undefined)) group.userData[MAP_ALWAYS] = true;
       layerGroup[s.layer].add(group);
       b = { group, slot: s };
       buckets.set(key, b);
@@ -353,7 +358,7 @@ export function* realizeRoomSteps(module: RoomModule, first: Library, outlook: O
         m4.compose(ps, q, sc);
         mesh.setMatrixAt(i, m4);
       });
-      mesh.frustumCulled = false;
+      // the boxes stand still: three.js counts the bounds of the batch from them once, and leaves the batch out when they are behind the camera
       g.add(mesh);
     }
     yield;
@@ -361,9 +366,10 @@ export function* realizeRoomSteps(module: RoomModule, first: Library, outlook: O
   for (const [g, list] of halos) {
     const geo = own(new THREE.BufferGeometry());
     geo.setAttribute("position", new THREE.Float32BufferAttribute(list, 3));
-    const points = new THREE.Points(geo, fx.halo);
-    points.frustumCulled = false;
-    g.add(points);
+    // a halo is a glow larger than its point: the bounds the halos are culled by reach as far as the glow does, so none goes at the edge of the screen while its light is still seen
+    geo.computeBoundingSphere();
+    if (geo.boundingSphere) geo.boundingSphere.radius += HALO_SIZE / 2;
+    g.add(new THREE.Points(geo, fx.halo));
   }
 
   /* ---------- the layers and the frame ---------- */
@@ -461,6 +467,7 @@ export function* realizeRoomSteps(module: RoomModule, first: Library, outlook: O
       });
       return n;
     },
+    growing: () => LAYERS.some((l) => growing[l]),
     isSealed(door) {
       // a seal that was never told anything is shown, as the frame shows it
       return sealed.get(door) ?? doorGroups(door, "seal").length > 0;

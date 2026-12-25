@@ -1,20 +1,31 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { bushShape } from "./bush";
-import { FAR, FOV, NARROW_PAGE, NEAR, anchorSpots, cameraFor, makeProjector, pixelsPerBlock, sideOf, thinBoost, toolsReserve, type CameraName, type CameraPose, type Side } from "./cameras";
+import { instancesMoved } from "./bounds";
+import { bushMeshes, createBushLook } from "./bushView";
+import { PLATFORM_LAWN, bareOf, type GrassGround } from "./grass";
+import { createGrassField } from "./grassView";
+import { WIND_TIME } from "./wind";
+import { FAR, FOV, NARROW_PAGE, NEAR, NO_BANDS, anchorSpots, cameraFor, makeProjector, pixelsPerBlock, sideOf, thinBoost, toolsReserve, withBands, type Bands, type CameraName, type CameraPose, type Side } from "./cameras";
 import { TAP_PIXELS, actionOf, applyCommand, commandOf, gestureAt, groundAt, keysReach, type Gesture, type Point, type Pose } from "./cameraMove";
 import { catAt, catPlan, previewCats, type CatPlan, type CatPose } from "./cat";
 import { createCreatures, type CatRig, type RewardRig } from "./creatures";
+import { hearCreature } from "./creatureEar";
 import { MOON_FROM, doorLampAt, lightAt, moveNight, nightGiven } from "./daylight";
-import { createFrameMeter, frameMeter, setFrameMeter } from "./frames";
+import { createFrameMeter, frameMeter, setFrameMeter, workNow } from "./frames";
 import { qualityGiven, shareOf, type Quality } from "./quality";
 import { lensAllowed, type Lens } from "./lens";
 import { createLensPass, type LensPass } from "./lensPass";
 import { BADGE, GROW, LEAVE_PAUSE, STAGGER, glowAt, opacityAt, planLabels, shownAt, stillTime, tagsOf, type Planned } from "./labels";
-import { insideRects, overRects, touchesRects, type Driver, type Guest, type Rect, type Stage, type Tick } from "./guest";
+import { insideRects, overRects, touchesRects, unionBoxes, type Driver, type Guest, type Rect, type Stage, type Tick } from "./guest";
+import { popScale, popping } from "./example/motion";
 import { PLATFORM, plantFootprints, plants, treeBlocks, visiblePlants, wildflowers, type Bush } from "./layout";
-import { MATERIALS, faceTextures, paint, TILE, type MaterialId } from "./materials";
+import { faceMaterial, faceTexture } from "./faces";
+import { MATERIALS, faceTextures, type MaterialId } from "./materials";
+import { Holding, pixelTexture } from "./shared";
+import { WATER_TILE, waterFrame, waterFrameAt } from "./water";
+import { PAINTINGS, atlas, type PaintingId } from "./paintings";
+import { onBandChange } from "./band";
 import { cellsOf, groupsBy, hiddenBy, mergeBoxes, sidedUnitBox, type Laid } from "./merge";
 import { layStanding, standingOf, type Standing } from "./standing";
 import * as P from "./palette";
@@ -24,6 +35,9 @@ import { SKY_BODY_SIZE, clouds, drift, mountains, skyBodyAt, stars } from "./sky
 import { CHEST_BASE, CHEST_LOCK, CHEST_LOCK_FRONT, CHEST_LOCK_RISE, CHEST_TOP, CHEST_TOP_RISE, GLOW_GROWTH, KNOB_SIZE, LAMP_BULB_RISE, LAMP_BULB_SIZE, LAMP_POST_RISE, LAMP_POST_SIZE, POST_SIZE, SIGN_BOARD_SIZE, SIGN_POST, SLAB_SIZE, boxesOf, highlightBoxes, middleOf } from "./solids";
 import { FLOWER_VARIETIES, GROUND_TOP, LID_KNOB_HEIGHT, PLATE_SIZE, SIGN_HEIGHT, describe, extentOf, leaveWaves, sameTap, yardOf, yardsOf, type Anchor, type AnchorSpot, type Footprint, type Highlight, type Item, type Picture, type PlotWord, type Scene, type Tap, type Vec3 } from "./vocabulary";
 import { bunnyAt, bunnyPlan, type BunnyPlan } from "./roam";
+import { createTravelEngine, type TravelEngine } from "./travel/engine";
+import { handPending, takeAsked, takeBaton } from "./travel/handoff";
+import type { TravelLink } from "./travel/link";
 import { GROUND_LIFT, YARD_MARGIN, blockedBy, evict, lift, spawnAnimals, type Animal, type Blocked } from "./wander";
 
 /**
@@ -46,12 +60,46 @@ const PIXEL_RATIO_MAX = 2;
 const POLAR_MAX = 1.52;
 const DAMPING = 0.08;
 const FAR_PLANE = 2400;
+/** the grass of the plain is moved half a block, so the edges of its blocks lie between whole numbers as the tiles' do (the plain is an even number of blocks across, centred on 0) */
+const HALF_BLOCK_OFFSET = 0.5;
+/** a picture on a wall stands off its wall by this much, so the two are never one depth */
+const PAINTING_LIFT = 0.02;
 /** the flat plain under the platform lies this far below the tiles of the ground, more than the depth buffer can mistake on the farthest camera (cameras.test.ts), and is pushed back by the card besides */
 export const FAR_PLANE_DROP = 0.06;
 const OFFSET_FACTOR = 1;
 const OFFSET_UNITS = 1;
 /** the longest frame a loop counts, in seconds, so a stalled frame does not jump the picture */
 const FRAME_CAP = 0.05;
+/**
+ * a page that covers the whole window says so by this mark on the root of the document (the atlas on its desk, ui-kit castle-atlas.tsx `HOLD_MARK`): while it is there the picture under
+ * it is neither moved nor drawn (the coordinator's word of 24.12.2026)
+ */
+/** a passage handed over to a world that has no link reads its place once the world has drawn it this many times */
+const ARRIVE_AFTER = 2;
+/** frames running with the same things in the scene before a world with no walk counts as whole */
+const SETTLE_FRAMES = 3;
+/** how far a world with no walk (the view from above) reads the blocks of a passage, at most (world units) */
+const READ_FAR = 300;
+/** the giver a world with no passage of its own yet is: none (it gave nothing) */
+const NOBODY = {};
+/**
+ * the worlds whose passage of cubes goes now: while any does, the page is marked (`data-passage` on the root), and the prompts and hints over the picture step away (ui-kit game-menu.css)
+ * from the breath to the end of the landing, and fade back after it
+ */
+const passing = new Set<object>();
+function markPassage(who: object, on: boolean): void {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  if (on) {
+    // said again every frame: a page that put the mark away while this passage goes (its own wait ran out) is answered at once
+    passing.add(who);
+    if (!root.hasAttribute("data-passage")) root.setAttribute("data-passage", "");
+    return;
+  }
+  if (!passing.delete(who)) return;
+  if (passing.size === 0) root.removeAttribute("data-passage");
+}
+const heldByPage = (): boolean => typeof document !== "undefined" && document.documentElement.hasAttribute("data-scene-held");
 /** how fast the camera goes to its new home, as the share of the way it goes in a second (it takes about a second to arrive) */
 const CAMERA_EASE = 4;
 const CAMERA_ARRIVED = 0.02;
@@ -117,36 +165,21 @@ export type WorldView = {
   setStage(stage: Stage | null): void;
   /** the lens the world's own scene is drawn through (lens.ts): one point sharp, the rest blurred by its depth; `null`, as it is for every page that does not ask, draws the picture as it is */
   setLens(lens: Lens | null): void;
+  /** the link a page asks for a passage of cubes through (travel/link.ts): the engine of the passage is made when the first link is given, and drawn in this loop; `null` lets go of the link */
+  setTravel(link: TravelLink | null): void;
+  /**
+   * the shaders of what the scene holds now are made ahead, as the browser can make them beside the page, and nothing is drawn until they are: the first drawing then does not make them
+   * all in one long step (the title picture, which is made behind a kept image). a browser that cannot make them beside the page makes them at the first drawing, as before
+   */
+  prepare(): void;
   resize(width: number, height: number): void;
   dispose(): void;
 };
 
-/** the texture of a material: its pixels sharp when it is near and smoothed between levels of detail when it is far, so it does not glitter when the camera or a thing moves */
-export function textureOf(id: string, anisotropy = 1): THREE.DataTexture {
-  const pixels = paint(id);
-  // data textures read their first row as the bottom, and the pictures are drawn from the top
-  const flipped = new Uint8Array(pixels.length);
-  for (let y = 0; y < TILE; y++) flipped.set(pixels.subarray(y * TILE * 4, (y + 1) * TILE * 4), (TILE - 1 - y) * TILE * 4);
-  const texture = new THREE.DataTexture(flipped, TILE, TILE, THREE.RGBAFormat);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.magFilter = THREE.NearestFilter;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  texture.anisotropy = anisotropy;
-  texture.needsUpdate = true;
-  return texture;
-}
+/** the texture of a material, made the one way the world makes it (faces.ts) */
+export { textureOf } from "./faces";
 
 /* ---------- textures and materials ---------- */
-
-/** the average colour of a texture, for the flat ground that runs on past the platform */
-function meanColour(id: string): number {
-  const pixels = paint(id);
-  const sum = [0, 0, 0];
-  for (let i = 0; i < pixels.length; i += 4) for (let c = 0; c < 3; c++) sum[c] += pixels[i + c];
-  const n = pixels.length / 4;
-  return (Math.round(sum[0] / n) << 16) | (Math.round(sum[1] / n) << 8) | Math.round(sum[2] / n);
-}
 
 type Kit = {
   /** the six materials of a box, in the order three.js gives a box's faces: right, left, top, bottom, front, back */
@@ -156,25 +189,15 @@ type Kit = {
   window: THREE.MeshLambertMaterial;
   /** the grass of the ground, with no border on it; the top of a block of grass is another texture */
   ground: THREE.MeshLambertMaterial;
+  /** paints the picture of the shimmer of the water that is shown (src/world/water.ts) */
+  showWater(frame: number): void;
   dispose(): void;
 };
 
 function makeKit(anisotropy: number): Kit {
-  const textures = new Map<string, THREE.DataTexture>();
-  const materials = new Map<string, THREE.MeshLambertMaterial>();
-  const get = (id: string): THREE.MeshLambertMaterial => {
-    let m = materials.get(id);
-    if (!m) {
-      let t = textures.get(id);
-      if (!t) {
-        t = textureOf(id, anisotropy);
-        textures.set(id, t);
-      }
-      m = new THREE.MeshLambertMaterial({ map: t });
-      materials.set(id, m);
-    }
-    return m;
-  };
+  // the faces are on the one shelf of the page (shared.ts): the site of the castle and the doors of the houses that ask for a face of the same make get these very ones
+  const holding = new Holding();
+  const get = (id: string): THREE.MeshLambertMaterial => faceMaterial(holding, id, anisotropy);
   const faces = {} as Record<MaterialId, THREE.Material[]>;
   for (const id of MATERIALS) {
     const f = faceTextures(id);
@@ -183,18 +206,24 @@ function makeKit(anisotropy: number): Kit {
   }
   const drawn = {} as Record<MaterialId, THREE.Material | THREE.Material[]>;
   for (const id of MATERIALS) drawn[id] = faces[id].every((m) => m === faces[id][0]) ? faces[id][0] : faces[id];
+  // the panes of a window shine by night (faces.ts gives them their glow); water is seen through, and its picture is painted anew as the time goes (`showWater`)
   const pane = get("window");
-  pane.emissive = new THREE.Color(P.GLASS_GLOW);
-  pane.emissiveIntensity = 0;
+  const water = faceTexture(holding, faceTextures("water").side, anisotropy);
+  let waterShown = 0;
   return {
     faces,
     drawn,
     window: pane,
     ground: get("grass.top"),
-    dispose() {
-      materials.forEach((m) => m.dispose());
-      textures.forEach((t) => t.dispose());
+    showWater(frame: number) {
+      if (frame === waterShown) return;
+      waterShown = frame;
+      const pixels = waterFrame(frame);
+      const rows = water.image.data as Uint8Array;
+      for (let y = 0; y < WATER_TILE; y++) rows.set(pixels.subarray(y * WATER_TILE * 4, (y + 1) * WATER_TILE * 4), (WATER_TILE - 1 - y) * WATER_TILE * 4);
+      water.needsUpdate = true;
     },
+    dispose: () => holding.release(),
   };
 }
 
@@ -258,6 +287,8 @@ const UNIT_SIZE: Vec3 = [1, 1, 1];
 const cellOf = (x: number, z: number): readonly [number, number] => [Math.round(x), Math.round(z)];
 
 export function createWorldView(canvas: HTMLCanvasElement): WorldView {
+  /** this world, as the set of the worlds in a passage knows it */
+  const self = {};
   // a stencil buffer: the windows of the castle's rooms show a deep view through the opening of a mask (castle/surround)
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PIXEL_RATIO_MAX));
@@ -282,6 +313,29 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   /** the box of the world's blocks: the six materials of a block ([side, side, top, bottom, side, side]) are three calls to the screen with it, not six (world/merge.ts) */
   const SIDED = sidedUnitBox();
   const disposables: { dispose(): void }[] = [BOX, SIDED, kit];
+  /** the material of the pictures on the walls: all of them on one picture, made the first time a wall has one */
+  let sheetMade: THREE.MeshLambertMaterial | null = null;
+  const paintingSheet = (): THREE.MeshLambertMaterial => {
+    if (sheetMade) return sheetMade;
+    const sheetOf = (): THREE.DataTexture => {
+      const { width, height, pixels } = atlas();
+      return pixelTexture(pixels, width, height, { clamp: true, mipmaps: false, srgb: true });
+    };
+    const material = new THREE.MeshLambertMaterial({ map: sheetOf() });
+    // another band of classes (band.ts) changes only the picture of all the pictures: their places on it are the same, so the faces on the walls stay as they are
+    const stopWatching = onBandChange(() => {
+      material.map?.dispose();
+      material.map = sheetOf();
+      dirty = true;
+    });
+    const letGoSheet = () => {
+      stopWatching();
+      material.map?.dispose();
+    };
+    disposables.push({ dispose: letGoSheet }, material);
+    sheetMade = material;
+    return sheetMade;
+  };
 
   /* the guests: parts of the scene that others make; their ground is clear of plants, animals and clouds */
   const guestGroup = new THREE.Group();
@@ -303,11 +357,22 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   /** the lens a page asked for (lens.ts) and the pass that draws through it, made when the first frame needs it; none for a page that did not ask */
   let lens: Lens | null = null;
   let lensPass: LensPass | null = null;
+  /** the materials whose shaders are being made ahead (`prepare`): the loop does nothing but ask after them while there is one */
+  const compiling = new Set<THREE.Material>();
   /** the time of the frames, counted by the loop itself (world/frames.ts) */
   const meter = createFrameMeter();
   setFrameMeter(meter);
   let driver: Driver | null = null;
   let driven = "";
+  /** the passage of cubes (travel/engine.ts), made when a page first gives a link, and the link it is bound to; it is warmed with the first frame drawn after it is made */
+  let travel: TravelEngine | null = null;
+  let travelLink: TravelLink | null = null;
+  let travelWarm = false;
+  /** the checks asked for the passage without its petals (scripts/browser/travel-look.mjs) */
+  let travelCalm = false;
+  /** when this world was made, and how many frames it has drawn since: a passage handed over from another world (travel/handoff.ts) goes to the world made after it */
+  const born = workNow();
+  let drawnFrames = 0;
 
   /* the ground: the platform of grass blocks, and the same grass flat on to the horizon */
   const half = PLATFORM / 2;
@@ -322,15 +387,21 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       ground.setMatrixAt(x * PLATFORM + z, dummy.matrix);
     }
   }
-  // the plain lies well below the tiles and its depth is pushed back, so the two are never one plane to the depth buffer
+  // the plain lies well below the tiles and its depth is pushed back, so the two are never one plane to the depth buffer. it has the grass of the tiles on it, once on every block and its
+  // edges between whole numbers as theirs are (the owner, 23.12.2026: the ground of the village round the platform was one flat green); far off its small pictures give its mean colour
+  const plainGrass = (kit.ground.map as THREE.Texture).clone();
+  plainGrass.wrapS = plainGrass.wrapT = THREE.RepeatWrapping;
+  plainGrass.repeat.set(FAR_PLANE, FAR_PLANE);
+  plainGrass.offset.set(HALF_BLOCK_OFFSET, HALF_BLOCK_OFFSET);
+  plainGrass.needsUpdate = true;
   const plain = new THREE.Mesh(
     new THREE.PlaneGeometry(FAR_PLANE, FAR_PLANE),
-    new THREE.MeshLambertMaterial({ color: meanColour("grass.top"), polygonOffset: true, polygonOffsetFactor: OFFSET_FACTOR, polygonOffsetUnits: OFFSET_UNITS }),
+    new THREE.MeshLambertMaterial({ map: plainGrass, polygonOffset: true, polygonOffsetFactor: OFFSET_FACTOR, polygonOffsetUnits: OFFSET_UNITS }),
   );
   plain.rotation.x = -Math.PI / 2;
   plain.position.y = GROUND_TOP - FAR_PLANE_DROP;
   scene.add(ground, plain);
-  disposables.push(tile, plain.geometry, plain.material as THREE.Material, ground);
+  disposables.push(tile, plain.geometry, plain.material as THREE.Material, plainGrass, ground);
 
   /* the sky: a dome with the day's gradient, blue above and pale at the horizon, and the sun by day and the moon by night as flat blocks */
   const skyCanvas = document.createElement("canvas");
@@ -390,8 +461,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     range.setColorAt(i, new THREE.Color(hex));
   });
   dummy.scale.set(1, 1, 1);
-  // the far hills stand; their bounds are those of the whole range, so they are never culled for a bound that was made for one block
-  range.frustumCulled = false;
+  // the far hills stand: three.js counts the bounds of the batch from every slab of the range (InstancedMesh.computeBoundingSphere), so the range is left out only when the whole of it is
+  // behind the camera
   scene.add(range);
   disposables.push(range, range.material as THREE.Material);
 
@@ -488,39 +559,35 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   dressingGroup.add(plantGroup);
   scene.add(dressingGroup);
 
-  /* a bush is several lumps of leaves of different sizes, shifted against one another, with small flowers on it: no cube. all of them are drawn in a few batches */
-  const dotMaterial = new THREE.MeshLambertMaterial();
+  /* a bush is clusters of leaves in three shades with small flowers or berries on it (bush.ts): all the bushes of a list are two batches, and they sway a little in the wind */
+  const bushLook = createBushLook();
   /** the material of the models made of coloured boxes: the colour is on every vertex */
   const modelMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
-  disposables.push(dotMaterial, modelMaterial);
+  disposables.push(bushLook, modelMaterial);
   const makeBushes = (list: readonly Pick<Bush, "at" | "tall" | "pink">[], into: THREE.Group, keep: { dispose(): void }[]) => {
-    for (const pink of [false, true]) {
-      const lumps = list.filter((b) => b.pink === pink).flatMap((b) => bushShape(b.at, b.tall).leaves.map((l) => ({ b, l })));
-      if (lumps.length === 0) continue;
-      const mesh = new THREE.InstancedMesh(SIDED, kit.drawn[pink ? "blossom" : "leaves"], lumps.length);
-      lumps.forEach(({ b, l }, i) => {
-        dummy.position.set(b.at[0] + l.at[0], GROUND_TOP + l.at[1], b.at[1] + l.at[2]);
-        dummy.scale.set(...l.size);
-        dummy.updateMatrix();
-        mesh.setMatrixAt(i, dummy.matrix);
-      });
-      dummy.scale.set(1, 1, 1);
+    for (const mesh of bushMeshes(list, bushLook)) {
       into.add(mesh);
       keep.push(mesh);
     }
-    const dots = list.flatMap((b) => bushShape(b.at, b.tall).dots.map((d) => ({ b, d })));
-    if (dots.length === 0) return;
-    const mesh = new THREE.InstancedMesh(BOX, dotMaterial, dots.length);
-    dots.forEach(({ b, d }, i) => {
-      dummy.position.set(b.at[0] + d.at[0], GROUND_TOP + d.at[1], b.at[1] + d.at[2]);
-      dummy.scale.setScalar(d.size);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-      mesh.setColorAt(i, new THREE.Color(d.white ? P.WHITE : P.PINK));
-    });
-    dummy.scale.set(1, 1, 1);
-    into.add(mesh);
-    keep.push(mesh);
+  };
+
+  /* the blades of grass on the lawns (grass.ts): the platform of the village and the lawns the guests lay, with none on what the picture and the guests lay on the ground */
+  const grass = createGrassField();
+  scene.add(grass.object);
+  disposables.push(grass);
+  /** the ground the picture lays down, and what each guest said of its ground when the picture of the grass was made last */
+  let pictureBare: readonly Rect[] = [];
+  let grassFrom: readonly (GrassGround | null)[] = [];
+  let grassStale = true;
+  const followGrass = () => {
+    const said = guestList.map((g) => g.grass?.() ?? null);
+    if (!grassStale && said.length === grassFrom.length && said.every((s, i) => s === grassFrom[i])) return;
+    grassStale = false;
+    grassFrom = said;
+    const lawns = [PLATFORM_LAWN, ...said.flatMap((s) => s?.lawns ?? [])];
+    // a guest that says nothing of its ground keeps the grass off the whole of it
+    const bare = [...pictureBare, ...guestList.flatMap((g, i) => said[i]?.bare ?? g.footprints)];
+    grass.setGround(lawns, bare);
   };
 
   /* the wild flowers of the lawn: rare, small, of three kinds, kept out of the yard of whatever the picture names */
@@ -545,7 +612,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       // a lower quality draws a share of them (world/quality.ts)
       mesh.count = shareOf(spots.length, quality?.wildflowers ?? 1);
       mesh.visible = mesh.count > 0;
-      mesh.instanceMatrix.needsUpdate = true;
+      instancesMoved(mesh);
     }
     dummy.scale.set(1, 1, 1);
   };
@@ -598,7 +665,17 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   let plans: CatPlan[] = [];
   let animalMode: AnimalMode = "walk";
   let bunnyPlans: BunnyPlan[] = [];
+  /**
+   * the plans are made again at the next frame, once, however many times they were asked for before it: a world that is made is given its picture and its guests in the same moment, and
+   * each asked for the plans of the animals (some 60 ms each, the ways of every rabbit over the ground)
+   */
+  let plansDue = false;
   const makePlans = () => {
+    plansDue = true;
+  };
+  const planNow = () => {
+    if (!plansDue) return;
+    plansDue = false;
     // a cat goes from tree to tree among those that are drawn: a tree the picture's ground leaves out is not there to sit in
     const trees = visiblePlants(dressing, yard).trees.filter((t) => !plantFootprints(t).some(touchesGuests));
     plans = cats.slice(0, WALKERS).map((_, i) => catPlan(WORLD_SEED, i, trees, walls));
@@ -619,7 +696,10 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       } else {
         const pose = i < WALKERS && plans[i] ? catAt(plans[i], time, still) : null;
         rig.group.visible = pose !== null;
-        if (pose) creatures.poseCat(rig, pose, time, still);
+        if (pose) {
+          creatures.poseCat(rig, pose, time, still);
+          hearCreature("cat", i, pose.x, pose.z, pose.mode);
+        }
       }
     });
   };
@@ -631,6 +711,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       if (pose) {
         animalMeshes[i].position.set(pose.x, GROUND_LIFT + pose.y, pose.z);
         animalMeshes[i].rotation.set(pose.pitch, pose.heading, 0, "YXZ");
+        hearCreature("bunny", i, pose.x, pose.z, pose.mode);
         return;
       }
       animalMeshes[i].position.set(a.x, GROUND_LIFT + lift(a), a.z);
@@ -673,13 +754,15 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     // a thing that goes after a pause stands whole until its time comes
     if (entry.gone !== undefined) return Math.min(1, Math.max(0, 1 - (clockTime - entry.gone) / GROW));
     if (entry.born === null || entry.done) return 1;
+    // a block the child puts in the sandbox pops in like a spring (example/motion.ts)
+    if (entry.item.kind === "block" && entry.item.pop) return popScale(clockTime - entry.born);
     const a = (clockTime - entry.born) / GROW;
     return a <= 0 ? 0 : Math.min(1, a);
   };
   const writeBatch = (batch: Batch) => {
     batch.entries.forEach((entry, i) => {
       const s = growScale(entry);
-      if (s >= 1) entry.done = true;
+      if (s >= 1 && !(entry.item.kind === "block" && entry.item.pop && entry.born !== null && popping(clockTime - entry.born))) entry.done = true;
       dummy.position.set(...entry.at);
       const k = Math.max(s, 0.0001);
       const item = entry.item;
@@ -692,10 +775,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       batch.mesh.setMatrixAt(i, dummy.matrix);
     });
     dummy.scale.set(1, 1, 1);
-    batch.mesh.instanceMatrix.needsUpdate = true;
-    // the bounds a tap is tried against are made again from where the instances stand now
-    batch.mesh.boundingSphere = null;
-    batch.mesh.boundingBox = null;
+    // the bounds a tap is tried against, and the camera culls the batch by, are made again from where the instances stand now
+    instancesMoved(batch.mesh);
   };
   /** a light shell round each box of a block set just now, a little larger than it, so the new blocks are seen among the ones that stood */
   const addGlow = (item: Item, born: number) => {
@@ -907,6 +988,41 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       mesh.rotation.y = p.facing;
       addSolid(layer, mesh, p);
     }
+    // the pictures on the walls: a flat face for each, all of them one shape on one picture of them all (paintings.ts), one call to the screen
+    const paintings = of("painting").filter((p) => p.art in PAINTINGS);
+    if (paintings.length > 0) {
+      const sheet = paintingSheet();
+      const position: number[] = [];
+      const uv: number[] = [];
+      const normal: number[] = [];
+      const index: number[] = [];
+      for (const p of paintings) {
+        const [u0, v0, u1, v1] = atlas().rects[p.art as PaintingId];
+        const turn = (((p.facing % 4) + 4) % 4) * (Math.PI / 2);
+        // the way the face looks and the way to its right, turned from +z and +x by its quarter turns
+        const out: Vec3 = [Math.sin(turn), 0, Math.cos(turn)];
+        const right: Vec3 = [Math.cos(turn), 0, -Math.sin(turn)];
+        const [hw, hh] = [p.size[0] / 2, p.size[1] / 2];
+        const base = position.length / 3;
+        for (const [sx, sy, u, v] of [
+          [-1, -1, u0, 1 - v1],
+          [1, -1, u1, 1 - v1],
+          [1, 1, u1, 1 - v0],
+          [-1, 1, u0, 1 - v0],
+        ]) {
+          position.push(p.at[0] + right[0] * hw * sx + out[0] * PAINTING_LIFT, p.at[1] + hh * sy, p.at[2] + right[2] * hw * sx + out[2] * PAINTING_LIFT);
+          uv.push(u, v);
+          normal.push(...out);
+        }
+        index.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+      const geometry = owned(new THREE.BufferGeometry());
+      geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3));
+      geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
+      geometry.setIndex(index);
+      layer.group.add(new THREE.Mesh(geometry, sheet));
+    }
     scene.add(layer.group);
     return layer;
   };
@@ -942,6 +1058,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     lamp.position.set(...lampAt);
     plots = picture.filter((w): w is PlotWord => w.word === "plot");
     shown = built.items;
+    pictureBare = bareOf(built.items, plots);
+    grassStale = true;
     occupied = new Set(built.items.filter((i) => i.kind !== "kerb" && i.kind !== "turf").map((i) => `${Math.round(i.at[0])},${Math.round(i.at[2])}`));
     // everything the picture names, with a margin, is yard: animals keep out of it, the wild flowers are not in it, and the camera is set by it
     yard = yardOf(picture, YARD_MARGIN);
@@ -958,12 +1076,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     }
     // the camera holds the whole of what the picture names (the building with the parts still to come, its garden and yard) from the first step: it stands still while the building
     // grows. it held only what stands and is going up, and moved out with every part that grew, far out at the garden and the yard (the owner, 21.12.2026: "the camera goes far away")
-    named = extentOf(picture, "named");
-    const namedKey = JSON.stringify(named);
-    if (namedKey !== namedSent) {
-      namedSent = namedKey;
-      if (home) goHome(!still);
-    }
+    pictureNamed = extentOf(picture, "named");
+    holdNamed(!still);
     nightFromPicture = built.night;
     showBadges(built.items);
     known = new Set(built.items.map((i) => i.key));
@@ -995,7 +1109,46 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   /* ---------- camera ---------- */
   /** the box of what the picture names, which the home camera holds wholly in the picture */
   let named: ReturnType<typeof extentOf> = null;
+  /** the parts of what is held, when the guests give them (guest.ts, `holdParts`) */
+  let namedParts: NonNullable<ReturnType<typeof extentOf>>[] | null = null;
   let namedSent = "null";
+  /** what the picture names, apart from the boxes the guests ask to be held (guest.ts, `holds`); the camera holds both, and goes to its home when they change */
+  let pictureNamed: ReturnType<typeof extentOf> = null;
+  const holdNamed = (ease: boolean) => {
+    named = unionBoxes([pictureNamed, ...guestList.map((g) => g.holds)]);
+    // the parts are held only when every box held is given by its parts (the example of the sandbox); a picture that names a building holds its box
+    const given = guestList.filter((g) => g.holds);
+    namedParts = !pictureNamed && given.length > 0 && given.every((g) => g.holdParts?.length) ? given.flatMap((g) => g.holdParts ?? []) : null;
+    const namedKey = JSON.stringify([named, namedParts]);
+    if (namedKey === namedSent) return;
+    namedSent = namedKey;
+    // a camera the player turned stays where they put it, unless what is now to be held no longer is all in its picture: then it goes home (the owner, 24.12.2026)
+    if (home || !allInView()) goHome(ease);
+  };
+  /**
+   * a guest that is held (the example of the sandbox) has ended a move, a step of its showing: a camera the player turned stays, unless something of what is held has left its
+   * picture; then it goes home (the owner, 24.12.2026: "камера не всегда поворачивается вслед за изменением высоты столбцов"). the held box of a showing is the same at every step,
+   * so holdNamed is not called again within it
+   */
+  let heldMoved = false;
+  const heldSettled = () => {
+    if (home || gesture || easing || driver !== null || allInView()) return;
+    goHome(!stillNow);
+  };
+  const corner = new THREE.Vector3();
+  /** every corner of what is to be held (its parts, or its box) lies in the picture of the camera as it stands */
+  const allInView = (): boolean => {
+    const boxes = namedParts ?? (named ? [named] : []);
+    camera.updateMatrixWorld();
+    for (const b of boxes)
+      for (const x of b.x)
+        for (const y of b.y)
+          for (const z of b.z) {
+            corner.set(x, y, z).project(camera);
+            if (corner.z > 1 || Math.abs(corner.x) > 1 || Math.abs(corner.y) > 1) return false;
+          }
+    return true;
+  };
   let name: CameraName = "lesson";
   let home = true;
   const sizeNow = () => ({ w: canvas.clientWidth || 1, h: canvas.clientHeight || 1 });
@@ -1008,6 +1161,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   /** the part of the canvas a dialogue covers, at the right and at the foot (followFree reads it from the page) */
   let freeRight = 0;
   let freeBottom = 0;
+  /** the bands of the picture the page lays its own things over (followFree reads them from the page) */
+  let bands: Bands = NO_BANDS;
   const goHome = (ease = false) => {
     // the camera frames for the part of the canvas a dialogue leaves free (applyLens draws the picture through that part), not for the whole canvas: on a tall phone with the dialogue at
     // the foot the whole canvas is twice as narrow as the part that is seen, and the camera stood twice as far as it should
@@ -1016,7 +1171,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     const h = Math.max(1, ch - freeBottom);
     // the lesson and the house keep what is done clear of the panel of tools, which lies along the bottom of a wide page and down the right edge of a narrow one
     const narrow = typeof window.matchMedia === "function" && window.matchMedia(`(max-width: ${NARROW_PAGE}px)`).matches;
-    const pose = cameraFor(name, w / h, named, toolsReserve(name, w, h, narrow), side);
+    const pose = cameraFor(name, w / h, named, withBands(toolsReserve(name, w, h, narrow), bands, w, h), side, namedParts);
     controls.minDistance = pose.minDistance;
     controls.maxDistance = pose.maxDistance;
     home = true;
@@ -1034,7 +1189,9 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     goal = null;
     camera.position.set(...pose.position);
     controls.target.set(...pose.target);
+    easing = true;
     controls.update();
+    easing = false;
   };
   /** one step of the camera toward its home: it covers a share of what is left, and arrives when little is left */
   const easeCamera = (dt: number) => {
@@ -1048,10 +1205,27 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       goal = null;
       flying = false;
     }
+    easing = true;
     controls.update();
+    easing = false;
     dirty = true;
   };
+  /**
+   * the player has the camera only when a press of theirs moves it. the controls say "start" on every press of the canvas, a tap too: a tap that went on to the next step of an
+   * example took the camera from its home, and from then on it no longer followed what the picture holds (a new example, a way, columns grown), and a tap while it glided stopped
+   * it half way (the owner, 24.12.2026: "камера не всегда поворачивается вслед за изменением высоты столбцов"). so a press only marks a gesture, and the first change of the camera
+   * within it, not made by the easing to the home, gives the camera to the player
+   */
+  let gesture = false;
+  let easing = false;
   controls.addEventListener("start", () => {
+    gesture = true;
+  });
+  controls.addEventListener("end", () => {
+    gesture = false;
+  });
+  controls.addEventListener("change", () => {
+    if (!gesture || easing || !home) return;
     home = false;
     goal = null;
     flying = false;
@@ -1060,8 +1234,14 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   /* development only: the camera of this canvas as it is now, for the scripts that measure it (scripts/browser/build-camera.mjs); a built page has no such hook */
   if (import.meta.env.DEV) {
     // what the renderer holds now (geometries, textures, programs) and what the last drawing asked: the scripts that measure the cost of a scene read it (scripts/browser/outside-probe.mjs)
-    (canvas as HTMLCanvasElement & { __info?: unknown }).__info = () => ({ ...renderer.info.memory, programs: renderer.info.programs?.length ?? 0, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles });
+    (canvas as HTMLCanvasElement & { __info?: unknown }).__info = () => ({ ...renderer.info.memory, programs: renderer.info.programs?.length ?? 0, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, grass: grass.stats() });
     (canvas as HTMLCanvasElement & { __scene?: unknown }).__scene = () => stage?.scene ?? scene;
+    // the passage of cubes: its phase, its blocks and the time of its readings (scripts/browser/travel-look.mjs)
+    (canvas as HTMLCanvasElement & { __travel?: unknown }).__travel = () => travel?.stats() ?? null;
+    // the passage without its petals and motes, so the joint of two frames is measured alone
+    (canvas as HTMLCanvasElement & { __travelCalm?: unknown }).__travelCalm = (on: boolean) => {
+      travelCalm = on;
+    };
     (canvas as HTMLCanvasElement & { __camera?: unknown }).__camera = () => ({ position: vec3(camera.position), target: vec3(controls.target), named, home, flying, goal: goal ? { position: vec3(goal.position), target: vec3(goal.target) } : null, aspect: camera.aspect, fov: camera.fov, view: camera.view ? [camera.view.fullWidth, camera.view.fullHeight, camera.view.width, camera.view.height] : null, free: [freeRight, freeBottom], size: [sizeW, sizeH], ratio: renderer.getPixelRatio() });
   }
 
@@ -1089,14 +1269,136 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   const draw = () => {
     // the one drawing: the world's own scene, or the scene of the stage a guest gave, with its own camera
     const shown = stage ?? { scene, camera };
-    // through a lens (lens.ts) the world's own scene is drawn to the pass, which lays it on the screen; a stage, a low quality and a page that asked for no lens draw straight to the screen
-    const through = stage === null && lens !== null && lensAllowed(quality) ? (lensPass ??= createLensPass(renderer)) : null;
-    const lensed = through !== null && through.begin();
-    renderer.render(shown.scene, shown.camera);
-    meter.drawn(renderer.info.render.calls, renderer.info.render.triangles);
-    if (lensed && through !== null && lens !== null) through.end(camera, lens);
+    // a passage of cubes going on: the world is drawn under it or not, and the scene shown is drawn to the screen to be made into blocks (then covered, when the world is not to be seen)
+    const passage = travel !== null && travel.active() ? travel : null;
+    const capture = passage?.wantsCapture() ?? false;
+    const world = passage ? passage.wantsWorld() : true;
+    if (world || capture) {
+      // whatever the driver lays on the screen first is covered by the drawing that follows: it is never seen
+      if (stage) stage.beforeDraw?.(renderer);
+      else driver?.beforeDraw?.(renderer);
+      // the grass and the bushes lean in the wind of the world's own clock; the tiles of grass are chosen for the camera of this drawing (after the driver's map, which shows no grass)
+      WIND_TIME.value = clockTime;
+      if (stage === null) {
+        followGrass();
+        grass.update(camera, quality?.blades ?? 1);
+      }
+      // through a lens (lens.ts) the world's own scene is drawn to the pass, which lays it on the screen; a stage, a low quality and a page that asked for no lens draw straight to the screen
+      const through = stage === null && lens !== null && lensAllowed(quality) ? (lensPass ??= createLensPass(renderer)) : null;
+      const lensed = through !== null && through.begin();
+      // in a passage the fog closes in to the haze its blocks stand in (the far land goes into it whole), and opens again after
+      const unveil = passage?.veil(shown.scene) ?? null;
+      renderer.render(shown.scene, shown.camera);
+      unveil?.();
+      meter.drawn(renderer.info.render.calls, renderer.info.render.triangles);
+      if (lensed && through !== null && lens !== null) through.end(camera, lens);
+    }
+    // the blades of grass have no place of their own to be read by: the ground under them is read
+    const flat = stage === null ? [grass.object] : [];
+    if (passage) {
+      // nothing of the world was drawn in this frame: the screen is cleared, so no frame before shows through the whirl
+      if (!world && !capture) renderer.clear();
+      // a world with no walk (the view from above, looked at from afar; the page of a house) reads its blocks further than the walk's own reach
+      if (capture) passage.capture(shown.scene, shown.camera, flat, travelLink !== null ? 0 : Math.min(shown.camera.far, READ_FAR));
+      passage.calm(travelCalm);
+      passage.draw(world, night, shown.scene);
+    } else if (travel !== null && !travelWarm && compiling.size === 0) {
+      travelWarm = true;
+      travel.warm(shown.scene, shown.camera, flat);
+    }
     if (stage === null) sendAnchors();
+    // frames drawn since the shaders were made, whether the world was seen in them or the passage covered it
+    if (compiling.size === 0) drawnFrames++;
     dirty = false;
+  };
+
+  /** the passage alone over the whole canvas, while the world's own shaders are still made (a world that has just come, in a passage handed over to it) */
+  const drawPassageAlone = () => {
+    if (travel === null || !travel.active() || travel.wantsCapture()) return;
+    // nothing of the world is drawn under it: the screen and its depths are cleared first
+    renderer.clear();
+    travel.draw(false, night, stage?.scene ?? scene);
+  };
+
+  /**
+   * a passage of cubes between two worlds (travel/handoff.ts): the world shown takes a page's asking to read its place (the page goes on when the place is in blocks); the world that comes
+   * takes the blocks and plays the passage. the walk (a world with a link) takes what is handed to the walk, another world what was handed over before it was made
+   */
+  const followHandoff = () => {
+    if (!handPending()) return;
+    const visible = canvas.isConnected && canvas.clientWidth > 0 && canvas.clientHeight > 0;
+    if (!visible) return;
+    const busy = travel !== null && travel.busy();
+    const baton = busy ? null : takeBaton(travelLink !== null, born, travel?.token ?? NOBODY);
+    if (baton) {
+      travel ??= createTravelEngine(renderer);
+      travel.receive(baton, stage ? stage.camera : camera);
+      dirty = true;
+      return;
+    }
+    if (busy || compiling.size > 0 || drawnFrames === 0) return;
+    const asked = takeAsked(travelLink !== null);
+    if (!asked) return;
+    travel ??= createTravelEngine(renderer);
+    const went = travel.depart({ pace: asked.pace, still: asked.still, tint: asked.tint, seed: asked.seed, hero: () => null, captured: asked.then, done: () => asked.done?.(), event: asked.event, handOff: asked.to });
+    if (!went) asked.then();
+    dirty = true;
+  };
+
+  /** a passage handed over reads this world's place when it is ready: the walk says so through its link; another world once its shaders are made and it has drawn its place twice */
+  const followArrival = () => {
+    markPassage(self, travel !== null && travel.busy());
+    // a mesh bent by joints is counted point by point the first time it is drawn (some 15 to 20 ms for the dragon at once): while a passage goes, one of them a frame, before it is drawn
+    if (travel !== null && travel.busy() && boundOneBent(stage?.scene ?? scene)) return;
+    if (travel === null || !travel.awaiting()) {
+      settle.frames = 0;
+      settle.made = false;
+      return;
+    }
+    // development only: a check of the passage holds the arrival (a slow loading made by hand), and the whirl is to wait
+    if (typeof document !== "undefined" && document.documentElement.hasAttribute("data-travel-hold")) return;
+    const ready = travelLink !== null ? travelLink.isReady() : sceneSettled();
+    if (ready) travel.arrive();
+  };
+  const boundOneBent = (root: THREE.Object3D): boolean => {
+    let unbound: THREE.SkinnedMesh | null = null;
+    root.traverse((o) => {
+      if (unbound === null && (o as THREE.SkinnedMesh).isSkinnedMesh && (o as THREE.SkinnedMesh).boundingSphere === null) unbound = o as THREE.SkinnedMesh;
+    });
+    const bent = unbound as THREE.SkinnedMesh | null;
+    if (bent === null) return false;
+    bent.updateWorldMatrix(true, false);
+    bent.skeleton.update();
+    bent.computeBoundingSphere();
+    return true;
+  };
+
+  /**
+   * a world with no walk is whole when what it holds stands still: the same number of things in its scene for some frames running, its shaders made (the things that came late are made
+   * too: their shaders are asked for once the count stands, and waited for), and it has drawn at least twice
+   */
+  const settle = { count: -1, frames: 0, made: false };
+  const sceneSettled = (): boolean => {
+    const shownScene = stage?.scene ?? scene;
+    let count = 0;
+    shownScene.traverse(() => {
+      count++;
+    });
+    if (count !== settle.count) {
+      settle.count = count;
+      settle.frames = 0;
+      settle.made = false;
+      return false;
+    }
+    settle.frames++;
+    if (settle.frames < SETTLE_FRAMES || compiling.size > 0 || drawnFrames < ARRIVE_AFTER) return false;
+    if (!settle.made) {
+      settle.made = true;
+      if (renderer.extensions.has("KHR_parallel_shader_compile")) renderer.compile(shownScene, stage?.camera ?? camera).forEach((m) => compiling.add(m));
+      settle.frames = 0;
+      return false;
+    }
+    return true;
   };
   // the controls tell, when the camera moves, that the picture is to be drawn: the frame loop draws it, once, and not on every change
   controls.addEventListener("change", () => {
@@ -1288,19 +1590,30 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       applyLight(night);
     }
     // the guests and the stage are told the frame; while a stage is shown the world's own scene stands
-    const tick: Tick = { time: clockTime, dt, still, night };
+    const growing = fading.length > 0 || (current?.batches.some((b) => b.entries.some((e) => !e.done)) ?? false);
+    const tick: Tick = { time: clockTime, dt, still, night, growing };
     if (stage !== null) {
       // a room is shown: the world outside is not drawn, so its guests (the castle from outside, the wood, the dragon of the world) are not moved either; they are told the frame again when the world comes back
       guestsMoving = false;
       stageMoving = stage.advance(tick);
       return;
     }
-    guestsMoving = guestList.reduce((moving, g) => g.advance(tick) || moving, false);
+    let heldMoves = false;
+    guestsMoving = guestList.reduce((moving, g) => {
+      const moves = g.advance(tick);
+      if (moves && g.holds !== undefined) heldMoves = true;
+      return moves || moving;
+    }, false);
+    if (heldMoved && !heldMoves) heldSettled();
+    heldMoved = heldMoves;
     stageMoving = false;
+    // the blocks of water of the picture (the fountain of the square) shimmer with the river: the same pictures at the same time
+    kit.showWater(waterFrameAt(clockTime, still));
     if (!still) {
       placeClouds(clockTime);
       if (driver === null) easeCamera(dt);
     }
+    planNow();
     if (animalMode === "walk") placeAnimals(clockTime);
     placeCats(clockTime, still);
     rewards.forEach((r) => {
@@ -1336,10 +1649,10 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
 
   /** the frame as the loop itself has it: counted first, so a frame that draws nothing is counted too */
   const frame = (now: number) => {
-    const began = performance.now();
+    const began = workNow();
     const since = lastNow === null ? 0 : now - lastNow;
     turn(now);
-    meter.add(since, performance.now() - began);
+    meter.add(since, workNow() - began);
   };
 
   const loop = (now: number) => {
@@ -1348,9 +1661,42 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     frame(now);
   };
 
+  /** the mark of what the example of the sandbox showed when it was last drawn with less motion (`turn`) */
+  let stillMark = -1;
+  /** the picture was held by a page over the whole window on the last frame (`turn`) */
+  let wasHeld = false;
   const turn = (now: number) => {
     const dt = lastNow === null ? 0 : Math.min(FRAME_CAP, Math.max(0, (now - lastNow) / 1000));
     lastNow = now;
+    // a page over the whole window hides the picture (the atlas lies on its desk, ui-kit castle-atlas.tsx): nothing is moved or drawn till it goes, and the frame after it is drawn
+    // anew, so the picture is there before the page has gone
+    if (heldByPage()) {
+      wasHeld = true;
+      return;
+    }
+    if (wasHeld) {
+      wasHeld = false;
+      dirty = true;
+    }
+    // while the shaders are made ahead nothing moves and nothing is drawn: a drawing would make the rest of them at once. each frame asks which are made (a material let go of meanwhile
+    // has none and is no longer waited for)
+    followHandoff();
+    if (compiling.size > 0) {
+      compiling.forEach((m) => {
+        const program = (renderer.properties.get(m) as { currentProgram?: { isReady(): boolean } }).currentProgram;
+        if (!program || program.isReady()) compiling.delete(m);
+      });
+      if (compiling.size > 0) {
+        // a passage handed over turns on meanwhile, alone: the world is not drawn till its shaders are made
+        if (travel !== null && travel.active()) {
+          travel.advance(dt);
+          drawPassageAlone();
+        }
+        return;
+      }
+      dirty = true;
+    }
+    followArrival();
     followQuality();
     followFree();
     lookUnderMouse();
@@ -1359,8 +1705,39 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     // the night that is given from outside has moved (the time of day was changed under a pause): the picture that stands is drawn again with the new light
     const given = nightGiven();
     if (given !== null && given.toFixed(3) !== lightKey) dirty = true;
-    // a picture that stands and has not changed is not drawn again
-    if (stillNow && !dirty) return;
+    // with less motion the example of the sandbox (the guest that holds its things in the picture) changes its step while nothing else moves and nothing asks for a drawing: it is
+    // told the frame, and the picture is drawn once when what it shows changed (72 : 3 stood on its first step to the end, 23.12.2026): its clock stands, so it says it moves on every
+    // frame, and the mark of its parts (their ids, how many, their places) says when to draw. the other guests stand as before
+    if (stillNow && !dirty && stage === null) {
+      const tick: Tick = { time: clockTime, dt, still: true, night, growing: false };
+      let mark = 0;
+      for (const g of guestList) {
+        if (g.holds === undefined) continue;
+        g.advance(tick);
+        g.object.traverse((o) => {
+          mark += o.id + o.children.length + (o.visible ? 1 : 0) + o.position.x * 1.1 + o.position.z * 1.9;
+          // the places and sizes of its instances, not the version of their list: the list is written again on every frame while the clock stands
+          if (o instanceof THREE.InstancedMesh) {
+            const a = o.instanceMatrix.array;
+            mark += o.count;
+            for (let i = 0; i < o.count * 16; i += 16) mark += a[i] * 0.7 + a[i + 5] * 0.9 + a[i + 12] * 1.3 + a[i + 13] * 1.7 + a[i + 14] * 2.1;
+          }
+        });
+      }
+      if (mark !== stillMark) {
+        stillMark = mark;
+        dirty = true;
+        heldSettled();
+      }
+    }
+    // a passage of cubes moves by its own clock and is drawn every frame, under a pause too (it is not left half way)
+    if (travel !== null && travel.active()) {
+      travel.advance(dt);
+      dirty = true;
+    }
+    // a picture that stands and has not changed is not drawn again. a stage is told every frame all the same: the walk in a room is led from it (the child's keys, a door gone into), and
+    // with less motion nothing else would ask for its frame, so the hero stood frozen in every room (24.12.2026); a frame of it in which nothing moved is not drawn (below)
+    if (stillNow && !dirty && stage === null) return;
     controls.enableDamping = !stillNow;
     if (!stillNow && driver === null) controls.update();
     const boost = thinBoost(pixelsPerBlock(camera.position.distanceTo(controls.target), sizeH || 1));
@@ -1373,7 +1750,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     }
     advance(dt);
     // with a stage, a frame in which nothing moved and nothing was asked for is not drawn, though the story is in motion
-    if (stage !== null && !dirty && !stageMoving && !guestsMoving) return;
+    if (stage !== null && !dirty && !stageMoving && !guestsMoving && !(travel !== null && travel.active())) return;
     draw();
   };
 
@@ -1393,10 +1770,17 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     const style = getComputedStyle(canvas);
     const right = Math.round(parseFloat(style.scrollMarginRight) || 0);
     const bottom = Math.round(parseFloat(style.scrollMarginBottom) || 0);
-    if (right === freeRight && bottom === freeBottom) return;
-    freeRight = right;
-    freeBottom = bottom;
-    applyLens();
+    // the bands the page lays its own things over, which the camera keeps what it holds clear of (cameras.ts, `Bands`): custom properties of the canvas, in pixels
+    const band = (side: keyof Bands) => Math.round(parseFloat(style.getPropertyValue(`--world-keep-${side}`)) || 0);
+    const next: Bands = { left: band("left"), right: band("right"), top: band("top"), bottom: band("bottom") };
+    const bandsMoved = next.left !== bands.left || next.right !== bands.right || next.top !== bands.top || next.bottom !== bands.bottom;
+    if (right === freeRight && bottom === freeBottom && !bandsMoved) return;
+    bands = next;
+    if (right !== freeRight || bottom !== freeBottom) {
+      freeRight = right;
+      freeBottom = bottom;
+      applyLens();
+    }
     if (home) goHome();
     dirty = true;
   };
@@ -1412,8 +1796,9 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     applyLens();
     stage?.resize(w, h);
     if (home) goHome();
-    // drawn in the same tick, so the cleared canvas is never seen
-    draw();
+    // drawn in the same tick, so the cleared canvas is never seen; while shaders are made ahead it is drawn when they are
+    if (compiling.size > 0) dirty = true;
+    else draw();
   };
 
   /** the driver's frame, once a frame whatever the picture does: its camera is put in the camera of the world, and the picture is drawn again when it moved */
@@ -1516,6 +1901,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       dress(yard);
       placeClouds(clockTime);
     }
+    holdNamed(!stillNow);
     dirty = true;
   };
 
@@ -1590,10 +1976,28 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       }
       dirty = true;
     },
+    setTravel(next) {
+      if (next === travelLink) return;
+      travelLink?.bind(null);
+      travelLink = next;
+      if (next === null) return;
+      travel ??= createTravelEngine(renderer);
+      next.bind(travel);
+    },
+    prepare() {
+      // a browser that cannot make shaders beside the page makes them at the first drawing, as before
+      if (!renderer.extensions.has("KHR_parallel_shader_compile")) return;
+      // the shaders are made for where the drawing goes: through a lens it goes to the lens's picture first, which keeps colours as the scene counts them
+      const through = stage === null && lens !== null && lensAllowed(quality) ? (lensPass ??= createLensPass(renderer)) : null;
+      const lensed = through !== null && through.begin();
+      renderer.compile(stage?.scene ?? scene, stage?.camera ?? camera).forEach((m) => compiling.add(m));
+      if (lensed) renderer.setRenderTarget(null);
+    },
     resize: resizeTo,
     dispose() {
       if (disposed) return;
       disposed = true;
+      markPassage(self, false);
       cancelAnimationFrame(frameId);
       if (frameMeter() === meter) setFrameMeter(null);
       stage?.detach();
@@ -1618,6 +2022,10 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       disposables.forEach((d) => d.dispose());
       lensPass?.dispose();
       lensPass = null;
+      travelLink?.bind(null);
+      travelLink = null;
+      travel?.dispose();
+      travel = null;
       renderer.dispose();
     },
   };

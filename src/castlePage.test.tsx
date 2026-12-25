@@ -9,7 +9,6 @@ import { counterOf } from "@/castle/plan/counter";
 import { PLAN } from "@/castle/plan/plan";
 import { seriesOf, startOf } from "@/castle/plan/series";
 import { doorInto } from "@/castle/state/rules";
-import { MAP_PLACES } from "@/castle/state/map";
 import { ROOM_STAGE } from "@/castle/ids";
 import { CASTLE_NAME, storeCastle, storedCastle } from "@/lib/castle";
 import { GAME_NAME } from "@/lib/castleGame";
@@ -21,10 +20,15 @@ import type { WorldProps } from "@/world/World";
 // the world is drawn by WebGL, which a test has not got: what the page hands to it is kept, so a test presses the picture where the camera shows the castle
 const world = vi.hoisted(() => ({ props: null as WorldProps | null }));
 vi.mock("@/world/World", async () => {
-  const { createElement } = await import("react");
+  const { createElement, useEffect } = await import("react");
   return {
     World: (props: WorldProps) => {
       world.props = props;
+      // the world draws a frame with the guests it was given, and tells each of them the frame: the walk that begins outside is ready only then (WalkView, `drawn`)
+      const guests = props.guests;
+      useEffect(() => {
+        for (const g of guests ?? []) g.advance({ time: 0, dt: 0, still: true, night: 0, growing: false });
+      }, [guests]);
       return createElement("canvas", { role: "img", "aria-label": props.label });
     },
   };
@@ -213,13 +217,21 @@ describe("The place in the series, kept in the address of the view in developmen
   });
 });
 
-describe("The small map on the page of the castle", () => {
-  const picture = () => document.querySelector('[role="img"]')?.getAttribute("aria-label") ?? "";
-  const toggle = () => document.querySelector('[data-slot="castle-map"] [data-part="toggle"]') as HTMLElement;
-  const room = (id: string) => document.querySelector(`[data-slot="castle-map"] li[data-room="${id}"] button`) as HTMLElement | null;
+describe("The atlas on the page of the castle", () => {
+  // the picture of the world (a shut room of the atlas is an image too, and is not it)
+  const picture = () => document.querySelector('[role="img"]:not([data-room])')?.getAttribute("aria-label") ?? "";
+  const toggle = () => document.querySelector('[data-slot="castle-atlas"] [data-part="toggle"]') as HTMLElement;
+  const room = (id: string) => document.querySelector(`[data-slot="castle-atlas"] [data-room="${id}"][role="button"]`) as HTMLElement | null;
+  const atlas = () => document.querySelector('[data-slot="castle-atlas"] [data-part="atlas"]');
+  // the atlas opens on the whole map: a press on the castle turns to its pages
+  const toCastle = async () => {
+    await act(async () => {
+      fireEvent.click(document.querySelector('[data-slot="castle-atlas"] [data-tab="castle"]') as HTMLElement);
+    });
+  };
   // the picture is loaded on demand: it is there when the world's canvas is
   const settle = async () => {
-    await vi.waitFor(() => expect(document.querySelector('[role="img"]')).not.toBeNull(), { timeout: 4000 });
+    await vi.waitFor(() => expect(document.querySelector('[role="img"]:not([data-room])')).not.toBeNull(), { timeout: 4000 });
   };
 
   it("takes the camera to a room that is chosen in the fly-round, and a press of next takes it back to the item", async () => {
@@ -228,14 +240,14 @@ describe("The small map on the page of the castle", () => {
     await act(async () => {
       fireEvent.click(toggle());
     });
+    await toCastle();
     const before = picture();
     expect(room("kitchen")).toBeNull();
     const button = room("throne") as HTMLElement;
     expect(button).not.toBeNull();
-    // a button is pressed by Enter in a browser as a click: a key that is not stopped on its way is the whole of what a test can ask
-    expect(fireEvent.keyDown(button, { key: "Enter" })).toBe(true);
+    // a room of the atlas is a drawn shape, not a button of the page: Enter on it is taken by the atlas itself (CastleAtlas.test.tsx)
     await act(async () => {
-      fireEvent.click(button);
+      fireEvent.keyDown(button, { key: "Enter" });
     });
     // the picture is named for the room, and still says where the series stands
     expect(picture()).not.toBe(before);
@@ -244,7 +256,7 @@ describe("The small map on the page of the castle", () => {
     expect(picture()).toBe((document.querySelector('[data-part="counter"]') as HTMLElement).textContent);
   });
 
-  it("brings the child to the door of a room inside when the room is chosen in the walk, on the map of the menu, when the menu is opened in a room of the castle", async () => {
+  it("brings the child to the door of a room inside when the room is chosen in the walk, on the atlas of the menu, when the menu is opened in a room of the castle", async () => {
     // the child left the walk in the bedroom of a castle of fourteen steps: the walk is continued there
     storeCastle(startOf(items, 14));
     useStore.getState().setProgress(GAME_NAME, { version: 1, hero: { place: "bedroom", by: doorInto("bedroom"), x: 0, z: 0, floor: 0, yaw: 0, pitch: 0 }, settings: {} });
@@ -262,9 +274,14 @@ describe("The small map on the page of the castle", () => {
     await inState("pause.menu");
     await pressItem("pause.map");
     await inState("pause.map");
-    // in the castle the map is the plan of its rooms, in the sheet beside the menu, and not the map of the world
-    expect(document.querySelector('[data-game="pause.page"] [data-page="map"] [data-slot="castle-map"]')).not.toBeNull();
-    expect(document.querySelector('[data-game="map.world"]')).toBeNull();
+    // in the castle the map is the same atlas as outside, over the whole window, open on the whole map; turned to the castle, on both of its pages, the child's room is marked
+    expect(atlas()).not.toBeNull();
+    expect(document.querySelector('[data-game="pause.page"]')).toBeNull();
+    expect(document.querySelectorAll('[data-slot="castle-map"], [data-game="map.world"]')).toHaveLength(0);
+    expect([...document.querySelectorAll('[data-slot="castle-atlas"] [data-part="page"]')].map((p) => p.getAttribute("data-page"))).toEqual(["world"]);
+    await toCastle();
+    expect([...document.querySelectorAll('[data-slot="castle-atlas"] [data-part="page"]')].map((p) => p.getAttribute("data-page"))).toEqual(["village", "castle"]);
+    expect(document.querySelector('[data-slot="castle-atlas"] [data-room="bedroom"]')?.getAttribute("data-here")).toBe("true");
     expect(room("throne")).not.toBeNull();
     expect(room("kitchen")).toBeNull();
     // the choice goes through `onGo` in the walk too: the walk stays and begins again at the room's door (what the walk does with where it begins is the walk's own test)
@@ -276,7 +293,7 @@ describe("The small map on the page of the castle", () => {
     expect(document.querySelector('[data-game="pause"]')).toBeNull();
   });
 
-  it("shows the map of the world, and not the plan of the rooms, when the menu is opened outside the castle: the places of the world, the one the child is in, and a press on a place takes the child there", async () => {
+  it("opens the same atlas outside the castle by every way in, and a press on the castle's bridge or the village's road sets the child down there", async () => {
     const router = createAppRouter({ history: createMemoryHistory({ initialEntries: ["/castle"] }) });
     await act(async () => {
       render(<RouterProvider router={router} />);
@@ -285,42 +302,46 @@ describe("The small map on the page of the castle", () => {
     await startNewGame();
     await inState("walk");
     await settle();
-    const place = (id: string) => document.querySelector(`[data-game="map.world"] [data-place="${id}"]`) as HTMLElement | null;
-    // by the item of the menu, by the button in the corner and by the key of the map alike
-    for (const way of ["menu", "button", "key"] as const) {
+    const hot = (id: string) => document.querySelector(`[data-slot="castle-atlas"] [data-hot="${id}"]`) as HTMLElement | null;
+    // by the item of the menu, by the button in the corner, by the key of the map and by a press on the small map alike: every way in opens the one atlas, and no other map
+    for (const way of ["menu", "button", "key", "small map"] as const) {
       if (way === "menu") {
         await pressKey("Escape");
         await pressItem("pause.map");
       } else if (way === "button") await pressItem("hud.map");
-      else await pressKey("KeyM");
+      else if (way === "key") await pressKey("KeyM");
+      else {
+        await vi.waitFor(() => expect(document.querySelector('[data-slot="mini-map"][data-part="map"]')).not.toBeNull(), { timeout: 4000 });
+        await act(async () => {
+          fireEvent.click(document.querySelector('[data-slot="mini-map"][data-part="map"]') as HTMLElement);
+        });
+      }
       await inState("pause.map");
-      expect(document.querySelector('[data-slot="castle-map"]'), way).toBeNull();
-      expect(document.querySelector('[data-game="pause.page"]'), way).toBeNull();
-      // only the two places the hero can be taken to: the village (its houses and its plots of sand are one village) and the castle; no river, no meadow, no press anywhere on the sheet
-      expect([...document.querySelectorAll('[data-game="map.world"] [data-place]')].map((el) => el.getAttribute("data-place")), way).toEqual(["village", "castle"]);
-      // (the label of the place the child is in begins with the mark "you are here")
-      expect([place("village"), place("castle")].map((el) => el?.textContent?.replace("Ты здесь", "")), way).toEqual(["Деревня", "Замок"]);
-      expect(document.querySelector('[data-game="map.world"] [data-part="world-anywhere"], [data-game="map.world"] [data-part="world-rooms"]'), way).toBeNull();
-      // the sheet is the world from above: the castle, the water, the bridge, the sites of the houses, the houses of the villagers, the sand, the roads and the wood
-      for (const kind of ["court", "water", "bridge", "site", "house", "sand", "path", "wood"]) expect(document.querySelector(`[data-game="map.world"] [data-part="world-ground"] [data-kind="${kind}"]`), `${way}: ${kind}`).not.toBeNull();
-      // the walk begins in the village: that is the place marked as the child's
-      expect([...document.querySelectorAll('[data-game="map.world"] [data-here]')].map((el) => el.getAttribute("data-place")), way).toEqual(["village"]);
-      // the way back to the game is on the map itself
-      await pressItem("map.return");
+      expect(document.querySelectorAll('[data-slot="castle-atlas"] [data-part="atlas"]'), way).toHaveLength(1);
+      expect(document.querySelectorAll('[data-slot="castle-map"], [data-game="map.world"], [data-game="pause.page"]'), way).toHaveLength(0);
+      // the book opens on the whole map; the square and the sandbox are places the hero can be taken to on it
+      expect([...document.querySelectorAll('[data-slot="castle-atlas"] [data-part="page"]')].map((p) => p.getAttribute("data-page")), way).toEqual(["world"]);
+      expect([hot("to-square"), hot("to-sandbox")].every((el) => el !== null), way).toBe(true);
+      // the walk begins in the village: no room of the castle is the child's
+      expect(document.querySelector('[data-slot="castle-atlas"] [data-room][data-here="true"]'), way).toBeNull();
+      // the way back to the game is on the atlas itself
+      await act(async () => {
+        fireEvent.click(document.querySelector('[data-slot="castle-atlas"] [data-part="close"]') as HTMLElement);
+      });
       await inState("walk");
     }
     await pressKey("KeyM");
     await inState("pause.map");
     await act(async () => {
-      fireEvent.click(place("castle") as HTMLElement);
+      fireEvent.click(hot("to-square") as HTMLElement);
     });
     // the walk is brought again at the place that was pressed
     await inState("walk");
     await settle();
-    expect(document.querySelector('[data-game="map.world"]')).toBeNull();
+    expect(atlas()).toBeNull();
   });
 
-  it("unfolds from the map of the world the plan of the castle: an open room takes the child into it, a built room with a shut door and a room not built say which they are", async () => {
+  it("shows the castle on the atlas opened outside it: an open room takes the child into it, a built room with a shut door says so and takes no press, a room not built is not drawn", async () => {
     // the whole castle with every seal still on and the tower of music not built: the throne room is open, the kitchen is built but its door is sealed, the music room is not built
     const whole = startOf(items, items.length);
     storeCastle({ ...whole, built: whole.built.filter((stage) => stage !== ROOM_STAGE.music), unsealed: [] });
@@ -333,49 +354,31 @@ describe("The small map on the page of the castle", () => {
     await pressItem("start.continue");
     await inState("walk");
     await settle();
-    const roomOf = (id: string) => document.querySelector(`[data-game="map.world"] [data-part="castle-plan-room"][data-room="${id}"]`) as HTMLButtonElement | null;
-    const unfold = () => document.querySelector('[data-game="map.world"] [data-part="world-unfold"]') as HTMLButtonElement | null;
+    const roomOf = (id: string) => document.querySelector(`[data-slot="castle-atlas"] [data-room="${id}"]`) as HTMLElement | null;
     await pressKey("KeyM");
     await inState("pause.map");
-    // the plan is folded at first: the button names it, and no room is on the screen
-    expect(unfold()?.textContent).toBe("Карта замка");
-    expect(unfold()?.getAttribute("aria-expanded")).toBe("false");
-    expect(roomOf("throne")).toBeNull();
-    await act(async () => {
-      fireEvent.click(unfold() as HTMLElement);
-    });
-    // unfolded: every room of the plan, and the button now folds it back to the map of the world
-    expect(unfold()?.textContent).toBe("Карта мира");
-    expect(unfold()?.getAttribute("aria-expanded")).toBe("true");
-    expect([...document.querySelectorAll('[data-game="map.world"] [data-part="castle-plan-room"]')].map((el) => el.getAttribute("data-room"))).toEqual(MAP_PLACES.map((place) => place.room));
-    expect([roomOf("throne")?.dataset.state, roomOf("throne")?.disabled]).toEqual(["open", false]);
-    expect([roomOf("kitchen")?.dataset.state, roomOf("kitchen")?.disabled]).toEqual(["shut", true]);
-    expect(roomOf("kitchen")?.querySelector("small")?.textContent).toBe("дверь пока закрыта");
-    expect(roomOf("throne")?.querySelector("small")).toBeNull();
-    expect([roomOf("music")?.dataset.state, roomOf("music")?.disabled]).toEqual(["unbuilt", true]);
-    expect(roomOf("music")?.querySelector("small")?.textContent).toBe("ещё не построена");
-    // folded back and unfolded again
-    await act(async () => {
-      fireEvent.click(unfold() as HTMLElement);
-    });
-    expect(roomOf("throne")).toBeNull();
-    await act(async () => {
-      fireEvent.click(unfold() as HTMLElement);
-    });
+    await toCastle();
+    // the rooms that stand are on the page of the castle; the music room is not built and is not drawn
+    expect(roomOf("music")).toBeNull();
+    expect([roomOf("throne")?.dataset.state, roomOf("throne")?.getAttribute("role")]).toEqual(["open", "button"]);
+    expect([roomOf("kitchen")?.dataset.state, roomOf("kitchen")?.getAttribute("role")]).toEqual(["locked", "img"]);
+    expect(roomOf("kitchen")?.textContent).toContain("Закрыто");
+    // a press on a shut room does nothing: the atlas stays
     await act(async () => {
       fireEvent.click(roomOf("kitchen") as HTMLElement);
     });
-    expect(document.querySelector('[data-game="map.world"]')).not.toBeNull();
+    expect(atlas()).not.toBeNull();
     await act(async () => {
       fireEvent.click(roomOf("throne") as HTMLElement);
     });
     await inState("walk");
     await settle();
-    // the child is in the room now: the map of the menu is the plan of the castle, with the throne room as the child's
+    // the child is in the room now: the same atlas, with the throne room as the child's
     await pressKey("KeyM");
     await inState("pause.map");
-    await vi.waitFor(() => expect(document.querySelector('[data-game="map.world"]')).toBeNull(), { timeout: 8000 });
-    expect(document.querySelector('[data-slot="castle-map"]')).not.toBeNull();
+    await toCastle();
+    await vi.waitFor(() => expect(roomOf("throne")?.getAttribute("data-here")).toBe("true"), { timeout: 8000 });
+    expect(document.querySelectorAll('[data-slot="castle-map"], [data-game="map.world"]')).toHaveLength(0);
   });
 });
 
@@ -556,7 +559,8 @@ describe("The game on the page of the castle", () => {
       if (s.needs === "fullscreen" || s.devices === "phone") continue;
       for (const id of s.kind === "choice" ? s.options.map((o) => `${s.id}.${o}`) : [s.id]) expect(document.querySelector(`[data-setting="${id}"]`) !== null, id).toBe(s.enabled);
     }
-    expect(document.querySelector('[data-setting="music"]'), "music").toBeNull();
+    // the music has its slider since the engine plays music (.local/sound/brief-engine.md)
+    expect(document.querySelector('[data-setting="music"]'), "music").not.toBeNull();
     await act(async () => {
       fireEvent.change(slider(), { target: { value: "1.6" } });
     });

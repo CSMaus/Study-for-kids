@@ -38,9 +38,12 @@ export async function openTab(width = 1200, height = 800, { mobile = false, redu
   let id = 0;
   const waiting = new Map();
   const lines = [];
+  const hook = {};
   ws.addEventListener("message", (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); return; }
+    // a script may listen to the events of the tab itself (a trace)
+    if (m.method) hook.onEvent?.(m);
     if (m.method === "Runtime.consoleAPICalled" && ["error", "warning", "assert"].includes(m.params.type)) lines.push(`${m.params.type}: ${m.params.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 240)}`);
     if (m.method === "Runtime.exceptionThrown") lines.push(`exception: ${(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text).slice(0, 240)}`);
   });
@@ -61,7 +64,7 @@ export async function openTab(width = 1200, height = 800, { mobile = false, redu
   if (reduced) await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
   await send("Page.addScriptToEvaluateOnNewDocument", { source: HOOK });
   const tab = {
-    send, evaluate, lines,
+    send, evaluate, lines, hook,
     /** goes to the address and waits `wait` ms */
     async goto(path, wait = 5000) { await send("Page.navigate", { url: path.startsWith("http") || path.startsWith("file") ? path : `${SITE}${path}` }); await pause(wait); },
     async shoot(file) {

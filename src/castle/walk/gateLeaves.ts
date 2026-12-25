@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import type { Guest, Tick } from "@/world/guest";
+import { faceMaterial } from "@/world/faces";
 import { faceTextures } from "@/world/materials";
-import { textureOf } from "@/world/view";
+import { Holding } from "@/world/shared";
 import { GATE_OPEN, type Gate } from "./gates";
 
 /**
@@ -11,6 +12,8 @@ import { GATE_OPEN, type Gate } from "./gates";
 
 /** how fast a leaf turns: a quarter turn in a quarter of a second */
 const GATE_TURN = Math.PI * 2;
+/** the leaves were always drawn with the plainest smoothing of their pictures */
+const LEAF_ANISOTROPY = 1;
 
 export type GatesGuest = Guest & { set(id: string, open: boolean): void };
 
@@ -18,9 +21,10 @@ export function gatesGuest(gates: readonly Gate[]): GatesGuest {
   const group = new THREE.Group();
   group.name = "village-doors";
   const sides = faceTextures("doorLeaf");
-  const textures = [textureOf(sides.side), textureOf(sides.top)];
-  const face = new THREE.MeshLambertMaterial({ map: textures[0] });
-  const edge = new THREE.MeshLambertMaterial({ map: textures[1] });
+  // the faces of a leaf are the world's own, from the one shelf of the page (world/faces.ts)
+  const holding = new Holding();
+  const face = faceMaterial(holding, sides.side, LEAF_ANISOTROPY);
+  const edge = faceMaterial(holding, sides.top, LEAF_ANISOTROPY);
   // the faces of a box: +x, -x, +y, -y, +z, -z; the two broad faces show the leaf, the edges its top
   const materials = [edge, edge, edge, edge, face, face];
   const geometries: THREE.BufferGeometry[] = [];
@@ -59,9 +63,7 @@ export function gatesGuest(gates: readonly Gate[]): GatesGuest {
     },
     dispose() {
       for (const geometry of geometries) geometry.dispose();
-      face.dispose();
-      edge.dispose();
-      for (const texture of textures) texture.dispose();
+      holding.release();
     },
   };
 }

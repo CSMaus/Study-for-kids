@@ -10,7 +10,7 @@ export type Quality = {
   clouds: number;
   /** the share of the wild flowers of the lawn that are drawn, 0 to 1 */
   wildflowers: number;
-  /** the share of the blades of grass before the castle's bridge that are drawn, 0 to 1 */
+  /** the share of the blades of grass on the lawns of the village and round the castle that are drawn (world/grass.ts), 0 to 1: at 0 there is no grass that stands, only the grass of the ground */
   blades: number;
 };
 

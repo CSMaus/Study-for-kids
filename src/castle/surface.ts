@@ -13,7 +13,8 @@ import table from "./surfaces.json";
  * the world outside is grass. the rules are pure: a list of patches made once for a place, and a question of a point of it. the walk is not asked and not changed.
  */
 
-export type Surface = "stone" | "carpet" | "wood" | "grass";
+/** `path`: the tiles of the roads, the square and the yards of the village (src/lib/castleSurface.ts says where they are), a step of its own (the owner's word of 22.12.2026) */
+export type Surface = "stone" | "carpet" | "wood" | "grass" | "path";
 
 /** a piece of ground or floor seen from above: its rectangle, the height of its top, and what it is */
 export type Patch = { x0: number; x1: number; z0: number; z1: number; top: number; surface: Surface };

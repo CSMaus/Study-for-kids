@@ -89,7 +89,7 @@ export function buildLesson(spec: LessonSpec, seed: number, from?: Source): Less
     picks.push(place);
     ids.push(pool && place >= 0 ? listId(pool, place) : task.key);
     for (const build of kind.steps[entry.level] ?? []) {
-      const made = build(task);
+      const made = build(task, chosen.slice(0, taskIndex));
       const answer = task.numbers[made.asks];
       if (answer === undefined) throw new LessonError(`${spec.id}: a step of ${entry.kind} asks for ${made.asks}, which the task does not have`);
       const wrong = made.entry ? entryProblem(made.entry, answer) : null;
@@ -108,14 +108,42 @@ export function buildLesson(spec: LessonSpec, seed: number, from?: Source): Less
   return { id: spec.id, form: spec.form, seed, tasks, steps, picks, ids, soft: softCount(tasks) };
 }
 
-/** the examples a list of names stands for, in the order of the tasks */
+/**
+ * the examples a list of names stands for, in the order of the tasks; a list whose examples do not fit one another as the topic asks (`KindSpec.fits`) is no list of the
+ * lesson. read loosely: a list a slip has changed (`swapExample`) may keep apart less than a lesson chosen afresh, and it must still read back after a reload
+ */
 function listed(spec: LessonSpec, names: readonly string[]): Task[] {
-  return spec.plan.map((entry, taskIndex) => {
-    const pool = spec.kinds[entry.kind].generator.list?.();
+  const tasks: Task[] = [];
+  spec.plan.forEach((entry, taskIndex) => {
+    const kind = spec.kinds[entry.kind];
+    const pool = kind.generator.list?.();
     const place = pool ? pool.findIndex((_, i) => listId(pool, i) === names[taskIndex]) : -1;
     if (!pool || place < 0) throw new LessonError(`${spec.id}: the example ${names[taskIndex]} is not one of the kind ${entry.kind}`);
-    return pool[place];
+    if (kind.fits && !kind.fits(pool[place], tasks, [], true)) throw new LessonError(`${spec.id}: the example ${names[taskIndex]} does not fit the examples before it`);
+    tasks.push(pool[place]);
   });
+  return tasks;
+}
+
+/** how many choices a search for a lesson may try before it gives up: a topic whose examples fit one another (`fits`) leaves a way out at every place but for a rare clash */
+const SEARCH_MOST = 20000;
+
+/**
+ * the first list of examples, place after place from `from`, that the options of each place allow: at each place its options are tried in their order, and a place
+ * with none left sends the search back to the place before it. null when there is none
+ */
+export function searchTasks(given: readonly Task[], places: number, optionsAt: (place: number, given: readonly Task[]) => readonly Task[]): Task[] | null {
+  let tried = 0;
+  const go = (chosen: Task[]): Task[] | null => {
+    if (chosen.length === places) return chosen;
+    for (const task of optionsAt(chosen.length, chosen)) {
+      if (++tried > SEARCH_MOST) return null;
+      const done = go([...chosen, task]);
+      if (done) return done;
+    }
+    return null;
+  };
+  return go([...given]);
 }
 
 /**
@@ -135,32 +163,67 @@ const NEAR = 3;
  * search backs out of a place that has none left. when there is no such lesson, the examples that share a number
  * are taken only where nothing else is left.
  */
+/**
+ * how many draws a lesson whose places depend on one another (a kind with `fits`: the pieces of a chain of a house) is chosen from, with an account: the forced places at the end of
+ * a chain take no heed of the account, so the draw whose examples weigh the most together is kept (the first, with no account); the stream of the draws after the first
+ */
+const CHAIN_TRIES = 24;
+const TRY_STREAM = 0x7e57;
+
 function pickTasks(spec: LessonSpec, seed: number, account: Account | null): Task[] {
+  const chained = Object.values(spec.kinds).some((kind) => kind.fits);
+  if (!chained || !account) return pickOnce(spec, seed, account, 0);
+  // the weights multiplied (their logarithms added): a draw that forces one example seen many times weighs little, however fresh the others are
+  const weight = (tasks: readonly Task[]): number => tasks.reduce((sum, task) => sum + (task.fact ? Math.log(weightOf(account, task.fact)) : 0), 0);
+  // no draw can weigh more than the heaviest example of each place together: a draw that weighs that much is kept at once, as the later ones could only tie with it
+  const most = spec.plan.reduce((sum, entry) => {
+    const pool = spec.kinds[entry.kind].generator.list?.() ?? [];
+    const facts = pool.flatMap((task) => (task.fact ? [Math.log(weightOf(account, task.fact))] : []));
+    return sum + (facts.length > 0 ? Math.max(...facts) : 0);
+  }, 0);
+  let best: Task[] | null = null;
+  let bestWeight = -Infinity;
+  for (let attempt = 0; attempt < CHAIN_TRIES && bestWeight < most; attempt++) {
+    const tasks = pickOnce(spec, seed, account, attempt);
+    const w = weight(tasks);
+    if (w > bestWeight) {
+      best = tasks;
+      bestWeight = w;
+    }
+  }
+  return best ?? pickOnce(spec, seed, account, 0);
+}
+
+function pickOnce(spec: LessonSpec, seed: number, account: Account | null, attempt: number): Task[] {
   const weight = (fact: Fact) => (account ? weightOf(account, fact) : 1);
   const pools = spec.plan.map((entry) => spec.kinds[entry.kind].generator.list?.());
   const draws = pools.map((pool, i) => {
     if (!pool?.some((task) => task.fact)) return null;
-    const rng = makeRng(mixSeed(seed, i));
+    const rng = makeRng(attempt === 0 ? mixSeed(seed, i) : mixSeed(mixSeed(seed, TRY_STREAM + attempt), i));
     return pool.map(() => rng.next());
   });
   const optionsAt = (place: number, given: readonly Task[]): Candidate[] => {
     const pool = pools[place];
     const uniforms = draws[place];
-    if (pool && uniforms) return candidates(pool, given, uniforms, weight);
-    const entry = spec.plan[place];
+    const kind = spec.kinds[spec.plan[place].kind];
+    const allowed = (task: Task): boolean => !kind.spare?.(task) && (!kind.fits || kind.fits(task, given, []));
+    if (pool && uniforms) return candidates(pool, given, uniforms, weight).filter((option) => allowed(option.task));
     try {
-      return [{ task: spec.kinds[entry.kind].generator.make(makeRng(mixSeed(seed, place)), given), clash: false }];
+      const task = kind.generator.make(makeRng(mixSeed(seed, place)), given);
+      return allowed(task) ? [{ task, clash: false }] : [];
     } catch (error) {
       if (error instanceof ExhaustedError) return [];
       throw error;
     }
   };
 
-  const tasks: Task[] = [];
-  for (let place = 0; place < spec.plan.length; place++) {
-    const options = optionsAt(place, tasks);
-    if (!options.length) throw new ExhaustedError(spec.plan[place].kind);
-    tasks.push((options.slice(0, NEAR).find((option) => !option.clash) ?? options[0]).task);
-  }
+  // the choice of a place is the first example among the few nearest in weight that shares no first or second number with one given, and the others in order after it, for
+  // the rare place that leaves the next ones nothing that fits
+  const tasks = searchTasks([], spec.plan.length, (place, given) => {
+    const options = optionsAt(place, given);
+    const first = options.slice(0, NEAR).find((option) => !option.clash) ?? options[0];
+    return first ? [first.task, ...options.filter((option) => option !== first).map((option) => option.task)] : [];
+  });
+  if (!tasks) throw new ExhaustedError(spec.plan[spec.plan.length - 1].kind);
   return tasks;
 }

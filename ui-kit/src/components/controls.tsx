@@ -48,6 +48,29 @@ export function Choices<T extends string>({
   );
 }
 
+/** several of several, named: each pressed or not on its own; the group may have none pressed. */
+export function Ticks<T extends string>({
+  options,
+  value,
+  onToggle,
+  className,
+}: {
+  options: { id: T; label: string }[];
+  value: readonly T[];
+  onToggle: (id: T) => void;
+  className?: string;
+}) {
+  return (
+    <Group className={className}>
+      {options.map((o) => (
+        <Item key={o.id} on={value.includes(o.id)} onClick={() => onToggle(o.id)}>
+          {o.label}
+        </Item>
+      ))}
+    </Group>
+  );
+}
+
 /** a small square in a colour before a label, so the label keeps the text colour and stays readable on any page. */
 export function Swatch({ colour }: { colour: string }) {
   return <span aria-hidden="true" data-slot="swatch" className="mr-1.5 inline-block size-2.5 shrink-0 rounded-sm align-middle" style={{ background: colour }} />;

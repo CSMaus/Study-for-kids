@@ -4,7 +4,7 @@ import type { CastleTask } from "./castle";
  * THE TASKS OF THE CASTLE: the numbers and the answers. this is the file to change.
  *
  * one line is one task. `key` is the place of the castle the task opens (the list of places is in groups.ts); `a` and `b` are the numbers the words of the task show where they
- * write {{a}} and {{b}}; `answer` is the number the child must type.
+ * write {{a}} and {{b}}; `answer` is the number the child must choose (the wrong ones beside it are the slips of the example, made by the page).
  *
  * the words of a task are in src/explain/castle/tasks.ru.json (and .en, .ko, .fr), under the same key:
  *   "<key>.story"   the story

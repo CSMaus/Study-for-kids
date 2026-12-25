@@ -34,6 +34,23 @@ export const STICK_RUN = 0.9;
 export const JUMP_SPEED = 8.4;
 export const GRAVITY = 29;
 export const PERCH_MOST = 1.15;
+/**
+ * the water of the river and of the moat (the owner's word of 23.12.2026): the hero goes into it from the bank, by a step or a jump, and out of it by a jump. in water that is shallower than
+ * `SWIM_SINK` it wades on the bed; in deeper water it swims with its feet this far under the top of the water, so its head and shoulders are over it. it goes slower: wading by `WADE_FACTOR`,
+ * swimming by `SWIM_FACTOR`. a jump out of the water lifts the feet `WATER_JUMP_HEIGHT` (the jump on the ground lifts them 1.2), so a bank a block over the water is jumped onto from the bed
+ * and from swimming. nobody drowns, and nothing is lost in the water.
+ */
+export const SWIM_SINK = 1.3;
+export const WADE_FACTOR = 0.6;
+export const SWIM_FACTOR = 0.45;
+export const WATER_JUMP_HEIGHT = 2.1;
+export const WATER_JUMP_SPEED = Math.sqrt(2 * GRAVITY * WATER_JUMP_HEIGHT);
+/** the drops of a splash (splash.ts): how many cubes, their size, how fast they go up and to the side (blocks a second), and how long the longest lives (seconds) */
+export const SPLASH_DROPS = 14;
+export const SPLASH_SIZE = 0.14;
+export const SPLASH_UP = 5.5;
+export const SPLASH_SIDE = 2.2;
+export const SPLASH_LIFE = 0.9;
 /** a step of the walk is said every this many blocks walked, and of the run every this many */
 export const STRIDE_WALK = 1.6;
 export const STRIDE_RUN = 2.6;

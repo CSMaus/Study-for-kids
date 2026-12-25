@@ -43,6 +43,8 @@ const MARCH = 0.1;
 const SIGHT = 0.05;
 /** a ray that runs along a face is taken as beside it */
 const FLAT = 1e-9;
+/** a way that begins this near the margin of a solid, or nearer, begins on it */
+const ON_MARGIN = 0.01;
 const LOOK_REACH = 10;
 /** how far round the camera its near plane reaches (the plane is 0.08 ahead and a little wider), and the six ways it is asked */
 const NEAR_REACH = 0.12;
@@ -114,7 +116,9 @@ export function clearWay(place: Place, from: Vec3, dir: Vec3, most: number, bloc
   for (let k = 0; k < b.length; k += BOX) {
     let t = enters(b, k, from, dir, CAMERA_MARGIN, free);
     if (t === Infinity) continue;
-    if (t < 0) {
+    // a way that begins on the margin itself is a way that begins within it: the point above the shoulder is set the margin from a wall beside it (the jamb of a doorway), and a way back
+    // that leans the least toward that wall met its margin at once and put the camera into the head
+    if (t < 0 || enters(b, k, from, dir, CAMERA_MARGIN + ON_MARGIN, free) < 0) {
       // the way begins within the margin of this solid (the hero stands by a wall): the camera keeps the least distance its near plane needs, and there is no way at all from nearer than that
       t = enters(b, k, from, dir, CAMERA_LEAST, free);
       if (t === Infinity) continue;

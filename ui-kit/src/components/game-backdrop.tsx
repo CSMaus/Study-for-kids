@@ -14,3 +14,11 @@ export function GameBackdrop({ ready = false, children, className, ...props }: R
     </div>
   );
 }
+
+/**
+ * the picture of the backdrop as a still image (a copy of the picture once drawn): it covers the layer as the canvas does and lies over it, so the canvas can be made behind it. when the
+ * canvas shows the same picture it gives way (`leaving`): it fades out in a moment (the page then takes it out). it says nothing to a reader of the screen
+ */
+export function GameBackdropPicture({ leaving = false, ...props }: Omit<React.ComponentProps<"img">, "alt" | "className" | "style"> & { leaving?: boolean }) {
+  return <img data-part="picture" data-leaving={leaving ? "" : undefined} alt="" draggable={false} decoding="async" {...props} />;
+}

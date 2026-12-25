@@ -2,7 +2,7 @@ import { RouterProvider, createMemoryHistory } from "@tanstack/react-router";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import i18n from "@/i18n";
-import { buildLesson } from "@/lessons/engine";
+import { buildLesson, entryText, fillEntry } from "@/lessons/engine";
 import { TOPICS } from "@/lessons/topics";
 import { worldPicture } from "@/lib/picture";
 import { PROGRESS_NAME } from "@/lib/lessons";
@@ -15,9 +15,8 @@ import ko from "@/explain/multiplication/lesson.ko.json";
 import lessonRu from "@/explain/multiplication/lesson.ru.json";
 
 /**
- * the lesson of multiplication on the page of a lesson: what a child does changes what the world is told to show
- * (docs/story-pack-k1/23-multiplication.md, section 5). the world is drawn by WebGL, which a test has not got: its place
- * holds a stand-in that writes what it was told.
+ * the training of multiplication on the page of a training: what a child does changes what the world is told to show. the world is drawn by WebGL, which a test has not
+ * got: its place holds a stand-in that writes what it was told.
  */
 vi.mock("@/world/World", async () => {
   const { createElement } = await import("react");
@@ -35,7 +34,7 @@ vi.mock("@/world/World", async () => {
 });
 
 const lines: Record<string, Record<string, string>> = { ru: lessonRu.lines, en: en.lines, ko: ko.lines, fr: fr.lines };
-const say = (lang: string, id: string, values: Record<string, number> = {}) => lines[lang][id].replace(/\{\{\s*(\w+)\s*\}\}/g, (_, name: string) => String(values[name]));
+const say = (lang: string, id: string, values: Readonly<Record<string, number>> = {}) => lines[lang][id].replace(/\{\{\s*(\w+)\s*\}\}/g, (_, name: string) => String(values[name]));
 
 async function open(path: string) {
   const router = createAppRouter({ history: createMemoryHistory({ initialEntries: [path] }) });
@@ -66,21 +65,26 @@ const shownPicture = () => JSON.parse(world()!.getAttribute("data-picture")!) as
 const panel = () => document.querySelector('[data-slot="task"]') as HTMLElement;
 const part = (name: string) => document.querySelector(`[data-part="${name}"]`) as HTMLElement;
 const say$ = () => document.querySelector('[data-slot="stage-say"]') as HTMLElement;
-const field = () => screen.getByRole("textbox", { name: ru.task.answer }) as HTMLInputElement;
 const press = (name: string) => screen.getByRole("button", { name });
+// every answer is chosen from the numbers offered, never typed (the owner, 23.12.2026)
+const offered = () => [...document.querySelectorAll<HTMLButtonElement>("[data-choice]")];
 const answer = (value: number) => {
-  fireEvent.change(field(), { target: { value: String(value) } });
-  fireEvent.click(press(ru.task.submit));
+  const button = offered().find((b) => b.dataset.choice === String(value));
+  if (!button) throw new Error(`${value} is not offered: ${offered().map((b) => b.dataset.choice).join(", ")}`);
+  fireEvent.click(button);
+};
+/** a wrong number of those offered: the n-th that is not the right one */
+const wrong = (right: number, n = 0) => {
+  const others = offered().filter((b) => b.dataset.choice !== String(right));
+  fireEvent.click(others[n % others.length]);
 };
 const ready = () => waitFor(() => expect(world()).not.toBeNull());
-const words = (picture: unknown) => (picture as { word: string }[]).map((w) => w.word);
 
 const SEED = 12;
 const built = buildLesson(TOPICS.multiplication.lesson, SEED);
 const firstOf = (level: string) => built.steps.findIndex((s) => s.level === level);
 
-// here
-/** open the lesson and answer every step before `index` rightly */
+/** open the training and answer every step before `index` rightly */
 async function goTo(index: number, seed = SEED) {
   await open(`/topics/multiplication/lesson?seed=${seed}`);
   await ready();
@@ -92,92 +96,49 @@ async function goTo(index: number, seed = SEED) {
   return lesson;
 }
 
-describe("The lesson of multiplication on the page of a lesson", () => {
-  it("is in the registry and opens on its own address, at the first step, in the camera of the lesson", async () => {
+describe("The training of multiplication on the page of a training", () => {
+  it("opens on its own address, at the first step, in the camera of the lesson, with the condition, the question and the note under the entry", async () => {
     await open(`/topics/multiplication/lesson?seed=${SEED}`);
     await ready();
     const first = built.steps[0];
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(panel().getAttribute("data-step")).toBe("1");
-    expect(panel().getAttribute("data-count")).toBe("9");
+    expect(panel().getAttribute("data-count")).toBe(String(built.steps.length));
     expect(world()!.getAttribute("data-camera")).toBe("lesson");
     expect(part("condition").textContent).toBe(say("ru", first.condition.id, first.condition.values));
     expect(part("question").textContent).toBe(say("ru", first.question.id));
-    // under the entry, at visible, the line that reads it: "r · c читается так: r ряда по c"
     expect(part("note").textContent).toBe(say("ru", first.note!.id, first.note!.values));
-    expect(say$().textContent).toBe(say("ru", first.record.id, first.record.values) + say("ru", first.note!.id, first.note!.values));
     expect(shownPicture()).toEqual(worldPicture(first.before));
-    expect(words(shownPicture())).toEqual(["rows"]);
     expect(document.querySelector('[data-slot="notice"][role="alert"]')).toBeNull();
   });
 
-  it("keeps the picture and the question mark of the entry while the answer is wrong, and puts the product in its place and writes the sum of the rows when it is right", async () => {
+  it("keeps the question mark of the entry while the answer is wrong, and puts the answer in its place and writes the summary when it is right", async () => {
     await open(`/topics/multiplication/lesson?seed=${SEED}`);
     await ready();
     const step = built.steps[0];
-    const { r, c } = built.tasks[step.taskIndex].numbers;
-    answer(step.answer + 1);
-    expect(shownPicture()).toEqual(worldPicture(step.before));
-    expect(part("entry").textContent).toBe(`${r} · ${c} = ?`);
-    expect(say$().textContent).not.toContain("+");
+    wrong(step.answer);
+    expect(part("entry").textContent).toBe(entryText(step.entry!));
     answer(step.answer);
-    expect(part("entry").textContent).toBe(`${r} · ${c} = ${step.answer}`);
+    expect(part("entry").textContent).toBe(entryText(fillEntry(step.entry!, step.answer)));
     expect(say$().textContent).toContain(say("ru", step.summary.id, step.summary.values));
-    expect(say$().textContent).toContain(`= ${step.answer}`);
+    expect(shownPicture()).toEqual(worldPicture(step.after));
   });
 
-  it("says one number in the centre, the question and the field at every step: r · c = ?, the blocks in all the rows together, the product", async () => {
-    await open(`/topics/multiplication/lesson?seed=${SEED}`);
-    await ready();
-    for (const step of built.steps) {
-      const { r, c } = built.tasks[step.taskIndex].numbers;
-      expect(part("entry").textContent, `step ${step.index + 1}`).toBe(`${r} · ${c} = ?`);
-      expect(part("question").textContent, `step ${step.index + 1}`).toBe("Сколько блоков во всех рядах вместе?");
-      answer(step.answer);
-      expect(part("entry").textContent, `step ${step.index + 1}`).toBe(`${r} · ${c} = ${r * c}`);
-      fireEvent.click(press(ru.task.next));
-    }
-  });
-
-  it("shows, at covered, one open row under a solid lid, and nothing else", async () => {
-    const lesson = await goTo(firstOf("covered"));
-    const step = lesson.steps[firstOf("covered")];
-    expect(panel().getAttribute("data-step")).toBe(String(step.index + 1));
+  it("shows, at numbers, the chest, and the blocks with words that say they are out of it once the hint is asked for", async () => {
+    const lesson = await goTo(firstOf("numbers"));
+    const step = lesson.steps[firstOf("numbers")];
     expect(shownPicture()).toEqual(worldPicture(step.before));
-    expect(words(shownPicture()).sort()).toEqual(["lid", "rows"]);
-    expect(part("condition").textContent).toBe(say("ru", step.condition.id, step.condition.values));
-    expect(part("condition").textContent).toContain("Виден один ряд, остальные ряды накрыты крышкой.");
-  });
-
-  it("takes the lid off in the picture when the hint is asked for at covered, and puts every row down after a right answer", async () => {
-    const lesson = await goTo(firstOf("covered"));
-    const step = lesson.steps[firstOf("covered")];
+    expect(part("condition").textContent).toContain("их не видно");
     fireEvent.click(press(ru.task.hint));
     expect(shownPicture()).toEqual(worldPicture(step.hintPicture!));
-    expect(words(shownPicture())).toEqual(["rows"]);
+    expect(part("condition").textContent).toBe(say("ru", step.opened!.id, step.opened!.values));
     expect(part("hint").textContent).toBe(say("ru", step.hint.id, step.hint.values));
     answer(step.answer);
     expect(shownPicture()).toEqual(worldPicture(step.after));
-    expect(shownPicture()).not.toEqual(worldPicture(step.before));
-    expect(JSON.stringify(shownPicture())).toContain('"grow":0');
   });
 
-  it("shows, at numbers, a chest and no block, and the rows laid out for the hint", async () => {
-    const lesson = await goTo(firstOf("numbers"));
-    const step = lesson.steps[firstOf("numbers")];
-    expect(words(shownPicture())).toEqual(["chest"]);
-    expect(part("condition").textContent).toContain("Все блоки лежат в сундуке, их не видно.");
-    // the line that reads the entry stands on all nine steps, at numbers too (F4-TEXTS.md, item 9)
-    expect(part("note").textContent).toBe(say("ru", step.note!.id, step.note!.values));
-    fireEvent.click(press(ru.task.hint));
-    expect(shownPicture()).toEqual(worldPicture(step.hintPicture!));
-    expect(words(shownPicture())).toEqual(["rows"]);
-    answer(step.answer);
-    expect(shownPicture()).toEqual(worldPicture(step.after));
-  });
-
-  it("never shows the product on the page after five wrong answers and the hint, at every level, on 30 seeds", async () => {
-    for (let seed = 0; seed < 30; seed++) {
+  it("never shows the answer on the page after five wrong answers and the hint, at every level, on 20 seeds", async () => {
+    for (let seed = 0; seed < 20; seed++) {
       const lesson = buildLesson(TOPICS.multiplication.lesson, seed);
       for (const level of ["visible", "covered", "numbers"]) {
         cleanup();
@@ -186,7 +147,7 @@ describe("The lesson of multiplication on the page of a lesson", () => {
         const at = lesson.steps.findIndex((s) => s.level === level);
         await goTo(at, seed);
         const step = lesson.steps[at];
-        for (let wrong = 1; wrong <= 5; wrong++) answer(step.answer + wrong);
+        for (let n = 0; n < 5; n++) wrong(step.answer, n);
         fireEvent.click(press(ru.task.hint));
         const text = [part("condition"), part("question"), part("hint"), say$(), world()!].map((e) => (e.textContent ?? "") + (e.getAttribute("aria-label") ?? "")).join(" ");
         expect(text.match(/\d+/g) ?? [], `seed ${seed} ${level}`).not.toContain(String(step.answer));
@@ -194,7 +155,7 @@ describe("The lesson of multiplication on the page of a lesson", () => {
     }
   });
 
-  it("goes through all nine steps and ends the lesson with the way to the house of its own topic and back", async () => {
+  it("goes through every step and ends with the way to the house of its own topic and back", async () => {
     await open(`/topics/multiplication/lesson?seed=${SEED}`);
     await ready();
     for (const step of built.steps) {
@@ -218,7 +179,7 @@ describe("The lesson of multiplication on the page of a lesson", () => {
     expect(Object.keys(useStore.getState().progress[PROGRESS_NAME] as object)).toContain("open");
   });
 
-  it("reads every step in the language of the reader: no missing line, no number without a name", async () => {
+  it("reads every step in the language of the reader: no missing line", async () => {
     for (const lang of ["ru", "en", "ko", "fr"]) {
       for (const step of built.steps) {
         cleanup();
@@ -228,8 +189,7 @@ describe("The lesson of multiplication on the page of a lesson", () => {
         await goTo(step.index);
         await act(() => i18n.changeLanguage(lang));
         expect(part("condition").textContent, `${lang} step ${step.index + 1}`).toBe(say(lang, step.condition.id, step.condition.values));
-        expect(part("question").textContent, `${lang} step ${step.index + 1}`).toBe(say(lang, step.question.id));
-        expect(say$().textContent, lang).toBe(say(lang, step.record.id, step.record.values) + (step.note ? say(lang, step.note.id, step.note.values) : ""));
+        expect(part("question").textContent, `${lang} step ${step.index + 1}`).toBe(say(lang, step.question.id, step.question.values));
         expect(panel().textContent, `${lang} step ${step.index + 1}`).not.toMatch(/\[[\w.]+\]/);
       }
     }

@@ -115,6 +115,16 @@ export type StepSpec = {
    */
   readonly note?: TextRef;
   readonly condition: TextRef;
+  /**
+   * the condition while the picture shows what `before` hides (the picture of a hint or of a slip, the check after the answer): "the blocks are taken out of the chests" in place
+   * of "all the blocks are in chests" (the owner, 23.12.2026: the words say what is drawn). left out, the condition stays
+   */
+  readonly opened?: TextRef;
+  /**
+   * the answer of the other question a child may take this one for, on the same numbers (the difference for "how many times as many", the times for "how many more"): it
+   * stands among the answers to choose from, and a child who chooses it is told the slip `op`
+   */
+  readonly confused?: number;
   readonly question: TextRef;
   readonly hint: TextRef;
   /** the picture before the answer */
@@ -123,18 +133,53 @@ export type StepSpec = {
   readonly hintPicture: Picture | null;
   /** frames of dots shown in the hint, if any */
   readonly hintDots?: readonly DotFrame[];
+  /** the levels of the hint after the first (`hint`), in order: none when the hint has one level */
+  readonly hints?: readonly HintLevel[];
+  /** what a wrong answer of a known kind is told at this step; a slip of a kind the step does not name is told the common "almost" */
+  readonly slips?: Readonly<Partial<Record<SlipKind, SlipSpec>>>;
   /** the picture after a right answer: the check */
   readonly after: Picture;
   /** the line under the record after a right answer: the way of working, written down */
   readonly summary: TextRef;
 };
 
-export type StepBuilder = (task: Task) => StepSpec;
+/**
+ * a further level of a hint: each press of the hint button opens the next level, and a level tells only the next step of
+ * the way of working (the owner, 23.12.2026: the first hints do not solve the example). its picture, when it has one,
+ * stands in place of the pictures of the levels before it
+ */
+export type HintLevel = { readonly text: TextRef; readonly picture?: Picture | null; readonly dots?: readonly DotFrame[] };
+
+/**
+ * the kinds of slip a wrong answer is told by (engine/choices.ts, `slipOf`): `count` one too many or too few, `ten` a
+ * ten too many or too few, `cross` the answer of a child who did not go across ten (8 + 5 as 3, 15 − 7 as 12), `turned`
+ * the figures written the other way round (13 as 31); of a product: `row` a row too many or too few (3 · 4 as 16 or 8, or 3 · 5), `sum` the factors added (3 · 4 as 7); `op` the
+ * answer of the other question on the same numbers (the difference given for "how many times", the times for "how many more")
+ */
+export type SlipKind = "turned" | "cross" | "ten" | "count" | "row" | "sum" | "op";
+export const SLIP_KINDS: readonly SlipKind[] = ["turned", "cross", "ten", "count", "row", "sum", "op"];
+
+/** what a step says to a slip of one kind: the line that names the step where it went wrong, and that step drawn again */
+export type SlipSpec = { readonly text: TextRef; readonly picture?: Picture };
+
+/** the steps of a task, from the task and the tasks before it in the lesson (a part of a house stands where the parts before it ended) */
+export type StepBuilder = (task: Task, before?: readonly Task[]) => StepSpec;
 
 /** a kind of task: its generator, and for each level the steps its task goes through */
 export type KindSpec = {
   readonly generator: Generator;
   readonly steps: Readonly<Partial<Record<Level, readonly StepBuilder[]>>>;
+  /**
+   * whether an example may stand at its place after the tasks before it (`given`, in order), and beside the examples a slip put out of the lesson (`avoid`): what a
+   * topic asks of a lesson as a whole (the parts of a house that must close a wall), which the engine does not know. read when a lesson is chosen, made of a list, or an
+   * example is replaced after a slip. a kind without it takes any example. `loose`: a replacement that found nothing under the rules of a whole lesson asks again, and the
+   * example may then share what the topic keeps apart with the examples that stand (never with those a slip put out)
+   */
+  readonly fits?: (task: Task, given: readonly Task[], avoid: readonly Task[], loose?: boolean) => boolean;
+  /** an example of the list that only stands in for another after a slip (the rows of a part the rabbits have laid already) and is never chosen for a new lesson */
+  readonly spare?: (task: Task) => boolean;
+  /** how near an example stands to the one it replaces after a slip, the least first (more blocks already there before fewer, another answer before the same); left out, all are as near */
+  readonly rank?: (from: Task, to: Task) => number;
 };
 
 /** one task of a lesson: its kind, the level it is at, and for a house the id of the line that names the part being built */
@@ -147,6 +192,11 @@ export type LessonSpec = {
   readonly form: Form;
   readonly kinds: Readonly<Record<string, KindSpec>>;
   readonly plan: readonly PlanEntry[];
+  /**
+   * the plans the lesson had before, the latest first: a run begun under one of them goes on in it after a reload (the
+   * same examples, the same step), and the next lesson is of the plan of now. a lesson's plan grew on 23.12.2026
+   */
+  readonly older?: readonly (readonly PlanEntry[])[];
 };
 
 /** a step of a built lesson: the spec, where it stands, and the answer, which only the engine reads */
@@ -180,8 +230,11 @@ export type Lesson = {
   readonly soft: number;
 };
 
-/** what the child is told after an attempt: `number` asks for a number, `almost` a first slip, `advice` points to the hint, `right` */
-export type Feedback = "number" | "almost" | "advice" | "right";
+/** what the child is told after an attempt: `number` asks for a number, `almost` a first slip, `advice` points to the hint, `another` a slip after which the example was replaced, `right` */
+export type Feedback = "number" | "almost" | "advice" | "another" | "right";
+
+/** an example a slip put out of a lesson: the step it was asked at, its name (`Lesson.ids`), and the ids of its fact and its split for the account, when it had them */
+export type Swap = { readonly step: number; readonly key: string; readonly fact?: string; readonly split?: string };
 
 /** where a child is in a lesson: everything that must survive a reload, and nothing else */
 export type Run = {
@@ -192,6 +245,10 @@ export type Run = {
   /** wrong answers on this step, for the feedback only: it lies in a run that is still open and is cleared at the next step, the child is never shown it, and what is kept of it afterwards is only the step in `slipped` */
   readonly wrong: number;
   readonly hintShown: boolean;
+  /** how many levels of the hint of this step are open, from 1; left out, one when the hint is shown (a run kept before hints had levels) */
+  readonly hintLevel?: number;
+  /** the kind of the last wrong answer on this step, when the step has words for it; cleared at the next step */
+  readonly slip?: SlipKind;
   /** the steps on which the hint was asked for, in order of steps */
   readonly hinted: readonly number[];
   /** the steps on which a wrong number was given, in order of steps: a second try was needed */
@@ -199,6 +256,12 @@ export type Run = {
   /** the names (`Lesson.ids`) of the examples of the lesson, in order of tasks: a lesson goes on from them after a reload, not from a choice made anew */
   readonly tasks: readonly string[];
   readonly feedback: Feedback | null;
+  /** the examples a slip put out of the lesson, in order; none when there was no slip, and in a run kept before examples were replaced */
+  readonly swapped?: readonly Swap[];
+  /** the names of the examples the lesson began with, kept once an example was replaced: a link of homework is told by them, and not by `tasks` */
+  readonly origin?: readonly string[];
+  /** how many tasks were done in a house of an older plan, before the run was carried over to the new one: the examples of those are made anew and not counted */
+  readonly carried?: number;
 };
 
 /** where the child stands in the lesson, counted from 1 */
@@ -221,10 +284,18 @@ export type StepView = {
   readonly question: TextRef;
   /** before the answer, or the check after it; the hint's picture while the hint is up and has one */
   readonly picture: Picture;
-  readonly hint: { readonly text: TextRef; readonly dots: readonly DotFrame[] } | null;
+  /**
+   * the hint while it is open: `text` and `dots` of the level opened last, `lines` the text of every level opened so far in
+   * order, `level` how many are open and `levels` how many the step has (the button opens the next while there is one)
+   */
+  readonly hint: { readonly text: TextRef; readonly dots: readonly DotFrame[]; readonly lines: readonly TextRef[]; readonly level: number; readonly levels: number } | null;
+  /** what the last wrong answer is told, when the step has words for its kind of slip; null otherwise */
+  readonly slip: { readonly kind: SlipKind; readonly text: TextRef } | null;
   /** after a right answer: the way of working, written down */
   readonly summary: TextRef | null;
   readonly feedback: Feedback | null;
+  /** the answers to choose from, the right one among them at a place of the seed: every step has them, the child picks one and types none (the owner, 23.12.2026) */
+  readonly choices: readonly number[];
 };
 
 /** what is left of a lesson when it is over: how much was done, which examples, where the hint was needed */

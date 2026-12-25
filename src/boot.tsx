@@ -7,6 +7,10 @@ import { createRoot } from "react-dom/client";
 import { applyMode, applyPalette, KIT_CASE, kitTheme } from "@kit/index";
 import { createAppRouter } from "@/router";
 import "@/lib/castle"; // puts the join of the record `castle` in the store of every tab, whichever page it shows (the pure join only: no plan, no rooms, no three)
+import { givePageClock } from "@/lib/pageClock";
+
+// the clock of the page, for the world and the castle that read none of their own (two small files: no three, no castle of its own)
+givePageClock();
 
 // the one case of the kit, which the sheet follows. the page is always light: the dark palette stays in the kit
 // and nothing in the app switches to it

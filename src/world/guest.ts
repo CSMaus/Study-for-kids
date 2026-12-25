@@ -1,5 +1,6 @@
 import type * as THREE from "three";
-import type { Vec3 } from "./vocabulary";
+import type { GrassGround } from "./grass";
+import type { Box3, Vec3 } from "./vocabulary";
 
 /**
  * what a guest of the world is: a part of the scene that the world does not make and does not know the words of (the castle
@@ -18,6 +19,8 @@ export type Tick = {
   still: boolean;
   /** the night, 0 by day to 1 by night, as the world's own sky has it now (it eases between the two) */
   night: number;
+  /** blocks of the world's own picture are still growing in or going away (what the child built is not yet as it will stand); none said is none growing */
+  growing?: boolean;
 };
 
 /** a flat piece of the ground, in blocks of the world: x from x0 to x1, z from z0 to z1 */
@@ -38,6 +41,14 @@ export function overRects(rects: readonly Rect[], x: number, z: number, w: numbe
   return touchesRects(rects, { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 });
 }
 
+/** the least box that holds all the boxes given (none left out); null when none is given */
+export function unionBoxes(boxes: readonly (Box3 | null | undefined)[]): Box3 | null {
+  const list = boxes.filter((b): b is Box3 => Boolean(b));
+  if (list.length === 0) return null;
+  const span = (axis: "x" | "y" | "z"): readonly [number, number] => [Math.min(...list.map((b) => b[axis][0])), Math.max(...list.map((b) => b[axis][1]))];
+  return { x: span("x"), y: span("y"), z: span("z") };
+}
+
 export type Guest = {
   id: string;
   /** a group of the three.js scene; the world adds it to its scene and takes it away */
@@ -46,6 +57,15 @@ export type Guest = {
   footprints: readonly Rect[];
   /** more ground the animals keep off, and nothing else does (the site of a castle before it is built, where plants may stand and clouds pass but a child walks); left out, none */
   keepOut?: readonly Rect[];
+  /** the box the camera holds in the picture with what the picture names (the example of the sandbox); left out, none */
+  holds?: Box3;
+  /** the parts of what it holds (each thing and each number of a step): the camera holds these, not the corners of the box round them (cameras.ts, `cameraFor`) */
+  holdParts?: readonly Box3[];
+  /**
+   * where the blades of grass grow on the guest's ground (grass.ts): lawns it lays and the ground it covers. the world asks each frame and makes its picture of the grass again only
+   * when another object is given, so the guest gives the same one until its ground changed. left out, no grass grows on the guest's footprints
+   */
+  grass?(): GrassGround;
   /** called each frame; true when something of the guest moves, so the frame is drawn though nothing else changed */
   advance(tick: Tick): boolean;
   dispose(): void;
@@ -57,6 +77,8 @@ export type DriverFrame = { position: Vec3; target: Vec3; near: number; far: num
 /** whoever leads the camera for a time: the fly-round of the castle with its own bounds, the walk with its own near plane. the controls of the world stand while a driver leads */
 export type Driver = {
   frame(tick: Tick, aspect: number): DriverFrame;
+  /** just before the frame's one drawing, with the renderer of the page (the small map of the walk lays a square of its picture there, which the drawing then covers) */
+  beforeDraw?(renderer: THREE.WebGLRenderer): void;
 };
 
 /**
@@ -75,5 +97,7 @@ export type Stage = {
   resize(width: number, height: number): void;
   /** true when something moves, so the frame is drawn though nothing else changed */
   advance(tick: Tick): boolean;
+  /** just before the frame's one drawing of the stage, with the renderer of the page (the driver that leads the stage is told it, as `Driver.beforeDraw`) */
+  beforeDraw?(renderer: THREE.WebGLRenderer): void;
   detach(): void;
 };

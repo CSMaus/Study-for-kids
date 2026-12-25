@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { Suspense, lazy, useEffect, useId, useState, useSyncExternalStore } from "react";
+import { Suspense, lazy, useEffect, useId, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { GameWheel, type GameIconName } from "@kit/components/game-menu";
@@ -12,10 +12,14 @@ import type { Game } from "@/game/game";
 import { PAUSE_HOME, TASK, WHEEL, isPlaying, type GameInput } from "@/game/machine";
 import { PAUSE_MENU, START_MENU, WHEEL_MENU, type MenuItem } from "@/game/menu";
 import { optionTitle, shownSettings, titleOf, type SettingDef, type SettingValues } from "@/game/settings";
-import { canFullscreen, changeSetting, holdLandscape, isPhone, isTouch, isUpright, needsTurn } from "@/lib/castleGame";
+import { canFullscreen, changeSetting, holdLandscape, isPhone, isTouch, needsTurn } from "@/lib/castleGame";
+import { useUpright } from "@/components/TurnHint";
 import { startOver, type StartOver } from "@/lib/gameReset";
 import { LANGUAGES } from "@/lib/site";
 import type { CastleGame } from "@/lib/useCastleGame";
+import { useReducedMotion } from "@/lib/motion";
+import { backdropDrawn, backdropPicture, leaveByCubes } from "@/lib/travelPages";
+import { batonWaiting } from "@/world/travel/handoff";
 
 /**
  * the screens the game of the castle has of its own (docs/story-pack-k2-cas-fix/20-MENU.md): the loading screen, the start screen, the pause as a book of two pages, the settings, the list of
@@ -29,10 +33,14 @@ const say = (id: string, values?: Record<string, string>): string => lineText("c
 /** the editor of the hero draws the hero with three, which the start screen does not wait for: it is brought when it is opened */
 const HeroEditor = lazy(() => import("./HeroEditor").then((m) => ({ default: m.HeroEditor })));
 
-type ItemsProps = { items: readonly MenuItem[]; game: Game; press: (input: GameInput) => void; page: string | null; owner: boolean; labelOf?: (item: MenuItem) => string; idOf?: (item: MenuItem) => string; fresh?: boolean };
+type ItemsProps = { items: readonly MenuItem[]; game: Game; press: (input: GameInput) => void; page: string | null; owner: boolean; labelOf?: (item: MenuItem) => string; idOf?: (item: MenuItem) => string; fresh?: boolean; cubes?: boolean };
 
-/** the items of a menu, from its list: each says on the bus that the pointer came over it and that it was pressed, and sends the game what its line of data says. `fresh`: "play" begins a new game */
-function Items({ items, game, press, page, owner, labelOf, idOf, fresh = false }: ItemsProps) {
+/**
+ * the items of a menu, from its list: each says on the bus that the pointer came over it and that it was pressed, and sends the game what its line of data says. `fresh`: "play" begins a new
+ * game; `cubes`: "play" goes into the walk by a passage of cubes (the start screen)
+ */
+function Items({ items, game, press, page, owner, labelOf, idOf, fresh = false, cubes = false }: ItemsProps) {
+  const still = useReducedMotion();
   const inputOf = (item: MenuItem): GameInput =>
     item.do === "play" ? { type: "play", fresh } : item.do === "overview" ? { type: "overview", owner } : { type: "open", page: item.page ?? "" };
   return (
@@ -50,6 +58,14 @@ function Items({ items, game, press, page, owner, labelOf, idOf, fresh = false }
               game.bus.emit({ type: "menu.press", id });
               // Play is the press a browser wants before it fills the screen and fixes it sideways: a phone held sideways by the setting is held so from here
               if (item.do === "play" && game.get().settings.orientation === "landscape") holdLandscape();
+              // into the walk from the start screen: the menu's picture falls apart into cubes and the walk is put together (world/travel/handoff.ts); the walk then needs no loading screen
+              const picture = cubes && item.do === "play" && !fresh ? backdropPicture() : null;
+              if (cubes && item.do === "play" && !fresh && (picture || backdropDrawn())) {
+                // this press is the player's: the sound is let in now, so the passage is heard from its first breath (not only once the walk is there)
+                game.bus.emit({ type: "audio.allowed" });
+                leaveByCubes({ to: "walk", tint: "wood", way: "page:menu:walk", still, say: (e) => game.bus.emit(e), picture, by: "other" }, () => press({ type: "play", fresh: false, cubes: batonWaiting("walk") }));
+                return;
+              }
               press(inputOf(item));
             }}
           >
@@ -252,22 +268,6 @@ export function CastleOpened({ state, game }: { state: CastleState; game: Game }
   return notice ? <GameToast data-game="opened">{notice}</GameToast> : null;
 }
 
-/** whether the screen is held upright, drawn again when the phone is turned */
-function useUpright(): boolean {
-  return useSyncExternalStore(
-    (listener) => {
-      const query = typeof window !== "undefined" ? window.matchMedia?.("(orientation: portrait)") : undefined;
-      query?.addEventListener?.("change", listener);
-      window.addEventListener("resize", listener);
-      return () => {
-        query?.removeEventListener?.("change", listener);
-        window.removeEventListener("resize", listener);
-      };
-    },
-    isUpright,
-  );
-}
-
 /**
  * the hint to turn the phone sideways, over the walk: the game is held sideways on a phone (the setting "orientation"), and where the browser could not fix the screen so (the iPhone, a
  * refusal) the phone may still be held upright. it goes when the phone is turned; nothing else of the game stops
@@ -282,16 +282,17 @@ export type CastleGameMenusProps = {
   castle: CastleGame;
   /** the view of a grown-up: the fly-round that is gone to from a menu is its own */
   owner: boolean;
-  /** the page "map" of the pause: the plan of the rooms, made by the page of the castle */
+  /** the page "map" of the pause: the one atlas of the game (CastleAtlas.tsx), made by the page of the castle; it lies over the whole window, inside the castle and outside alike */
   map: ReactNode;
-  /** the hero stands outside the castle: the map of the menu is the world's, not the plan of the rooms */
-  world: boolean;
+  /** no longer read: the map is the same atlas inside the castle and outside (kept so the pages that still pass it need no change) */
+  world?: boolean;
 };
 
 /** the game's own screens for the state it is in: the loading screen, the start screen, the pause; and in the walk the button of the pause in the corner */
-export function CastleGameMenus({ castle, owner, map, world }: CastleGameMenusProps) {
+export function CastleGameMenus({ castle, owner, map }: CastleGameMenusProps) {
   // the words are read when the screen is drawn, so a change of the language draws it again
   useTranslation();
+  const still = useReducedMotion();
   const { state, settings, press, hold, hasSave } = castle;
   const game = hold.game;
   const back = (
@@ -300,6 +301,8 @@ export function CastleGameMenus({ castle, owner, map, world }: CastleGameMenusPr
     </GameItem>
   );
 
+  // the walk brought behind a passage of cubes covers its own bringing: no loading screen
+  if (state.id === "loading" && state.cubes) return null;
   if (state.id === "loading") {
     return (
       <GameCover kind="loading" data-game="loading" role="status">
@@ -334,7 +337,8 @@ export function CastleGameMenus({ castle, owner, map, world }: CastleGameMenusPr
             else changeSetting(game, "time", night ? "day" : "night");
             press({ type: "wheel" });
           } else if (item.do === "overview") press({ type: "overview", owner });
-          else if (item.do === "menu") press({ type: "menu" });
+          // to the main menu: the walk falls apart into cubes and the menu's picture is put together, when it is drawn live (world/travel/handoff.ts)
+          else if (item.do === "menu") leaveByCubes({ to: "new", tint: "moon", way: "page:pause:menu", still, say: (e) => game.bus.emit(e), by: "walk" }, () => press({ type: "menu" }));
           else press({ type: "open", page: item.page ?? "" });
         }}
       />
@@ -351,7 +355,7 @@ export function CastleGameMenus({ castle, owner, map, world }: CastleGameMenusPr
         {over ? <GameScrim /> : <GameCover kind="start" />}
         {/* the name of the game and the items in a column over the picture; what an item opens is a sheet of glass beside it */}
         {/* data-open: a section is open; on a narrow screen it takes the place of the menu, as one goes into a section of a menu, and the cross goes back out */}
-        <GameMain data-game={over ? "pause" : "start"} data-beside={page === "map" && world ? "map" : undefined} data-open={page ? "" : undefined} role="group" aria-label={say("game.title")}>
+        <GameMain data-game={over ? "pause" : "start"} data-beside={page === "map" ? "map" : undefined} data-open={page ? "" : undefined} role="group" aria-label={say("game.title")}>
           <GameTitle size="large">{say("game.title")}</GameTitle>
           <GameText>{say("start.line")}</GameText>
           {/* the greeting, when the hero has a name (the editor of the hero) */}
@@ -363,12 +367,13 @@ export function CastleGameMenus({ castle, owner, map, world }: CastleGameMenusPr
             page={page}
             owner={owner}
             fresh={!going}
+            cubes={!over}
             idOf={(item) => (item.do === "play" && going ? "start.continue" : item.id)}
             labelOf={(item) => say(item.do === "play" && going ? "start.continue" : item.id)}
           />
         </GameMain>
-        {page === "map" && world ? (
-          // outside the castle the map is the world's: a sheet of its own over the whole window, made by the page of the castle
+        {page === "map" ? (
+          // the map is the one atlas of the game: a book of its own over the whole window, made by the page of the castle
           map
         ) : page ? (
           <GameBook kind="sheet" data-game={over ? "pause.page" : "start.page"} role="dialog" aria-label={say(page === "map" ? "map.title" : page === "controls" ? "controls.title" : `start.${page}`)}>
@@ -378,11 +383,6 @@ export function CastleGameMenus({ castle, owner, map, world }: CastleGameMenusPr
                 <SettingsPage game={game} settings={settings} />
               ) : page === "controls" ? (
                 <ControlsPage />
-              ) : page === "map" ? (
-                <>
-                  <GameTitle>{say("map.title")}</GameTitle>
-                  {map}
-                </>
               ) : page === "hero" ? (
                 // "done" goes back into the walk over the game (a new game begins with it), and back to the menu on the start screen
                 <Suspense fallback={<GameTitle>{say("look.title")}</GameTitle>}>

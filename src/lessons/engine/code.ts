@@ -38,6 +38,22 @@ export function encodeTasks(lesson: Lesson): string {
   return lesson.picks.map((place) => sign(Math.floor(place / BASE)) + sign(place)).join("") + check(lesson.id, lesson.picks);
 }
 
+/** the most tasks a code of an older plan may have had */
+const OLD_MOST = 12;
+
+/**
+ * whether a code was made for this lesson: its signs and its check are the lesson's, whatever examples its places now name, and whatever number of tasks the lesson had
+ * then. a code made for a house of an older plan (of six tasks, before the houses grew on 23.12.2026) passes this and may name no examples of the house of now
+ * (`decodeTasks` is null): the page then builds the house from the code alone, the same on every device
+ */
+export function isCodeOf(spec: LessonSpec, code: string): boolean {
+  if (typeof code !== "string" || code.length % 2 !== 0 || code.length < 4 || code.length > OLD_MOST * 2 + 2) return false;
+  const values = [...code].map((c) => ALPHABET.indexOf(c));
+  if (values.some((v) => v < 0)) return false;
+  const places = Array.from({ length: code.length / 2 - 1 }, (_, i) => values[2 * i] * BASE + values[2 * i + 1]);
+  return code.slice(-2) === check(spec.id, places);
+}
+
 /**
  * the keys of the examples a code stands for, in the order of the tasks of the lesson, or null when the code is
  * not one of this lesson: wrong length, a sign that is not of the alphabet, a check that fails, a place no example

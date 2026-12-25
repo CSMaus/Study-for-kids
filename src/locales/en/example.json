@@ -1,0 +1,329 @@
+{
+  "tabs": { "build": "Build", "example": "Example", "label": "What to do in the sandbox" },
+  "field": "Example",
+  "fieldHint": "Type an example: 7 + 7, 7 · 7, 56 : 8 or 48 − 19",
+  "show": "Show",
+  "random": "Random example",
+  "next": "Next",
+  "nextHint": "Space or a tap on the picture: next. Hold to see the answer at once.",
+  "again": "From the start",
+  "other": "Show another way",
+  "step": "Step {{n}} of {{m}}",
+  "empty": "Type an example or press «Random example»",
+  "question": "{{ex}} = ?",
+  "equals": "{{ex}} = {{answer}}",
+  "equalsRest": "{{ex}} = {{answer}}, remainder {{rest}}",
+  "pad": { "label": "Digits and signs", "erase": "Erase", "enter": "Show", "left": "Cursor left", "right": "Cursor right", "clear": "Clear" },
+  "faults": {
+    "empty": "Type an example",
+    "symbol": "This sign is not used in examples",
+    "sign": "A number goes here",
+    "unfinished": "The example is not finished",
+    "mixed": "One example, one sign",
+    "many": "Too many numbers",
+    "zero": "Zero cannot be shown here",
+    "big": "This number is too big for the sandbox",
+    "negative": "A bigger number cannot be taken from a smaller one"
+  },
+  "ranges": {
+    "title": "Random examples",
+    "all": "All",
+    "rest": "With a remainder",
+    "ops": { "add": "Addition", "sub": "Subtraction", "mul": "Multiplication", "div": "Division", "addSub": "Addition and subtraction" },
+    "span": "{{lo}} to {{hi}}",
+    "table": "by {{n}}",
+    "long": "two digits",
+    "tile": { "upTo": "to {{n}}", "big": "big numbers" },
+    "ask": { "add": "What is the answer?", "sub": "Take away from which numbers?", "mul": "Times what?", "div": "Divide by what?", "addSub": "Up to which number?" },
+    "short": { "add": "Add", "sub": "Subtract", "mul": "Multiply", "div": "Divide" },
+    "divSign": "÷",
+    "allOf": { "add": "All addition examples", "sub": "All subtraction examples", "mul": "All multiplication examples", "div": "All division examples", "addSub": "All the bounds" },
+    "restExample": "14 ÷ 3 = 4, 2 left",
+    "reset": "Clear the choice",
+    "chosen": "chosen",
+    "check": "{{op}}: give such examples"
+  },
+  "fieldShort": "7 + 7",
+  "start": "Type an example and press «Show»",
+  "dice": "Random",
+  "thingsShort": "With",
+  "thingIcons": { "blocks": "Cubes", "bunnies": "Bunnies", "cats": "Cats", "apples": "Apples" },
+  "settings": "Which examples to give",
+  "summary": {
+    "upTo": "to {{n}}",
+    "tables": "by {{lo}}-{{hi}}",
+    "none": "Nothing chosen",
+    "any": "Any examples",
+    "add": "answer up to {{n}}",
+    "addSpan": "answer {{lo}} to {{hi}}",
+    "sub": "from numbers up to {{n}}",
+    "subSpan": "from numbers {{lo}} to {{hi}}",
+    "table": "by {{n}}",
+    "big": "big ones"
+  },
+  "done": "Done",
+  "close": "Close",
+  "holdTip": "Hold «Next» to see the answer at once",
+  "stepsLabel": "Steps of the showing",
+  "heads": { "hundreds": "hundreds", "tens": "tens", "ones": "ones", "first": "{{n}}", "more": "{{n}} more", "ice": "ice: {{n}}", "fire": "fire: {{n}}", "take": "will go: {{n}}", "rows": "rows: {{n}}", "per": "in a row: {{n}}", "all": "in all: {{n}}", "parts": "parts: {{n}}", "snowCells": "snow cells: {{n}}", "snowPer": "cells per ball: {{n}}", "snowLeft": "left: {{n}}", "snowBalls": "snowballs: {{n}}", "snowRecord": "{{a}} : {{b}} = {{q}}", "snowRecordRest": "{{a}} : {{b}} = {{q}}, {{r}} left" },
+  "waysTitle": "How to show",
+  "thingsTitle": "Show with",
+  "things": { "blocks": "Cubes", "bunnies": "Bunnies and carrots", "cats": "Cats and fish", "apples": "Apples" },
+  "ways": {
+    "addTowers": "Towers",
+    "addLine": "Number path",
+    "addFrame": "Through ten",
+    "addMirror": "Mirror",
+    "addStairs": "Staircase",
+    "addTens": "Tens and ones",
+    "addContour": "Fence round a bed",
+    "subTake": "Take away",
+    "subCompare": "Compare",
+    "subCountUp": "Count up",
+    "subJumpBack": "Hops back",
+    "subScales": "Scales",
+    "subWindow": "Window in a wall",
+    "subBorrow": "Borrow a ten",
+    "subTens": "Tens and ones",
+    "mulWall": "Wall",
+    "mulFloor": "Tiled floor",
+    "mulPiles": "Piles",
+    "mulStar": "Star",
+    "mulRotate": "Turn it",
+    "mulSquare": "Square",
+    "mulBox": "Box",
+    "mulCut": "Cut in two",
+    "divShare": "Share equally",
+    "divCrates": "Pack in crates",
+    "divWall": "Build a wall",
+    "divJumps": "Hops to zero",
+    "divFloor": "Floor tiles",
+    "divRemainder": "Remainder",
+    "divTens": "Sharing tens",
+    "divSnow": "Snow field"
+  },
+  "say": {
+    "intro": {
+      "cube": "This is a cube. It means one.",
+      "cubes": "And here are ten cubes.",
+      "gather": "Ten cubes stand in a column…",
+      "ten": "Click! This is a bar. It means ten.",
+      "tens": "Ten bars.",
+      "gatherTens": "Ten bars stand side by side…",
+      "hundred": "Click! This is a plate. It means a hundred."
+    },
+    "addTowers": {
+      "first": "A tower: {{a}}",
+      "second": "Another tower: {{b}}",
+      "join": "One goes on top of the other",
+      "fill": "{{fill}} make ten, {{rest}} start a new ten",
+      "more": "More came: {{b}}",
+      "together": "Now all together",
+      "end": "{{c}} in all"
+    },
+    "addLine": {
+      "start": "The bunny is on zero",
+      "first": "It hops forward {{a}}",
+      "second": "And {{b}} more",
+      "from": "The bunny is on {{a}}",
+      "tens": "Hops of ten: {{tens}}",
+      "ones": "And hops of one: {{ones}}",
+      "end": "The bunny is on {{c}}"
+    },
+    "addFrame": {
+      "first": "The first number: {{a}}",
+      "second": "The second number: {{b}}",
+      "fill": "Up to ten: {{fill}}",
+      "rest": "The rest go on: {{rest}}",
+      "end": "Ten and {{rest}} is {{c}}"
+    },
+    "addMirror": {
+      "half": "Half: {{a}}",
+      "other": "The same half on the other side",
+      "end": "Two halves of {{a}} make {{c}}"
+    },
+    "addStairs": {
+      "build": "A staircase: {{c}} in all",
+      "twin": "The same staircase upside down, columns of {{h}}",
+      "end": "{{n}} columns of {{h}}, the staircase is half: {{c}}"
+    },
+    "addTens": {
+      "first": "The first number: {{a}}",
+      "second": "The second number: {{b}}",
+      "tens": "Tens to tens: {{list}} = {{t}}, that is {{tt}}",
+      "ones": "Ones to ones: {{list}} = {{o}}",
+      "gather": "Ten ones come together…",
+      "click": "Click! A new ten",
+      "gatherTens": "Ten tens come together…",
+      "clickTens": "Click! A hundred"
+    },
+    "tensEnd": {
+      "tens": "{{c}}: {{t}} tens, {{o}} ones",
+      "hundred": "{{c}}: {{h}} hundred, {{t}} tens, {{o}} ones"
+    },
+    "addContour": {
+      "bed": "A bed {{w}} by {{d}}",
+      "side": "A side of {{n}}, {{total}} so far",
+      "end": "The fence round it: {{c}}"
+    },
+    "subTake": {
+      "all": "There were {{a}}",
+      "ice": "Ice: {{a}}, fire: {{b}}",
+      "meet": "The fire meets the ice: {{b}}",
+      "steam": "Hiss! Pairs melted: {{b}}",
+      "mark": "These will go: {{b}}",
+      "gone": "Bang! Gone to pieces: {{b}}",
+      "left": "Gone for a walk: {{b}}",
+      "end": "{{c}} left"
+    },
+    "subCompare": {
+      "first": "A tower: {{a}}",
+      "second": "A tower: {{b}}",
+      "both": "Ice: {{a}}, fire: {{b}}",
+      "same": "The same at the bottom: {{b}}",
+      "end": "The pairs melted, {{c}} more ice"
+    },
+    "subCountUp": {
+      "start": "There are {{b}}",
+      "toTen": "{{x}} more make ten",
+      "more": "And {{y}} more to {{a}}",
+      "up": "Build up to {{a}}",
+      "end": "{{c}} were added"
+    },
+    "subJumpBack": {
+      "start": "The bunny is on {{a}}",
+      "toTen": "A hop back of {{x}}, to ten",
+      "more": "And {{y}} more",
+      "back": "Hops back: {{b}}",
+      "end": "The bunny is on {{c}}"
+    },
+    "subScales": {
+      "left": "On the scales: {{a}}",
+      "right": "On the other side: {{b}}",
+      "add": "Cubes are added until the scales are level",
+      "end": "Level! {{c}} were added"
+    },
+    "subWindow": {
+      "wall": "An ice wall {{rows}} by {{across}} is {{a}}. Fire: {{b}}",
+      "mark": "The fire at the window: {{b}}",
+      "out": "Hiss! The window melted",
+      "end": "The frame: {{c}}"
+    },
+    "subBorrow": {
+      "ice": { "ones": "Ice: {{n}}, ones only", "tens": "Ice: {{n}} = {{tt}} + {{o}}", "hundred": "Ice: {{n}} = {{hh}} + {{tt}} + {{o}}" },
+      "fire": { "ones": "Fire: {{n}}, ones only", "tens": "Fire: {{n}} = {{tt}} + {{o}}", "hundred": "Fire: {{n}} = {{hh}} + {{tt}} + {{o}}" },
+      "tensMeet": "Tens of fire meet tens of ice: {{n}}",
+      "tensGone": "Hiss! Tens of ice: {{have}} − {{need}} = {{left}}",
+      "onesMeet": "Ones of fire meet ones of ice: {{n}}",
+      "onesGone": "Hiss! Ones of ice: {{have}} − {{need}} = {{left}}",
+      "short": "{{fire}} fire left, and no ones of ice",
+      "plate": "A hundred falls apart into ten tens",
+      "crumble": "One ten fell apart: {{t}} tens, {{o}} ones",
+      "end": "{{a}} − {{b}} = {{c}}"
+    },
+    "both": { "add": "Adding {{a}} and {{b}}", "sub": "Ice {{a}}, fire {{b}}", "subGo": "There were {{a}}, {{b}} will go", "mul": "{{rows}} rows, {{per}} in each", "div": "{{a}} in all, shared into {{b}} equal parts" },
+    "split": { "ones": "{{n}}: ones only", "tens": "{{n}} = {{tt}} + {{o}}", "hundred": "{{n}} = {{hh}} + {{tt}} + {{o}}" },
+    "mulWall": {
+      "row": "A row: {{b}}",
+      "rows": "{{a}} rows, {{b}} in each",
+      "end": "{{a}} rows of {{b}}: {{a}} · {{b}} = {{b}} · {{a}} = {{c}}"
+    },
+    "mulFloor": {
+      "row": "A row of tiles: {{b}}",
+      "rows": "{{a}} rows, {{b}} in each",
+      "end": "A floor {{a}} by {{b}}: {{a}} · {{b}} = {{b}} · {{a}} = {{c}}"
+    },
+    "mulPiles": {
+      "first": "A pile: {{a}}",
+      "all": "{{b}} piles, {{a}} in each",
+      "end": "{{b}} piles of {{a}}: {{a}} · {{b}} = {{b}} · {{a}} = {{c}}"
+    },
+    "mulStar": {
+      "ray": "A ray: {{b}}",
+      "rays": "{{a}} rays, {{b}} in each",
+      "end": "{{a}} rays of {{b}}: {{a}} · {{b}} = {{b}} · {{a}} = {{c}}"
+    },
+    "mulRotate": {
+      "wall": "{{a}} · {{b}}: {{a}} rows, {{b}} in each",
+      "turn": "Turn! {{a}} · {{b}} becomes {{b}} · {{a}}",
+      "now": "{{b}} · {{a}}: {{b}} rows, {{a}} in each",
+      "end": "Just as many cubes: {{a}} · {{b}} = {{b}} · {{a}} = {{c}}"
+    },
+    "mulSquare": {
+      "row": "A row: {{a}}",
+      "rows": "A square {{a}} by {{a}}",
+      "compare": "Beside it a smaller and a bigger square: {{small}} and {{big}}",
+      "end": "A square {{a}} by {{a}}: {{a}} · {{a}} = {{c}}"
+    },
+    "mulBox": {
+      "layer": "A layer {{a}} by {{b}} is {{n}}",
+      "layers": "Layers: {{layers}}",
+      "end": "The box: {{c}}"
+    },
+    "mulCut": {
+      "swap": "The factors can change places: {{a}} · {{b}} = {{b}} · {{a}}",
+      "row": "A row: {{big}}",
+      "rows": "{{rows}} rows, {{big}} in each",
+      "cut": "A cut: {{tens}} and {{ones}}",
+      "parts": "{{left}} on the left, {{right}} on the right",
+      "end": "{{left}} + {{right}} = {{c}}: {{a}} · {{b}} = {{b}} · {{a}} = {{c}}",
+      "endRound": "{{rows}} rows of {{big}}: {{a}} · {{b}} = {{b}} · {{a}} = {{c}}"
+    },
+    "divShare": {
+      "who": "Share among {{b}}",
+      "pile": "There are {{a}}",
+      "round": "Handed out in turn, round {{r}}",
+      "end": "{{a}} : {{b}} = {{q}}, because {{b}} · {{q}} = {{a}} and {{q}} · {{b}} = {{a}}"
+    },
+    "divCrates": {
+      "pile": "There are {{a}}, a crate holds {{b}}",
+      "crate": "Crate {{k}}",
+      "end": "{{a}} : {{b}} = {{q}}, because {{b}} · {{q}} = {{a}} and {{q}} · {{b}} = {{a}}"
+    },
+    "divRemainder": {
+      "pile": "There are {{a}}, a crate holds {{b}}",
+      "crate": "Crate {{k}}",
+      "rest": "Did not fit: {{r}}",
+      "end": "{{a}} : {{b}} = {{q}}, {{r}} left over: {{b}} · {{q}} + {{r}} = {{q}} · {{b}} + {{r}} = {{a}}"
+    },
+    "divWall": {
+      "pile": "There are {{a}}, rows in the wall: {{b}}",
+      "first": "The first row",
+      "rows": "{{b}} rows",
+      "end": "{{a}} : {{b}} = {{q}}, because {{b}} · {{q}} = {{a}} and {{q}} · {{b}} = {{a}}"
+    },
+    "divJumps": {
+      "start": "From {{a}} back in hops of {{b}}",
+      "hop": "Hop {{k}}, now {{land}}",
+      "end": "{{a}} : {{b}} = {{q}}, because {{b}} · {{q}} = {{a}} and {{q}} · {{b}} = {{a}}"
+    },
+    "divFloor": {
+      "pile": "{{a}} tiles, a strip {{b}} wide",
+      "first": "The first column",
+      "all": "The whole strip",
+      "end": "{{a}} : {{b}} = {{q}}, because {{b}} · {{q}} = {{a}} and {{q}} · {{b}} = {{a}}"
+    },
+    "divTens": {
+      "start": "There are {{a}}, shared among {{b}}",
+      "plate": "A hundred falls apart into ten tens",
+      "tens": "Tens shared equally: {{t}} each",
+      "crumble": "The ten left over falls apart, now {{n}} ones",
+      "ones": "Ones shared equally: {{o}} each",
+      "rest": "Not enough for everyone: {{r}}",
+      "end": "{{a}} : {{b}} = {{q}}, because {{b}} · {{q}} = {{a}} and {{q}} · {{b}} = {{a}}",
+      "endRest": "{{a}} : {{b}} = {{q}}, {{r}} left over: {{b}} · {{q}} + {{r}} = {{q}} · {{b}} + {{r}} = {{a}}"
+    },
+    "divSnow": {
+      "field": "Snow cells: {{a}}. One snowball takes {{b}} of them",
+      "first": "The first snowball rolls and picks up cells: {{b}}",
+      "second": "The second one rolls faster",
+      "wave": "The others roll in a wave",
+      "rest": "Cells left: {{r}}. A snowball needs {{b}}, not enough! The little one falls apart",
+      "end": "{{a}} : {{b}} = {{q}}, because {{b}} · {{q}} = {{a}} and {{q}} · {{b}} = {{a}}. Snowballs from the field: {{q}}",
+      "endRest": "{{a}} : {{b}} = {{q}}, {{r}} left over: {{b}} · {{q}} + {{r}} = {{q}} · {{b}} + {{r}} = {{a}}. Snowballs: {{q}}",
+      "endBonus": "{{a}} : {{b}} = {{q}}, because {{b}} · {{q}} = {{a}} and {{q}} · {{b}} = {{a}}. Snowballs from the field: {{q}}. Three by three they make snowmen: {{s}}",
+      "endRestBonus": "{{a}} : {{b}} = {{q}}, {{r}} left over: {{b}} · {{q}} + {{r}} = {{q}} · {{b}} + {{r}} = {{a}}. Snowballs: {{q}}. Three by three they make snowmen: {{s}}",
+      "bridge": "Rows: {{q}}, {{b}} in each. Tiles on the floor lie the same way."
+    }
+  }
+}

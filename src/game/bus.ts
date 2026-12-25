@@ -18,17 +18,42 @@ export type GameEvent =
   /** one step of the hero: the place ("world" or the id of a room) and the point it stands on, whether it runs; `surface` when the one who says it knows what is underfoot (else the sound finds it) */
   | { type: "step"; surface?: string; place?: string; x?: number; z?: number; floor?: number; run?: boolean }
   /** the hero left the ground by a jump, and came down on it: where, as for a step */
-  | { type: "jump"; place?: string; x?: number; z?: number; floor?: number }
+  | { type: "jump"; surface?: string; place?: string; x?: number; z?: number; floor?: number }
   | { type: "land"; surface?: string; place?: string; x?: number; z?: number; floor?: number }
-  /** a door was gone through (opened), was closed behind (`closed`), or was found sealed (`sealed`) */
+  /** a door was gone through (opened), was closed behind (`closed`), or was found sealed (`sealed`); the door of a house of the village is opened and shut by the key */
   | { type: "door"; id: string; to?: string; sealed?: boolean; closed?: boolean }
   /** a chest was opened */
   | { type: "chest"; room: string }
   /** the pointer came over a button of the menu, and a button of the menu was pressed */
   | { type: "menu.hover"; id: string }
   | { type: "menu.press"; id: string }
+  /** the atlas, a book (a sound of the menu: it is heard over a pause too): its cover opened, swung shut and slammed, its clasp undone or done up, a leaf lifted, swept over and laid
+   * down, the ink of the map coming, a beacon pointed at, a tab pulled */
+  | { type: "menu.book"; what: "open" | "close" | "slam" | "clasp" | "turn" | "swish" | "land" | "reveal" | "beacon" | "tab" }
   /** something was opened for the player: a room, a set, a find */
   | { type: "opened"; what: string }
+  /** a block of the sandbox: it pops in, bursts, clicks into a ten, crumbles, a thing hops or moves, an example is answered */
+  | { type: "block"; what: "pop" | "burst" | "click" | "crumble" | "hop" | "move" | "answer" | "steam" | "fire" | "ice" | "food" | "snow" | "bunny" | "cat" | "fish"
+        // the snow field of the sandbox (.local/sandbox/food-snow-ways.md, section 1)
+        | "snowSlap" | "snowPat" | "snowCrunch" | "snowPuff" | "snowWind" | "snowBells" | "snowPop" | "snowLaugh" | "snowCrumble" | "snowHop" }
+  /**
+   * a training (a house, a lesson, a training of the camp): a right answer, a wrong one, the hint asked for, a few right ones in a row, the training done, a reward given (the cat of a
+   * finished house), a part of a house built
+   */
+  | { type: "training"; what: "right" | "wrong" | "hint" | "streak" | "done" | "reward" | "build" }
+  /** a creature near the hero was heard: a rabbit hops or squeaks, a cat mews, the dragon rumbles or beats its wings, a fish splashes in the river; how loud and on which side */
+  | { type: "creature"; what: "bunny-hop" | "bunny-squeak" | "cat-meow" | "dragon-rumble" | "dragon-wings" | "fish-splash"; gain?: number; pan?: number }
+  /**
+   * where the hero is and which way it faces, said a few times a second while it moves (for the sounds that come from a point of the world): the place, the point, the turn (0 is south),
+   * and the dragon's middle when it is near
+   */
+  | { type: "ear"; place: string; x: number; z: number; yaw: number; dragon?: { x: number; z: number } }
+  /**
+   * the passage of cubes (world/travel/): the place begins to fall apart (`crumble`), blocks tore off (`tear`, `n` of them), the whirl turns while the next place is made (`whirl`), blocks
+   * landed (`click`, `n` of them, on the `step` of the scale the clicks climb by), the last block is home (`done`); with less motion the screen fades (`fade`) and clears (`clear`). `pan`
+   * is where it is heard, -1 left to 1 right. `away` is said at the press (the buttons step away) and `back` when the hero can be led again
+   */
+  | { type: "travel"; what: "away" | "breath" | "gust" | "crumble" | "tear" | "whirl" | "click" | "done" | "fade" | "clear" | "back" | "wind" | "petals"; n?: number; step?: number; pan?: number }
   /** a setting was changed */
   | { type: "setting"; id: string; value: string | number | boolean }
   /** how the hero looks was changed (the editor of the hero) */

@@ -21,17 +21,22 @@ const MOST = 40;
 const refsOf = (step: Step): [string, TextRef][] => [
   ["record", step.record],
   ["condition", step.condition],
+  ...(step.opened ? ([["condition", step.opened]] as [string, TextRef][]) : []),
   ["question", step.question],
   ["hint", step.hint],
   ["summary", step.summary],
   ...(step.note ? ([["note", step.note]] as [string, TextRef][]) : []),
   ...(step.part ? ([["part", step.part]] as [string, TextRef][]) : []),
+  ...(step.hints ?? []).map((level): [string, TextRef] => ["hint", level.text]),
+  ...Object.values(step.slips ?? {}).map((slip): [string, TextRef] => ["slip", slip.text]),
 ];
 
 const picturesOf = (step: Step): [string, Picture][] => [
   ["before", step.before],
   ["after", step.after],
   ...(step.hintPicture ? ([["hint picture", step.hintPicture]] as [string, Picture][]) : []),
+  ...(step.hints ?? []).flatMap((level): [string, Picture][] => (level.picture ? [["hint picture", level.picture]] : [])),
+  ...Object.values(step.slips ?? {}).flatMap((slip): [string, Picture][] => (slip.picture ? [["slip picture", slip.picture]] : [])),
 ];
 
 /** every id of a line that the lessons of a spec use, over the first `seeds` seeds, sorted */
@@ -84,13 +89,14 @@ function lessonProblems(spec: LessonSpec, lesson: Lesson, texts: TextSets, requi
   for (const step of lesson.steps) {
     const task = lesson.tasks[step.taskIndex];
     if (step.answer < 0) out.add(`${where(step)}: the answer ${step.answer} is negative`);
+    if (step.confused !== undefined && (step.confused === step.answer || step.confused <= 0)) out.add(`${where(step)}: the answer of the other question (${step.confused}) is no wrong answer`);
     entryProblems(step, task, texts, where(step), requireEntry, out);
 
     for (const [what, ref] of refsOf(step)) {
       for (const [name, value] of Object.entries(ref.values ?? {})) {
         if (task.numbers[name] !== value) out.add(`${where(step)}: ${what} gives ${name} = ${value}, and the task has ${String(task.numbers[name])}`);
       }
-      if (["condition", "question", "hint", "note"].includes(what) && ref.values && step.asks in ref.values) {
+      if (["condition", "question", "hint", "note", "slip"].includes(what) && ref.values && step.asks in ref.values) {
         out.add(`${where(step)}: the ${what} of a step is given the number it asks for (${step.asks})`);
       }
     }
@@ -125,7 +131,7 @@ function lessonProblems(spec: LessonSpec, lesson: Lesson, texts: TextSets, requi
         // the given numbers in hints (a hint that counts on from 8 when the task is 16 take away 8)
         // the note stands under the entry before the answer, so it is held to the same rule as the hint: no answer in it.
         // a number in it needs no name before it (it explains how the entry is read), so it is not among the lines held to that
-        if ((what === "hint" || what === "note") && leaksAnswer(line.replace(/\{\{\w+\}\}/g, " "), step.answer)) out.add(`${lang}: ${ref.id} holds the answer ${step.answer} ("${filled}", ${where(step)})`);
+        if ((what === "hint" || what === "note" || what === "slip") && leaksAnswer(line.replace(/\{\{\w+\}\}/g, " "), step.answer)) out.add(`${lang}: ${ref.id} holds the answer ${step.answer} ("${filled}", ${where(step)})`);
       }
     }
   }
@@ -143,6 +149,14 @@ export function auditSpec(spec: LessonSpec, options: { seeds: number; texts: Tex
     for (const bound of spec2.generator.bounds) if (!bound.reason.trim()) out.add(`${spec.id}: the bound of ${bound.name} of ${kind} has no reason`);
     if (spec2.generator.kind !== kind) out.add(`${spec.id}: ${kind} holds the generator of ${spec2.generator.kind}`);
   }
+  // a plan the lesson had before still builds: a run begun under it goes on in it after a reload
+  (spec.older ?? []).forEach((plan, i) => {
+    try {
+      buildLesson({ ...spec, plan }, 0);
+    } catch (error) {
+      out.add(`${spec.id}: the older plan ${i + 1} cannot be built: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  });
   for (let seed = 0; seed < options.seeds; seed++) {
     let lesson: Lesson;
     try {

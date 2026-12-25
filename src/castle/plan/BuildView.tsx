@@ -6,6 +6,8 @@ import type { Picture } from "@/world/vocabulary";
 import { dragonGuest, type DragonGuest, type Place } from "../dragon/guest";
 import { Library } from "../kit/library";
 import { forgetPainted } from "../kit/paint";
+import { inPieces } from "../kit/pieces";
+import type { Steps } from "../kit/reach";
 import { createRoomStage, type RoomStage } from "../kit/roomStage";
 import type { RoomScene } from "../kit/realize";
 import { castleOf } from "../outer/castle/assemble";
@@ -154,11 +156,23 @@ export function BuildView({ picture = NO_PICTURE, state, look, inside = null, ch
   /* ---------- the pieces of the outside, made with the view and let go of with it ---------- */
   useEffect(() => {
     let gone = false;
-    const site = createSite();
-    const castle = createOuterCastle();
-    const director = createDirector(castle, site);
+    // made a piece at a time in the page's free moments (kit/pieces.ts), not in one long step: the site, the castle, then the rest; a passage of cubes waits in its whirl meanwhile
+    const held: { site: Site | null; castle: OuterCastle | null; director: Director | null; glow: Glow | null } = { site: null, castle: null, director: null, glow: null };
+    function* steps(): Steps<void> {
+      held.site = createSite();
+      yield;
+      held.castle = createOuterCastle();
+      yield;
+      held.director = createDirector(held.castle, held.site);
+      yield;
+      held.glow = createGlow(castleOf().plan.pieces);
+    }
+    void inPieces(steps(), () => gone).then(() => {
+      if (gone || !held.site || !held.castle || !held.director || !held.glow) return;
+      hand(held.site, held.castle, held.director, held.glow);
+    });
+    const hand = (site: Site, castle: OuterCastle, director: Director, glow: Glow) => {
     const fly = createFlyDriver(SITE_AIM);
-    const glow = createGlow(castleOf().plan.pieces);
     const camera = createEditorCamera({ limits: outerLimits(), near: OUTER_PLANES.near, far: OUTER_PLANES.far, fov: FIELD });
     const roomCamera = createEditorCamera({ limits: outerLimits(), near: ROOM_PLANES.near, far: ROOM_PLANES.far, fov: ROOM_FIELD, fixed: false });
     camera.lead(fly);
@@ -180,19 +194,17 @@ export function BuildView({ picture = NO_PICTURE, state, look, inside = null, ch
         seen: outside ? seenShare(pose.position, { ...keep, hides: keep.inside }) : 1,
       };
     };
-    // handed to the page after the effect has run, not within it: a view that is let go of at once never shows it
-    Promise.resolve().then(() => {
-      if (gone) return;
-      const pieces = { site, castle, director, fly, glow, camera, roomCamera, shown: () => roomShown.current, view };
-      setMade(pieces);
-      onMade?.(pieces);
-    });
+    // handed to the page once all is made, after the effect has run: a view that is let go of at once never shows it
+    const pieces = { site, castle, director, fly, glow, camera, roomCamera, shown: () => roomShown.current, view };
+    setMade(pieces);
+    onMade?.(pieces);
+    };
     return () => {
       gone = true;
-      director.dispose();
-      site.dispose();
-      castle.dispose();
-      glow.dispose();
+      held.director?.dispose();
+      held.site?.dispose();
+      held.castle?.dispose();
+      held.glow?.dispose();
       forgetPainted();
       setMade(null);
       onMade?.(null);

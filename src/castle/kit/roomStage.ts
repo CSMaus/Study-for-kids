@@ -185,6 +185,7 @@ export function createRoomStage(lib: Library, outlook: Outlook = skyOutlook(lib)
       camera.fov = width < height ? FOV_TALL : FOV_WIDE;
       camera.updateProjectionMatrix();
     },
+    beforeDraw: (r) => leader?.beforeDraw?.(r),
     advance(tick: Tick) {
       let led = false;
       if (leader) {

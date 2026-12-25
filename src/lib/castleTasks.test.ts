@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { STAGE_IDS } from "@/castle/ids";
 import { PLAN, TASK_KEYS, readPlan, type Plan } from "@/castle/plan/plan";
-import { BUILDING, CASTLE_TASKS, PLACES } from "@/lessons/topics/castle";
+import { BUILDING, CASTLE_TASKS, PLACES, type CastleTask } from "@/lessons/topics/castle";
 import plan from "@/castle/plan/plan.json";
 import towersBack from "@/castle/plan/samples/towers-back.json";
 import { seriesOf } from "@/castle/plan/series";
 import { sourceOf } from "@/castle/plan/source";
 import { readTask } from "@/castle/plan/task";
-import { offerFor, offerOf, present, taskFile, type Offer } from "./castleTasks";
+import { offerFor, offerOf, present, storyChoices, taskFile, type Offer } from "./castleTasks";
 
 /**
  * the question of the task `B1`: the owner has decided that the tests have 14 tasks and wants the fifth stage opened by a task from a file. what does the owner change? the one number
@@ -88,5 +88,64 @@ describe("The place for tasks", () => {
     if (!task) throw new Error("the sample is no task");
     expect(present(task)).toBeNull();
     expect(offerFor({ kind: "task", key: "towers-back", file: "castle/towers-back.json" }, () => towersBack)).toEqual({ kind: "button" });
+  });
+});
+
+/** the seeds the answers of every story are tried on */
+const SEEDS = Array.from({ length: 300 }, (_, i) => i * 7919 + 1);
+
+describe("The answers of a story of the castle", () => {
+  it("are four different whole numbers with the right one among them, for every story on every seed", () => {
+    for (const task of CASTLE_TASKS) {
+      for (const seed of SEEDS) {
+        const choices = storyChoices(task, seed);
+        expect(choices, task.key).toHaveLength(4);
+        expect(new Set(choices).size, task.key).toBe(4);
+        expect(choices, task.key).toContain(task.answer);
+        expect(choices.every((n) => Number.isSafeInteger(n) && n > 0), task.key).toBe(true);
+      }
+    }
+  });
+
+  it("have no wrong answer that is struck out at a glance: no number of the story, no 1, none far from the answer", () => {
+    for (const task of CASTLE_TASKS) {
+      const wrong = storyChoices(task, 1).filter((n) => n !== task.answer);
+      expect(wrong, task.key).toHaveLength(3);
+      for (const n of wrong) {
+        expect([task.numbers.a, task.numbers.b, 1], `${task.key}: ${n}`).not.toContain(n);
+        // the figures of the answer turned (14 as 41) are the one slip that may stand far from it
+        const turned = Number(String(task.answer).split("").reverse().join(""));
+        if (n !== turned) expect(Math.abs(n - task.answer), `${task.key}: ${n}`).toBeLessThanOrEqual(Math.max(10, task.answer));
+      }
+    }
+  });
+
+  it("are the same wrong answers on every seed, only in another order, and the right one stands at every place", () => {
+    for (const task of CASTLE_TASKS) {
+      const first = [...storyChoices(task, 1)].sort((x, y) => x - y);
+      const places = new Set<number>();
+      for (const seed of SEEDS) {
+        const choices = storyChoices(task, seed);
+        expect([...choices].sort((x, y) => x - y), task.key).toEqual(first);
+        places.add(choices.indexOf(task.answer));
+      }
+      expect(places.size, task.key).toBe(4);
+    }
+  });
+
+  it("are the slips a child makes: a ten lost or counted twice, one too many, the sum of the factors for their product", () => {
+    const sorted = (task: CastleTask) => [...storyChoices(task, 1)].sort((x, y) => x - y);
+    // 8 + 7: the units added the other way (11), one counted too many, the ten counted twice (25)
+    expect(sorted({ key: "moat", method: "add", numbers: { a: 8, b: 7 }, answer: 15 })).toEqual([11, 14, 15, 25]);
+    // 4 · 6: a row too many (30), the sum of the factors (10), a row too few (20)
+    expect(sorted({ key: "walls", method: "mul", numbers: { a: 4, b: 6 }, answer: 24 })).toEqual([10, 20, 24, 30]);
+  });
+
+  it("give a story with an answer of its own the slips of its numbers, the answer of one action of two", () => {
+    const task: CastleTask = { key: "moat", method: "add", numbers: { a: 8, b: 7 }, answer: 20, own: true };
+    const choices = storyChoices(task, 5);
+    expect(choices).toHaveLength(4);
+    expect(choices).toContain(20);
+    expect(choices.some((n) => n === 8 || n === 7 || n === 1)).toBe(false);
   });
 });

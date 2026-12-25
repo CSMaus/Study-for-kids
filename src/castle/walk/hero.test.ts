@@ -230,6 +230,21 @@ describe("The camera behind the hero", () => {
     expect(cameraOf(place, w, "first", newRig(CAMERA_DISTANCE), FRAME).mode).toBe("first");
   });
 
+  it("stays behind the hero that stands in a doorway at a shut door, its look turned a little toward a jamb (23.12.2026: it went into the head there)", () => {
+    // a wall along x at z from -1 to 0 with a doorway a block wide in it, the door shut inside at z -0.6; the hero stands in the doorway looking in (toward -z), the way back open
+    const JAMB = 0.5;
+    const place = yard([box([-10, 0, -1], [-JAMB, 4, 0]), box([JAMB, 0, -1], [10, 4, 0]), box([-JAMB, 3, -1], [JAMB, 4, 0]), box([-JAMB, 0, -0.65], [JAMB, 3, -0.55])]);
+    for (const turn of [0, 0.004, 0.008, 0.02, -0.008]) {
+      for (const x of [0, 0.024, -0.024]) {
+        const w = walkerAt({ x, z: -0.2, floor: 0, yaw: Math.PI + turn });
+        const view = cameraOf(place, w, "third", newRig(CAMERA_DISTANCE), FRAME);
+        expect(view.mode, `turn ${turn}, x ${x}`).toBe("third");
+        expect(view.distance, `turn ${turn}, x ${x}`).toBeGreaterThan(CAMERA_DISTANCE / 2);
+        expect(inside(place, view), `turn ${turn}, x ${x}`).toBe(true);
+      }
+    }
+  });
+
   it.each(ROOM_IDS.map((id) => [id]))("is inside the room %s, in no solid and with nothing between it and the hero, from the places and the looks that are tried, near and far", async (id) => {
     const place = roomPlace(await loadRoom(id), ["always", "set", "finds"], ALL);
     const spawn = Object.values(place.spawns)[0];

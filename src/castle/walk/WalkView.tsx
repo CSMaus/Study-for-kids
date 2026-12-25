@@ -3,21 +3,24 @@ import type { ComponentType } from "react";
 import * as THREE from "three";
 import { World } from "@/world/World";
 import type { Guest } from "@/world/guest";
+import { createTravelLink, type TravelEvent, type TravelLink, type TravelTint } from "@/world/travel/link";
+import { seedOf, type PaceName } from "@/world/travel/plan";
+import type { HeroBody as HeroSpot } from "@/world/travel/voxels";
 import type { Picture } from "@/world/vocabulary";
 import { dragonCapsules, inBody, pushOut, type Capsule } from "../dragon/bodies";
 import type { Dragon } from "../dragon/dragon";
-import { dragonGuest, type DragonGuest, type Place as DragonPlace } from "../dragon/guest";
+import type { DragonGuest } from "../dragon/guest";
 import type { RoomId } from "../ids";
 import { Library } from "../kit/library";
 import { forgetPainted } from "../kit/paint";
+import { CELL } from "../kit/reach";
 import { createRoomStage, type RoomStage } from "../kit/roomStage";
 import { createOuterCastle, type OuterCastle } from "../outer/castle/castle";
-import { DRAGON_PERCH } from "../outer/castle/data";
-import { inWorld } from "../outer/castle/focus";
 import { createSite, type Site } from "../outer/site/site";
+import { CASTLE_AT } from "../outer/place";
 import { settingOf } from "../plan/setting";
 import { loadRoom } from "../rooms/registry";
-import type { CastleState, RoomModule } from "../types";
+import type { CastleState, RoomModule, Seat } from "../types";
 import { createSurround, type Surround } from "../surround/surround";
 import { nestDragon } from "../rooms/nest/build-live";
 import { arrive, createSession, doorAt, goBy, landOn, retarget, sitOn, type Session } from "./session";
@@ -27,15 +30,18 @@ import { controlsOf, createWalkDriver, liftOf, newControl, type Control, type Co
 import { createHeroBody, type HeroBody, type HeroLook } from "./heroBody";
 import { keepAnimalsOff } from "./keep";
 import { installHook } from "./hook";
-import { createMapShooter, type MapShooter } from "./mapshot";
+import { createMapPicture, type MapPicture, type MapWant } from "./mapshot";
+import { createSplash } from "./splash";
 import { farRooms } from "./memory";
-import { MAP_LATEST, MAP_SOONEST, MAP_SPAN, frameOf, goalOf, groundAt, isStale, marksOf, shotAt, type MapFrame, type MapGoal, type MapMark, type MapShot } from "./minimap";
+import { MAP_LATEST, MAP_SPAN, frameOf, goalOf, groundAt, isStale, marksOf, shotAt, type MapFrame, type MapGoal, type MapMark, type MapShot } from "./minimap";
 import { markOf, pick, rayThrough } from "./pick";
 import { roomPlace, layerList, type Place, type PlaceId } from "./place";
 import { canStand, floorAtPoint } from "./grid";
-import { bodyOf, standUp, type WalkEvent } from "./walker";
+import { bodyOf, standUp, type WalkEvent, type WalkHeard } from "./walker";
 import { BODY_HEIGHT, EYE, RADIUS, TOUCH } from "./tuning";
 import { worldPlace } from "./world";
+import { claimWalk, takeWalk } from "./ahead";
+import { nextStep } from "../kit/pieces";
 import { gateNear, setGate, type Gate } from "./gates";
 import { gatesGuest, type GatesGuest } from "./gateLeaves";
 
@@ -48,7 +54,6 @@ import { gatesGuest, type GatesGuest } from "./gateLeaves";
 
 const NO_PICTURE: Picture = [];
 const ANISOTROPY = 4;
-const DRAGON_SEED = 7;
 const NEAREST_FIRST = "village";
 export type WalkWhere = { place: PlaceId; x: number; z: number; /** the door the child came in by, when it came by one */ by?: string };
 /** where the child is and how it is turned: the place, the door it last came in by, the point it stands on (when it sits, the point it stood on), the look */
@@ -88,6 +93,8 @@ export type WalkOverlay = {
   pose: () => WalkPose | null;
   /** the small map: the picture of the place from above and where the hero is on it */
   map: WalkMap;
+  /** a passage of cubes is going on: the buttons and the lines over the picture are away, and nothing leads the hero */
+  travel?: boolean;
 };
 
 /** the small map of the walk: the canvas of the page its picture is copied to, and the telling of each frame (where the sheet lies, how the arrow is turned); it gives back the call that ends the telling */
@@ -104,9 +111,15 @@ export type WalkViewProps = {
   reducedMotion: boolean;
   /**
    * where the walk begins: the place and the door one comes in by (the village by default); `at` is the very point and look to begin at (a walk that is continued), taken when the child can
-   * stand there; with `free` (a point pressed on the map of the world) a point that cannot be stood on is landed at the nearest one that can
+   * stand there; with `free` (a point pressed on the map of the world) a point that cannot be stood on is landed at the nearest one that can. `tint` is the light of the passage there when
+   * the place has one of its own (the sandbox's rose), else the village's or the castle's
    */
-  start?: { place: PlaceId; by: string; at?: { x: number; z: number; floor: number; yaw: number; pitch: number; free?: boolean } };
+  start?: { place: PlaceId; by: string; at?: { x: number; z: number; floor: number; yaw: number; pitch: number; free?: boolean }; tint?: TravelTint };
+  /**
+   * each new number takes the child to `start` as it is then (a room or a point chosen on the map), in the walk that is made already: the world, its shaders and the rooms kept are not
+   * made again (making them anew held the screen half a second). `onReady` is told again when the child is there
+   */
+  travel?: number;
   /** the walk stands: the child is not moved and the world does not move (the pause) */
   paused?: boolean;
   /** told once, when the place the walk begins in is on the screen */
@@ -117,21 +130,43 @@ export type WalkViewProps = {
   onWhere?: (where: WalkWhere) => void;
   /** told what the hero did that others hear: a step (with the place, the point and whether it runs), a jump, a landing */
   onEvent?: (event: WalkEvent) => void;
+  /** told where the hero is and which way it faces (a few times a second while that changes), and a door of a house opened or shut, a door found sealed: for the sound */
+  onHeard?: (event: WalkHeard) => void;
   label?: string;
   /** how the hero looks (the editor of the hero); left out, the hero as it always was */
   look?: HeroLook;
   /** the doors of the houses of the village, which the picture leaves out: drawn as leaves that turn, opened and shut with the key of action (read once, when the walk is made) */
   gates?: readonly Gate[];
+  /** the seats of the village (the benches of its square), besides those of the path (read once, when the walk is made) */
+  seats?: readonly Seat[];
+  /**
+   * every change of place is a passage of cubes (the owner's word of 24.12.2026: "для всего переход кубиками"): the place falls apart into its blocks and the next is put together. false
+   * keeps the fog of the doors and the cover of the long passages (a page that has no world to draw the passage)
+   */
+  cubes?: boolean;
+  /** told what the passage does, for its sound: the crumble, the blocks that tore off and landed, the whirl, the end (world/travel/link.ts) */
+  onTravel?: (event: TravelEvent) => void;
 };
 
-type Ui = { sitting: boolean; canSit: boolean; canOpen: boolean; said: string | null; go: string | null; thick: boolean; cover: boolean; mark: Mark | null; act: WalkAct | null };
-const NOTHING: Ui = { sitting: false, canSit: false, canOpen: false, said: null, go: null, thick: false, cover: false, mark: null, act: null };
+type Ui = { sitting: boolean; canSit: boolean; canOpen: boolean; said: string | null; go: string | null; thick: boolean; cover: boolean; mark: Mark | null; act: WalkAct | null; travel: boolean };
+const NOTHING: Ui = { sitting: false, canSit: false, canOpen: false, said: null, go: null, thick: false, cover: false, mark: null, act: null, travel: false };
+
+/** the light of the passage to a place: the village's jade, the castle's royal blue (its rooms, and outside near it, within this many blocks of it) */
+const CASTLE_NEAR = 40;
+const tintOf = (to: PlaceId, at?: { x: number; z: number } | null): TravelTint =>
+  to !== "world" || (at != null && Math.hypot(at.x - CASTLE_AT.x, at.z - CASTLE_AT.z) < CASTLE_NEAR) ? "moon" : "wood";
+/** the body of the hero, a little wider and taller than it, so the blocks of its body and not of the ground under it are the hero's */
+const HERO_WIDE = 0.35;
+const HERO_OVER = 0.5;
+const HERO_FOOT = 0.02;
 /** the line of the key of action at a door that is gone through with the key, by the place the door leads to */
 const ENTER_LINE = "walk.to.castle";
 /** the lines of the key of action at the door of a house: open it, shut it */
 const GATE_OPEN_LINE = "walk.door.open";
 const GATE_SHUT_LINE = "walk.door.close";
 const NO_GATES: readonly Gate[] = [];
+const NO_SEATS: readonly Seat[] = [];
+const NO_GUESTS: readonly Guest[] = [];
 const sameMark = (a: Mark | null, b: Mark | null): boolean => (a === null || b === null ? a === b : a.nx === b.nx && a.ny === b.ny && a.half === b.half && a.aspect === b.aspect);
 /** a mark is told to the page to the thousandth, so a picture that does not move is not drawn over and over */
 const round = (v: number): number => Math.round(v * 1000) / 1000;
@@ -161,14 +196,18 @@ type Runtime = {
   /** the place the walk begins in is on the screen, and the page was told so */
   began: boolean;
   told: boolean;
+  /** the world has drawn a frame with the walk's guests in it: the walk that begins outside is ready only then (the loading screen does not go before the picture is there) */
+  drawn: boolean;
   /** the body of the hero, and the guest of the world that holds it while the hero is outside (in a room it is in the scene of the room) */
   hero: HeroBody;
   heroGuest: Guest;
   /** the bodies of the dragon where the hero is, in this frame; and where the hero stood at the end of the frame before */
   bodies: Capsule[];
   stood: { x: number; z: number } | null;
-  /** the small map: who takes its picture, the picture that is on the canvas, the marks and the goal counted with it, the seconds since it was taken, and who is told each frame */
-  map: MapShooter;
+  /** the small map: the picture of the place, the square of it that is on the canvas, the marks and the goal counted with it, the seconds since they were counted, and who is told each frame */
+  map: MapPicture;
+  /** the world's own blocks were growing in or going away in its last frame (world/guest.ts, `Tick.growing`) */
+  worldGrowing: boolean;
   shot: MapShot | null;
   marks: readonly MapMark[];
   goal: MapGoal | null;
@@ -176,40 +215,115 @@ type Runtime = {
   watchers: Set<(frame: MapFrame) => void>;
   /** the room behind a door of the world being made ahead now (`prepareInside`), or null */
   preparing: RoomId | null;
+  /**
+   * the world's walking place as it was last made, with the village's picture and the state of the castle it was made from: coming out of a room into an unchanged world, or the first
+   * telling of the state after the making, takes it as it is (making it is some 200 ms of the grid of the world, in one step)
+   */
+  world: { place: Place; picture: Picture; state: CastleState };
   /** the doors of the village: their leaves, the ones that are open now (kept when the world's place is made again), and the doors themselves */
   doors: GatesGuest;
   open: Set<string>;
   gates: readonly Gate[];
+  seats: readonly Seat[];
+  /** a passage of cubes is going on: nothing leads the hero, and no other passage begins */
+  travelling: boolean;
+  /** where the hero was when it was last said for the sound, and the frames since; the sealed door it was last told of */
+  ear: { place: PlaceId; x: number; z: number; yaw: number; frames: number } | null;
+  sealedSaid: string | null;
 };
 
+/** where the hero's body is in the world shown, when it is seen (the view behind it); null when the eye is in its head */
+function heroBody(made: Runtime): HeroSpot | null {
+  if (made.driver.camera().mode !== "third") return null;
+  const s = made.session;
+  const w = s.walker;
+  const foot = (w.sitting ? bodyOf(w).at[1] : w.eye - EYE) + liftOf(s);
+  return { x: w.x, z: w.z, y0: foot + HERO_FOOT, y1: foot + BODY_HEIGHT + HERO_OVER, r: RADIUS + HERO_WIDE };
+}
+
+/** the passage is over: the hero stands at the door it came out of and can be led */
+function landed(made: Runtime): void {
+  made.travelling = false;
+  const s = made.session;
+  if (s.phase !== "walk" && s.going === null) {
+    s.phase = "walk";
+    s.fog = 0;
+  }
+}
+
+/**
+ * a passage of cubes from where the hero is: `then` brings the next place once the place left is in blocks. the point of travel names its own simulation (`seed`). false when one is going
+ * already: the press is not heard
+ */
+function departFrom(made: Runtime, link: TravelLink, pace: PaceName, seed: string, tint: TravelTint, still: boolean, onTravel: ((e: TravelEvent) => void) | undefined, then: () => void): boolean {
+  if (made.travelling || link.busy()) return false;
+  made.travelling = true;
+  const went = link.depart({
+    pace,
+    still,
+    tint,
+    seed: seedOf(seed),
+    hero: () => heroBody(made),
+    captured: then,
+    done: () => {
+      landed(made);
+      onTravel?.({ what: "back", n: 0, step: 0, pan: 0 });
+    },
+    event: onTravel,
+  });
+  if (went) onTravel?.({ what: "away", n: 0, step: 0, pan: 0 });
+  else made.travelling = false;
+  return went;
+}
+
 /** the world's walking place with the doors of the village as they are now */
-const worldOf = (made: Pick<Runtime, "gates" | "open">, picture: Picture, state: CastleState): Place => worldPlace({ picture, state, gates: made.gates, open: made.open });
+const worldOf = (made: Pick<Runtime, "gates" | "open" | "seats">, picture: Picture, state: CastleState): Place => worldPlace({ picture, state, gates: made.gates, open: made.open, seats: made.seats });
+
+/** the world's walking place for this picture and state: the one made last when they are the same (its doors stand as they were left), else made anew and kept */
+function worldFor(made: Runtime, picture: Picture, state: CastleState): Place {
+  if (made.world.picture === picture && made.world.state === state) return made.world.place;
+  const place = worldOf(made, picture, state);
+  made.world = { place, picture, state };
+  return place;
+}
 
 /** the picture of the small map leaves out what is this much over the floor of the hero in a room (the lintels, the lamps of the ceiling), and in the world what is this much over the ground (the clouds, the tops of the towers); and it is taken this much under the top of a room */
 const MAP_CUT_ROOM = BODY_HEIGHT + 0.6;
 const MAP_CUT_WORLD = 11;
 const MAP_UNDER_TOP = 0.05;
+/** the picture of a place reaches this far past the ground one can walk on (the outer walls of a room stand on its edge) */
+const MAP_MARGIN = 1;
 const NO_MARKS: readonly MapMark[] = [];
 
+/** what the picture of the small map is to show where the hero is now: the whole place, cut over the head of the hero (mapshot.ts) */
+function mapWant(made: Runtime, s: Session, night: number): MapWant {
+  const world = s.place.id === "world";
+  const c = s.place.cells;
+  const floor = s.walker.floor;
+  const cut = Math.min(floor + (world ? MAP_CUT_WORLD : MAP_CUT_ROOM), (s.place.shell?.top ?? Infinity) - MAP_UNDER_TOP) + liftOf(s);
+  const area = { x0: c.x0 - MAP_MARGIN, z0: c.z0 - MAP_MARGIN, x1: c.x0 + c.w * CELL + MAP_MARGIN, z1: c.z0 + c.h * CELL + MAP_MARGIN };
+  return { place: s.place.id, floor, area, cut, world, night, leave: [made.hero.object] };
+}
+
 /**
- * the small map, once a frame: the picture from above is taken again when it no longer shows where the hero is (and now and then, for what changed in the place), and whoever listens is told
- * where the sheet lies now. nothing is done while nobody listens
+ * the small map, once a frame: whether the picture of the place is to be drawn again (mapshot.ts; it is drawn just before the frame's own drawing), the square round the hero is copied from
+ * it when the hero walked to the side of the one shown or a new picture is whole, the marks and the goal are counted again now and then, and whoever listens is told where the sheet lies
+ * now. nothing is done while nobody listens
  */
-function mapTick(made: Runtime, s: Session, dt: number, state: CastleState): void {
+function mapTick(made: Runtime, s: Session, dt: number, state: CastleState, night: number): void {
   if (made.watchers.size === 0) return;
   const w = s.walker;
   made.mapAge += dt;
-  if (s.phase === "walk" && made.mapAge >= (isStale(made.shot, s.place.id, w) ? MAP_SOONEST : MAP_LATEST)) {
+  // the picture is drawn only from what stands: nothing of the world, the castle or the room grows now
+  const settled = s.place.id === "world" ? !made.worldGrowing && made.castle.growing() === null : made.stage.room?.growing() !== true;
+  const fresh = made.map.tick(s.phase === "walk" ? mapWant(made, s, night) : null, settled);
+  if (made.map.ready(s.place.id) && (fresh || made.mapAge >= MAP_LATEST || isStale(made.shot, s.place.id, w))) {
     const shot = shotAt(s.place.id, w);
-    const cut = Math.min(w.floor + (s.place.id === "world" ? MAP_CUT_WORLD : MAP_CUT_ROOM), (s.place.shell?.top ?? Infinity) - MAP_UNDER_TOP) + liftOf(s);
-    const place = s.place;
-    // the picture comes back from the screen a frame or two later: where it lies is told with it, so the sheet and the marks always go with the picture that is on the canvas
-    const landed = (): void => {
-      made.shot = shot;
-      made.marks = marksOf(place, shot, state.chests.includes(place.id as RoomId));
-      made.goal = goalOf(state, place);
-    };
-    if (made.map.take({ x: shot.x, y: cut, z: shot.z }, shot.radius * MAP_SPAN, [made.hero.object], landed)) made.mapAge = 0;
+    made.map.show(shot, shot.radius * MAP_SPAN);
+    made.shot = shot;
+    made.marks = marksOf(s.place, shot, state.chests.includes(s.place.id as RoomId));
+    made.goal = goalOf(state, s.place);
+    made.mapAge = 0;
   }
   const here = made.shot?.place === s.place.id;
   const frame = frameOf(here ? made.shot : null, s.place.id, w, here ? made.goal : null, here ? made.marks : NO_MARKS, groundAt(s.place, w.x, w.z));
@@ -319,11 +433,6 @@ function actOf(made: Runtime, s: Session, opened: boolean): Act | null {
   return best;
 }
 
-function dragonPlaces(): { perch: DragonPlace; meadow: DragonPlace } {
-  const perch = inWorld(DRAGON_PERCH.at);
-  const meadow = inWorld(DRAGON_PERCH.meadow);
-  return { perch: { at: perch, yaw: DRAGON_PERCH.yaw }, meadow: { at: meadow, yaw: Math.atan2(-(meadow[2] - perch[2]), meadow[0] - perch[0]) } };
-}
 
 /** the seat and the chest the child is within the touch of, if any */
 function nearby(place: Place, s: Session): { seat: boolean; chest: boolean } {
@@ -332,11 +441,53 @@ function nearby(place: Place, s: Session): { seat: boolean; chest: boolean } {
   return { seat: place.seats.some((x) => near(x.at)), chest: place.chests.some((c) => near(c.at)) };
 }
 
+/** the hero is said for the sound again when it moved this far (blocks), turned this much (radians), or after this many frames (so a dragon that flies is followed) */
+const EAR_MOVE = 0.25;
+const EAR_TURN = 0.08;
+const EAR_FRAMES = 20;
+
+/** the middle of the dragon the hero can hear where it is: the one outside while it is in the world (on the perch, on the meadow, in the air), the one of the nest */
+function dragonHeard(made: Runtime, s: Session): { x: number; z: number } | null {
+  const d = s.place.id === "world" ? (made.dragon && made.dragon.where() !== "away" ? made.dragon.dragon : null) : s.place.id === "nest" ? nestDragon() : null;
+  if (!d || !d.isPresent()) return null;
+  return { x: d.root.position.x, z: d.root.position.z };
+}
+
+/** where the hero is and which way it faces, said for the sound when it moved or turned, and now and then besides; a sealed door it walked into, once */
+function hearWhere(made: Runtime, s: Session, heard: (e: WalkHeard) => void): void {
+  const w = s.walker;
+  const was = made.ear;
+  if (was && was.place === s.place.id && Math.hypot(w.x - was.x, w.z - was.z) < EAR_MOVE && Math.abs(w.yaw - was.yaw) < EAR_TURN && was.frames < EAR_FRAMES) was.frames++;
+  else {
+    made.ear = { place: s.place.id, x: w.x, z: w.z, yaw: w.yaw, frames: 0 };
+    const dragon = dragonHeard(made, s);
+    heard({ type: "ear", place: s.place.id, x: w.x, z: w.z, yaw: w.yaw, ...(dragon ? { dragon } : {}) });
+  }
+  // the session marks the sealed door the hero stands in (session.ts): told once each time it walks into one
+  if (s.at !== made.sealedSaid) {
+    made.sealedSaid = s.at;
+    if (s.at) heard({ type: "door", id: s.at, sealed: true });
+  }
+}
+
 /** what the driver tells the page each frame: a dragon on the meadow pushes the child out of its body, a door that was gone into brings its place, and what the buttons show */
-function watch(made: Runtime, s: Session, bring: (made: Runtime, to: PlaceId, by: string) => Promise<void>, setUi: (change: (was: Ui) => Ui) => void, page: { opened(place: PlaceId): boolean; event(e: WalkEvent): void }): void {
+function watch(made: Runtime, s: Session, bring: (made: Runtime, to: PlaceId, by: string) => Promise<void>, setUi: (change: (was: Ui) => Ui) => void, page: { opened(place: PlaceId): boolean; event(e: WalkEvent): void; heard(e: WalkHeard): void; depart(pace: PaceName, seed: string, tint: TravelTint, then: () => void): boolean; busy(): boolean }): void {
   keepOutOfDragon(made, s);
   for (const e of s.events.splice(0)) page.event(e);
-  if (s.phase === "wait" && s.going && !made.loading) {
+  hearWhere(made, s, page.heard);
+  // a door gone into (a room's, the hall's, the castle's gate): a short warm light, no blocks (the owner, 25.12.2026: from room to room there is no sense in putting it all together from
+  // cubes); the next place is brought in the light
+  if (s.phase === "in" && s.going && !made.loading && !made.travelling) {
+    const { to, door } = s.going;
+    made.loading = true;
+    const went = page.depart("soft", `door:${s.place.id}:${door}`, tintOf(to), () => {
+      bring(made, to, to === "world" ? "entry" : door).finally(() => {
+        made.loading = false;
+      });
+    });
+    if (!went) made.loading = false;
+  }
+  if (s.phase === "wait" && s.going && !made.loading && !made.travelling) {
     made.loading = true;
     const { to, door } = s.going;
     bring(made, to, to === "world" ? "entry" : door).finally(() => {
@@ -353,8 +504,10 @@ function watch(made: Runtime, s: Session, bring: (made: Runtime, to: PlaceId, by
   const what = actOf(made, s, page.opened(s.place.id));
   const act = what?.kind ?? null;
   // while the key of action would take the child on (the castle's entrance, the statuette of the dragon), the line of the key says where to
-  const next: Ui = { sitting: s.walker.sitting !== null, canSit: near.seat, canOpen: near.chest, said: s.said?.id ?? null, go: what?.go?.say ?? what?.gate?.say ?? null, thick: s.phase === "in" || s.phase === "wait", cover: s.cover, mark, act };
-  setUi((was) => (was.sitting === next.sitting && was.canSit === next.canSit && was.canOpen === next.canOpen && was.said === next.said && was.go === next.go && was.thick === next.thick && was.cover === next.cover && was.act === next.act && sameMark(was.mark, next.mark) ? was : next));
+  // while the passage of cubes goes there is no fog of the door and no line of the key: the passage is the screen
+  const going = made.travelling || page.busy();
+  const next: Ui = { sitting: s.walker.sitting !== null, canSit: near.seat && !going, canOpen: near.chest && !going, said: going ? null : (s.said?.id ?? null), go: going ? null : (what?.go?.say ?? what?.gate?.say ?? null), thick: !going && (s.phase === "in" || s.phase === "wait"), cover: s.cover && !going, mark: going ? null : mark, act: going ? null : act, travel: going };
+  setUi((was) => (was.sitting === next.sitting && was.canSit === next.canSit && was.canOpen === next.canOpen && was.said === next.said && was.go === next.go && was.thick === next.thick && was.cover === next.cover && was.act === next.act && was.travel === next.travel && sameMark(was.mark, next.mark) ? was : next));
 }
 
 /**
@@ -387,9 +540,17 @@ function useSteady<T>(value: T): T {
   return useMemo(() => value, [said]);
 }
 
-export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, state: stateNow, night, reducedMotion, start = { place: "world", by: NEAREST_FIRST }, paused = false, onReady, onChest, onWhere, onEvent, label, look, gates = NO_GATES }: WalkViewProps) {
+export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, state: stateNow, night, reducedMotion, start = { place: "world", by: NEAREST_FIRST }, travel = 0, paused = false, onReady, onChest, onWhere, onEvent, onHeard, label, look, gates = NO_GATES, seats = NO_SEATS, cubes = true, onTravel }: WalkViewProps) {
   const picture = useSteady(pictureNow);
   const state = useSteady(stateNow);
+  /** the passage of cubes is asked of the world through this link (world/travel/link.ts) */
+  const link = useMemo(() => createTravelLink(), []);
+  const cubesNow = useRef(cubes);
+  const travelHeard = useRef(onTravel);
+  useEffect(() => {
+    cubesNow.current = cubes;
+    travelHeard.current = onTravel;
+  });
   const [rt, setRt] = useState<Runtime | null>(null);
   /** how the hero looks: read when the body is made, and given to it when it changes */
   const lookNow = useRef(look);
@@ -399,17 +560,20 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
   }, [rt, look]);
   const [current, setCurrent] = useState<PlaceId>("world");
   const [ui, setUi] = useState<Ui>(NOTHING);
-  const live = useRef({ state, picture, reducedMotion, onChest, onWhere, onReady, onEvent });
+  const live = useRef({ state, picture, reducedMotion, onChest, onWhere, onReady, onEvent, onHeard });
   const held = useRef<Runtime | null>(null);
   /** where the walk begins, read once */
   const begin = useRef(start);
   /** the doors of the village, read once */
   const gatesAt = useRef(gates);
+  const seatsAt = useRef(seats);
   /** the call that brings a place, which the frame of the driver makes when a door was gone into (set below, once it is made) */
   const go = useRef<(made: Runtime, to: PlaceId, by: string) => Promise<void>>(async () => {});
+  /** the telling of the page that the walk is ready (`tellReady` below, set once it is made), for the world's first frame with the hero */
+  const readyNow = useRef<(made: Runtime) => void>(() => {});
 
   useEffect(() => {
-    live.current = { state, picture, reducedMotion, onChest, onWhere, onReady, onEvent };
+    live.current = { state, picture, reducedMotion, onChest, onWhere, onReady, onEvent, onHeard };
   });
 
   /* the pause: the driver stops moving the child (the world is told to stand by its own prop, below) */
@@ -421,9 +585,22 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
   /* ---------- the pieces, made with the view and let go of with it ---------- */
   useEffect(() => {
     let gone = false;
-    Promise.resolve().then(() => {
+    // the world's walking place and the dragon: made ahead while the menu was shown when they are made from the same (ahead.ts, `prepareWalk`), else made now in pieces, in steps of the
+    // page one after another (the loading screen waits for them). the doors of the houses are all shut in the place, as `doorsOf.open` is empty
+    const from0 = live.current;
+    const doorsOf = { gates: gatesAt.current, open: new Set<string>(), seats: seatsAt.current };
+    const taken = takeWalk({ picture: from0.picture, state: from0.state, gates: doorsOf.gates, seats: doorsOf.seats }, () => gone);
+    // a dragon made for this walk that was let go of before it was whole is let go of too (one made ahead stays held for the next)
+    if (taken.own)
+      void taken.dragon.then((dragon) => {
+        if (gone) dragon?.dispose();
+      });
+    // (the walk is made in a step of the page of its own, also when its pieces were made ahead: never in the press of "play")
+    Promise.all([taken.place, taken.dragon, nextStep()]).then(([first, dragon]) => {
       if (gone) return;
-      const now = live.current;
+      claimWalk(first);
+      // what was told meanwhile is told to the made walk by the effects below, as any change is
+      const now = from0;
       const parts = [...now.state.built, ...now.state.annexes];
       const site = createSite();
       const castle = createOuterCastle();
@@ -433,39 +610,70 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
       const surround = createSurround(lib);
       const stage = createRoomStage(lib, surround.outlook);
       const control = newControl();
-      const doorsOf = { gates: gatesAt.current, open: new Set<string>() };
-      const first = worldOf(doorsOf, now.picture, now.state);
       const session = createSession(first, NEAREST_FIRST);
-      let dragon: DragonGuest | null = null;
-      if (now.state.built.includes("dragon")) {
-        const places = dragonPlaces();
-        dragon = dragonGuest({ perch: places.perch, meadow: places.meadow, scale: DRAGON_PERCH.scale, where: now.state.dragonAt === "meadow" ? "meadow" : "perch", seed: DRAGON_SEED });
-        dragon.watch(null);
-      }
       const from = begin.current;
       // a walk that begins where every walk does (the village) begins here, at the very point it was left at when it is continued; any other beginning is brought below, as a door is
       const here = from.place === "world" && from.by === NEAREST_FIRST;
       if (here) putBack(session, from.at);
       const hero = createHeroBody(lookNow.current);
       const holder = new THREE.Group();
-      const map = createMapShooter();
-      holder.add(hero.object, map.probe);
-      const heroGuest: Guest = { id: "walk-hero", object: holder, footprints: [], advance: () => false, dispose: () => {} };
-      const made: Runtime = { site, castle, keep: keepAnimalsOff(), control, controls: controlsOf(control), session, driver: null as never, surround, lib, stage, dragon, loading: false, arrival: null, libs: new Map(), pointer: null, by: from.by, began: here, told: false, hero, heroGuest, bodies: [], stood: null, map, shot: null, marks: NO_MARKS, goal: null, mapAge: MAP_LATEST, watchers: new Set(), preparing: null, doors: gatesGuest(doorsOf.gates), ...doorsOf };
-      const page = { opened: (place: PlaceId) => live.current.state.chests.includes(place as RoomId), event: (e: WalkEvent) => live.current.onEvent?.(e) };
+      const map = createMapPicture();
+      // the drops of a splash when the hero goes into the water or jumps out of it (the world's water only: the rooms have none to go into)
+      const splash = createSplash();
+      holder.add(hero.object, map.probe, splash.object);
+      const heroGuest: Guest = {
+        id: "walk-hero",
+        object: holder,
+        footprints: [],
+        // the world tells whether what the child built still grows in: the small map waits for it to stand
+        advance: (tick) => {
+          const now = held.current;
+          if (now) {
+            now.worldGrowing = tick.growing === true;
+            // the world draws its first frame with the hero now (its shaders are made, its picture and guests are in): the page is told the walk is ready, if it waited for this
+            if (!now.drawn) {
+              now.drawn = true;
+              readyNow.current(now);
+            }
+          }
+          return false;
+        },
+        dispose: () => splash.dispose(),
+      };
+      const made: Runtime = { site, castle, keep: keepAnimalsOff(), control, controls: controlsOf(control), session, driver: null as never, surround, lib, stage, dragon, loading: false, arrival: null, libs: new Map(), pointer: null, by: from.by, began: here, told: false, drawn: false, hero, heroGuest, bodies: [], stood: null, map, worldGrowing: false, shot: null, marks: NO_MARKS, goal: null, mapAge: MAP_LATEST, watchers: new Set(), preparing: null, world: { place: first, picture: now.picture, state: now.state }, doors: gatesGuest(doorsOf.gates), ...doorsOf, travelling: false, ear: null, sealedSaid: null };
+      const splashed = (e: WalkEvent): void => {
+        const water = session.place.water;
+        if (water && e.surface === "water" && e.type !== "step") splash.burst(e.x, water.top + liftOf(session), e.z, live.current.reducedMotion);
+      };
+      const page = {
+        opened: (place: PlaceId) => live.current.state.chests.includes(place as RoomId),
+        event: (e: WalkEvent) => {
+          splashed(e);
+          live.current.onEvent?.(e);
+        },
+        heard: (e: WalkHeard) => live.current.onHeard?.(e),
+        depart: (pace: PaceName, seed: string, tint: TravelTint, then: () => void) => cubesNow.current && departFrom(made, link, pace, seed, tint, live.current.reducedMotion, travelHeard.current, then),
+        // a passage handed over from another picture (the menu's) is going on: the buttons are away too
+        busy: () => link.busy(),
+      };
       made.driver = createWalkDriver(session, control, {
         after: (s) => watch(made, s, go.current, setUi, page),
-        paused: () => pausedNow.current,
+        // under the pause, and while a passage of cubes goes (the blocks were read from the frame as it stood), nothing leads the hero
+        paused: () => pausedNow.current || made.travelling || link.busy(),
         // the dragon's bodies in the heights of the place (the world's ground is a little above its zero)
         blockers: (s): Blocker[] => made.bodies.map((c) => ({ a: [c.a[0], c.a[1] - liftOf(s), c.a[2]], b: [c.b[0], c.b[1] - liftOf(s), c.b[2]], radius: c.radius })),
-        shown: (s, view, dt, still) => {
+        shown: (s, view, dt, still, night) => {
           const w = s.walker;
           const body = bodyOf(w);
           const lift = liftOf(s);
           hero.update({ at: [body.at[0], body.at[1] + lift, body.at[2]], ground: (w.sitting ? body.at[1] : w.eye - EYE) + lift, facing: w.facing, gait: w.gait, air: w.lift > 0, sits: w.sitting !== null, shown: view.mode === "third" }, dt, still);
-          mapTick(made, s, dt, live.current.state);
+          splash.update(dt);
+          mapTick(made, s, dt, live.current.state, night);
           prepareInside(made, s);
         },
+        // the small map makes its picture just before the frames' own drawing, and asks for the frames until it is whole; the drops of a splash are drawn while they fly
+        busy: () => made.map.busy() || splash.busy(),
+        beforeDraw: (renderer) => made.map.draw(renderer),
       });
       held.current = made;
       setRt(made);
@@ -492,16 +700,20 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
       forgetPainted();
       setRt(null);
     };
-    // the pieces are made once; what they are told after that comes in by `live`
-  }, []);
+    // the pieces are made once; what they are told after that comes in by `live` (the link of the passage is made once too)
+  }, [link]);
 
   /** the place the walk begins in is on the screen: the page is told, once */
   const tellReady = useCallback((made: Runtime) => {
-    if (made.told || !made.began) return;
+    // outside, the walk is there when the world has drawn it (`drawn`): the world's own canvas, picture and shaders come in free moments of their own
+    if (made.told || !made.began || (made.session.place.id === "world" && !made.drawn)) return;
     made.told = true;
+    // a passage handed over from another picture (the menu's) reads the place now
+    link.setReady(true);
     live.current.onReady?.();
-  }, []);
+  }, [link]);
   useEffect(() => {
+    readyNow.current = tellReady;
     if (rt) tellReady(rt);
   }, [rt, tellReady]);
 
@@ -511,7 +723,7 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
     let place: Place;
     if (to === "world") {
       made.stage.lead(null);
-      place = worldOf(made, now.picture, now.state);
+      place = worldFor(made, now.picture, now.state);
     } else {
       const module: RoomModule = await loadRoom(to);
       // each room is made with a library of its own, which is kept while the child is within two doors of it
@@ -538,7 +750,7 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
       made.stood = null;
       // the body of the hero is in the scene that is shown: the room's, or the world's (through its guest), with the colours as that scene takes them
       (to === "world" ? made.heroGuest.object : made.stage.scene).add(made.hero.object, made.map.probe);
-      // the small map: the scene shown is another, and its picture is taken anew
+      // the small map: the scene shown is another, and its picture is counted anew
       made.map.forget();
       made.shot = null;
       made.mapAge = MAP_LATEST;
@@ -554,6 +766,8 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
         made.libs.get(far)?.dispose();
         made.libs.delete(far);
       }
+      // a passage of cubes: the place come to is in the world now, and its first frame is made into the blocks that are put together
+      if (made.travelling) link.arrive();
     };
     if (made.session.place.id === to && to === "world") {
       // the world is shown already: nothing has to switch, the child is put at the door at once
@@ -563,7 +777,7 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
       setCurrent(to);
     }
     now.onWhere?.({ place: to, x: place.spawns[by]?.x ?? 0, z: place.spawns[by]?.z ?? 0, by });
-  }, [tellReady]);
+  }, [tellReady, link]);
 
   useEffect(() => {
     go.current = show;
@@ -592,17 +806,58 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rt]);
 
+  /* a travel (the map): the child is brought to the new beginning as through a door, in the walk that is made, and the page is told again when it is there */
+  const travelled = useRef(travel);
+  useEffect(() => {
+    if (travel === travelled.current) return;
+    travelled.current = travel;
+    begin.current = start;
+    const made = held.current;
+    // pieces not made yet read the new beginning when they are made
+    if (!made) return;
+    made.told = false;
+    link.setReady(false);
+    const s = made.session;
+    const to = start;
+    // the place falls apart into its blocks first (the point of the atlas names its own simulation); the hero is taken on once it is in blocks
+    const goes = (then: () => void) => {
+      const point = to.at ? `atlas:${Math.round(to.at.x)}:${Math.round(to.at.z)}` : `atlas:${to.place}:${to.by}`;
+      // a passage going already is not broken by a second one: that press is not heard
+      if (made.travelling) return;
+      if (!cubesNow.current || !departFrom(made, link, "far", point, to.tint ?? tintOf(to.place, to.at), live.current.reducedMotion, travelHeard.current, then)) then();
+    };
+    if (start.place !== "world" && start.place === s.place.id) {
+      // the room the child is in: it is put at the door asked for, nothing is brought
+      goes(() => {
+        arrive(s, s.place, to.by, live.current.reducedMotion);
+        made.by = to.by;
+        live.current.onWhere?.({ place: to.place, x: s.walker.x, z: s.walker.z, by: to.by });
+        tellReady(made);
+        if (made.travelling) link.arrive();
+      });
+      return;
+    }
+    goes(() => {
+      made.began = false;
+      void show(made, to.place, to.by);
+    });
+    // only a new number travels; the beginning is read with it
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [travel]);
+
   /* ---------- the state of the castle changes: the parts, the layers, the seals, and the child is moved out of what came ---------- */
   useEffect(() => {
     if (!rt) return;
+    const s = rt.session;
+    // the first telling, just after the pieces were made from this very state in the world: there is nothing new (the world's place was made a moment ago)
+    if (s.place === rt.world.place && rt.world.picture === picture && rt.world.state === state) return;
     const parts = [...state.built, ...state.annexes];
     rt.site.setBuilt(parts, false);
     rt.castle.setBuilt(parts, false);
-    // the small map shows the castle as it is now: its picture is taken again
-    if (held.current) held.current.mapAge = MAP_LATEST;
-    const s = rt.session;
+    // the small map shows the place as it is now: what was built, opened or let go of is counted into its picture again
+    held.current?.map.changed();
     if (s.place.id === "world") {
-      retarget(s, worldOf(rt, picture, state), NEAREST_FIRST);
+      retarget(s, worldFor(rt, picture, state), NEAREST_FIRST);
       return;
     }
     const module = rt.stage.room;
@@ -632,7 +887,7 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
       } else if (hit?.kind === "chest") live.current.onChest?.(s.place.id as RoomId);
       else if (hit?.kind === "sign") {
         const sign = s.place.signs?.find((x) => x.id === hit.id);
-        if (sign && !pausedNow.current) goBy(s, sign.door, live.current.reducedMotion);
+        if (sign && !pausedNow.current && !made.travelling) goBy(s, sign.door, live.current.reducedMotion);
       } else if (s.walker.sitting) standUp(s.walker);
     },
     [],
@@ -660,7 +915,7 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
   /* the one key of action: what it does now is found the same way the frame finds what to show for it */
   const act = useCallback(() => {
     const made = held.current;
-    if (!made || pausedNow.current) return;
+    if (!made || pausedNow.current || made.travelling) return;
     const s = made.session;
     const what = actOf(made, s, live.current.state.chests.includes(s.place.id as RoomId));
     // the hand is lifted to the thing
@@ -676,6 +931,7 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
       made.doors.set(gate.gate.id, gate.open);
       if (gate.open) made.open.add(gate.gate.id);
       else made.open.delete(gate.gate.id);
+      live.current.onHeard?.(gate.open ? { type: "door", id: gate.gate.id } : { type: "door", id: gate.gate.id, closed: true });
     }
   }, []);
 
@@ -690,7 +946,7 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
   /* development only: where the child is and the way to a point, for the bot and the sheets (hook.ts) */
   useEffect(() => {
     if (!rt || !import.meta.env.DEV) return;
-    return installHook({ session: rt.session, open: () => open(), libs: () => [...rt.libs.keys()], draws: () => rt.stage.room?.draws() ?? 0, camera: () => rt.driver.camera(), hero: () => rt.hero.object, look: (l) => rt.hero.setLook(l), bodies: () => rt.bodies, seen: () => rt.map.seen() });
+    return installHook({ session: rt.session, busy: () => ({ travelling: rt.travelling, loading: rt.loading }), open: () => open(), libs: () => [...rt.libs.keys()], draws: () => rt.stage.room?.draws() ?? 0, camera: () => rt.driver.camera(), hero: () => rt.hero.object, look: (l) => rt.hero.setLook(l), bodies: () => rt.bodies, seen: () => rt.map.seen() });
   }, [rt, open]);
 
   const map = useMemo<WalkMap>(
@@ -704,13 +960,15 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
     [rt],
   );
 
-  const guests = useMemo<readonly Guest[]>(() => (rt ? [rt.site, rt.castle, rt.keep, rt.heroGuest, rt.doors, ...(rt.dragon ? [rt.dragon] : [])] : []), [rt]);
-  if (!rt) return null;
+  const guests = useMemo<readonly Guest[]>(() => (rt ? [rt.site, rt.castle, rt.keep, rt.heroGuest, rt.doors, ...(rt.dragon ? [rt.dragon] : [])] : NO_GUESTS), [rt]);
+  // the world is made at once (its canvas, then the village in the next free moment: `split`), while the walk's own pieces are made in the free moments after it; the page covers it all
+  // until the walk is ready (`onReady`). the canvas, the village, and the castle with the hero are steps of the page of their own, not one long one. the tree has one shape before the
+  // pieces come and after, so the world is not made again when they come
   const inRoom = current !== "world";
   return (
     <>
-      <World picture={picture} camera="village" night={night} reducedMotion={reducedMotion || paused} guests={guests} driver={inRoom ? null : rt.driver} stage={inRoom ? rt.stage : null} label={label} />
-      <Overlay controls={rt.controls} onTap={tap} sitting={ui.sitting} canSit={ui.canSit} canOpen={ui.canOpen && inRoom} said={ui.said} go={ui.go} thick={ui.thick} cover={ui.cover} still={reducedMotion} onSit={sit} onStand={stand} onOpen={open} mark={ui.mark} onPointer={onPointer} label={label} act={ui.act} onAct={act} pose={pose} map={map} />
+      <World picture={picture} camera="village" night={night} reducedMotion={reducedMotion || paused} guests={guests} driver={rt && !inRoom ? rt.driver : null} stage={rt && inRoom ? rt.stage : null} label={label} split travel={link} />
+      {rt ? <Overlay controls={rt.controls} onTap={tap} sitting={ui.sitting} canSit={ui.canSit} canOpen={ui.canOpen && inRoom} said={ui.said} go={ui.go} thick={ui.thick} cover={ui.cover} still={reducedMotion} onSit={sit} onStand={stand} onOpen={open} mark={ui.mark} onPointer={onPointer} label={label} act={ui.act} onAct={act} pose={pose} map={map} travel={ui.travel} /> : null}
     </>
   );
 }

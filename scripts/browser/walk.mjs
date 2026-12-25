@@ -60,8 +60,18 @@ export const READ_STEP = `(() => {
 /** the control of the panel named by its own attribute, never by its place among the buttons; "none" when it is not there */
 export const press = (task) => `(() => { const b = document.querySelector(${JSON.stringify(`${STORY} [data-task="${task}"]`)}); if (!b) return "none"; b.click(); return "ok"; })()`;
 
-/** types a number into the field of the answer and presses "answer" (the field is the page's own, a controlled one: its value is set the way the browser sets it) */
+/**
+ * types a number into the field of the answer and presses "answer" (the field is the page's own, a controlled one: its value is set the way the browser sets it). in a house
+ * the answer is chosen (23.12.2026): the button of that number is pressed, and "missing" says the number is not among those offered
+ */
 export const answerWith = (value) => `(() => {
+  const choices = document.querySelectorAll(${JSON.stringify(`${STORY} [data-choice]`)});
+  if (choices.length) {
+    const choice = [...choices].find((b) => b.dataset.choice === ${JSON.stringify(String(value))});
+    if (!choice) return "missing";
+    choice.click();
+    return "ok";
+  }
   const input = document.querySelector(${JSON.stringify(`${STORY} input`)});
   const submit = document.querySelector(${JSON.stringify(`${STORY} [data-task="submit"]`)});
   if (!input || !submit) return "none";
@@ -113,7 +123,9 @@ export async function answersOf(evaluate, route) {
 export async function solve({ evaluate, pause }, answers, step) {
   const tries = answers && answers[step - 1] !== undefined ? [answers[step - 1]] : Array.from({ length: MOST_TRIED + 1 }, (_, n) => n);
   for (const value of tries) {
-    if ((await evaluate(answerWith(value))) !== "ok") return false;
+    const done = await evaluate(answerWith(value));
+    if (done === "missing") continue;
+    if (done !== "ok") return false;
     await pause(80);
     const now = JSON.parse(await evaluate(READ_STEP));
     if (now?.solved) return true;

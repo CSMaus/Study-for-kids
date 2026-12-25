@@ -89,19 +89,6 @@ export function capsOf(c: Cylinder, down = true): FlatShape[] {
   return down ? [up, { shape: "disc", at: [c.x, c.y, c.z], radius: c.r, inner: 0, facing: [-1] }] : [up];
 }
 
-/**
- * the bodies of a cat: where it lies in a loaf, the body and the head; where it sits, one post. a cat is turned about the vertical by `turn`, and its frame looks
- * along +x, as the prototype built it.
- */
-export function catBodies(cat: Cat): Body[] {
-  const cos = Math.cos(cat.turn);
-  const sin = Math.sin(cat.turn);
-  const round = (lx: number, radius: number, height: number): Body => ({ shape: "round", at: [cat.x + lx * cos, cat.y, cat.z - lx * sin], radius, height });
-  return cat.sits ? [round(CAT_SIT.at, CAT_SIT.radius, CAT_SIT.height)] : [round(0, CAT_LOAF.radius, CAT_LOAF.height), round(CAT_LOAF.headAt, CAT_LOAF.headRadius, CAT_LOAF.headHeight)];
-}
-const CAT_SIT = { at: 0.06, radius: 0.27, height: 0.82 } as const;
-const CAT_LOAF = { radius: 0.3, height: 0.36, headAt: 0.47, headRadius: 0.2, headHeight: 0.53 } as const;
-
 /** the three tongues of the fire: the material, the middle of the foot, the size, and the rate and the phase of the slow breath of each */
 export const FIRE: readonly { mat: MaterialSpec; at: Vec3; size: Vec3; rate: number; phase: number }[] = [
   { mat: M.fire, at: [-6, 0.34, -7.2], size: [0.9, 0.34, 0.6], rate: 0.9, phase: 0 },

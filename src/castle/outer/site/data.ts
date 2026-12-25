@@ -23,6 +23,13 @@ export const LAWN: readonly Rect[] = [
   /* the strip of the wood that lies west of the platform */
   { x0: -32.5, x1: -18.5, z0: PLATFORM_NORTH, z1: -11.5 },
 ];
+/**
+ * where the blades of grass may grow round the castle and the village (world/grass.ts; the owner, 23.12.2026: "where is the grass between the houses and on the way to the sandbox?"): the
+ * whole ground a child walks on (walk/world.ts, BOUNDS: x from -60 to 42, z from -86 to 62) and `GRASS_BEYOND` blocks past it, so from the edge of the walk the grass thins away with
+ * the distance and not in a line. the village's paths, square, houses and plots of sand, and the site's river, path, bridges and benches keep it off themselves
+ */
+const GRASS_BEYOND = 8;
+export const GRASS_LAWN: Rect = { x0: Math.min(LAWN[0].x0, -60.5 - GRASS_BEYOND), x1: 42.5 + GRASS_BEYOND, z0: -86.5 - GRASS_BEYOND, z1: 62.5 + GRASS_BEYOND };
 /** the ground of the site as the world is told it: no tree or bush of the world stands in it, no animal walks in it, no cloud passes over it (from the village's edge to the back of the castle's margin) */
 export const FOOTPRINT: Rect = { x0: -55, x1: 32, z0: -84, z1: -11 };
 /** the flat site of the castle: the walls with the moat and the annexes, with the margin of eight blocks on every side */

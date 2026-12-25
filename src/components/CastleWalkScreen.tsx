@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { CameraMode } from "@/castle/walk/camera";
 import { WalkView, type WalkOverlay, type WalkViewProps } from "@/castle/walk/WalkView";
-import type { WalkEvent } from "@/castle/walk/walker";
+import type { WalkEvent, WalkHeard } from "@/castle/walk/walker";
+import type { TravelEvent } from "@/world/travel/link";
 import { isPlaying } from "@/game/machine";
 import { changeSetting, isTouch, useGameHold, useGameSnapshot } from "@/lib/castleGame";
 import { heroLookOf } from "@/lib/heroLook";
@@ -73,16 +74,16 @@ function Overlay(o: WalkOverlay) {
     <>
       <CastleWalkSurface control={o.controls} onTap={o.onTap} label={o.label} onPointer={o.onPointer} active={playing} sensitivity={sensitivity} inGame={hold !== null} onAct={o.onAct} onView={onView} />
       <CastleWalkMark mark={o.mark} />
-      {/* under the menu's page of the map the same map is shown large, when the hero is outside the castle: the map of the world */}
-      <CastleMiniMap map={o.map} night={night} shown={playing} onPress={onMap} />
-      <CastleGroundTitle map={o.map} shown={playing} />
+      {/* under the menu's page of the map the same map is shown large, when the hero is outside the castle: the map of the world. while a passage of cubes goes, what lies over the picture is away */}
+      <CastleMiniMap map={o.map} night={night} shown={playing && !o.travel} onPress={onMap} />
+      <CastleGroundTitle map={o.map} shown={playing && !o.travel} />
       {/* while the hero sits it does not walk and does not jump: the circle and the button of the jump are away (X10) */}
-      {sitting ? null : <CastleWalkStick control={o.controls} />}
-      {sitting ? null : <CastleWalkJump control={o.controls} />}
+      {sitting || o.travel ? null : <CastleWalkStick control={o.controls} />}
+      {sitting || o.travel ? null : <CastleWalkJump control={o.controls} />}
       <CastleWalkSay id={o.said} />
       {/* at the castle's entrance and at the statuette of the dragon the key of action takes the hero on: the line of the key says so, as at a sign on a post */}
       {playing ? <CastleWalkGo id={o.go} keyed={!isTouch()} onAct={o.onAct} /> : null}
-      <CastleWalkPad sitting={o.sitting} canSit={o.canSit} canOpen={o.canOpen} onSit={o.onSit} onStand={o.onStand} onOpen={o.onOpen} act={o.act} keyed={hold !== null && !isTouch()} />
+      {o.travel ? null : <CastleWalkPad sitting={o.sitting} canSit={o.canSit} canOpen={o.canOpen} onSit={o.onSit} onStand={o.onStand} onOpen={o.onOpen} act={o.act} keyed={hold !== null && !isTouch()} />}
       {/* a door fogs the screen; a long passage covers it with the dusk of the loading screen */}
       <CastleWalkFog thick={o.thick && !o.cover} still={o.still} />
       <CastleWalkCover shown={o.thick && o.cover} still={o.still} />
@@ -90,7 +91,7 @@ function Overlay(o: WalkOverlay) {
   );
 }
 
-export function CastleWalkScreen(props: Omit<WalkViewProps, "overlay" | "onEvent">) {
+export function CastleWalkScreen(props: Omit<WalkViewProps, "overlay" | "onEvent" | "onHeard" | "onTravel">) {
   const hold = useGameHold();
   // how the hero looks is the game's (the editor of the hero); a page with no game shows the hero as it always was
   const chosen = useGameSnapshot(hold?.game)?.look;
@@ -99,14 +100,32 @@ export function CastleWalkScreen(props: Omit<WalkViewProps, "overlay" | "onEvent
   const onEvent = useCallback(
     (e: WalkEvent) => {
       if (!hold) return;
-      if (e.type === "step") hold.game.bus.emit({ type: "step", place: e.place, x: e.x, z: e.z, floor: e.floor, run: e.run });
-      else hold.game.bus.emit({ type: e.type, place: e.place, x: e.x, z: e.z, floor: e.floor });
+      // a step in the water says so (the walk knows it), the rest is found by the sound from what is underfoot
+      const wet = e.surface === "water" ? { surface: "water" } : {};
+      if (e.type === "step") hold.game.bus.emit({ type: "step", place: e.place, x: e.x, z: e.z, floor: e.floor, run: e.run, ...wet });
+      else hold.game.bus.emit({ type: e.type, place: e.place, x: e.x, z: e.z, floor: e.floor, ...wet });
+    },
+    [hold],
+  );
+  /* where the hero is and which way it faces, a door of a house opened or shut, a sealed door: said on the bus for the sound */
+  const onHeard = useCallback(
+    (e: WalkHeard) => {
+      if (!hold) return;
+      if (e.type === "ear") hold.game.bus.emit(e);
+      else hold.game.bus.emit({ type: "door", id: e.id, ...(e.closed ? { closed: true } : {}), ...(e.sealed ? { sealed: true } : {}) });
+    },
+    [hold],
+  );
+  /* the passage of cubes, said on the bus for its sounds: the crumble, the crackle of the blocks that tear off, the whirl, the clicks of those that land, the chime */
+  const onTravel = useCallback(
+    (e: TravelEvent) => {
+      hold?.game.bus.emit({ type: "travel", what: e.what, n: e.n, step: e.step, pan: e.pan });
     },
     [hold],
   );
   return (
     <NightContext.Provider value={props.night}>
-      <WalkView overlay={Overlay} onEvent={onEvent} look={look} {...props} />
+      <WalkView overlay={Overlay} onEvent={onEvent} onHeard={onHeard} onTravel={onTravel} look={look} {...props} />
     </NightContext.Provider>
   );
 }

@@ -11,6 +11,7 @@ import en from "@/explain/addition/lesson.en.json";
 import fr from "@/explain/addition/lesson.fr.json";
 import ko from "@/explain/addition/lesson.ko.json";
 import ru from "@/explain/addition/lesson.ru.json";
+import { carrySumGroup, oneSumGroup, roundSumGroup, tensSumGroup } from "../tens/groups";
 import { additionAcrossTenGroup, pairsToTenGroup } from "./groups";
 import { additionLesson, turnedRound } from "./lesson";
 import { additionEnd } from "./pictures";
@@ -41,19 +42,36 @@ const inFirstFrame = (block: Block) => block.at[2] <= 1 && block.at[0] < 1;
 const inSecondFrame = (block: Block) => block.at[2] <= 1 && block.at[0] >= 1;
 const count = (picture: Picture, material: "stone" | "planks") => countItems(scene(picture), "block", material);
 const place = (block: Block) => block.at.join(",");
+/** the kinds within 20, which the tests below are of; the sums within 100 have their own file (../tens/tens.test.ts) */
+const WITHIN_20 = new Set(["pair", "add"]);
+const near = (step: Step) => WITHIN_20.has(step.kind);
+/** the lines of the task that were changed on 23.12.2026, and the beginnings of the lines that were added then (the texts for the owner's approval) */
+const CHANGED_23_12 = ["add.2.record", "add.2.visible.condition", "add.2.covered.condition", "add.3.summary", "add.numbers.summary", "add.numbers.summary.round", "add.numbers.hint"];
+const NEW_23_12 = ["add.numbers.hint.", "add.numbers.opened", "add.slip.", "slip.", "round.", "tens.", "one.", "carry."];
 
 describe("The numbers of the lesson of addition", () => {
-  it("have seven tasks and eleven steps: three pairs, four sums, at the levels the task gives", () => {
+  it("have eleven tasks and twenty-two steps: two pairs, three sums within 20, and the sums within 100 after them at each level (23.12.2026)", () => {
     for (const lesson of lessons) {
-      expect(lesson.tasks).toHaveLength(7);
-      expect(lesson.steps).toHaveLength(11);
+      expect(lesson.tasks).toHaveLength(11);
+      expect(lesson.steps).toHaveLength(22);
+      expect(lesson.tasks.map((t) => t.kind)).toEqual(["pair", "add", "round", "tens", "one", "carry", "pair", "add", "add", "one", "carry"]);
       const shape = lesson.steps.map((s) => `${s.kind}:${s.level}`);
       expect(shape.filter((s) => s === "pair:visible")).toHaveLength(1);
-      expect(shape.filter((s) => s === "pair:covered")).toHaveLength(2);
+      expect(shape.filter((s) => s === "pair:covered")).toHaveLength(1);
       expect(shape.filter((s) => s === "add:visible")).toHaveLength(3);
       expect(shape.filter((s) => s === "add:covered")).toHaveLength(3);
-      expect(shape.filter((s) => s === "add:numbers")).toHaveLength(2);
+      expect(shape.filter((s) => s === "add:numbers")).toHaveLength(1);
+      expect(shape.filter((s) => s === "round:visible")).toHaveLength(2);
+      expect(shape.filter((s) => s === "tens:visible")).toHaveLength(3);
+      expect(shape.filter((s) => s === "one:visible")).toHaveLength(3);
+      expect(shape.filter((s) => s === "carry:visible")).toHaveLength(3);
+      expect(shape.filter((s) => s === "one:numbers")).toHaveLength(1);
+      expect(shape.filter((s) => s === "carry:numbers")).toHaveLength(1);
     }
+  });
+
+  it("keep the plan of seven tasks for a run begun before the sums within 100 came", () => {
+    expect(additionLesson.older?.[0].map((entry) => `${entry.kind}:${entry.level}`)).toEqual(["pair:visible", "add:visible", "pair:covered", "pair:covered", "add:covered", "add:numbers", "add:numbers"]);
   });
 
   it("keep a pair to n from 1 to 9 and ask for 10 - n, on 1000 seeds", () => {
@@ -96,7 +114,7 @@ describe("The numbers of the lesson of addition", () => {
     for (let seed = 0; seed < 5; seed++) {
       const lesson = buildLesson(additionLesson, seed);
       account = learn(account, lesson, { ...start(lesson), step: lesson.steps.length, phase: "finished" });
-      for (const task of lesson.tasks) expect(account.splits[splitId(task.fact!.split!)], `seed ${seed} ${task.key}`.toString()).toBeDefined();
+      for (const task of lesson.tasks.filter((t) => t.fact?.split)) expect(account.splits[splitId(task.fact!.split!)], `seed ${seed} ${task.key}`.toString()).toBeDefined();
     }
   });
 
@@ -105,6 +123,7 @@ describe("The numbers of the lesson of addition", () => {
       for (let task = 0; task < lesson.tasks.length; task++) {
         const own = lesson.steps.filter((s) => s.taskIndex === task);
         const { numbers, kind } = lesson.tasks[task];
+        if (!WITHIN_20.has(kind)) continue;
         if (kind === "pair") expect(own.map((s) => s.answer)).toEqual([numbers.k]);
         else if (own[0].level === "numbers") expect(own.map((s) => s.answer)).toEqual([numbers.sum]);
         else expect(own.map((s) => s.answer)).toEqual([numbers.k, numbers.r, numbers.sum]);
@@ -138,7 +157,18 @@ describe("The numbers of the lesson of addition", () => {
 describe("The balance of the examples of the lesson of addition", () => {
   it("never gives two examples that are the same fact in one lesson, and shares a first or second number in few lessons (E14)", () => {
     // the whole check of the engine for the hard rule and for the count of the soft one; the group of the sums is read at E15 below
-    const problems = auditBalance(additionLesson, [{ group: pairsToTenGroup, expected: 9 }, { group: additionAcrossTenGroup, expected: 20 }], { seeds: SEEDS });
+    const problems = auditBalance(
+      additionLesson,
+      [
+        { group: pairsToTenGroup, expected: 9 },
+        { group: additionAcrossTenGroup, expected: 20 },
+        { group: roundSumGroup, expected: 20 },
+        { group: tensSumGroup, expected: 20 },
+        { group: oneSumGroup, expected: 36 },
+        { group: carrySumGroup, expected: 20 },
+      ],
+      { seeds: SEEDS },
+    );
     expect(problems.filter((line) => !line.includes("most frequent example came"))).toEqual([]);
   });
 
@@ -184,6 +214,15 @@ const ASKS: Record<string, string> = {
   "add.2.covered.question": "r",
   "add.3.question": "sum",
   "add.numbers.question": "sum",
+  "round.1.question": "ts",
+  "round.2.question": "sum",
+  "tens.1.question": "tsum",
+  "tens.2.question": "usum",
+  "tens.3.question": "sum",
+  "one.1.question": "k",
+  "one.2.question": "r",
+  "one.3.question": "sum",
+  "one.numbers.question": "sum",
 };
 
 describe("The entry of every step of the lesson of addition says what the question asks (E13)", () => {
@@ -204,16 +243,16 @@ describe("The entry of every step of the lesson of addition says what the questi
     }
   });
 
-  it("writes each entry as the table of the addendum has it: n + ? = 10, a + ? = 10, b − k = ?, 10 + r = ?, and a + b = ? with the addends in either order", () => {
+  it("writes each entry of a step within 20 as n + ? = 10, a + ? = 10, k + ? = b (the wood split into what went into the frame and what is left), 10 + r = ?, and a + b = ? with the addends in either order", () => {
     for (const lesson of lessons) {
-      for (const step of lesson.steps) {
+      for (const step of lesson.steps.filter(near)) {
         const { n, a, b, k, r } = lesson.tasks[step.taskIndex].numbers;
         const text = entryText(step.entry!);
         const where = `seed ${lesson.seed} step ${step.index + 1}`;
         if (step.kind === "pair") expect(text, where).toBe(`${n} + ? = 10`);
         else if (step.level === "numbers") expect([`${a} + ${b} = ?`, `${b} + ${a} = ?`], where).toContain(text);
         else if (step.asks === "k") expect(text, where).toBe(`${a} + ? = 10`);
-        else if (step.asks === "r") expect(text, where).toBe(`${b} − ${k} = ?`);
+        else if (step.asks === "r") expect(text, where).toBe(`${k} + ? = ${b}`);
         else expect(text, where).toBe(`10 + ${r} = ?`);
       }
     }
@@ -221,7 +260,7 @@ describe("The entry of every step of the lesson of addition says what the questi
 
   it("puts the larger addend first in the line under the entry of a part of a sum, and writes no such line for a pair or the level of numbers", () => {
     for (const lesson of lessons) {
-      for (const step of lesson.steps) {
+      for (const step of lesson.steps.filter(near)) {
         const { a, b } = lesson.tasks[step.taskIndex].numbers;
         const where = `seed ${lesson.seed} step ${step.index + 1}`;
         if (step.kind === "add" && step.level !== "numbers") {
@@ -235,13 +274,13 @@ describe("The entry of every step of the lesson of addition says what the questi
   it("writes the sum of the level of numbers in either order, the same example always the same way, and the way of working from the larger", () => {
     const first = new Set<number>();
     for (const lesson of lessons) {
-      for (const step of lesson.steps.filter((s) => s.level === "numbers")) {
+      for (const step of lesson.steps.filter((s) => s.level === "numbers" && s.kind === "add")) {
         const task = lesson.tasks[step.taskIndex];
         first.add(step.entry!.left as number);
         expect(step.entry!.left, `seed ${lesson.seed}`).toBe(turnedRound(task) ? task.numbers.b : task.numbers.a);
         const { a, b, k, r, sum } = task.numbers;
-        // a sum written turned round is first turned back (b + a = a + b), and then worked from the larger addend
-        const chain = `${a} + ${b} = ${a} + ${k} + ${r} = ${sum}`;
+        // a sum written turned round is first turned back (b + a = a + b), and then worked from the larger addend, through ten (the owner, 23.12.2026)
+        const chain = `${a} + ${b} = ${a} + ${k} + ${r} = 10 + ${r} = ${sum}`;
         expect(texts.ru[step.summary.id].replace(/\{\{(\w+)\}\}/g, (_, name: string) => String(step.summary.values![name]))).toBe(turnedRound(task) ? `${b} + ${a} = ${chain}` : chain);
       }
     }
@@ -255,7 +294,7 @@ describe("The entry of every step of the lesson of addition says what the questi
     let round = 0;
     let straight = 0;
     for (const lesson of lessons) {
-      for (const step of lesson.steps.filter((s) => s.level === "numbers")) {
+      for (const step of lesson.steps.filter((s) => s.level === "numbers" && s.kind === "add")) {
         const where = `seed ${lesson.seed}`;
         for (const lang of Object.keys(texts)) {
           const second = fillLine(texts[lang][step.condition.id], step.condition.values).split("\n")[1];
@@ -269,14 +308,17 @@ describe("The entry of every step of the lesson of addition says what the questi
     expect(straight).toBeGreaterThan(0);
   });
 
-  it("gives the hint of the level of numbers in steps with the numbers of the task: the stone blocks, what is missing to ten, what is left of the wood, and 10 to add", () => {
+  it("gives the hint of the level of numbers in three levels, each the next step of the way and none with the sum: to ten, the split of the wood, then 10 and what is left", () => {
     for (const lesson of lessons) {
-      for (const step of lesson.steps.filter((s) => s.level === "numbers")) {
-        const { a, k, r } = lesson.tasks[step.taskIndex].numbers;
-        expect(step.hint.values, `seed ${lesson.seed}`).toEqual({ a, k, r });
-        expect(fillLine(texts.ru[step.hint.id], step.hint.values), `seed ${lesson.seed}`).toBe(
-          `Блоки выложены. Каменных блоков в рамке: ${a}. До десяти не хватает: ${k}. Возьми столько из деревянных блоков. Деревянных блоков останется: ${r}. Теперь сложи 10 и то, что осталось.`,
-        );
+      for (const step of lesson.steps.filter((s) => s.level === "numbers" && s.kind === "add")) {
+        const { a, b, k, r, sum } = lesson.tasks[step.taskIndex].numbers;
+        const lines = [step.hint, ...(step.hints ?? []).map((level) => level.text)].map((ref) => fillLine(texts.ru[ref.id], ref.values));
+        expect(lines, `seed ${lesson.seed}`).toEqual([
+          `Сначала дополни ${a} до десяти. Сколько не хватает до десяти?`,
+          `${a} + ${k} = 10. Теперь разложи ${b} на две части: ${k} и ещё сколько-то.`,
+          `${b} = ${k} + ${r}. Осталось сложить 10 и ${r}.`,
+        ]);
+        for (const line of lines) expect(line.match(/\d+/g)?.map(Number) ?? [], `seed ${lesson.seed}`).not.toContain(sum);
       }
     }
   });
@@ -306,7 +348,7 @@ describe("The entry of every step of the lesson of addition says what the questi
 
 describe("The pictures of the lesson of addition", () => {
   // the whole of step 3 at covered is counted on the two frames, by the design of the task
-  const hides = (step: Step) => step.level !== "visible" && !(step.asks === "sum" && step.level === "covered");
+  const hides = (step: Step) => near(step) && step.level !== "visible" && !(step.asks === "sum" && step.level === "covered");
 
   it("hold, at covered and numbers before the answer, nothing the asked number can be counted from, on 1000 seeds", () => {
     for (const lesson of lessons) {
@@ -339,7 +381,7 @@ describe("The pictures of the lesson of addition", () => {
 
   it("hold, before the answer, as many frames as the condition names: one for a pair and the first two steps of a sum, two for the third, on 1000 seeds", () => {
     for (const lesson of lessons) {
-      for (const step of lesson.steps) {
+      for (const step of lesson.steps.filter(near)) {
         const where = `seed ${lesson.seed} step ${step.index + 1}`;
         if (step.level === "numbers") {
           // nothing but chests before the answer; the picture of the hint is the one the hint speaks of
@@ -372,7 +414,7 @@ describe("The pictures of the lesson of addition", () => {
 
   it("draw what the numbers say: the stone and the wood of the frames, and the pile that is left", () => {
     for (const lesson of lessons) {
-      for (const step of lesson.steps) {
+      for (const step of lesson.steps.filter(near)) {
         const { a, b, k, n, r } = lesson.tasks[step.taskIndex].numbers;
         const where = `seed ${lesson.seed} step ${step.index + 1}`;
         if (step.kind === "pair") {
@@ -401,7 +443,7 @@ describe("The pictures of the lesson of addition", () => {
 
   it("put the wood, after a right answer to the first step, on the free places of the frame, one block after another", () => {
     for (const lesson of lessons) {
-      for (const step of lesson.steps.filter((s) => s.asks === "k")) {
+      for (const step of lesson.steps.filter((s) => s.asks === "k" && near(s))) {
         const numbers = lesson.tasks[step.taskIndex].numbers;
         // a pair has its stone in n, a sum in a
         const a = numbers.a ?? numbers.n;
@@ -429,7 +471,7 @@ describe("The pictures of the lesson of addition", () => {
 
   it("put the wood that is left, after a right answer to the second step, in the second frame, one block after another", () => {
     for (const lesson of lessons) {
-      for (const step of lesson.steps.filter((s) => s.asks === "r")) {
+      for (const step of lesson.steps.filter((s) => s.asks === "r" && near(s))) {
         const { r } = lesson.tasks[step.taskIndex].numbers;
         const second = blocksOf(scene(step.after).items).filter(inSecondFrame);
         expect(second.map((b) => b.order), `seed ${lesson.seed}`).toEqual(Array.from({ length: r }, (_, i) => i));
@@ -534,9 +576,12 @@ describe("The texts of the lesson of addition", () => {
       .join("\n")
       .replaceAll("{10−n}", "{k}")
       .replaceAll("{a+b}", "{sum}");
-    // the two ways of writing the sum of the level of numbers turned round, and the hints of the pair 5 and 5 which are the task's with a sentence taken out, are not in the files as lines
-    const apart = new Set(["add.numbers.record.round"]);
+    // the two ways of writing the sum of the level of numbers turned round, and the hints of the pair 5 and 5 which are the task's with a sentence taken out, are not in the files as lines.
+    // nor are the lines of 23.12.2026 (the owner's fixes of the audit, .local/audit-tasks.md): the split of the wood as k + ? = b, the way through ten in the lines after an answer,
+    // the hint of the level of numbers in three levels, the words after a wrong answer, and every line of the sums within 100
+    const apart = new Set(["add.numbers.record.round", ...CHANGED_23_12]);
     for (const [id, line] of Object.entries(texts.ru)) {
+      if (NEW_23_12.some((start) => id.startsWith(start))) continue;
       // a condition stands in two lines; the task writes them with a slash between, and each line is the task's word for word
       if (!apart.has(id) && !id.endsWith(".hint.plain")) for (const piece of line.split("\n")) expect(task, id).toContain(piece.replace(/\{\{(\w+)\}\}/g, "{$1}"));
     }
@@ -545,8 +590,7 @@ describe("The texts of the lesson of addition", () => {
     expect(task).toContain(texts.ru["pair.covered.hint.plain"] + " В каждом ряду рамки 5 мест.");
   });
 
-  it("hold no long dash, and use the minus sign where the entry has it", () => {
-    for (const lang of Object.values(texts)) for (const line of Object.values(lang)) expect(line).not.toMatch(/[–—]/);
-    for (const lang of Object.values(texts)) expect(lang["add.2.record"]).toContain("−");
+  it("hold no long dash, and no minus at all: every entry of the lesson is a sum", () => {
+    for (const lang of Object.values(texts)) for (const line of Object.values(lang)) expect(line).not.toMatch(/[–—−]/);
   });
 });

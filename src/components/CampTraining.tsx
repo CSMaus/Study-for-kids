@@ -44,9 +44,11 @@ export type CampTaskProps = {
   station: CampStation;
   /** the dialogue is shut: back to the walk */
   onClose: () => void;
+  /** a training is chosen: its world, made next, is put together out of a small whirl */
+  onRun?: () => void;
 };
 
-export function CampTask({ station, onClose }: CampTaskProps) {
+export function CampTask({ station, onClose, onRun }: CampTaskProps) {
   // the words are read when it is drawn, so a change of the language draws it again
   useTranslation();
   const [screen, setScreen] = useState<Screen>(station === "build" ? { at: "build" } : { at: "choice" });
@@ -66,7 +68,10 @@ export function CampTask({ station, onClose }: CampTaskProps) {
               aria-label={say(`kind.${example.topic}`)}
               face={<GameSign kind={example.sign} />}
               soon={example.open ? undefined : say("soon")}
-              onClick={() => setScreen({ at: "run", topic: example.topic })}
+              onClick={() => {
+                onRun?.();
+                setScreen({ at: "run", topic: example.topic });
+              }}
             />
           ))}
         </GameCards>

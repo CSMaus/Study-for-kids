@@ -4,7 +4,7 @@ import { COVERED } from "./access";
 import { COVER_IN, COVER_OUT, EJECT_REACH, EYE, FOG_IN, FOG_OUT, LAND_REACH, POCKET_CELLS, SAFE_CLEAR, SAFE_EVERY, SAID_SECONDS, STUCK_MOVE, STUCK_SECONDS } from "./tuning";
 import { canStand, cellOfNode, centreX, centreZ, floorAtPoint, reach, surfaces, type Stand } from "./grid";
 import { inZone, type DoorSpot, type Place, type PlaceId, type Spawn } from "./place";
-import { eject, putAt, sit, standsOn, stepWalker, walkerAt, type Intent, type WalkEvent, type Walker } from "./walker";
+import { eject, inWater, putAt, sit, standsOn, stepWalker, walkerAt, type Intent, type WalkEvent, type Walker } from "./walker";
 import type { Seat } from "../types";
 
 /**
@@ -69,9 +69,9 @@ export function doorAt(place: Place, w: Pick<Walker, "x" | "z" | "floor">): Door
 const nearDoor = (place: Place, w: Stand): boolean =>
   place.doors.some((d) => Math.abs(d.floor - w.floor) <= 1 && w.x >= d.zone.x0 - SAFE_FROM_DOOR && w.x <= d.zone.x1 + SAFE_FROM_DOOR && w.z >= d.zone.z0 - SAFE_FROM_DOOR && w.z <= d.zone.z1 + SAFE_FROM_DOOR);
 
-/** whether a hero may be put back at a point: it can stand there, nothing is within the clear radius of it, and no doorway is near */
+/** whether a hero may be put back at a point: it can stand there, nothing is within the clear radius of it, no doorway is near, and it is not in the water (one is put on the bank) */
 export function isSafe(place: Place, at: Stand): boolean {
-  return canStand(place.cells, at.x, at.z, at.floor) && takenNear(place.cells, [at.x, at.floor, at.z], SAFE_CLEAR) === 0 && !nearDoor(place, at);
+  return canStand(place.cells, at.x, at.z, at.floor) && takenNear(place.cells, [at.x, at.floor, at.z], SAFE_CLEAR) === 0 && !nearDoor(place, at) && !inWater(place, at);
 }
 
 /** the point the hero stands on is kept as the safe one, when it is safe */

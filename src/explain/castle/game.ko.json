@@ -176,6 +176,7 @@
     "sign.castle": "성 팻말",
     "sign.castle.prompt": "성 짓기",
     "sign.house.prompt": "집 짓기",
+    "sign.house.again.prompt": "집 다시 짓기",
     "sign.house.done": "이 집은 벌써 다 지었어요. 밤에는 고양이가 옆에 앉아 있어요.",
     "sign.house.rebuild": "다시 짓기",
     "sign.back": "세상으로 돌아가기",

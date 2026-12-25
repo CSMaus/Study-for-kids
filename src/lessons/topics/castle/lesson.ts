@@ -23,7 +23,7 @@ export function startTask(): TaskRun {
   return { phase: "asking", wrong: 0, hintShown: false, feedback: null };
 }
 
-/** an answer typed by the child */
+/** an answer chosen by the child, as the text of its number */
 export function answerTask(task: CastleTask, run: TaskRun, input: string): TaskRun {
   if (run.phase !== "asking") return run;
   const value = parseAnswer(input);

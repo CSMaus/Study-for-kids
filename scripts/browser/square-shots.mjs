@@ -14,7 +14,8 @@ process.env.CDP_PORT = String(PORT);
 const { limit, openTab, pause } = await import("./castle-cdp.mjs");
 
 limit(1500000, "square-shots");
-const OUT = new URL("../../shots/village-square/", import.meta.url).pathname;
+// SHOTS_OUT (a folder under shots/) may name another folder, so two runs can be compared with shot-diff.mjs
+const OUT = new URL(`../../shots/${process.env.SHOTS_OUT ?? "village-square"}/`, import.meta.url).pathname;
 mkdirSync(OUT, { recursive: true });
 const sizes = process.argv.slice(2).filter((s) => /^\d/.test(s));
 const SIZES = (sizes.length ? sizes : ["1280x800", "844x390"]).map((s) => s.split("x").map(Number));

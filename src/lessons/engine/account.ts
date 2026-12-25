@@ -116,8 +116,14 @@ export function learn(account: Account, lesson: Lesson, run: Run): Account {
   const number = account.lessons + 1;
   const facts = { ...account.facts };
   const splits = { ...account.splits };
+  // an example a slip put out of the lesson was met, and help was needed on it
+  for (const out of run.swapped ?? []) {
+    if (out.fact) facts[out.fact] = met(facts[out.fact], number, true);
+    if (out.split) splits[out.split] = met(splits[out.split], number, true);
+  }
   lesson.tasks.forEach((task, taskIndex) => {
-    if (!task.fact) return;
+    // the tasks done in a house of an older plan were made anew when the run was carried over: the child never saw them
+    if (!task.fact || taskIndex < (run.carried ?? 0)) return;
     const own = lesson.steps.filter((step) => step.taskIndex === taskIndex);
     const helped = own.some((step) => run.hinted.includes(step.index) || run.slipped.includes(step.index));
     facts[task.fact.id] = met(facts[task.fact.id], number, helped);

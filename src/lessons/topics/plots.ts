@@ -1,7 +1,8 @@
 import { builtHouses, occasionKey } from "@/lessons/engine";
 import type { Progress } from "@/lessons/engine";
 import { topicOf } from "@/lessons/topics";
-import { COATS, KERB_WIDTH, PLOT_LEAST, PLOT_MOST, PILE_START, extentOf, plotAnchor } from "@/world/vocabulary";
+import { SIGN_BOARD_SIZE, SIGN_POST } from "@/world/solids";
+import { COATS, GROUND_TOP, KERB_WIDTH, PILE_START, SIGN_HEIGHT, SIGN_OUT, extentOf, plotAnchor } from "@/world/vocabulary";
 import type { Anchor, Picture, Vec2, Vec3, Word } from "@/world/vocabulary";
 import { houseFinale as addsubFinale, houseParts as addsubParts, houseSize as addsubSize } from "./house-addsub";
 import { houseFinale as multFinale, houseParts as multParts, houseSize as multSize } from "./house-mult";
@@ -62,7 +63,7 @@ export const LAWN_WIDTH = 6;
  * the square in the middle of the village (the owner's decisions of 22.12.2026): its middle and how many cells its tiles reach from it each way (x, z). the houses of the trainings and of
  * the villagers stand round it with their doors on it (src/lib/villageMap.ts), and the roads of the village go out of it
  */
-export const VILLAGE_SQUARE = { x: 0, z: 6, half: [9, 6] as const } as const;
+export const VILLAGE_SQUARE = { x: 0, z: 11, half: [11, 8] as const } as const;
 /** the middle of the village across the picture: the square */
 export const VILLAGE_Z = VILLAGE_SQUARE.z;
 /** the size of a site when no house says what it needs */
@@ -71,16 +72,16 @@ export const SITE_LEAST: Vec2 = [5, 5];
 /**
  * where the site of each house of the village stands (src/lib/villageMap.ts draws the village round them): by the plot's row and the house, the side of the square it is on (-1 west, 1
  * east), how far from the middle of the village across its inner edge is, and where its front is (the edge with the sign, to the south, `z` of the scene). the sites stand west and east
- * of the houses round the square (22.12.2026, when the houses of the trainings and of the villagers were set round it): those of the first plot to the north-west and the north-east,
- * their fronts on the roads in front of them, those of the second to the south-west and the south-east, their fronts toward the lane of the south. a site grows away from the middle
- * (west or east) and back from its front (north), so its sign stays by its road whatever its size
+ * of the houses round the square (22.12.2026, when the houses of the trainings and of the villagers were set round it, and set wider apart round a bigger square): those of the first plot
+ * to the north-west and the north-east, their fronts on the roads of the west and the east, those of the second to the south-west and the south-east, their fronts toward the lane of
+ * the south. a site grows away from the middle (west or east) and back from its front (north), so its sign stays by its road whatever its size
  */
 export const SITE_PLACES: readonly Readonly<Record<HouseWhich, { side: -1 | 1; inner: number; front: number }>>[] = [
-  { a: { side: -1, inner: 19, front: 3.5 }, b: { side: 1, inner: 19, front: 3.5 } },
-  { a: { side: -1, inner: 19, front: 25 }, b: { side: 1, inner: 19, front: 25 } },
+  { a: { side: -1, inner: 25, front: 16.5 }, b: { side: 1, inner: 25, front: 16.5 } },
+  { a: { side: -1, inner: 25, front: 32.5 }, b: { side: 1, inner: 25, front: 32.5 } },
 ];
 /** a plot beyond those placed (a topic to come) stands south of the building plots of the village, a row of sites deeper each */
-const BEYOND_FRONT = 58;
+const BEYOND_FRONT = 68;
 
 /** the id of the lawn after the plots, counted from the plots there are: the third plot of the village, the fourth */
 export const lawnId = (row: number): string => `lawn-${PLOTS.length + 1 + row}`;
@@ -181,8 +182,12 @@ export const housePartsOf: PartsOf = (plot, which, seed, examples) => {
 function moved(word: Word, dx: number, dz: number): Word {
   const at = (from: Vec2 | undefined): Vec2 => [(from?.[0] ?? 0) + dx, (from?.[1] ?? 0) + dz];
   switch (word.word) {
-    case "build":
-      return { ...word, at: at(word.at) };
+    case "build": {
+      // a house of the village stands whole at once: nothing of it grows in as it does in the picture of its building
+      const { settle, ...rest } = word;
+      void settle;
+      return { ...rest, at: at(word.at) };
+    }
     case "decor":
       // a house of the village stands whole at once, as it stood when it was built
       return { ...word, at: at(word.at), standing: true };
@@ -194,6 +199,9 @@ function moved(word: Word, dx: number, dz: number): Word {
       return { ...word, at: [word.at[0] + dx, word.at[1] + dz] };
     case "bush":
       return { ...word, at: [word.at[0] + dx, word.at[1] + dz] };
+    case "painting":
+      // the picture of the room hangs on its wall: it goes with the house (it stayed where the house was drawn, in the air over the middle of the village)
+      return { ...word, at: [word.at[0] + dx, word.at[1], word.at[2] + dz] };
     default:
       return word;
   }
@@ -206,11 +214,27 @@ function moved(word: Word, dx: number, dz: number): Word {
  * out by day (`villagePicture`)
  */
 export function onSite(house: Picture, centre: Vec2): Picture {
+  const shift = siteShift(house, centre);
+  return shift ? house.map((word) => moved(word, shift[0], shift[1])) : house;
+}
+
+/** how far a house is moved onto its site: by whole cells, so its blocks stand on the cells of the village the walk and the gate of its door count in; null when it names nothing */
+export function siteShift(house: Picture, centre: Vec2): Vec2 | null {
   const box = extentOf(house);
-  if (!box) return house;
-  const dx = centre[0] - (box.x[0] + box.x[1]) / 2;
-  const dz = centre[1] - (box.z[0] + box.z[1]) / 2;
-  return house.map((word) => moved(word, dx, dz));
+  if (!box) return null;
+  return [Math.round(centre[0] - (box.x[0] + box.x[1]) / 2), Math.round(centre[1] - (box.z[0] + box.z[1]) / 2)];
+}
+
+/** the houses the child built, each by its id (`<plot>.<a|b>`) and the place of its middle cell in the village, where its own cell (0, 0) stands: for the doors of the walk */
+export function builtSpots(progress: Progress, partsOf: PartsOf = housePartsOf): { id: string; at: Vec2 }[] {
+  const layout = layoutOf(siteSizeOf(progress, partsOf));
+  return PLOTS.flatMap((plot, row) =>
+    builtOf(progress, plot).flatMap((built) => {
+      const house = partsOf(plot, built.which, built.seed, built.examples);
+      const shift = house ? siteShift(house, layout.site(row, built.which)) : null;
+      return shift ? [{ id: `${plot.id}.${built.which}`, at: shift }] : [];
+    }),
+  );
 }
 
 /** the most of the ground that a list of sizes takes, each way */
@@ -232,22 +256,40 @@ export function topicSize(plot: Plot): Vec2 {
 /** what the houses that were built take, each from the seed and the examples it was built from */
 const builtSize = (plot: Plot, partsOf: PartsOf, built: readonly Built[]): Vec2 | null => biggest(built.map((b) => yardOfHouse(partsOf(plot, b.which, b.seed, b.examples))));
 
-const clampSite = (n: number): number => Math.min(PLOT_MOST, Math.max(PLOT_LEAST, n));
-const topicSizes = new Map<string, Vec2>();
+/**
+ * the size of the site of every plot of the village (.local/lesson-houses.md, 23.12.2026): every house of a training is the big house of the village's size, so the site is
+ * fixed and the village does not move as houses are built; a test holds every house of every topic and every seed inside it
+ */
+export const SITE_SIZE: Vec2 = [16, 13];
+
+/** the size of the site of every plot of the village: the same, whatever was built (the arguments are kept for the callers that weighed what was built) */
+export function siteSizeOf(progress?: Progress, partsOf?: PartsOf): Vec2 {
+  void progress;
+  void partsOf;
+  return SITE_SIZE;
+}
+
+/** whether what was built fits the site: for the tests, the houses that were built measured as the village had them measured before the size was fixed */
+export function builtFits(progress: Progress, partsOf: PartsOf = housePartsOf): boolean {
+  const sizes = PLOTS.map((plot) => builtSize(plot, partsOf, builtOf(progress, plot)));
+  const most = biggest([...sizes, ...PLOTS.map(topicSize)]);
+  return most === null || (most[0] <= SITE_SIZE[0] && most[1] <= SITE_SIZE[1]);
+}
+
+/** the sign of the topic of a plot, the one over the door of the house of its training (src/lib/villageHouse.ts): what the board of each of its sites shows */
+const BOARD_ART: Readonly<Record<string, string>> = { addition: "add.sign", multiplication: "mul.sign" };
+/** the picture on the board: a little inside the board's edges, the shape of the sign (16 points by 10) */
+const BOARD_PICTURE: Vec2 = [0.96, 0.6];
 
 /**
- * the size of the site of every plot of the village: the ground the biggest house of any plot takes with its yard, so
- * that the sites are alike and every house stands whole on its own. what a topic can make is what its houses say
- * (`houseSize`), asked once; a house that was built is measured as well, so no house is ever left without room
+ * the picture on the board of the sign of a site (23.12.2026: the board stood blank in the walk, the name of the theme being only the page's, over the view from above): the sign of the
+ * topic on the front face of the board, which looks to the road; null for a plot with no sign of its own
  */
-export function siteSizeOf(progress: Progress, partsOf: PartsOf = housePartsOf): Vec2 {
-  const sizes: (Vec2 | null)[] = [SITE_LEAST];
-  for (const plot of PLOTS) {
-    if (!topicSizes.has(plot.id)) topicSizes.set(plot.id, topicSize(plot));
-    sizes.push(topicSizes.get(plot.id) ?? null, builtSize(plot, partsOf, builtOf(progress, plot)));
-  }
-  const [wide, deep] = biggest(sizes) ?? SITE_LEAST;
-  return [clampSite(wide), clampSite(deep)];
+function boardOf(plot: Plot, at: Vec2, size: Vec2): Word | null {
+  const art = BOARD_ART[plot.houses];
+  if (!art) return null;
+  const face = at[1] + size[1] / 2 + SIGN_OUT + SIGN_POST / 2 + SIGN_BOARD_SIZE[2];
+  return { word: "painting", art, at: [at[0], GROUND_TOP + SIGN_HEIGHT - SIGN_BOARD_SIZE[1] / 2, face], size: BOARD_PICTURE, facing: 0 };
 }
 
 /**
@@ -263,6 +305,8 @@ export function villagePicture(progress: Progress, partsOf: PartsOf = houseParts
     for (const which of HOUSE_WHICH) {
       const at = layout.site(row, which);
       words.push({ word: "plot", at, size: layout.size, id: plot.id, state: "empty" });
+      const board = boardOf(plot, at, layout.size);
+      if (board) words.push(board);
       const mine = built.find((b) => b.which === which);
       const house = mine ? partsOf(plot, which, mine.seed, mine.examples) : null;
       // the cat of the reward sits by its house by day as well as by night (by day its word does not bring the night), and each site has a cat of its own coat

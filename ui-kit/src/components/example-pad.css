@@ -1,0 +1,72 @@
+/* the tab "Пример" of the sandbox: the field of the example and the pad of figures and signs, in the colours of the theme */
+
+/* a row: the field and its button side by side, the buttons of the steps in a row that wraps */
+[data-slot="example-pad"][data-part="row"] { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
+[data-slot="example-pad"][data-part="row"] > [data-part="field"] { flex: 1 1 10rem; }
+
+/* the field: large figures, a caret at the end while it has the focus, the wrong place lit softly (never red: a child is not scolded) */
+[data-slot="example-pad"][data-part="field"] {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  padding: 6px 14px;
+  border: var(--panel-border, 1px) solid var(--c-border);
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--c-card) 80%, transparent);
+  color: var(--c-card-foreground);
+  font-family: var(--font-heading);
+  font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  white-space: pre;
+  overflow: hidden;
+  cursor: text;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+[data-slot="example-pad"][data-part="field"]:focus-visible,
+[data-slot="example-pad"][data-part="field"]:focus { outline: 2px solid var(--g-glow, var(--c-ring)); outline-offset: 2px; }
+[data-slot="example-pad"][data-part="field"] > [data-part="placeholder"] { opacity: 0.55; font-size: 1rem; letter-spacing: 0; white-space: normal; }
+[data-slot="example-pad"][data-part="field"] [data-part="wrong"],
+[data-slot="example-pad"][data-part="field"] [data-part="gap"] {
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--g-glow, #f6c1dc) 45%, transparent);
+  box-shadow: inset 0 -3px 0 var(--g-glow, #f6c1dc);
+}
+[data-slot="example-pad"][data-part="field"] [data-part="gap"] { display: inline-block; min-width: 0.7em; }
+/* the caret of its own, where the next key goes: always seen, blinking (a touch never calls up the system's keyboard, so no caret of the system ever shows where it is) */
+[data-slot="example-pad"][data-part="field"] [data-part="text"] { display: inline-flex; align-items: center; }
+[data-slot="example-pad"][data-part="field"] [data-part="char"] { display: inline-block; cursor: text; }
+[data-slot="example-pad"][data-part="field"] [data-part="char"][data-wrong] {
+  border-radius: 4px;
+  background: color-mix(in oklab, var(--g-glow, #f6c1dc) 45%, transparent);
+  box-shadow: inset 0 -3px 0 var(--g-glow, #f6c1dc);
+}
+[data-slot="example-pad"][data-part="field"] [data-part="caret"] { display: inline-block; flex: none; width: 3px; height: 1.15em; margin: 0 1px; border-radius: 2px; background: var(--g-glow, currentColor); animation: example-caret 1s steps(1) infinite; }
+@keyframes example-caret { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="example-pad"][data-part="field"] [data-part="caret"] { animation: none; }
+}
+
+/* the pad: shown while it is open, on any screen (it was shown only where the pointer is coarse, and the owner did not see it, 23.12.2026) */
+[data-slot="example-pad"][data-part="keys"] { display: none; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+[data-slot="example-pad"][data-part="keys"][data-state="open"] { display: grid; }
+[data-slot="example-pad"][data-part="key"][data-kind="enter"] { grid-column: span 2; }
+[data-slot="example-pad"][data-part="key"] {
+  min-height: 44px;
+  border: var(--panel-border, 1px) solid var(--c-border);
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--c-card) 85%, transparent);
+  color: var(--c-card-foreground);
+  font-family: var(--font-heading);
+  font-size: 1.35rem;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+[data-slot="example-pad"][data-part="key"][data-kind="sign"] { background: color-mix(in oklab, var(--c-primary) 25%, var(--c-card)); }
+[data-slot="example-pad"][data-part="key"][data-kind="enter"] { background: var(--c-primary); color: var(--c-primary-foreground); }
+[data-slot="example-pad"][data-part="key"]:active { filter: brightness(1.2); transform: translateY(1px); }
+[data-slot="example-pad"][data-part="key"]:focus-visible { outline: 2px solid var(--g-glow, var(--c-ring)); outline-offset: 2px; }

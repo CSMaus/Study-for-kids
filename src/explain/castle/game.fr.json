@@ -176,6 +176,7 @@
     "sign.castle": "Le panneau du château",
     "sign.castle.prompt": "Construire le château",
     "sign.house.prompt": "Construire la maison",
+    "sign.house.again.prompt": "Reconstruire la maison",
     "sign.house.done": "Cette maison est déjà construite. La nuit, un chat est assis à côté.",
     "sign.house.rebuild": "La reconstruire",
     "sign.back": "Retour dans le monde",

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { Rect, Tick } from "@/world/guest";
 import { makeRng } from "@/world/rng";
+import { WATER_FRAMES, WATER_TILE, waterFrame, waterFrameAt } from "@/world/water";
 import * as P from "./palette";
 import { WATER_DEPTH, WATER_DROP } from "./place";
 
@@ -15,27 +16,14 @@ import { WATER_DEPTH, WATER_DROP } from "./place";
  * channel in the depth of the picture: the plain, drawn after it, is not drawn there. the water is laid over the bed as glass is, but in the turn of the solid things, before the cover.
  */
 
-/** the points of a block along a side, the pictures of the shimmer, and how many of them pass in a second */
-export const WATER_TILE = 16;
-export const WATER_FRAMES = 16;
-export const WATER_RATE = 5;
+// the pictures of the water and their shimmer are the world's own (src/world/water.ts): the river, the moat, the fountains of the castle and the fountain of the village's square are one water
+export { WATER_FRAMES, WATER_RATE, WATER_TILE, waterFrame, waterFrameAt, waterShade } from "@/world/water";
 const BYTES = 4;
 const BYTE = 255;
-const TURN = Math.PI * 2;
-/** a wave of the shimmer: how many times it crosses a block along x and along z, which way it goes round in a turn of the pictures, and where it begins */
-const WAVES: readonly (readonly [number, number, number, number])[] = [
-  [1, 2, 1, 0],
-  [3, -1, -1, 1.3],
-  [-1, 2, 2, 2.1],
-];
-/** how much each point of the water differs from its neighbours for good, and the heights of a wave at which the water is of the next shade */
-const GRAIN = 0.22;
-const LEVELS = [-0.28, 0.18, 0.52] as const;
 /** the bed: how many of its points are a speck of darker sand, and how many a little stone; the banks are this much of the bed's light */
 const BED_SPECKS = 0.2;
 const BED_STONES = 0.05;
 const BED_SEED = 31;
-const GRAIN_SEED = 17;
 /** the order in which the channel is drawn before everything else of the scene: the bed, the water, the cover */
 const ORDER = { bed: -30, water: -20, cover: -10 } as const;
 /** a block of water that stands above the ground (the fountain) is glass: this much of it is seen */
@@ -43,40 +31,6 @@ const BLOCK_OPACITY = 0.8;
 const BLOCK_REPEAT = 2;
 
 const channelsOf = (hex: number): readonly [number, number, number] => [(hex >> 16) & BYTE, (hex >> 8) & BYTE, hex & BYTE];
-
-/** the grain of the water: one number for each point of a block, the same at every picture */
-const grain: readonly number[] = (() => {
-  const rng = makeRng(GRAIN_SEED);
-  return Array.from({ length: WATER_TILE * WATER_TILE }, () => (rng() - 0.5) * 2 * GRAIN);
-})();
-
-/** which of the shades a point of the water has in a picture: 0 is the deep of a wave, the last is its glint. the waves go round once in all the pictures, so the last is followed by the first */
-export function waterShade(x: number, z: number, frame: number): number {
-  let high = 0;
-  for (const [kx, kz, turns, from] of WAVES) high += Math.sin((TURN * (kx * x + kz * z)) / WATER_TILE + (TURN * turns * frame) / WATER_FRAMES + from);
-  const value = high / WAVES.length + grain[(z % WATER_TILE) * WATER_TILE + (x % WATER_TILE)];
-  return LEVELS.filter((level) => value > level).length;
-}
-
-/** a picture of the water: sixteen by sixteen points, four numbers each (red, green, blue, and how much of it is seen) */
-export function waterFrame(frame: number): Uint8Array {
-  const out = new Uint8Array(WATER_TILE * WATER_TILE * BYTES);
-  for (let z = 0; z < WATER_TILE; z++) {
-    for (let x = 0; x < WATER_TILE; x++) {
-      const shade = waterShade(x, z, frame);
-      const [r, g, b] = channelsOf(P.WATER_SHADES[shade]);
-      out.set([r, g, b, Math.round(P.WATER_THROUGH[shade] * BYTE)], (z * WATER_TILE + x) * BYTES);
-    }
-  }
-  return out;
-}
-
-/** the picture that is shown at a time of the world's loop; the first when nothing is to move */
-export function waterFrameAt(time: number, still: boolean): number {
-  if (still) return 0;
-  const n = Math.floor(time * WATER_RATE) % WATER_FRAMES;
-  return n < 0 ? n + WATER_FRAMES : n;
-}
 
 /** the sand of the bed, with its specks and its little stones */
 function bedPixels(): Uint8Array {
@@ -253,7 +207,6 @@ export function createWater(): Water {
         const m = new THREE.Mesh(geometry, material);
         m.name = name;
         m.renderOrder = order;
-        m.frustumCulled = false;
         object.add(m);
       };
       mesh(beds, bedMaterial, ORDER.bed, "water.bed");

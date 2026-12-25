@@ -143,16 +143,20 @@ describe("The panel of the castle", () => {
     expect(story().querySelector('[data-part="story"]')?.textContent).toBe("Строители кладут террасу у рва. Привезли 8 серых камней и 7 белых.");
     expect(story().querySelector('[data-part="question"]')?.textContent).toBe("Сколько всего камней привезли?");
     expect(document.querySelector('[data-castle="next"]')).toBeNull();
+    // the answer is chosen from four buttons, the right one among them, and there is no field to type in
+    expect(story().querySelector("input")).toBeNull();
+    const choices = [...story().querySelectorAll<HTMLElement>("[data-choice]")].map((button) => Number(button.dataset.choice));
+    expect(choices).toHaveLength(4);
+    expect(choices).toContain(15);
+    const choose = (n: number) => fireEvent.click(story().querySelector(`[data-choice="${n}"]`) as HTMLElement);
     // a wrong number: the child is told, and nothing is built; the hint is asked for
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "14" } });
-    fireEvent.click(story().querySelector('[data-task="submit"]') as HTMLElement);
+    choose(choices.find((n) => n !== 15) as number);
     expect(story().textContent).toContain("Почти");
     expect(document.querySelector('[data-castle="next"]')).toBeNull();
     fireEvent.click(story().querySelector('[data-task="hint"]') as HTMLElement);
     expect(story().querySelector('[data-part="hint"]')?.textContent).toContain("обе части");
     // the right number: the button that builds comes, and the press of it opens the step
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "15" } });
-    fireEvent.click(story().querySelector('[data-task="submit"]') as HTMLElement);
+    choose(15);
     expect(story().textContent).toContain("Верно");
     expect(open).not.toHaveBeenCalled();
     fireEvent.click(document.querySelector('[data-castle="next"]') as HTMLElement);

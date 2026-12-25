@@ -151,6 +151,11 @@ export type BuildWord = {
   at?: Vec2;
   /** what stands with a part of that index (the door with the second row of walls): grows with it, has no number, is not counted */
   extras?: readonly BuildExtra[];
+  /**
+   * the parts that stand, when the picture before did not have them, grow in a few at a time with no number, as the things of a decor word do (the frame of a house the
+   * rabbits put up, the blocks already there that a new example asks for); left out, they are there at once. what the picture before had stands as it stood
+   */
+  settle?: boolean;
 };
 
 /** a flower of a decor word: x and z, and the kind of it when it is not the first */
@@ -165,6 +170,8 @@ export type DecorWord = {
   lamps?: readonly Vec2[];
   /** tiles of a path, flat plates of `pathTile` */
   tiles?: readonly Vec2[];
+  /** the plates the tiles are of, when not of `pathTile` (the square of the village is paved with `squareTile`) */
+  paving?: MaterialId;
   fence?: FenceSpec;
   /** the things stand at once; left out, a thing that is new grows in, one after another */
   standing?: boolean;
@@ -201,13 +208,19 @@ export const PET_POSES = ["sit", "lie"] as const;
 export type PetPose = (typeof PET_POSES)[number];
 export type PetWord = { word: "pet"; animal: PetAnimal; at: Vec2; fur: PetFur; trim?: PetTrim; pose?: PetPose; facing?: number; on?: number };
 
-export type Word = FrameWord | LidWord | ChestWord | PileWord | RowsWord | BuildWord | DecorWord | FinaleWord | PlotWord | BlocksWord | BushWord | PetWord;
+/**
+ * a picture on a wall (src/world/paintings.ts names them): `art` is its name, `at` the middle of its face (x, the height, z), `size` its width and height in blocks, `facing` the way its face
+ * looks, in quarter turns from +z (0 looks to +z, 1 to +x, 2 to -z, 3 to -x). it lies flat on what it hangs on; it is drawn, not walked into
+ */
+export type PaintingWord = { word: "painting"; art: string; at: Vec3; size: Vec2; facing: number };
+
+export type Word = FrameWord | LidWord | ChestWord | PileWord | RowsWord | BuildWord | DecorWord | FinaleWord | PlotWord | BlocksWord | BushWord | PetWord | PaintingWord;
 export type Picture = readonly Word[];
 
 /** `extra` marks a thing that stands with a part and is no part: no number, not in the count of the part */
 export type Item =
-  /** `hold`: the number of this thing is a row's total (`rowTotals`), and stays till the whole building is up and two seconds after */
-  | { kind: "block"; key: string; material: MaterialId; at: Vec3; order?: number; num?: number; extra?: true; hold?: true }
+  /** `hold`: the number of this thing is a row's total (`rowTotals`), and stays till the whole building is up and two seconds after. `pop`: it grows in like a spring (a free block of the sandbox) */
+  | { kind: "block"; key: string; material: MaterialId; at: Vec3; order?: number; num?: number; extra?: true; hold?: true; pop?: true }
   /** a plate: of the frame (no material, the plate of the frame) or a flat part of a building (a material, `PLATE_SIZE`) */
   | { kind: "slab"; key: string; at: Vec3; material?: MaterialId; order?: number; num?: number; extra?: true; hold?: true }
   | { kind: "box"; key: string; material: MaterialId; at: Vec3; size: Vec3; order?: number; num?: number; extra?: true; hold?: true }
@@ -226,7 +239,9 @@ export type Item =
   /** the flat lawn of a plot that waits for a theme */
   | { kind: "turf"; key: string; at: Vec3; size: Vec3; plot: string }
   /** a small animal of a house: `at` is where its feet are, on the floor it sits on */
-  | { kind: "pet"; key: string; at: Vec3; animal: PetAnimal; fur: PetFur; trim: PetTrim; pose: PetPose; facing: number };
+  | { kind: "pet"; key: string; at: Vec3; animal: PetAnimal; fur: PetFur; trim: PetTrim; pose: PetPose; facing: number }
+  /** a picture on a wall: `at` the middle of its face */
+  | { kind: "painting"; key: string; at: Vec3; art: string; size: Vec2; facing: number };
 
 /** what is under a short touch: a cell of the ground, a thing, or a plot */
 export type Tap = { kind: "ground"; cell: readonly [number, number] } | { kind: "item"; key: string; cell: readonly [number, number]; normal: Vec3 } | { kind: "plot"; id: string };
@@ -366,6 +381,9 @@ function rowsItems(word: RowsWord): Item[] {
   return items;
 }
 
+/** how many parts that stand and are new to the scene (`settle`) grow in at one moment, so the frame of a house is up in a second or two */
+export const SETTLE_BATCH = 6;
+
 function buildItems(word: BuildWord): Item[] {
   whole("placed", word.placed, 0, word.parts.length);
   whole("building", word.building, 0, word.parts.length - word.placed);
@@ -374,7 +392,7 @@ function buildItems(word: BuildWord): Item[] {
   const [dx, dz] = word.at ?? ORIGIN;
   /** the row a part belongs to, counted from the first part of the whole building; one row only when no row size is given */
   const rowOf = (i: number): number => (rowSize === undefined ? 0 : Math.floor(i / rowSize));
-  const orderOf = (i: number): number | undefined => (i >= word.placed ? i - word.placed + (rowOf(i) - rowOf(word.placed)) * ROW_PAUSE_SLOTS : undefined);
+  const orderOf = (i: number): number | undefined => (i >= word.placed ? i - word.placed + (rowOf(i) - rowOf(word.placed)) * ROW_PAUSE_SLOTS : word.settle ? Math.floor(i / SETTLE_BATCH) : undefined);
   const shown = word.placed + word.building;
   const items: Item[] = [];
   // with `rowTotals` only the last part of each row is numbered, and its number is how many parts stand at the end of that row
@@ -457,7 +475,8 @@ function decorItems(word: DecorWord): Item[] {
   for (const [x, z] of word.posts ?? []) items.push({ kind: "post", key: blockKey("post", "", [x + dx, GROUND_TOP + HALF, z + dz]), at: [x + dx, GROUND_TOP + HALF, z + dz] });
   for (const [x, z] of word.tiles ?? []) {
     const at: Vec3 = [x + dx, PLATE_MIDDLE, z + dz];
-    items.push({ kind: "slab", key: blockKey("slab", "pathTile", at), material: "pathTile", at });
+    const material = word.paving ?? "pathTile";
+    items.push({ kind: "slab", key: blockKey("slab", material, at), material, at });
   }
   if (word.fence) {
     const { posts, rails } = fenceItems(word.fence, [dx, dz]);
@@ -562,8 +581,8 @@ export function yardsOf(picture: Picture, margin: number): Footprint[] {
 }
 
 function blocksItems(word: BlocksWord): Item[] {
-  // a block with a key not seen before grows in; a block of the picture before that is not in this one is taken away by the view
-  return word.list.map((b): Item => ({ kind: "block", key: blockKey("block", b.material, b.cell), material: b.material, at: b.cell, order: 0 }));
+  // a block with a key not seen before pops in like a spring; a block of the picture before that is not in this one is taken away by the view
+  return word.list.map((b): Item => ({ kind: "block", key: blockKey("block", b.material, b.cell), material: b.material, at: b.cell, order: 0, pop: true }));
 }
 
 /** the place over a plot's sign where the page hangs the theme's name: x, y, z of the scene */
@@ -664,6 +683,9 @@ export function describe(picture: Picture): Scene {
         break;
       case "pet":
         items.push(petItem(word));
+        break;
+      case "painting":
+        items.push({ kind: "painting", key: blockKey("painting", word.art, word.at), at: word.at, art: word.art, size: word.size, facing: word.facing });
         break;
     }
   }

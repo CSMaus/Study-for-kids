@@ -1,4 +1,4 @@
-import { CELL, STEP_MOST, type Cells } from "../kit/reach";
+import { CELL, drain, SLICE_CELLS, STEP_MOST, type Cells, type Steps } from "../kit/reach";
 import { EJECT_REACH, STEP_MOST_LENGTH } from "./tuning";
 
 /**
@@ -16,6 +16,8 @@ const SLIDE_LEAST = 0.3;
 /** the height a thing may be above or below a surface and still be touched from it, and the most cells a free area may have and not be called a pocket */
 const TOUCH_HIGH = 1.2;
 const POCKET_MOST = 4;
+/** the nodes `reachSteps` looks round between two stops: each is eight neighbours looked at, so a piece is some `SLICE_CELLS` cells, as the other makings in pieces */
+const REACH_SLICE = SLICE_CELLS / 8;
 
 /** the number of the cell a point is in, or -1 when the point is off the grid */
 export function cellOf(c: Cells, x: number, z: number): number {
@@ -101,6 +103,57 @@ export function reach(c: Cells, from: Stand, most = Infinity): Set<number> {
     }
   }
   return seen;
+}
+
+/**
+ * the nodes `reach` finds, in the very order it finds them, as a list: for a question that only walks the found nodes over (the world's places where one comes in). a set of a few hundred
+ * thousand numbers took the start of the walk some 20 ms each time; a mark for each node and a list of numbers take a few
+ */
+export function reachList(c: Cells, from: Stand): Int32Array {
+  return drain(reachSteps(c, from));
+}
+
+/** `reachList` in pieces (kit/reach.ts, `Steps`): a stop after each `REACH_SLICE` nodes looked round */
+export function* reachSteps(c: Cells, from: Stand): Steps<Int32Array> {
+  const n0 = cellOf(c, from.x, from.z);
+  const s0 = n0 < 0 ? null : surfaceFrom(c, n0, from.floor);
+  if (s0 === null) return new Int32Array(0);
+  const seen = new Uint8Array(c.w * c.h * 2);
+  const order = new Int32Array(c.w * c.h * 2);
+  let found = 0;
+  const first = nodeOf(c, n0, s0);
+  seen[first] = 1;
+  order[found++] = first;
+  const stack = [first];
+  let looked = 0;
+  while (stack.length > 0) {
+    if (++looked >= REACH_SLICE) {
+      looked = 0;
+      yield;
+    }
+    const node = stack.pop() as number;
+    const n = cellOfNode(node);
+    const s = surfaceOfNode(c, node);
+    const i = n % c.w;
+    const j = (n - i) / c.w;
+    for (let di = -1; di <= 1; di++) {
+      for (let dj = -1; dj <= 1; dj++) {
+        const a = i + di;
+        const b = j + dj;
+        if ((di === 0 && dj === 0) || a < 0 || b < 0 || a >= c.w || b >= c.h) continue;
+        const m = b * c.w + a;
+        const t = neighbour(c, n, s, m);
+        if (t === null) continue;
+        const next = nodeOf(c, m, t);
+        if (seen[next] === 0) {
+          seen[next] = 1;
+          order[found++] = next;
+          stack.push(next);
+        }
+      }
+    }
+  }
+  return order.subarray(0, found);
 }
 
 /** whether a point (with the height of what is there) can be touched from a reached node: some node within `within` of it, on a surface within `high` of its height */

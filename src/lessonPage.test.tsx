@@ -89,11 +89,18 @@ const world = () => document.querySelector('[data-slot="stage-world"] > canvas')
 const shownPicture = () => JSON.parse(world()!.getAttribute("data-picture")!) as unknown;
 const panel = () => document.querySelector('[data-slot="task"]') as HTMLElement;
 const part = (name: string) => document.querySelector(`[data-part="${name}"]`) as HTMLElement;
-const field = () => screen.getByRole("textbox", { name: ru.task.answer }) as HTMLInputElement;
 const press = (name: string) => screen.getByRole("button", { name });
+// every answer is chosen from the numbers offered, never typed (the owner, 23.12.2026)
+const offered = () => [...document.querySelectorAll<HTMLButtonElement>("[data-choice]")];
 const answer = (value: number) => {
-  fireEvent.change(field(), { target: { value: String(value) } });
-  fireEvent.click(press(ru.task.submit));
+  const button = offered().find((b) => b.dataset.choice === String(value));
+  if (!button) throw new Error(`${value} is not offered: ${offered().map((b) => b.dataset.choice).join(", ")}`);
+  fireEvent.click(button);
+};
+/** a wrong number of those offered: the n-th that is not the right one */
+const wrong = (right: number, n = 0) => {
+  const others = offered().filter((b) => b.dataset.choice !== String(right));
+  fireEvent.click(others[n % others.length]);
 };
 const ready = () => waitFor(() => expect(world()).not.toBeNull());
 
@@ -127,7 +134,7 @@ describe("The page of a lesson, for every topic of the registry", () => {
     await ready();
     const first = built.steps[0];
     expect(panel().getAttribute("data-step")).toBe("1");
-    expect(panel().getAttribute("data-count")).toBe("11");
+    expect(panel().getAttribute("data-count")).toBe(String(built.steps.length));
     expect(part("condition").textContent).toBe(say("ru", first.condition.id, first.condition.values));
     expect(shownPicture()).toEqual(worldPicture(first.before));
   });
@@ -145,7 +152,7 @@ describe("What a child does on the page of a lesson changes the picture of the w
     await open(`/topics/addition/lesson?seed=${SEED}`);
     await ready();
     const step = built.steps[0];
-    answer(step.answer + 1);
+    wrong(step.answer);
     expect(shownPicture()).toEqual(worldPicture(step.before));
     answer(step.answer);
     expect(shownPicture()).toEqual(worldPicture(step.after));
@@ -168,10 +175,10 @@ describe("What a child does on the page of a lesson changes the picture of the w
     expect(JSON.stringify(shownPicture())).not.toContain('"word":"lid"');
   });
 
-  it("opens the text of the hint on all eleven steps, and changes the picture with it at covered and numbers", async () => {
+  it("opens the text of the hint on every step (22 since the examples within 100), and changes the picture with it at covered and numbers", async () => {
     await open(`/topics/addition/lesson?seed=${SEED}`);
     await ready();
-    expect(built.steps).toHaveLength(11);
+    expect(built.steps).toHaveLength(22);
     for (const step of built.steps) {
       expect(part("hint"), `step ${step.index + 1}`).toBeNull();
       const before = shownPicture();
@@ -230,9 +237,10 @@ describe("What a child does on the page of a lesson changes the picture of the w
         const over = viewOf(made, { ...start(made), step: made.steps.length, phase: "finished" });
         const last = made.tasks[made.tasks.length - 1].numbers;
         const shown = pictureOf(over, lesson, end);
-        // the frame or the rows drawn are those of the last example
+        // the blocks drawn are those of the answer of the last example: the blocks built and those in frames
         const params = JSON.stringify(shown);
-        expect(params, `${topic} seed ${seed}`).toContain(topic === "subtraction" ? `"filled":${last.diff}` : `"rows":${last.r}`);
+        const blocks = (params.match(/"kind":"block"/g) ?? []).length + [...params.matchAll(/"filled":(\d+)/g)].reduce((sum, m) => sum + Number(m[1]), 0);
+        expect(blocks, `${topic} seed ${seed}`).toBe(topic === "subtraction" ? last.diff : last.r * last.c);
         expect(shown, `${topic} seed ${seed}`).toEqual(worldPicture(typeof end === "function" ? end(made) : end!));
       }
     }

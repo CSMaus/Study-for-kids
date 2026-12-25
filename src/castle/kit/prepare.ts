@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { LINKS, type DoorId, type RoomId } from "../ids";
 import type { RoomModule } from "../types";
 import { recordRoom, type Builder } from "./builder";
+import { pageClock } from "./clock";
 import { Library } from "./library";
 import type { Outlook } from "./outlook";
 import { realizeRoomSteps, type RoomScene } from "./realize";
@@ -86,7 +87,8 @@ type Job = {
 type Compiles = { compileAsync(scene: THREE.Object3D, camera: THREE.Camera, target?: THREE.Scene | null): Promise<unknown> };
 
 type Idle = { timeRemaining(): number };
-const now = (): number => performance.now();
+/** the page's clock (kit/clock.ts: the castle reads none of its own) */
+const now = (): number => pageClock().now();
 
 /**
  * `renderer` gives the renderer of the page while the stage is shown (the sending to the screen waits for it); `lights` are the lights of the stage's own scene, whose copies stand in the
@@ -95,7 +97,8 @@ const now = (): number => performance.now();
 export function createPreparer(o: { outlook: Outlook; anisotropy: number; renderer: () => THREE.WebGLRenderer | null; lights: () => readonly THREE.Light[]; load?: (room: RoomId) => Promise<RoomModule> }): Preparer {
   const load = o.load ?? ((room: RoomId) => import("../rooms/registry").then((m) => m.loadRoom(room)));
   const jobs = new Map<RoomId, Job>();
-  let timer: number | null = null;
+  /** the later call asked of the page when the browser has no free moments to give (its calling off), or the free moment asked for */
+  let timer: (() => void) | null = null;
   let idle: number | null = null;
   let disposed = false;
   let target: THREE.WebGLRenderTarget | null = null;
@@ -287,7 +290,7 @@ export function createPreparer(o: { outlook: Outlook; anisotropy: number; render
     if (disposed || timer !== null || idle !== null) return;
     const asks = globalThis as unknown as { requestIdleCallback?: (run: (deadline: Idle) => void, o?: { timeout: number }) => number };
     if (typeof asks.requestIdleCallback === "function") idle = asks.requestIdleCallback(turn, { timeout: 1000 });
-    else timer = setTimeout(turn, PREPARE.wait) as unknown as number;
+    else timer = pageClock().later(() => turn(), PREPARE.wait);
   };
 
   /** a room is begun: its library, and its code asked for */
@@ -351,7 +354,7 @@ export function createPreparer(o: { outlook: Outlook; anisotropy: number; render
     held: () => [...jobs.values()].map((job) => ({ room: job.room, ready: job.done })),
     dispose() {
       disposed = true;
-      if (timer !== null) clearTimeout(timer);
+      timer?.();
       const asks = globalThis as unknown as { cancelIdleCallback?: (id: number) => void };
       if (idle !== null) asks.cancelIdleCallback?.(idle);
       timer = null;

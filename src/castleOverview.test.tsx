@@ -173,7 +173,7 @@ describe("The child's view from above", () => {
     await open("/castle");
     expect(panel()).toBeNull();
     for (const name of ["next", "back", "restart", "child"]) expect(button(name), name).toBeNull();
-    expect(document.querySelector('[data-slot="castle-map"]')).toBeNull();
+    expect(document.querySelector('[data-slot="castle-map"], [data-slot="castle-atlas"]')).toBeNull();
     expect(document.querySelector('[data-part="counter"]')).toBeNull();
     expect(document.querySelector('[data-game="overview.hint"]')?.textContent).toBeTruthy();
     // the first button of the bar says "menu" and goes to it
@@ -258,8 +258,13 @@ describe("The two sides of the view of the castle", () => {
     await click(button("inside"));
     const chips = () => [...document.querySelectorAll('[data-slot="castle-view"][data-part="rooms"] li')] as HTMLElement[];
     const current = () => chips().find((li) => li.querySelector('[aria-current="true"]'))?.dataset.room;
-    const mapRooms = [...document.querySelectorAll('[data-slot="castle-map"] li[data-room]')] as HTMLElement[];
-    expect(chips().map((li) => `${li.dataset.room}:${li.dataset.state}`).sort()).toEqual(mapRooms.map((li) => `${li.dataset.room}:${li.dataset.state}`).sort());
+    // the rooms of the strip are the rooms the atlas draws, open and shut alike (read with the atlas opened, and it is shut again)
+    await click(document.querySelector('[data-slot="castle-atlas"] [data-part="toggle"]'));
+    // the atlas opens on the whole map: the tab of the castle turns to its pages
+    await click(document.querySelector('[data-slot="castle-atlas"] [data-tab="castle"]'));
+    const mapRooms =[...document.querySelectorAll('[data-slot="castle-atlas"] [data-room]')] as HTMLElement[];
+    expect(chips().map((li) => `${li.dataset.room}:${li.dataset.state}`).sort()).toEqual(mapRooms.map((g) => `${g.dataset.room}:${g.dataset.state}`).sort());
+    await click(document.querySelector('[data-slot="castle-atlas"] [data-part="close"]'));
     const shut = chips().filter((li) => li.dataset.state === "locked");
     // the two annexes are not built yet either: their rooms are on the plan, shut
     expect(shut.map((li) => li.dataset.room).sort()).toEqual(["greenhouse", "kitchen", "library", "tower"]);
@@ -280,8 +285,9 @@ describe("The two sides of the view of the castle", () => {
     await click(button("room-prev"));
     expect(current()).toBe(visited[visited.length - 1]);
     // a room pressed on the plan, inside, is the room gone to
-    await click(document.querySelector('[data-slot="castle-map"] [data-part="toggle"]'));
-    await click(document.querySelector('[data-slot="castle-map"] li[data-room="throne"] button'));
+    await click(document.querySelector('[data-slot="castle-atlas"] [data-part="toggle"]'));
+    await click(document.querySelector('[data-slot="castle-atlas"] [data-tab="castle"]'));
+    await click(document.querySelector('[data-slot="castle-atlas"] [data-room="throne"][role="button"]'));
     expect(current()).toBe("throne");
     expect(pressed("inside")).toBe(true);
     // the button "inside" comes back to the room that was left
@@ -292,8 +298,9 @@ describe("The two sides of the view of the castle", () => {
 
   it("stays outside when a room is pressed on the plan from outside, in the view of a grown-up: the room is chosen, and the inside opens on it by the button", async () => {
     await open("/castle?view=1&at=14");
-    await click(document.querySelector('[data-slot="castle-map"] [data-part="toggle"]'));
-    await click(document.querySelector('[data-slot="castle-map"] li[data-room="bedroom"] button'));
+    await click(document.querySelector('[data-slot="castle-atlas"] [data-part="toggle"]'));
+    await click(document.querySelector('[data-slot="castle-atlas"] [data-tab="castle"]'));
+    await click(document.querySelector('[data-slot="castle-atlas"] [data-room="bedroom"][role="button"]'));
     expect(pressed("outside")).toBe(true);
     expect(strip()).toBeNull();
     expect((world.props as WorldProps).stage ?? null).toBeNull();

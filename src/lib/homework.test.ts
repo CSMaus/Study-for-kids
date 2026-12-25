@@ -29,9 +29,35 @@ import {
   sameAssignment,
   sourceOf,
   specOfOccasion,
+  tasksOfCode,
   tasksOfLesson,
 } from "./homework";
 import type { Assignment, Houses, Which } from "./homework";
+import { encodeTasks, isCodeOf, type Lesson } from "@/lessons/engine";
+import { houseOf } from "@/lessons/topics";
+
+describe("A link of homework made for the house of six tasks, before the houses grew (23.12.2026)", () => {
+  it("still opens a house, the same on every device, and a damaged one opens none", () => {
+    for (const topic of ["addition", "multiplication"]) {
+      for (const which of ["a", "b"] as const) {
+        const spec = houseOf(topic, which)!;
+        // a code of the older plan: six places, and the check over the name of the house
+        const code = encodeTasks({ id: spec.id, picks: [3, 17, 5, 40, 2, 9] } as unknown as Lesson);
+        expect(code).toHaveLength(14);
+        expect(isCodeOf(spec, code)).toBe(true);
+        const names = tasksOfCode(spec, code);
+        expect(names, `${topic} ${which}`).not.toBeNull();
+        expect(tasksOfCode(spec, code)).toEqual(names);
+        expect(buildLesson(spec, 0, names!).steps).toHaveLength(spec.plan.length);
+        const damaged = code.slice(0, 3) + (code[3] === "A" ? "B" : "A") + code.slice(4);
+        expect(tasksOfCode(spec, damaged)).toBeNull();
+        // a code of the house of now names its very examples
+        const lesson = buildLesson(spec, 12);
+        expect(tasksOfCode(spec, encodeTasks(lesson))).toEqual(lesson.ids);
+      }
+    }
+  });
+});
 
 const SEEDS = 1000;
 

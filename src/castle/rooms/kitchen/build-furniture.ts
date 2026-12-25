@@ -2,7 +2,7 @@ import type { Builder } from "../../kit/builder";
 import { M } from "../../kit/materials";
 import type { Body, FlatShape } from "../../types";
 import { CHAIR_ROWS, CHAIR_STEPS, TABLE } from "./data";
-import { BARREL, BARREL_TOP, BARRELS, CATS, catBodies } from "./layout";
+import { BARREL, BARREL_TOP, BARRELS } from "./layout";
 import { makeBarrels, makeCats } from "./parts";
 import { MAT } from "./pictures";
 
@@ -137,5 +137,6 @@ export function buildFurniture(b: Builder): void {
 
   /* ---------- the three cats: one lies in a loaf by the stove, one sits on a barrel, one sits by the east wall ---------- */
   b.as("cats");
-  b.custom(() => makeCats(), CATS.flatMap(catBodies));
+  // the cats are no solids: the hero walks through an animal and does not push it (the owner's word of 22.12.2026)
+  b.custom(() => makeCats(), "none");
 }
