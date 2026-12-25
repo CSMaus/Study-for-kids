@@ -1,7 +1,7 @@
 import { lazy, useEffect, useMemo, useRef, useState } from "react";
 import type { Box3, FreeBlock, Vec3 } from "@/world/vocabulary";
 import type { WorldProps } from "@/world/World";
-import type { Cue, ExampleStage } from "@/world/example/guest";
+import type { Cue, ExampleStage, Tally } from "@/world/example/guest";
 import { MATERIAL_DEBRIS } from "@/world/example/palette";
 import { LABEL_LIFT, LABEL_SIZE, type Leave, type Thing } from "@/world/example/scene";
 import { boxOfParts } from "@/lib/example/steps";
@@ -10,7 +10,7 @@ import { boxOfParts } from "@/lib/example/steps";
 const World = lazy(() => import("@/world/World").then((m) => ({ default: m.World })));
 
 /** one scene of an example: `key` changes when another scene is to be shown */
-export type SandboxScene = { key: string; things: readonly Thing[]; leave: Leave; instant: boolean; heads: readonly { text: string; at: Vec3 }[] };
+export type SandboxScene = { key: string; things: readonly Thing[]; leave: Leave; instant: boolean; heads: readonly { text: string; at: Vec3 }[]; tally?: Tally | null };
 
 export type SandboxWorldProps = WorldProps & {
   /** the scene of the tab "Пример", or null in the free building and before an example is shown */
@@ -27,7 +27,7 @@ export type SandboxWorldProps = WorldProps & {
   focus?: readonly Box3[] | null;
   /** the blocks of the free building: a block that is gone bursts into pieces */
   blocks?: readonly FreeBlock[];
-  onCue?: (cue: Cue) => void;
+  onCue?: (cue: Cue, rate?: number) => void;
   onSettled?: () => void;
 };
 
@@ -90,11 +90,14 @@ export function SandboxWorld({ scene, area, focus = null, blocks = NO_BLOCKS, on
       shown.current = { stage, key: null };
       return;
     }
-    // the words over the columns follow the language even within a step
+    // the words over the columns, and the running count, follow the language even within a step
     stage.heads(scene.heads);
-    if (was.stage === stage && was.key === scene.key) return;
+    if (was.stage === stage && was.key === scene.key) {
+      stage.retally(scene.tally ?? null);
+      return;
+    }
     shown.current = { stage, key: scene.key };
-    stage.show(scene.things, scene.leave, scene.instant || world.reducedMotion === true || was.stage !== stage);
+    stage.show(scene.things, scene.leave, scene.instant || world.reducedMotion === true || was.stage !== stage, scene.tally ?? null);
   }, [stage, scene, world.reducedMotion]);
 
   // the free building: what is gone bursts, what is new is heard (the view springs it in)

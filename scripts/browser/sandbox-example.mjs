@@ -477,8 +477,8 @@ try {
       if (size.mobile) await tab.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
       await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: startScript(LANG) });
       for (const text of EXAMPLES) {
-        // a fresh page for each example: after many showings the picture of a long walk stood still in the shots (the scene went on, the canvas did not)
-        await tab.goto("/sandbox", 4000);
+        // a fresh page for each example: after many showings the picture of a long walk stood still in the shots (the scene went on, the canvas did not); NIGHT=1 shows the sandbox by night
+        await tab.goto(process.env.NIGHT === "1" ? "/sandbox?night=1" : "/sandbox", 4000);
         await tab.evaluate(typeInto(text));
         await tab.evaluate(enter);
         await pause(300);
@@ -486,7 +486,8 @@ try {
         const middle = JSON.parse(await tab.evaluate(`(() => { const r = document.querySelector('[data-slot="stage-world"] canvas').getBoundingClientRect(); return JSON.stringify([r.left + r.width / 2, r.top + r.height / 2]); })()`));
         await pressAt(tab, middle, size.mobile);
         await pause(400);
-        const ways = JSON.parse(await tab.evaluate(`JSON.stringify([...document.querySelectorAll('[data-part="choice"][data-kind="card"]')].map((b) => b.innerText.trim().replace(/\\s+/g, " ")))`));
+        // WAY_NAME="Снежное поле" walks only the ways whose card says it
+        const ways = JSON.parse(await tab.evaluate(`JSON.stringify([...document.querySelectorAll('[data-part="choice"][data-kind="card"]')].map((b) => b.innerText.trim().replace(/\\s+/g, " ")))`)).filter((w) => !process.env.WAY_NAME || w.includes(process.env.WAY_NAME));
         if (!ways.length) note(`${LANG} ${size.name} ${text}: нет способов`);
         for (const way of ways) {
           await press(tab, '[data-part="choice"][data-kind="card"]', way, size.mobile);

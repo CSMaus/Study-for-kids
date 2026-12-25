@@ -13,6 +13,7 @@ import { HOUSE_FINALES, houseOf, houseTopicOf } from "@/lessons/topics";
 import { TASKS_PARAM, finishCode, isListCode, tasksOfCode } from "@/lib/homework";
 import { useReducedMotion } from "@/lib/motion";
 import { worldPicture } from "@/lib/picture";
+import { usePageSound } from "@/lib/sandboxSound";
 import { seedSearch } from "@/lib/search";
 import type { SeedSearch } from "@/lib/search";
 
@@ -65,6 +66,8 @@ function TopicHouse({ topic, which, spec, seed, tasks, names }: { topic: string;
   const reduced = useReducedMotion();
   const owner = houseTopicOf(topic) ?? topic;
   const occasion = occasionKey(`${owner}/house/${which}`, tasks ?? seed);
+  // the bed, the music and the answers of a training (src/lib/sandboxSound.ts)
+  usePageSound("house");
 
   /** what the world shows at the end: the topic's own finale (the house with the examples it was made of), or else the last picture of the house */
   const endOf = (finished: FinishedView) => {

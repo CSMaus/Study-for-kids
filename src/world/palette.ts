@@ -199,6 +199,20 @@ export const TRAVEL_DEEP_DAY = 0x3b3a8c;
 export const TRAVEL_DEEP_NIGHT = 0x0b0f3a;
 export const TRAVEL_SPARK = 0xfff4d6;
 export const TRAVEL_SPARK_WARM = 0xffbfe6;
+/** the sky of the passage (25.12.2026, real blocks): high and low by day, by night; its big soft clouds lit by the sun and by the moon; the petals of the cherry and the light leaves in its wind */
+export const TRAVEL_SKY_DAY_TOP = 0x3f8ff0;
+export const TRAVEL_SKY_DAY_LOW = 0xbfe0fb;
+export const TRAVEL_SKY_NIGHT_TOP = 0x141c48;
+export const TRAVEL_SKY_NIGHT_LOW = 0x3a3f78;
+export const TRAVEL_CLOUD_DAY = 0xffffff;
+/** the warm light of the soft way (doors and pages, 25.12.2026): high and low by day, and the soft blue it goes to by night */
+export const TRAVEL_SOFT_TOP = 0xffe6bf;
+export const TRAVEL_SOFT_LOW = 0xfff7e8;
+export const TRAVEL_SOFT_NIGHT = 0x7d86c4;
+export const TRAVEL_CLOUD_NIGHT = 0x9aa6d8;
+export const TRAVEL_PETAL = 0xffb7d0;
+export const TRAVEL_PETAL_PALE = 0xfff0f4;
+export const TRAVEL_LEAF = 0xc8ec8a;
 
 export type Rgb = readonly [number, number, number];
 

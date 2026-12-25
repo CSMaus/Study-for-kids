@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { CameraMode } from "@/castle/walk/camera";
 import { WalkView, type WalkOverlay, type WalkViewProps } from "@/castle/walk/WalkView";
-import type { WalkEvent } from "@/castle/walk/walker";
+import type { WalkEvent, WalkHeard } from "@/castle/walk/walker";
 import type { TravelEvent } from "@/world/travel/link";
 import { isPlaying } from "@/game/machine";
 import { changeSetting, isTouch, useGameHold, useGameSnapshot } from "@/lib/castleGame";
@@ -91,7 +91,7 @@ function Overlay(o: WalkOverlay) {
   );
 }
 
-export function CastleWalkScreen(props: Omit<WalkViewProps, "overlay" | "onEvent" | "onTravel">) {
+export function CastleWalkScreen(props: Omit<WalkViewProps, "overlay" | "onEvent" | "onHeard" | "onTravel">) {
   const hold = useGameHold();
   // how the hero looks is the game's (the editor of the hero); a page with no game shows the hero as it always was
   const chosen = useGameSnapshot(hold?.game)?.look;
@@ -100,8 +100,19 @@ export function CastleWalkScreen(props: Omit<WalkViewProps, "overlay" | "onEvent
   const onEvent = useCallback(
     (e: WalkEvent) => {
       if (!hold) return;
-      if (e.type === "step") hold.game.bus.emit({ type: "step", place: e.place, x: e.x, z: e.z, floor: e.floor, run: e.run });
-      else hold.game.bus.emit({ type: e.type, place: e.place, x: e.x, z: e.z, floor: e.floor });
+      // a step in the water says so (the walk knows it), the rest is found by the sound from what is underfoot
+      const wet = e.surface === "water" ? { surface: "water" } : {};
+      if (e.type === "step") hold.game.bus.emit({ type: "step", place: e.place, x: e.x, z: e.z, floor: e.floor, run: e.run, ...wet });
+      else hold.game.bus.emit({ type: e.type, place: e.place, x: e.x, z: e.z, floor: e.floor, ...wet });
+    },
+    [hold],
+  );
+  /* where the hero is and which way it faces, a door of a house opened or shut, a sealed door: said on the bus for the sound */
+  const onHeard = useCallback(
+    (e: WalkHeard) => {
+      if (!hold) return;
+      if (e.type === "ear") hold.game.bus.emit(e);
+      else hold.game.bus.emit({ type: "door", id: e.id, ...(e.closed ? { closed: true } : {}), ...(e.sealed ? { sealed: true } : {}) });
     },
     [hold],
   );
@@ -114,7 +125,7 @@ export function CastleWalkScreen(props: Omit<WalkViewProps, "overlay" | "onEvent
   );
   return (
     <NightContext.Provider value={props.night}>
-      <WalkView overlay={Overlay} onEvent={onEvent} onTravel={onTravel} look={look} {...props} />
+      <WalkView overlay={Overlay} onEvent={onEvent} onHeard={onHeard} onTravel={onTravel} look={look} {...props} />
     </NightContext.Provider>
   );
 }

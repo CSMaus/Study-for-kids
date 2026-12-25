@@ -8,10 +8,10 @@ import { cssOf } from "../palette";
 import { pixelTexture } from "../shared";
 import type { Vec3 } from "../vocabulary";
 import { createDebris } from "./debris";
-import { FOOD_SCALE, modelParts } from "./models";
-import { POP_TIME, ease, legsOf, pointOnWay, popScale } from "./motion";
+import { modelParts, modelScale } from "./models";
+import { JUMP_TIME, PAT_DEPTH, PAT_FIRST, PAT_GAP, POP_TIME, SQUASH_TIME, ease, fallAt, goesAfter, growAt, jumpAt, legsOf, pointOnWay, popScale, rollAt, squashAt, widthFor } from "./motion";
 import * as C from "./palette";
-import { FACE_OUT, GROUND, LABEL_LIFT, LABEL_SIZE, TEN, onFace, onTopCell, sizeOf, type Leave, type Look, type Thing, type Tone } from "./scene";
+import { FACE_OUT, GROUND, LABEL_LIFT, LABEL_SIZE, SNOW_LOOKS, SNOW_SIZE, TEN, WINTER_LOOKS, onFace, onTopCell, sizeOf, type BeatSound, type Leave, type Look, type Thing, type Tone } from "./scene";
 
 /**
  * the drawing of the examples of the sandbox: a guest of the world (guest.ts) that shows one scene of an example after another. a thing keeps its name from scene to scene, so a
@@ -22,15 +22,29 @@ import { FACE_OUT, GROUND, LABEL_LIFT, LABEL_SIZE, TEN, onFace, onTopCell, sizeO
  * what happens is told out as cues (a pop, a burst, a click, a crumble, a move, a hop) for the page to give a sound to, and when the scene has come to rest the page is told so.
  */
 
-export type Cue = "pop" | "burst" | "click" | "crumble" | "move" | "hop" | "steam";
+export type Cue = "pop" | "burst" | "click" | "crumble" | "move" | "hop" | "steam" | "fire" | "ice" | "food" | "bunny" | "cat" | "fish" | BeatSound;
 
-export type ExampleListener = { cue?: (cue: Cue) => void; settled?: () => void };
+/** a running count over the scene ("шаров: 3", "шаров: 4" … "24 : 2 = 12"): where it stands, and each text from its second of the step */
+export type Tally = { readonly at: Vec3; readonly marks: readonly { readonly t: number; readonly text: string }[] };
+
+/** the sound a thing comes with: a block of fire crackles, one of ice rings, food, a rabbit, a cat and a fish each their own, anything else pops (.local/sound/sound-pack.md, section 8) */
+export function popOf(t: { look?: string; tone?: string }): Cue {
+  if (t.tone === "fire") return "fire";
+  if (t.tone === "ice") return "ice";
+  if (t.look === "bunny" || t.look === "cat" || t.look === "fish") return t.look;
+  if (t.look === "apple" || t.look === "carrot") return "food";
+  return "pop";
+}
+
+export type ExampleListener = { cue?: (cue: Cue, rate?: number) => void; settled?: () => void };
 
 export type ExampleStage = {
   /** the group of the scene, which the world adds as a guest */
   object: THREE.Group;
-  /** shows a scene: what is gone leaves by `leave`; `instant` stands it at once */
-  show(things: readonly Thing[], leave: Leave, instant: boolean): void;
+  /** shows a scene: what is gone leaves by `leave`; `instant` stands it at once; `tally` is the running count over it */
+  show(things: readonly Thing[], leave: Leave, instant: boolean, tally?: Tally | null): void;
+  /** the running count of the scene shown, in another language: its texts change, its seconds stay */
+  retally(tally: Tally | null): void;
   /** a burst of pieces at a point, in a colour (a block broken in the free building) */
   burst(at: Vec3, colour: number): void;
   setListener(listener: ExampleListener): void;
@@ -118,6 +132,40 @@ const WORD_LINE = 14;
 const WORD_HIGH = 0.9;
 const WORD_LIFT = 0.5;
 
+/* ---------- the snow field (a timed step: each thing says when its change comes) ---------- */
+/** a cell pressed into the ground as the snowball takes its snow: how long it flattens, while its colour turns to the grass that rises in its place */
+const FLATTEN_TIME = 0.32;
+/** how hard a live thing squashes when it lands from a roll or a fall */
+const LAND_DEPTH = 0.3;
+/** a small snowball that is not enough struggles a little before it crumbles */
+const STRUGGLE = 0.55;
+/**
+ * with less motion the things of the snow come in on their places by a soft fade, this long: well under the 260 ms after which the check of the sandbox takes the picture as standing
+ */
+const FADE_TIME = 0.12;
+/** a live thing breathes while it stands; the eyes of a snowman blink and its arms wave */
+const BREATH = 0.025;
+const BLINK_EVERY = 3.3;
+const BLINK_TIME = 0.14;
+const WAVE = 0.32;
+/** the snowflakes in the sky while a snow field is shown: how many, how large, how fast they fall, how high over the field they begin */
+const FLAKES = 120;
+const FLAKE_SIZE = 0.075;
+const FLAKE_FALL = [0.55, 1.1] as const;
+const FLAKE_HIGH = 7;
+const FLAKE_ROOM = 3;
+/** the glints of the snow: two on each cell, a brief flash each, rarer by day; how bright the snow glows under the moon */
+const GLINTS_PER = 2;
+const GLINT_SIZE = 0.075;
+const SNOW_NIGHT_GLOW = 0.32;
+/** the pool of moonlight on the ground under the field at night */
+const MOON_POOL = 0.5;
+/** the running count over the scene: how large it stands, and how much it swells as its number changes */
+const TALLY_HIGH = 1.05;
+const TALLY_SWELL = 0.3;
+
+type BodyLeave = Leave | "flatten";
+
 type Body = {
   thing: Thing;
   key: string;
@@ -128,15 +176,66 @@ type Body = {
   turnFrom: number;
   spinFrom: number;
   popStart: number | null;
-  leave: Leave | null;
+  leave: BodyLeave | null;
   leaveStart: number;
   label: THREE.Sprite | null;
+  /** its size as its change began, and when the change of its size began (a snowball that grows) */
+  scaleFrom?: number;
+  scaleStart?: number;
+  /** it rolls, or falls, along its move */
+  roll?: boolean;
+  fall?: boolean;
+  /** it rises out of the ground as it pops in (the grass where the snow was) */
+  rise?: boolean;
+  /** the moments it squashes (it lands, it is patted), and how hard */
+  squashes?: readonly { at: number; depth: number }[];
+  /** when it jumps in place */
+  jumpStart?: number | null;
+  /** when its number comes and goes */
+  numFrom?: number;
+  numUntil?: number;
+  /** when it crumbles away */
+  vanishAt?: number | null;
+  /** with less motion: when it began to fade in */
+  fadeFrom?: number | null;
+  /** how it is turned by its rolls, kept from scene to scene */
+  rolled?: THREE.Quaternion;
+  /** the axis of its roll now, and the turn it had when the roll began */
+  rollAxis?: THREE.Vector3;
+  rollBase?: THREE.Quaternion;
 };
 
 type Pool = { mesh: THREE.InstancedMesh; bodies: Body[] };
 
 const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
 const same = (a: Vec3, b: Vec3) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
+/** a soft round glow on a canvas, for the pool of moonlight */
+function glowTexture(): THREE.Texture {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 64;
+  const g = canvas.getContext("2d");
+  // rings of white, each a little seen, laid one over another: dense in the middle and nothing at the edge (the colour is the material's)
+  if (g && typeof g.arc === "function") {
+    g.fillStyle = cssOf(C.GLINT);
+    const rings = 16;
+    for (let k = 0; k < rings; k++) {
+      g.globalAlpha = 0.12;
+      g.beginPath();
+      g.arc(32, 32, 32 * (1 - k / rings), 0, Math.PI * 2);
+      g.fill();
+    }
+    g.globalAlpha = 1;
+  }
+  const t = new THREE.CanvasTexture(canvas);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+/** a number from a name, the same each time, for the glints and the blinks of a thing (no randomness in the world: world/rng.ts) */
+const hashOf = (text: string): number => {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619);
+  return (h >>> 0) / 4294967296;
+};
 
 /** the pale face of a toy block, with a light edge above and at the left and a darker one below and at the right, and a little grain, so a cube reads as a cube in any colour */
 function toyTexture(): THREE.DataTexture {
@@ -341,6 +440,65 @@ export function createExampleStage(): ExampleStage {
   let settledAt = 0;
   let settledSent = true;
   let dirty = false;
+  /** less motion now, and the night now (0 by day to 1 by night), as the world's last frame told */
+  let stillNow = false;
+  let nightNow = 0;
+  /** the material of the snow, which glows a little under the moon */
+  let snowMaterial: THREE.MeshLambertMaterial | null = null;
+  /** with less motion: when the things of the snow began to fade in, and the materials they fade in with */
+  let fadeT0: number | null = null;
+  /** the seconds that went by, also while the world's clock stands (less motion stops the clock, and the fade in still goes on by the seconds of the frames) */
+  let fadeNow = 0;
+  const fadeMaterials = new Set<THREE.Material>();
+
+  // the snowflakes in the sky while a snow field is shown: small white blocks that fall slowly and sway, each from its own place and speed
+  const flakeRng = makeRng(4417);
+  const flakeSeeds = Array.from({ length: FLAKES }, () => ({ x: flakeRng(), z: flakeRng(), phase: flakeRng(), fall: FLAKE_FALL[0] + flakeRng() * (FLAKE_FALL[1] - FLAKE_FALL[0]), sway: flakeRng() * Math.PI * 2 }));
+  const flakeGeometry = new THREE.BoxGeometry(FLAKE_SIZE, FLAKE_SIZE, FLAKE_SIZE);
+  const flakeMaterial = new THREE.MeshBasicMaterial({ color: C.FLAKE, transparent: true, opacity: 0.9 });
+  const flakes = new THREE.InstancedMesh(flakeGeometry, flakeMaterial, FLAKES);
+  flakes.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  flakes.name = "example-sky";
+  flakes.count = 0;
+  flakes.raycast = () => {};
+  group.add(flakes);
+  /** the ground the snow falls over: the box of the field, with room */
+  let skyBox: { x: [number, number]; z: [number, number]; top: number } | null = null;
+
+  // the glints of the snow: tiny bright blocks on the cells that flash now and then, more often and brighter by night
+  const glintGeometry = new THREE.BoxGeometry(GLINT_SIZE, GLINT_SIZE * 0.4, GLINT_SIZE);
+  const glintMaterial = new THREE.MeshBasicMaterial({ color: C.GLINT });
+  const glintCap = 160;
+  const glints = new THREE.InstancedMesh(glintGeometry, glintMaterial, glintCap);
+  glints.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  glints.name = "example-glints";
+  glints.count = 0;
+  glints.raycast = () => {};
+  group.add(glints);
+
+  // the pool of moonlight under the field at night: a soft round glow on the ground, cold blue, added to what is under it
+  const glowMap = glowTexture();
+  const moonPool = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: glowMap, color: C.MOON_LIGHT, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  moonPool.rotation.x = -Math.PI / 2;
+  moonPool.visible = false;
+  moonPool.raycast = () => {};
+  moonPool.name = "example-moon";
+  group.add(moonPool);
+
+  // the running count over the scene: one word, its text changing at its seconds
+  let tally: { at: Vec3; marks: { at: number; text: string }[]; shown: string; changed: number } | null = null;
+  /** the count as the scene gave it, so the scene shown again at once (less motion) keeps it */
+  let lastTally: Tally | null = null;
+  let tallySprite: THREE.Sprite | null = null;
+  const matrix = new THREE.Matrix4();
+  const squashM = new THREE.Matrix4();
+  const quat = new THREE.Quaternion();
+  const euler = new THREE.Euler();
+  const vec = new THREE.Vector3();
+  const one = new THREE.Vector3();
+  const white = new THREE.Color(1, 1, 1);
+  const tint = new THREE.Color();
+  const grassTint = new THREE.Color(C.GRASS);
 
   const geometryOf = (look: Look, tone: Tone, cells?: readonly Tone[]): THREE.BufferGeometry => {
     const parts = modelParts(look, tone);
@@ -350,8 +508,9 @@ export function createExampleStage(): ExampleStage {
     if (cells) g = cellsBar(cells);
     else if (parts) {
       // a model stands on its feet at 0: it is lowered by half its height, so its place is its middle, as a cube's is
-      g = modelGeometry(parts, look === "bunny" || look === "cat" ? 1 : FOOD_SCALE);
-      g.translate(0, -sizeOf({ look })[1] / 2, 0);
+      g = modelGeometry(parts, modelScale(look));
+      // a snowball's parts stand from 0 to 1 round its middle at 0.5; the others stand on their feet at 0
+      g.translate(0, look === "snowball" ? -0.5 : -sizeOf({ look })[1] / 2, 0);
     }
     else if (look === "ten") g = notched(1, TEN);
     else if (look === "hundred") g = notched(TEN, TEN);
@@ -367,10 +526,15 @@ export function createExampleStage(): ExampleStage {
     // a bar or a cube in the tone of a ghost is the outline of what is taken: seen through, as a ghost cube is
     const seeThrough = look === "ghost" || tone === "ghost";
     const element = !seeThrough && (tone === "ice" || tone === "fire") ? tone : null;
-    const key = cells ? "cells" : model ? "model" : element ?? `${seeThrough ? "ghost" : "toy"}:${tone}`;
+    // the snow has a material of its own, which glows a little under the moon
+    const snowy = model && SNOW_LOOKS.has(look);
+    const key = cells ? "cells" : snowy ? "snow" : model ? "model" : element ?? `${seeThrough ? "ghost" : "toy"}:${tone}`;
     let m = materials.get(key);
     if (m) return m;
-    if (cells) m = new THREE.MeshLambertMaterial({ map: toy, vertexColors: true });
+    if (snowy) {
+      snowMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: new THREE.Color(C.SNOW_GLOW), emissiveIntensity: SNOW_NIGHT_GLOW * nightNow });
+      m = snowMaterial;
+    } else if (cells) m = new THREE.MeshLambertMaterial({ map: toy, vertexColors: true });
     else if (element === "ice") m = new THREE.MeshLambertMaterial({ map: ice, transparent: true, opacity: C.ICE_OPACITY });
     else if (element === "fire") {
       fire = new THREE.MeshLambertMaterial({ map: fireMap, emissive: new THREE.Color(C.FIRE_GLOW), emissiveIntensity: FIRE_GLOW_MID });
@@ -380,6 +544,19 @@ export function createExampleStage(): ExampleStage {
     else if (tone === "wood" || tone === "earth") m = new THREE.MeshLambertMaterial({ map: textureOf(tone === "wood" ? "planks" : "earth") });
     else m = new THREE.MeshLambertMaterial({ map: toy, color: C.TONE_COLOUR[tone] });
     materials.set(key, m);
+    return m;
+  };
+
+  /** the same material, seen through: what fades in with less motion (one for each material, kept) */
+  const fadeOf = (base: THREE.Material): THREE.Material => {
+    const key = `fade:${base.uuid}`;
+    let m = materials.get(key);
+    if (!m) {
+      m = base.clone();
+      m.transparent = true;
+      materials.set(key, m);
+    }
+    fadeMaterials.add(m);
     return m;
   };
 
@@ -412,53 +589,230 @@ export function createExampleStage(): ExampleStage {
     return t;
   };
 
-  /** where a body is now, how it is turned and how large it is */
-  const poseOf = (b: Body): { at: Vec3; turn: number; spin: number; scale: number } => {
+  /**
+   * where a body is now, how it is turned and how large it is; `height` and `width` are its squash and stretch (1 as it is), and `rolled` the turn its rolls gave it. `size` is
+   * its own size as it grows (a snowball), apart from `scale`, which is how far it has popped in or gone
+   */
+  const poseOf = (b: Body): { at: Vec3; turn: number; spin: number; scale: number; size: number; height: number; width: number; rolled: THREE.Quaternion | null } => {
     const t = b.thing;
     const p = b.moveTime > 0 ? (now - b.moveStart) / b.moveTime : 1;
-    let at = p >= 1 ? t.at : p <= 0 ? b.from : pointOnWay(b.from, b.via, t.at, p, b.via.length > 0 || t.hop === true);
+    let at: Vec3;
+    let rolled: THREE.Quaternion | null = b.rolled ?? null;
+    if (b.roll && b.moveTime > 0 && p > 0 && p < 1) {
+      const way = rollAt([b.from, ...b.via, t.at], p);
+      at = way.at;
+      // it turns about the axis across its way by how far it has gone over how large it is
+      const radius = Math.max(0.1, ((t.scale ?? 1) * sizeOf({ look: t.look })[1]) / 2);
+      if (b.rollAxis && b.rollBase) rolled = quat.setFromAxisAngle(b.rollAxis, way.along / radius).clone().multiply(b.rollBase);
+    } else if (b.fall && b.moveTime > 0 && p > 0 && p < 1) at = fallAt(b.from, t.at, p);
+    else at = p >= 1 ? t.at : p <= 0 ? b.from : pointOnWay(b.from, b.via, t.at, p, b.via.length > 0 || t.hop === true);
     const k = ease(p);
     const turn = b.turnFrom + ((t.turn ?? 0) - b.turnFrom) * k;
-    const spin = b.spinFrom + ((t.spin ?? 0) - b.spinFrom) * k;
-    let scale = b.popStart === null ? 1 : popScale(now - b.popStart);
+    let spin = b.spinFrom + ((t.spin ?? 0) - b.spinFrom) * k;
+    // the arms of a snowman wave once it stands (not with less motion)
+    if (t.look === "arms" && !stillNow && b.leave === null && (b.popStart === null || now >= b.popStart + POP_TIME)) spin += Math.sin(now * 5 + hashOf(t.id) * 6.28) * WAVE;
+    let scale = b.popStart === null ? 1 : b.fall || b.rise ? (now >= b.popStart ? 1 : 0) : popScale(now - b.popStart);
+    let height = 1;
+    let width = 1;
+    // its own size: along a roll by the points it came to, else growing springily to its new size
+    const goal = t.scale ?? 1;
+    let size = goal;
+    if (t.scales && b.moveTime > 0) {
+      size = now <= b.moveStart ? t.scales[0] : growAt(t.scales, b.moveTime, now - b.moveStart);
+      // the points of a roll stand as high as the snowball is round when it comes to them; between them it springs to its new size, and its bottom stays on the snow
+      const legs = t.scales.length - 1;
+      if (b.roll && legs > 0 && p > 0 && p < 1) {
+        const k = p * legs;
+        const leg = Math.min(legs - 1, Math.floor(k));
+        const even = t.scales[leg] + (t.scales[leg + 1] - t.scales[leg]) * (k - leg);
+        at = [at[0], at[1] + ((size - even) * sizeOf({ look: t.look })[1]) / 2, at[2]];
+      }
+    }
+    else if (b.scaleFrom !== undefined && b.scaleStart !== undefined && b.scaleFrom !== goal) size = now <= b.scaleStart ? b.scaleFrom : b.scaleFrom + (goal - b.scaleFrom) * popScale(now - b.scaleStart);
+    if (b.rise && b.popStart !== null && now >= b.popStart) height *= popScale(now - b.popStart);
+    // squash and stretch: the last squash that has come, a jump, the breath of a live thing that stands
+    if (b.squashes?.length) {
+      let last: { at: number; depth: number } | null = null;
+      for (const s of b.squashes) if (s.at <= now && (!last || s.at > last.at)) last = s;
+      if (last) height *= squashAt(now - last.at, last.depth);
+    }
+    if (b.jumpStart !== undefined && b.jumpStart !== null && t.jump) {
+      const j = jumpAt(now - b.jumpStart, t.jump);
+      at = [at[0], at[1] + j.lift, at[2]];
+      height *= j.height;
+    }
+    if (t.springy && !stillNow && b.leave === null) height *= 1 + BREATH * Math.sin(now * 2.3 + hashOf(t.id) * 6.28);
+    if (b.vanishAt !== undefined && b.vanishAt !== null) {
+      // a small snowball that is not enough wobbles, as if it tried, and crumbles
+      const left = b.vanishAt - now;
+      if (left <= 0) scale = 0;
+      else if (left < STRUGGLE) height *= 1 + 0.12 * Math.sin((STRUGGLE - left) * 38);
+    }
+    if (t.look === "eyes" && !stillNow) {
+      const phase = (now + hashOf(t.id) * BLINK_EVERY) % BLINK_EVERY;
+      if (phase < BLINK_TIME) height *= 0.15;
+    }
     if (b.leave !== null) {
       const gone = now - b.leaveStart;
       if (gone >= 0) {
         if (b.leave === "burst" || b.leave === "crumble" || b.leave === "steam") scale = 0;
-        else if (b.leave === "walk") {
+        else if (b.leave === "flatten") {
+          // pressed into the ground, a little wider, as the grass rises in its place
+          const q = Math.min(1, gone / FLATTEN_TIME);
+          height *= Math.max(0.04, 1 - q);
+          width *= 1 + 0.1 * q;
+          if (q >= 1) scale = 0;
+        } else if (b.leave === "walk") {
           const q = Math.min(1, gone / WALK_TIME);
           at = pointOnWay(t.at, [], [t.at[0] + WALK_AWAY, t.at[1], t.at[2]], q);
           scale = q > 1 - FROM_WAIT / 2 ? Math.max(0, (1 - q) / (FROM_WAIT / 2)) : 1;
         } else scale = Math.max(0, 1 - gone / (b.leave === "merge" ? MERGE_TIME : SHRINK_TIME));
       }
     }
-    return { at, turn, spin, scale };
+    width *= height === 1 ? 1 : widthFor(height);
+    return { at, turn, spin, scale, size, height, width, rolled };
+  };
+
+  /** whether a snow field is shown: the sky snows over it, its snow twinkles, and at night the moon lights it */
+  const wintry = (): boolean => bodies.some((b) => b.leave === null && WINTER_LOOKS.has(b.thing.look));
+
+  /** the snowflakes, the glints of the snow, the pool of moonlight and the running count, as they are now */
+  const writeWinter = () => {
+    const winter = wintry() && skyBox !== null;
+    // the flakes: only while the field is shown, and not with less motion (nothing drifts then)
+    let n = 0;
+    if (winter && skyBox && !stillNow) {
+      const [x0, x1] = skyBox.x;
+      const [z0, z1] = skyBox.z;
+      const high = skyBox.top + FLAKE_HIGH - GROUND;
+      for (const f of flakeSeeds) {
+        const fallen = (now * f.fall + f.phase * high) % high;
+        const y = skyBox.top + FLAKE_HIGH - fallen;
+        const x = x0 + f.x * (x1 - x0) + Math.sin(now * 0.8 + f.sway) * 0.35;
+        const z = z0 + f.z * (z1 - z0) + Math.cos(now * 0.6 + f.sway) * 0.25;
+        // a flake melts away as it comes to the ground
+        const s = Math.min(1, (y - GROUND) / 0.6);
+        dummy.position.set(x, y, z);
+        dummy.rotation.set(now * f.fall, now * 0.7 + f.sway, 0);
+        dummy.scale.setScalar(Math.max(GONE, s));
+        dummy.updateMatrix();
+        flakes.setMatrixAt(n++, dummy.matrix);
+      }
+    }
+    flakes.count = n;
+    flakes.instanceMatrix.needsUpdate = true;
+    flakes.boundingSphere = null;
+    // the glints: two on the top of each cell of snow that stands, each a brief flash; by night more often and brighter; with less motion a still sparkle by night only
+    let g = 0;
+    if (winter) {
+      glintMaterial.color.setHex(nightNow > 0.5 ? C.GLINT_NIGHT : C.GLINT);
+      for (const b of bodies) {
+        if (b.thing.look !== "snow" || b.leave !== null || g + GLINTS_PER > glintCap) continue;
+        const pose = poseOf(b);
+        if (pose.scale <= GONE) continue;
+        const top = pose.at[1] + (sizeOf(b.thing)[1] * pose.height) / 2 + 0.01;
+        const seed = hashOf(b.thing.id);
+        for (let k = 0; k < GLINTS_PER; k++) {
+          const a = seed * 6.28 + k * 2.4;
+          const ox = Math.cos(a) * 0.3;
+          const oz = Math.sin(a * 1.7) * 0.3;
+          const rate = 1.1 + ((seed * 7 + k) % 1) * 1.4;
+          const flash = stillNow ? (nightNow > 0.5 && k === 0 ? 0.8 : 0) : Math.pow(Math.max(0, Math.sin(now * rate + seed * 40 + k * 3)), nightNow > 0.5 ? 6 : 14);
+          const s = flash * (0.5 + 0.7 * nightNow) * pose.scale;
+          if (s < 0.05) continue;
+          dummy.position.set(pose.at[0] + ox, top, pose.at[2] + oz);
+          dummy.rotation.set(0, a, 0);
+          dummy.scale.setScalar(s);
+          dummy.updateMatrix();
+          glints.setMatrixAt(g++, dummy.matrix);
+        }
+      }
+    }
+    glints.count = g;
+    glints.instanceMatrix.needsUpdate = true;
+    glints.boundingSphere = null;
+    // the snow glows a little under the moon, and a pool of cold light lies under the field
+    if (snowMaterial) snowMaterial.emissiveIntensity = SNOW_NIGHT_GLOW * nightNow;
+    moonPool.visible = winter && nightNow > 0.02;
+    if (moonPool.visible && skyBox) {
+      const w = skyBox.x[1] - skyBox.x[0];
+      const d = skyBox.z[1] - skyBox.z[0];
+      moonPool.position.set((skyBox.x[0] + skyBox.x[1]) / 2, GROUND + 0.02, (skyBox.z[0] + skyBox.z[1]) / 2);
+      moonPool.scale.set(w * 1.1, d * 1.3, 1);
+      (moonPool.material as THREE.MeshBasicMaterial).opacity = MOON_POOL * nightNow;
+    }
+    // the running count: the text of the last mark that has come, swelling a little as it changes
+    if (tally && tallySprite) {
+      let text = "";
+      for (const m of tally.marks) if (m.at <= now) text = m.text;
+      if (text !== tally.shown) {
+        tally.shown = text;
+        tally.changed = now;
+        if (text !== "") {
+          tallySprite.material.map = wordTexture(text);
+          tallySprite.material.needsUpdate = true;
+        }
+        tallySprite.userData.text = text;
+      }
+      const map = tallySprite.material.map;
+      const canvasWide = (map?.image as HTMLCanvasElement | undefined)?.width ?? WORD_CANVAS[0];
+      const swell = stillNow ? 1 : 1 + TALLY_SWELL * Math.max(0, 1 - (now - tally.changed) / 0.3) * Math.sin(Math.min(1, (now - tally.changed) / 0.3) * Math.PI);
+      tallySprite.scale.set(((TALLY_HIGH * canvasWide) / WORD_CANVAS[1]) * swell, TALLY_HIGH * swell, 1);
+      tallySprite.visible = text !== "";
+    }
+  };
+
+  /** how much of its look's size a body is drawn at, along each axis: a plank and a cell of snow by their own size, the rest as they are */
+  const stretchOf = (thing: Thing): Vec3 => {
+    if (thing.look === "plank") return sizeOf(thing);
+    if (thing.look === "snow" && thing.size) return [thing.size[0] / SNOW_SIZE[0], thing.size[1] / SNOW_SIZE[1], thing.size[2] / SNOW_SIZE[2]];
+    return [1, 1, 1];
   };
 
   const write = () => {
     for (const pool of pools) {
+      const tinted = pool.mesh.instanceColor !== null;
       pool.bodies.forEach((b, i) => {
-        const { at, turn, spin, scale } = poseOf(b);
-        const size = b.thing.look === "plank" ? sizeOf(b.thing) : ([1, 1, 1] as Vec3);
-        dummy.position.set(...at);
-        dummy.rotation.set(0, turn, spin, "YXZ");
-        const s = Math.max(scale, GONE);
-        dummy.scale.set(size[0] * s, size[1] * s, size[2] * s);
-        dummy.updateMatrix();
-        pool.mesh.setMatrixAt(i, dummy.matrix);
+        const { at, turn, spin, scale, size, height, width, rolled } = poseOf(b);
+        const stretch = stretchOf(b.thing);
+        const s = Math.max(scale, GONE) * size;
+        // the thing turned, then squashed along the world's up (a rolling snowball squashes down, whichever way it is turned), standing on its foot: its foot keeps its place
+        const look = sizeOf({ look: b.thing.look, size: b.thing.size })[1] * s;
+        const drop = ((1 - height) * look) / 2;
+        euler.set(0, turn, spin, "YXZ");
+        quat.setFromEuler(euler);
+        if (rolled) quat.premultiply(rolled);
+        matrix.compose(one.set(0, 0, 0), quat, vec.set(stretch[0] * s, stretch[1] * s, stretch[2] * s));
+        squashM.makeScale(width, height, width);
+        squashM.setPosition(at[0], at[1] - drop, at[2]);
+        matrix.premultiply(squashM);
+        pool.mesh.setMatrixAt(i, matrix);
+        if (tinted) {
+          // a cell of snow pressed down turns to the colour of the grass that comes
+          const k = b.leave === "flatten" ? Math.min(1, Math.max(0, (now - b.leaveStart) / FLATTEN_TIME)) : 0;
+          pool.mesh.setColorAt(i, tint.copy(white).lerp(grassTint, k));
+        }
         if (b.label) {
-          const half = (sizeOf(b.thing)[1] * Math.abs(Math.cos(spin)) + sizeOf(b.thing)[0] * Math.abs(Math.sin(spin))) / 2;
+          const own = sizeOf({ look: b.thing.look, size: b.thing.size });
+          const k = Math.max(scale, 0) * size;
+          const half = ((own[1] * Math.abs(Math.cos(spin)) + own[0] * Math.abs(Math.sin(spin))) / 2) * height;
           // a cube's sign on its front face (scene.ts labelPoint), so in a tower each number is on its own cube; the others over the top
-          if (onFace(b.thing.look)) b.label.position.set(at[0], at[1], at[2] + (sizeOf(b.thing)[2] / 2) * Math.max(scale, 0) + FACE_OUT);
-          else if (onTopCell(b.thing) && Math.abs(spin) < 1e-3) b.label.position.set(at[0], at[1] + (sizeOf(b.thing)[1] / 2 - 0.5) * Math.max(scale, 0), at[2] + (sizeOf(b.thing)[2] / 2) * Math.max(scale, 0) + FACE_OUT);
-          else b.label.position.set(at[0], at[1] + half * Math.max(scale, 0) + SIGN_LIFT, at[2]);
-          b.label.visible = scale > GONE && (b.popStart === null || now >= b.popStart);
-          b.label.scale.setScalar(SIGN_SIZE * Math.min(1, Math.max(scale, 0)) * ((b.label.userData.grow as number | undefined) ?? 1));
+          if (onFace(b.thing.look)) b.label.position.set(at[0], at[1], at[2] + (own[2] / 2) * k + FACE_OUT);
+          else if (onTopCell(b.thing) && Math.abs(spin) < 1e-3) b.label.position.set(at[0], at[1] + (own[1] / 2 - 0.5) * k, at[2] + (own[2] / 2) * k + FACE_OUT);
+          else b.label.position.set(at[0], at[1] - drop + half * k + SIGN_LIFT, at[2]);
+          const from = b.numFrom ?? -Infinity;
+          const seen = scale > GONE && (b.popStart === null || now >= b.popStart) && now >= from && now < (b.numUntil ?? Infinity);
+          b.label.visible = seen;
+          // a number that comes later pops in springily
+          const pop = Number.isFinite(from) ? popScale(now - from) : 1;
+          b.label.scale.setScalar(SIGN_SIZE * Math.min(1, Math.max(scale, 0)) * pop * ((b.label.userData.grow as number | undefined) ?? 1));
         }
       });
       pool.mesh.instanceMatrix.needsUpdate = true;
+      if (pool.mesh.instanceColor) pool.mesh.instanceColor.needsUpdate = true;
       pool.mesh.boundingSphere = null;
     }
+    writeWinter();
   };
 
   const clearPools = () => {
@@ -476,11 +830,15 @@ export function createExampleStage(): ExampleStage {
     clearPools();
     const byKey = new Map<string, Body[]>();
     for (const b of bodies) {
-      const list = byKey.get(b.key) ?? [];
+      // a thing that fades in (less motion) is drawn with a material seen through, apart from the others of its look until it has come
+      const fading = b.fadeFrom !== undefined && b.fadeFrom !== null && now - b.fadeFrom < FADE_TIME;
+      const key = fading ? `${b.key}:fade` : b.key;
+      const list = byKey.get(key) ?? [];
       list.push(b);
-      byKey.set(b.key, list);
+      byKey.set(key, list);
       b.label = null;
-      if (b.thing.num !== undefined) {
+      // a cell pressed into the ground leaves its number to what took it
+      if (b.thing.num !== undefined && b.leave !== "flatten") {
         const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTexture(b.thing.num, b.thing.answer === true && b.thing.look !== "tile"), depthTest: false, transparent: true, fog: false }));
         sprite.renderOrder = SIGN_ORDER;
         sprite.onBeforeRender = growSign;
@@ -489,10 +847,13 @@ export function createExampleStage(): ExampleStage {
         b.label = sprite;
       }
     }
-    for (const list of byKey.values()) {
+    for (const [key, list] of byKey) {
       const { look, tone, cells } = list[0].thing;
-      const mesh = new THREE.InstancedMesh(geometryOf(look, tone, cells), materialOf(look, tone, cells), list.length);
+      const base = materialOf(look, tone, cells);
+      const mesh = new THREE.InstancedMesh(geometryOf(look, tone, cells), key.endsWith(":fade") ? fadeOf(base) : base, list.length);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      // a cell of snow takes the colour of the grass as it is pressed down: its batch has a colour for each cell
+      if (look === "snow") for (let i = 0; i < list.length; i++) mesh.setColorAt(i, white);
       mesh.raycast = () => {};
       // a ghost is drawn after the solid things, so they are seen through it
       if (look === "ghost" || tone === "ghost") mesh.renderOrder = 1;
@@ -502,9 +863,169 @@ export function createExampleStage(): ExampleStage {
   };
 
   const later = (at: number, run: () => void) => events.push({ at, run });
-  const cue = (at: number, name: Cue) => later(at, () => listener.cue?.(name));
+  const cue = (at: number, name: Cue, rate?: number) => later(at, () => listener.cue?.(name, rate));
 
-  const show = (things: readonly Thing[], leave: Leave, instant: boolean) => {
+  /** the running count of a scene, its marks from the start of the step; with no count, none is shown */
+  const setTally = (given: Tally | null | undefined, t0: number, instant = false) => {
+    if (tallySprite) {
+      words.remove(tallySprite);
+      tallySprite.material.dispose();
+      tallySprite = null;
+    }
+    tally = null;
+    if (!given || given.marks.length === 0) return;
+    // a scene stood at once (less motion, the answer at once) shows its count as it ends
+    tally = { at: given.at, marks: given.marks.map((m) => ({ at: instant ? t0 : t0 + m.t, text: m.text })), shown: "", changed: instant ? -Infinity : t0 };
+    tallySprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: wordTexture(given.marks[given.marks.length - 1].text), transparent: true, fog: false }));
+    tallySprite.renderOrder = SIGN_ORDER;
+    tallySprite.name = "example-tally";
+    tallySprite.userData.tally = true;
+    tallySprite.position.set(...given.at);
+    words.add(tallySprite);
+  };
+
+  /** the ground the snow falls over: the things of a snow field, with room round them; null when there is none */
+  const setSky = (things: readonly Thing[]) => {
+    const winter = things.filter((t) => WINTER_LOOKS.has(t.look));
+    if (winter.length === 0) {
+      skyBox = null;
+      return;
+    }
+    const xs = winter.map((t) => t.at[0]);
+    const zs = winter.map((t) => t.at[2]);
+    skyBox = { x: [Math.min(...xs) - FLAKE_ROOM, Math.max(...xs) + FLAKE_ROOM], z: [Math.min(...zs) - FLAKE_ROOM / 2, Math.max(...zs) + FLAKE_ROOM / 2], top: Math.max(...winter.map((t) => t.at[1])) };
+  };
+
+  /** the moments a thing asks for in a timed step: its sounds and its puffs of dust and sparkles, from the start of the step */
+  const beatsOf = (t: Thing, t0: number): number => {
+    let end = t0;
+    for (const beat of t.beats ?? []) {
+      const at = t0 + beat.t;
+      end = Math.max(end, at);
+      if (beat.sound) cue(at, beat.sound, beat.rate);
+      const dust = beat.dust;
+      if (dust) later(at, () => debris.snow(dust, beat.much ?? 1));
+      const sparkle = beat.sparkle;
+      if (sparkle) later(at, () => debris.sparkle(sparkle));
+    }
+    return end;
+  };
+
+  /** the axis a thing rolls about on its way from one point to another: across the way, on the ground */
+  const axisOf = (from: Vec3, to: Vec3): THREE.Vector3 => {
+    const v = new THREE.Vector3(to[2] - from[2], 0, -(to[0] - from[0]));
+    return v.lengthSq() > 1e-9 ? v.normalize() : new THREE.Vector3(1, 0, 0);
+  };
+
+  /** the number of a thing: when it comes and goes in the step (from its start), and when the thing crumbles away */
+  const marksOf = (t: Thing, t0: number) => ({
+    numFrom: t.numDelay !== undefined ? t0 + t.numDelay : undefined,
+    numUntil: t.numUntil !== undefined ? t0 + t.numUntil : undefined,
+    vanishAt: t.vanish !== undefined ? t0 + t.vanish : null,
+  });
+
+  /**
+   * a thing of a timed step that was in the scene before: it moves, rolls or falls from `delay` for `dur`, grows as it goes, jumps, or turns into its new look (the old one pressed
+   * into the ground while the new rises in its place). the answer is when it is done
+   */
+  const timedStay = (t: Thing, b: Body, pose: ReturnType<typeof poseOf>, t0: number, next: Body[], keyOf: (t: Thing) => string): number => {
+    const start = t0 + (t.delay ?? 0);
+    if (b.thing.look !== t.look) {
+      b.leave = "flatten";
+      b.leaveStart = start;
+      b.moveTime = 0;
+      next.push(b);
+      next.push({ thing: t, key: keyOf(t), from: t.at, via: [], moveStart: start, moveTime: 0, turnFrom: t.turn ?? 0, spinFrom: t.spin ?? 0, popStart: start, rise: true, leave: null, leaveStart: 0, label: null, ...marksOf(t, t0) });
+      return start + Math.max(FLATTEN_TIME, POP_TIME);
+    }
+    const moves = !same(b.thing.at, t.at) || (t.via?.length ?? 0) > 0;
+    const time = moves ? (t.dur ?? MOVE_TIME) : 0;
+    const roll = moves && t.roll === true;
+    const landing = t.springy && moves && (roll || t.fall || t.hop) ? [{ at: start + time, depth: LAND_DEPTH }] : [];
+    const rolled = b.rolled ?? new THREE.Quaternion();
+    next.push({
+      ...b,
+      thing: t,
+      key: keyOf(t),
+      from: pose.at,
+      via: t.via ?? [],
+      moveStart: start,
+      moveTime: time,
+      turnFrom: pose.turn,
+      spinFrom: pose.spin,
+      popStart: b.popStart !== null && now - b.popStart < POP_TIME ? b.popStart : null,
+      leave: null,
+      leaveStart: 0,
+      label: null,
+      scaleFrom: pose.size,
+      scaleStart: start,
+      roll,
+      fall: moves && t.fall === true,
+      rise: false,
+      squashes: [...(b.squashes ?? []).filter((s) => s.at > now - SQUASH_TIME), ...landing],
+      jumpStart: t.jump ? (t.jumpAt !== undefined ? t0 + t.jumpAt : start) : null,
+      rolled,
+      rollAxis: roll ? axisOf(pose.at, t.at) : undefined,
+      rollBase: roll ? rolled.clone() : undefined,
+      ...marksOf(t, t0),
+    });
+    // a roll leaves the thing turned as it ended: kept for the next scene
+    if (roll) later(start + time, () => {
+      const body = bodies.find((o) => o.thing === t);
+      if (body?.rollAxis && body.rollBase) {
+        const radius = Math.max(0.1, ((t.scale ?? 1) * sizeOf({ look: t.look })[1]) / 2);
+        const way = rollAt([body.from, ...body.via, t.at], 1);
+        body.rolled = new THREE.Quaternion().setFromAxisAngle(body.rollAxis, way.along / radius).multiply(body.rollBase);
+        body.roll = false;
+      }
+    });
+    let end = start + time + (landing.length ? SQUASH_TIME : 0);
+    if (t.jump) end = Math.max(end, (t.jumpAt !== undefined ? t0 + t.jumpAt : start) + JUMP_TIME);
+    if (t.vanish !== undefined) end = Math.max(end, t0 + t.vanish);
+    if (t.numDelay !== undefined) end = Math.max(end, t0 + t.numDelay + POP_TIME);
+    return end;
+  };
+
+  /** a new thing of a timed step: it pops in at `delay` (patted, if it is a snowball being made), or falls from the sky, then goes to its place as told. the answer is when it is done */
+  const timedFresh = (t: Thing, t0: number, next: Body[], keyOf: (t: Thing) => string): number => {
+    const start = t0 + (t.delay ?? 0);
+    const from = t.from ?? t.at;
+    const goes = !same(from, t.at) || (t.via?.length ?? 0) > 0;
+    const moveStart = t.fall ? start : start + goesAfter(t.pats);
+    const time = goes ? (t.dur ?? MOVE_TIME) : 0;
+    const roll = goes && t.roll === true;
+    const pats = Array.from({ length: t.pats ?? 0 }, (_, k) => ({ at: start + PAT_FIRST + k * PAT_GAP, depth: PAT_DEPTH }));
+    const landing = t.springy && goes && (roll || t.fall || t.hop) ? [{ at: moveStart + time, depth: LAND_DEPTH }] : [];
+    const rolled = new THREE.Quaternion();
+    next.push({
+      thing: t,
+      key: keyOf(t),
+      from,
+      via: t.via ?? [],
+      moveStart,
+      moveTime: time,
+      turnFrom: t.turn ?? 0,
+      spinFrom: t.spin ?? 0,
+      popStart: start,
+      leave: null,
+      leaveStart: 0,
+      label: null,
+      roll,
+      fall: t.fall === true,
+      squashes: [...pats, ...landing],
+      jumpStart: t.jump ? (t.jumpAt !== undefined ? t0 + t.jumpAt : start) : null,
+      rolled,
+      rollAxis: roll ? axisOf(from, t.at) : undefined,
+      rollBase: roll ? rolled.clone() : undefined,
+      ...marksOf(t, t0),
+    });
+    let end = Math.max(start + POP_TIME, moveStart + time + (landing.length || pats.length ? SQUASH_TIME : 0));
+    if (t.vanish !== undefined) end = Math.max(end, t0 + t.vanish);
+    if (t.numDelay !== undefined) end = Math.max(end, t0 + t.numDelay + POP_TIME);
+    return end;
+  };
+
+  const show = (things: readonly Thing[], leave: Leave, instant: boolean, given: Tally | null = null) => {
     const t0 = now;
     events = [];
     const before = new Map(bodies.filter((b) => b.leave === null).map((b) => [b.thing.id, b]));
@@ -513,8 +1034,36 @@ export function createExampleStage(): ExampleStage {
     // a thing is the same thing by its name: when its colour or its look changes, it changes in its place
     const names = new Set(things.map((t) => t.id));
     const going = [...before.values()].filter((b) => !names.has(b.thing.id));
+    lastTally = given;
+    setTally(given, t0, instant);
+    setSky(things);
     if (instant) {
-      bodies = things.map((t) => ({ thing: t, key: keyOf(t), from: t.at, via: [], moveStart: t0, moveTime: 0, turnFrom: t.turn ?? 0, spinFrom: t.spin ?? 0, popStart: null, leave: null, leaveStart: 0, label: null }));
+      // the things of the snow that were not there come in by a soft fade on their places (less motion: nothing flies or shakes, .local/sandbox/food-snow-ways.md, section 0)
+      const fade = things.some((t) => WINTER_LOOKS.has(t.look) && !before.has(t.id));
+      fadeT0 = fade ? fadeNow : null;
+      bodies = things.map((t) => {
+        const was = before.get(t.id);
+        const comes = WINTER_LOOKS.has(t.look) && (!was || was.thing.look !== t.look);
+        return {
+          thing: t,
+          key: keyOf(t),
+          from: t.at,
+          via: [],
+          moveStart: t0,
+          moveTime: 0,
+          turnFrom: t.turn ?? 0,
+          spinFrom: t.spin ?? 0,
+          popStart: null,
+          leave: null,
+          leaveStart: 0,
+          label: null,
+          rolled: was?.rolled,
+          // a number that goes in the step is gone, a thing that crumbles in it is gone
+          numUntil: t.numUntil !== undefined ? t0 : undefined,
+          vanishAt: t.vanish !== undefined ? t0 : null,
+          fadeFrom: comes && fade ? t0 : null,
+        };
+      });
       pool();
       write();
       settledAt = t0;
@@ -522,6 +1071,8 @@ export function createExampleStage(): ExampleStage {
       dirty = true;
       return;
     }
+    fadeT0 = null;
+    let timedEnd = t0;
     // what leaves goes first: a burst one after another, the rest together
     // steam: the two things of a pair (the same order) go together, the pairs one after another
     const pairs = [...new Set(going.map((b) => b.thing.order ?? 0))].sort((p, q) => p - q);
@@ -567,6 +1118,10 @@ export function createExampleStage(): ExampleStage {
     for (const t of staying) {
       const b = before.get(t.id) as Body;
       const pose = poseOf(b);
+      if (t.delay !== undefined) {
+        timedEnd = Math.max(timedEnd, timedStay(t, b, pose, t0, next, keyOf));
+        continue;
+      }
       const moves = moving.includes(t);
       const start = moveFrom + (moves ? (t.order ?? 0) * moveGap : 0);
       const legs = legsOf(t.via);
@@ -580,13 +1135,17 @@ export function createExampleStage(): ExampleStage {
         }
       }
     }
-    if (moving.length > 0 && !hopped) cue(moveFrom, "move");
+    if (moving.some((t) => t.delay === undefined) && !hopped) cue(moveFrom, "move");
     // what is new pops in, one after another; after the moves, or at once when it takes the place of what clicked or crumbled
     const fresh = things.filter((t) => !staying.includes(t));
     const popGap = clamp(POP_SPAN / Math.max(1, fresh.length), POP_GAP);
     const popFrom = leave === "merge" && going.length > 0 ? t0 + MERGE_TIME : leave === "crumble" ? t0 : moving.length > 0 ? movesEnd : leftAt;
     let popsEnd = popFrom;
     fresh.forEach((t, i) => {
+      if (t.delay !== undefined) {
+        timedEnd = Math.max(timedEnd, timedFresh(t, t0, next, keyOf));
+        return;
+      }
       const start = popFrom + (t.order ?? i) * (leave === "crumble" || (leave === "merge" && going.length > 0) ? 0 : popGap);
       const from = t.from ?? t.at;
       const goes = t.from !== undefined && !same(t.from, t.at);
@@ -594,11 +1153,12 @@ export function createExampleStage(): ExampleStage {
       const time = goes ? (t.via?.length ? HOP_TIME * legsOf(t.via) : MOVE_TIME) : 0;
       next.push({ thing: t, key: keyOf(t), from, via: t.via ?? [], moveStart, moveTime: time, turnFrom: t.turn ?? 0, spinFrom: t.spin ?? 0, popStart: start, leave: null, leaveStart: 0, label: null });
       popsEnd = Math.max(popsEnd, goes ? moveStart + time : start + POP_TIME);
-      if (!(leave === "merge" && going.length > 0) && leave !== "crumble") cue(start, "pop");
+      if (!(leave === "merge" && going.length > 0) && leave !== "crumble") cue(start, popOf(t));
     });
     if (leave === "merge" && going.length > 0 && fresh.length > 0) cue(popFrom, "click");
+    for (const t of things) timedEnd = Math.max(timedEnd, beatsOf(t, t0));
     bodies = next;
-    settledAt = Math.max(leftAt, movesEnd, popsEnd);
+    settledAt = Math.max(leftAt, movesEnd, popsEnd, timedEnd);
     settledSent = false;
     pool();
     write();
@@ -608,6 +1168,13 @@ export function createExampleStage(): ExampleStage {
   const stage: ExampleStage = {
     object: group,
     show,
+    retally(given) {
+      if (!tally || !given || given.marks.length !== tally.marks.length) return;
+      lastTally = given;
+      tally.marks = tally.marks.map((m, i) => ({ at: m.at, text: given.marks[i].text }));
+      tally.shown = "\u0000";
+      dirty = true;
+    },
     burst(at, colour) {
       debris.burst(at, colour);
       listener.cue?.("burst");
@@ -617,14 +1184,19 @@ export function createExampleStage(): ExampleStage {
       listener = next;
     },
     heads(list) {
-      words.children.forEach((s) => (s as THREE.Sprite).material.dispose());
-      words.clear();
+      // the running count stays: it is the scene's, not a word of the language that changed
+      for (const s of [...words.children]) {
+        if (s === tallySprite) continue;
+        (s as THREE.Sprite).material.dispose();
+        words.remove(s);
+      }
       for (const head of list) {
         const map = wordTexture(head.text);
         const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, fog: false }));
         sprite.renderOrder = SIGN_ORDER;
         sprite.userData.text = head.text;
-        sprite.position.set(head.at[0], GROUND + WORD_LIFT, head.at[2]);
+        // a word stands on the ground, or higher when its place says so (the word of a sign of the snow field stands on the sign)
+        sprite.position.set(head.at[0], Math.max(GROUND, head.at[1]) + WORD_LIFT, head.at[2]);
         const canvasWide = (map.image as HTMLCanvasElement | undefined)?.width ?? WORD_CANVAS[0];
         sprite.scale.set((WORD_HIGH * canvasWide) / WORD_CANVAS[1], WORD_HIGH, 1);
         words.add(sprite);
@@ -649,6 +1221,11 @@ export function createExampleStage(): ExampleStage {
         footprints,
         advance(tick: Tick) {
           now = tick.time;
+          fadeNow += Math.max(0, Math.min(0.1, tick.dt));
+          const nightWas = nightNow;
+          const stillWas = stillNow;
+          stillNow = tick.still;
+          nightNow = tick.night;
           if (tick.still && (events.length > 0 || settledAt > now)) {
             // less motion: nothing goes or grows, the scene stands as it ends, and no sound is made for what is not seen
             events = [];
@@ -656,6 +1233,7 @@ export function createExampleStage(): ExampleStage {
               bodies.filter((b) => b.leave === null).map((b) => b.thing),
               "shrink",
               true,
+              lastTally,
             );
           }
           if (events.length > 0) {
@@ -667,7 +1245,23 @@ export function createExampleStage(): ExampleStage {
           // the fire flickers while there is fire in the scene
           const burning = fire !== null && bodies.some((b) => b.thing.tone === "fire" && b.leave === null);
           if (burning && fire) fire.emissiveIntensity = tick.still ? FIRE_GLOW_MID : fireGlow(now);
-          const moving = now <= settledAt + POP_TIME || dirty || (burning && !tick.still);
+          // the snow field lives while it is shown: its flakes fall, its snow twinkles, its snowballs breathe, its snowmen blink and wave (with less motion, none of it)
+          const winter = wintry();
+          const lively = winter && !tick.still;
+          // with less motion the things of the snow fade in on their places, and are drawn with the others of their look once they have come
+          let fading = false;
+          if (fadeT0 !== null) {
+            const k = Math.min(1, (fadeNow - fadeT0) / FADE_TIME);
+            for (const m of fadeMaterials) m.opacity = k;
+            fading = true;
+            if (k >= 1) {
+              fadeT0 = null;
+              for (const b of bodies) b.fadeFrom = null;
+              pool();
+            }
+          }
+          const lit = winter && (Math.abs(nightNow - nightWas) > 1e-3 || stillWas !== stillNow);
+          const moving = now <= settledAt + POP_TIME || dirty || (burning && !tick.still) || lively || fading || lit;
           if (moving) write();
           if (!settledSent && now >= settledAt) {
             settledSent = true;
@@ -699,6 +1293,15 @@ export function createExampleStage(): ExampleStage {
       wordTextures.forEach((t) => t.dispose());
       bed.geometry.dispose();
       (bed.material as THREE.Material).dispose();
+      flakes.dispose();
+      flakeGeometry.dispose();
+      flakeMaterial.dispose();
+      glints.dispose();
+      glintGeometry.dispose();
+      glintMaterial.dispose();
+      moonPool.geometry.dispose();
+      (moonPool.material as THREE.Material).dispose();
+      glowMap.dispose();
     },
   };
   return stage;

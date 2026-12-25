@@ -6,13 +6,32 @@ import type { Box3, Vec3 } from "../vocabulary";
  * shrinks or walks away). pure data: a test counts what a scene holds and how far it reaches without a canvas, and the drawing (example/guest.ts) only follows it.
  */
 
-/** what a thing looks like: a cube (one), a ghost of a cube (one to add), a bar of ten, a plate of a hundred, a tile of a number line, a plank of any size, a post, an animal, a food */
-export const LOOKS = ["cube", "ghost", "ten", "hundred", "tile", "plank", "post", "bunny", "cat", "carrot", "fish", "apple"] as const;
+/**
+ * what a thing looks like: a cube (one), a ghost of a cube (one to add), a bar of ten, a plate of a hundred, a tile of a number line, a plank of any size, a post, an animal, a food;
+ * and the things of the snow field (.local/sandbox/food-snow-ways.md, section 1): a plump cell of snow, the grass with flowers it leaves, a snowball, a snowdrift with a sign, a
+ * little flag, and the parts of a snowman (a carrot nose, coal eyes, twig arms, a bucket)
+ */
+export const LOOKS = ["cube", "ghost", "ten", "hundred", "tile", "plank", "post", "bunny", "cat", "carrot", "fish", "apple", "snow", "grass", "snowball", "drift", "flag", "nose", "eyes", "arms", "bucket"] as const;
 export type Look = (typeof LOOKS)[number];
 
+/** the looks of the snow field: they twinkle under the moon, snowflakes fall over them, and with less motion they come in by a soft fade */
+export const SNOW_LOOKS: ReadonlySet<Look> = new Set<Look>(["snow", "snowball", "drift"]);
+/** the looks a snow field is made of, all of them (the sky snows while one of these is shown) */
+export const WINTER_LOOKS: ReadonlySet<Look> = new Set<Look>(["snow", "grass", "snowball", "drift", "flag", "nose", "eyes", "arms", "bucket"]);
+
 /** the colour of a thing by what it is for: the first number, the second, the third, what is taken, what is the same, the answer, a ten, a hundred, wood, earth, a line, the ghost */
-export const TONES = ["a", "b", "c", "take", "same", "answer", "rest", "ten", "hundred", "wood", "earth", "line", "ghost", "tile", "centre", "ice", "fire"] as const;
+export const TONES = ["a", "b", "c", "take", "same", "answer", "rest", "ten", "hundred", "wood", "earth", "line", "ghost", "tile", "centre", "ice", "fire", "snow", "grass"] as const;
 export type Tone = (typeof TONES)[number];
+
+/** the sounds a thing of a timed step asks for at its beats (the snow field): a cell slaps down, the hands pat a snowball, it crunches as it grows, sits with a puff, the wind, the bells of the end, a carrot pops, a snowman laughs, a small ball crumbles */
+export const BEAT_SOUNDS = ["snowSlap", "snowPat", "snowCrunch", "snowPuff", "snowWind", "snowBells", "snowPop", "snowLaugh", "snowCrumble", "snowHop"] as const;
+export type BeatSound = (typeof BEAT_SOUNDS)[number];
+
+/**
+ * a moment of a thing in a timed step, at `t` seconds from the start of the step: a sound (its pitch as a rate, 1 as it is), and a puff of snow dust at a point (`dust`), or
+ * sparkles of the end (`sparkle`)
+ */
+export type Beat = { readonly t: number; readonly sound?: BeatSound; readonly rate?: number; readonly dust?: Vec3; readonly sparkle?: Vec3; readonly much?: number };
 
 export type Thing = {
   /** the name it keeps from scene to scene */
@@ -47,6 +66,36 @@ export type Thing = {
   readonly group?: number;
   /** a bar clicked from cubes of two numbers: the tone of each of its ten cubes from the foot up, so it is seen whose cubes it is made of (the tone is then the tone of its foot) */
   readonly cells?: readonly Tone[];
+
+  /* ---------- a timed step (the snow field): each thing says when its change comes, so a way can lay out a whole little film as data ---------- */
+  /** how large it is, a share of its look's size (a snowball grows); between two scenes it grows to it springily */
+  readonly scale?: number;
+  /** when its change begins, in seconds from the start of the step: it pops in, moves, rolls, falls, turns into its new look or jumps then, and not by its order */
+  readonly delay?: number;
+  /** how long its move takes, in seconds (a roll, a fall) */
+  readonly dur?: number;
+  /** it rolls along its way on the ground (through `via`), turning about the axis across its way, with no arc; its size at each point of the way is in `scales` */
+  readonly roll?: true;
+  /** its size at each point of a roll (from, each of `via`, then `at`): it grows by a springy jump as it comes to each */
+  readonly scales?: readonly number[];
+  /** it falls from `from` straight down, faster and faster, and lands with a squash */
+  readonly fall?: true;
+  /** it is a live thing: it squashes as it lands, stretches as it rises, wobbles after */
+  readonly springy?: true;
+  /** how many times invisible hands pat it as it pops in (a snowball made: two pats) */
+  readonly pats?: number;
+  /** it jumps in place, this high, at `jumpAt` seconds of the step (left out, at `delay`) */
+  readonly jump?: number;
+  readonly jumpAt?: number;
+  /** its number comes only this many seconds into the step (a snowball gets its number once it sits), and goes at `numUntil` */
+  readonly numDelay?: number;
+  readonly numUntil?: number;
+  /** it crumbles into dust at this second of the step (a small snowball that is not enough) */
+  readonly vanish?: number;
+  /** what it asks for at its moments: sounds, puffs of dust (seconds from the start of the step) */
+  readonly beats?: readonly Beat[];
+  /** a sign that names a number of the example: the snowdrift of all the snow says 24, the flag says 2 (both.ts reads it: both numbers stand on the scene as things) */
+  readonly shows?: number;
 };
 
 /**
@@ -55,8 +104,14 @@ export type Thing = {
  */
 export type Leave = "burst" | "merge" | "crumble" | "shrink" | "walk" | "steam";
 
-/** the size of a thing of a look, in blocks, as it stands unturned */
-export function sizeOf(thing: Pick<Thing, "look" | "size">): Vec3 {
+/** the size of a thing of a look, in blocks, as it stands unturned, at its scale */
+export function sizeOf(thing: Pick<Thing, "look" | "size"> & { readonly scale?: number }): Vec3 {
+  const own = lookSize(thing);
+  const k = thing.scale ?? 1;
+  return k === 1 ? own : [own[0] * k, own[1] * k, own[2] * k];
+}
+
+function lookSize(thing: Pick<Thing, "look" | "size">): Vec3 {
   switch (thing.look) {
     case "cube":
     case "ghost":
@@ -74,10 +129,38 @@ export function sizeOf(thing: Pick<Thing, "look" | "size">): Vec3 {
     case "bunny":
     case "cat":
       return ANIMAL_SIZE;
+    case "snow":
+      return thing.size ?? SNOW_SIZE;
+    case "grass":
+      return GRASS_SIZE;
+    case "snowball":
+      return [1, 1, 1];
+    case "drift":
+      return DRIFT_SIZE;
+    case "flag":
+      return FLAG_SIZE;
+    case "nose":
+      return NOSE_SIZE;
+    case "eyes":
+      return EYES_SIZE;
+    case "arms":
+      return ARMS_SIZE;
+    case "bucket":
+      return BUCKET_SIZE;
     default:
       return FOOD_SIZE;
   }
 }
+
+/** the things of the snow field: a plump cell of snow (each a little higher or lower), the grass it leaves, a snowdrift with its sign, a flag, the parts of a snowman */
+export const SNOW_SIZE: Vec3 = [0.94, 0.3, 0.94];
+export const GRASS_SIZE: Vec3 = [0.94, 0.08, 0.94];
+export const DRIFT_SIZE: Vec3 = [1.5, 1.5, 1.1];
+export const FLAG_SIZE: Vec3 = [0.5, 1.2, 0.2];
+export const NOSE_SIZE: Vec3 = [0.12, 0.12, 0.34];
+export const EYES_SIZE: Vec3 = [0.34, 0.1, 0.06];
+export const ARMS_SIZE: Vec3 = [2, 0.5, 0.1];
+export const BUCKET_SIZE: Vec3 = [0.46, 0.36, 0.46];
 
 export const TEN = 10;
 export const TILE_SIZE: Vec3 = [0.94, 0.16, 0.94];

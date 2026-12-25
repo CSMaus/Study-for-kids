@@ -36,14 +36,19 @@ export type Pace = {
 };
 /**
  * the beats (owner's round 3, 24.12.2026: slower, cinematic): far ~2.6 s from the press to rest (breath 0.35, falling apart 0.7, whirl with its calm 0.6, putting together 0.7, out
- * breath), a door ~1.7 s with the same beats smaller
+ * breath), a door ~1.7 s with the same beats smaller. `soft` (owner, 25.12.2026: «from one room to another, not through the map, there is no sense in putting it all together from
+ * cubes, nor when the sandbox opens»): the doors, the signs of the pages and the ways back from them go with no blocks, through a short warm light (engine.ts, SOFT_OUT/SOFT_IN)
  */
-export const PACES = { far: { time: 0.85, size: 1, breath: 0.35, hold: 0.55 }, door: { time: 0.55, size: 0.5, breath: 0.22, hold: 0.25 } } as const satisfies Record<string, Pace>;
+export const PACES = { far: { time: 0.85, size: 1, breath: 0.35, hold: 0.55 }, door: { time: 0.55, size: 0.5, breath: 0.22, hold: 0.25 }, soft: { time: 0.4, size: 0.5, breath: 0.1, hold: 0.1 } } as const satisfies Record<string, Pace>;
 export type PaceName = keyof typeof PACES;
 
-/** the most blocks a place falls into, and the most instances of the one mesh (the place left, the place come to, the sparks drawn from the same) */
-export const PLACE_CAP = 4000;
-export const ALL_CAP = 9000;
+/**
+ * the most blocks a place falls into, and the most instances of the one mesh (the place left, the place come to, the sparks drawn from the same). the real blocks of the world (25.12.2026)
+ * are read from the scene's own shapes and placed by the card, so the processor does not touch them per frame: the limit is what the card draws at 844x390 in time (measured, see
+ * .local/game-design.md, section 7)
+ */
+export const PLACE_CAP = 20000;
+export const ALL_CAP = 40000;
 
 /** the times of one passage, in seconds, with its pace */
 export type Timing = {

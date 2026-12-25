@@ -15,7 +15,8 @@ export type TravelTint = "wood" | "moon" | "gold" | "rose";
  * last block is home, `fade` the passage with less motion fades out, `clear` and in. `pan` is where it is heard, -1 left to 1 right
  */
 /** besides the sounds of the engine, the walk says `away` at the press (the buttons over the picture step away) and `back` when the hero can be led again */
-export type TravelEvent = { what: "away" | "breath" | "gust" | "crumble" | "tear" | "whirl" | "click" | "done" | "fade" | "clear" | "back"; n: number; step: number; pan: number };
+/** `wind` the soft wind that blows the place apart, `petals` the rustle of the petals and leaves caught up round the hero (25.12.2026) */
+export type TravelEvent = { what: "away" | "breath" | "gust" | "crumble" | "tear" | "whirl" | "click" | "done" | "fade" | "clear" | "back" | "wind" | "petals"; n: number; step: number; pan: number };
 
 export type TravelAsk = {
   /** a long passage (`far`: the atlas, the castle's entrance) or a door (`door`: a small whirl in its opening) */

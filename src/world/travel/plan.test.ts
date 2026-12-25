@@ -114,9 +114,9 @@ describe("The passage of cubes, as numbers", () => {
   });
 
   it("keeps a place and the two places with their sparks in the budget of one mesh", () => {
-    expect(PLACE_CAP).toBe(4000);
+    expect(PLACE_CAP).toBe(20000);
     expect(PLACE_CAP * 2).toBeLessThanOrEqual(ALL_CAP);
-    expect(ALL_CAP).toBe(9000);
+    expect(ALL_CAP).toBe(40000);
   });
 
   it("is reversible: a block of the place put together at T - t stands where it stands in the falling apart at t", () => {

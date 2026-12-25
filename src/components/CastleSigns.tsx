@@ -12,7 +12,7 @@ import { TASK } from "@/game/machine";
 import { houseDone, plotOf } from "@/lessons/topics/plots";
 import { isTouch } from "@/lib/castleGame";
 import { pageOf, signNear, signsOf, type WorldSign } from "@/lib/castleSigns";
-import { leaveGame } from "@/lib/walkReturn";
+import { fromSandbox, leaveGame } from "@/lib/walkReturn";
 import { useReducedMotion } from "@/lib/motion";
 import { leaveByCubes } from "@/lib/travelPages";
 import type { GameEvent } from "@/game/bus";
@@ -102,13 +102,14 @@ export function CastleSigns({ castle, offer, onCastleSign }: CastleSignsProps) {
     // the sign of a site (the page of its house, the same the top view opens), the board of a house of a training and the sign of the sandbox lead out of the game to their pages; the
     // pause keeps where the hero stands, and the page's way back returns to it
     const page = pageOf(near);
-    // the walk falls apart into cubes and the page that comes is put together from its own picture (world/travel/handoff.ts)
+    // the walk goes into a short warm light and the page that comes comes out of it (world/travel/handoff.ts; no blocks for the pages, the owner 25.12.2026)
     const tell = (e: GameEvent) => hold.game.bus.emit(e);
     if (page) {
       hold.game.bus.emit({ type: "menu.press", id: `sign.${near.id}` });
       leaveByCubes({ to: "new", tint: near.kind === "sandbox" ? "rose" : "gold", way: `page:sign:${near.id}`, still, say: tell, by: "walk" }, () => {
         press({ type: "pause" });
-        leaveGame("walk");
+        // the sandbox is a place of the world: every way back from its page brings the hero to its sign, looking away from it (the owner, 24.12.2026)
+        leaveGame("walk", near.kind === "sandbox" ? fromSandbox() : null);
         void navigate(page);
       });
       return;
@@ -129,8 +130,9 @@ export function CastleSigns({ castle, offer, onCastleSign }: CastleSignsProps) {
   const campRun = useCallback(() => {
     if (!read) return;
     const tell = (e: GameEvent) => hold.game.bus.emit(e);
-    handOver({ pace: "door", tint: "wood", seed: seedOf(`page:camp:${read.id}`), still, to: "new", set: null, picture: null, event: (e) => tell({ type: "travel", what: e.what, n: e.n, step: e.step, pan: e.pan }) });
-  }, [read, hold, still]);
+    // a world of training comes out of a short warm light, no blocks (the owner, 25.12.2026: only the map's ways are put together from cubes)
+    handOver({ pace: "soft", tint: "wood", seed: seedOf(`page:camp:${read.id}`), still: true, to: "new", set: null, picture: null, event: (e) => tell({ type: "travel", what: e.what, n: e.n, step: e.step, pan: e.pan }) });
+  }, [read, hold]);
 
   /* the key of action at a sign opens its task (the walk itself has nothing to do with the key there) */
   useEffect(() => {

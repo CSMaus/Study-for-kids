@@ -95,6 +95,8 @@ export function ExampleSay({ session }: { session: Session }) {
       </Text>
       {step ? (
         <Text kind="body" as="p" data-part="step-line">
+          {/* a way come to by a bridge first says why it is the same picture (the snow field to the floor of tiles) */}
+          {session.bridge && session.step === 0 ? `${t(`example.say.${session.bridge.key}`, session.bridge.params ?? {})} ` : ""}
           {t(`example.say.${step.say.key}`, step.say.params ?? {})}
         </Text>
       ) : null}

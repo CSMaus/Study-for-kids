@@ -12,6 +12,7 @@ import { extentOfSteps, showingParts } from "@/lib/example/steps";
 import { useReducedMotion } from "@/lib/motion";
 import { clearAll, emptySandbox, highlightOf, sandboxPicture, touch, wall, withSupply } from "@/lib/sandbox";
 import type { Mode, Sandbox as SandboxState, SandboxMaterial } from "@/lib/sandbox";
+import { gameSaves } from "@/lib/castleGame";
 import { useSandboxSound } from "@/lib/sandboxSound";
 import type { Box3, Picture, Tap } from "@/world/vocabulary";
 
@@ -81,10 +82,13 @@ export function Sandbox() {
             leave: step.leave ?? "shrink",
             instant,
             heads: (step.heads ?? []).map((head) => ({ text: t(`example.heads.${head.key}`, head.params ?? {}), at: head.at })),
+            tally: step.tally ? { at: step.tally.at, marks: step.tally.marks.map((m) => ({ t: m.t, text: t(`example.heads.${m.key}`, m.params ?? {}) })) } : null,
           }
         : null,
     [tab, step, run, stepAt, instant, t],
   );
+  // the sandbox is shown by day or by night as the game's settings keep the time (its sound bed already follows them); `?night=1` shows the night in development
+  const night = useMemo(() => gameSaves.load().settings.time === "night" || (import.meta.env.DEV && new URLSearchParams(window.location.search).get("night") === "1"), []);
   const area = tab === "example" ? (extent ?? WAITING) : null;
   // the camera holds the whole showing, every step part by part, with room round it, and stays where it is from step to step (the owner, 23.12.2026: the camera held each step
   // so near that the sandbox round it was not seen, and it jumped from step to step)
@@ -136,6 +140,7 @@ export function Sandbox() {
           picture={picture}
           camera={tab === "example" ? "example" : "sandbox"}
           reducedMotion={reduced}
+          night={night}
           label={t("world.label")}
           onTap={onTap}
           onHover={setHover}
@@ -150,6 +155,10 @@ export function Sandbox() {
       </WorldFrame>
       <SidePanel>
         <StageTitle>{t("pages.sandbox.title")}</StageTitle>
+        {/* the way out is signed and stands above both tabs, so it is seen at once on every size (the owner, 25.12.2026) */}
+        <Actions>
+          <BackToGame variant="outline" />
+        </Actions>
         <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)}>
           <TabsList aria-label={t("example.tabs.label")}>
             {TABS.map((id) => (
@@ -175,9 +184,6 @@ export function Sandbox() {
               onWall={(ready) => setState((was) => wall(was, ready, material))}
               onClear={() => setState(clearAll)}
             />
-            <Actions>
-              <BackToGame variant="outline" />
-            </Actions>
           </TabsContent>
           <TabsContent value="example">
             <ExamplePanel session={session} moves={moves} />

@@ -55,6 +55,12 @@ export const NO_INTENT: Intent = { forward: 0, right: 0, turn: 0, lookX: 0, look
 /** what the walker did in a frame that others hear (the sound): a step on the ground, a jump, a landing; with the place and the point */
 export type WalkEvent = { type: "step"; place: PlaceId; x: number; z: number; floor: number; run: boolean; surface?: "water" } | { type: "jump" | "land"; place: PlaceId; x: number; z: number; floor: number; surface?: "water" };
 
+/**
+ * what the walk says besides the walker's own steps, for the sound (WalkView.tsx): where the hero is and which way it faces (a few times a second while that changes, with the dragon's
+ * middle when one is near), a door of a house of the village opened or shut by the key, a door found sealed
+ */
+export type WalkHeard = { type: "ear"; place: PlaceId; x: number; z: number; yaw: number; dragon?: { x: number; z: number } } | { type: "door"; id: string; closed?: true; sealed?: true };
+
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 /** a seat is reached from a floor no more than this above or below its cushion (a throne on its dais is reached from the dais) */
 const SEAT_HIGH = 2.5;

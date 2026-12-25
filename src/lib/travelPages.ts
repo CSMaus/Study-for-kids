@@ -8,9 +8,9 @@ import type { TravelEvent, TravelTint } from "@/world/travel/link";
 import { seedOf } from "@/world/travel/plan";
 
 /**
- * a change of page as a passage of cubes (world/travel/handoff.ts): the picture shown falls apart into its blocks and the next page's picture is put together from its own. the world shown
- * reads its place and the page goes on (`then`) when it is in blocks; a page with no world drawn (the menu's still picture) gives the picture itself. when no world takes the asking in a
- * moment (none is drawn) the page goes on at once, as before.
+ * a change of page as a short soft passage (world/travel/handoff.ts): the picture shown goes into a warm light with a few petals and the next page's picture comes out of it, no blocks
+ * (the owner, 25.12.2026: only the ways of the map are put together from cubes; a page, the sandbox's too, opens softly). the page goes on (`then`) when the light is whole; when no world
+ * takes the asking in a moment (none is drawn) the page goes on at once, as before. the name `leaveByCubes` is kept for the pages that call it.
  */
 
 /** the page goes on by itself when no world took its asking in this long (ms) */
@@ -44,6 +44,8 @@ function pageSound(e: Extract<GameEvent, { type: "travel" }>): void {
     page.engine = createSoundEngine({ volume: typeof volume === "number" ? volume : 0 });
     if (import.meta.env.DEV) (window as unknown as { __pageSound?: () => unknown }).__pageSound = () => page.engine?.counts();
   }
+  // development only: what the passages of the pages played, under a name of its own (the page of the sandbox keeps `__pageSound` for its own sounds and takes it away when it goes)
+  if (import.meta.env.DEV) (window as unknown as { __passageSound?: () => unknown }).__passageSound = () => page.engine?.counts();
   // the press that left the game was the player's: the browser lets this page sound
   page.engine.allow();
   page.engine.play(row.sound, row.mix, ...travelTune(e));
@@ -67,11 +69,11 @@ export function leaveByCubes(leave: PageLeave, then: () => void): void {
       root.setAttribute("data-passage", "");
       setTimeout(() => root.removeAttribute("data-passage"), HANDOFF_MOST + 1000);
     }
-    handOver({ pace: "far", tint: leave.tint, seed, still: leave.still, to: leave.to, set: null, picture: leave.picture, event, done });
+    handOver({ pace: "soft", tint: leave.tint, seed, still: true, to: leave.to, set: null, picture: leave.picture, event, done });
     then();
     return;
   }
-  const asked = { pace: "far" as const, tint: leave.tint, seed, still: leave.still, to: leave.to, then, event, done, by: leave.by };
+  const asked = { pace: "soft" as const, tint: leave.tint, seed, still: true, to: leave.to, then, event, done, by: leave.by };
   askDeparture(asked);
   setTimeout(() => {
     if (dropAsked(asked)) then();

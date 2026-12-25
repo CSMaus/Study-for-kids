@@ -65,7 +65,7 @@
   "close": "Fermer",
   "holdTip": "Maintiens « Suite » pour voir tout de suite la réponse",
   "stepsLabel": "Étapes",
-  "heads": { "hundreds": "centaines", "tens": "dizaines", "ones": "unités", "first": "{{n}}", "more": "encore {{n}}", "ice": "glace : {{n}}", "fire": "feu : {{n}}", "take": "vont partir : {{n}}", "rows": "rangées : {{n}}", "per": "par rangée : {{n}}", "all": "en tout : {{n}}", "parts": "parts : {{n}}" },
+  "heads": { "hundreds": "centaines", "tens": "dizaines", "ones": "unités", "first": "{{n}}", "more": "encore {{n}}", "ice": "glace : {{n}}", "fire": "feu : {{n}}", "take": "vont partir : {{n}}", "rows": "rangées : {{n}}", "per": "par rangée : {{n}}", "all": "en tout : {{n}}", "parts": "parts : {{n}}", "snowCells": "neige : {{n}} cases", "snowPer": "par boule : {{n}}", "snowLeft": "reste : {{n}}", "snowBalls": "boules : {{n}}", "snowRecord": "{{a}} : {{b}} = {{q}}", "snowRecordRest": "{{a}} : {{b}} = {{q}}, reste {{r}}" },
   "waysTitle": "Comment montrer",
   "thingsTitle": "Montrer avec",
   "things": { "blocks": "Cubes", "bunnies": "Lapins et carottes", "cats": "Chats et poissons", "apples": "Pommes" },
@@ -99,7 +99,8 @@
     "divJumps": "Sauts jusqu'à zéro",
     "divFloor": "Dalles au sol",
     "divRemainder": "Reste",
-    "divTens": "Partager les dizaines"
+    "divTens": "Partager les dizaines",
+    "divSnow": "Champ de neige"
   },
   "say": {
     "intro": {
@@ -311,6 +312,18 @@
       "rest": "Pas assez pour tous : {{r}}",
       "end": "{{a}} : {{b}} = {{q}}, car {{b}} · {{q}} = {{a}} et {{q}} · {{b}} = {{a}}",
       "endRest": "{{a}} : {{b}} = {{q}}, reste {{r}} : {{b}} · {{q}} + {{r}} = {{q}} · {{b}} + {{r}} = {{a}}"
+    },
+    "divSnow": {
+      "field": "Cases de neige : {{a}}. Une boule en prend {{b}}",
+      "first": "La première boule roule et ramasse des cases : {{b}}",
+      "second": "La deuxième roule plus vite",
+      "wave": "Les autres roulent en vague",
+      "rest": "Cases restantes : {{r}}. Une boule en demande {{b}}, pas assez ! La petite boule s'effrite",
+      "end": "{{a}} : {{b}} = {{q}}, car {{b}} · {{q}} = {{a}} et {{q}} · {{b}} = {{a}}. Boules sorties du champ : {{q}}",
+      "endRest": "{{a}} : {{b}} = {{q}}, reste {{r}} : {{b}} · {{q}} + {{r}} = {{q}} · {{b}} + {{r}} = {{a}}. Boules : {{q}}",
+      "endBonus": "{{a}} : {{b}} = {{q}}, car {{b}} · {{q}} = {{a}} et {{q}} · {{b}} = {{a}}. Boules sorties du champ : {{q}}. Trois par trois, elles font des bonshommes de neige : {{s}}",
+      "endRestBonus": "{{a}} : {{b}} = {{q}}, reste {{r}} : {{b}} · {{q}} + {{r}} = {{q}} · {{b}} + {{r}} = {{a}}. Boules : {{q}}. Trois par trois, elles font des bonshommes de neige : {{s}}",
+      "bridge": "Rangées : {{q}}, {{b}} dans chacune. Les dalles au sol sont posées pareil."
     }
   }
 }

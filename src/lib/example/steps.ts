@@ -19,10 +19,18 @@ export type Step = {
   readonly auto?: true;
   /** the words that stand on the ground over the columns of the scene ("десятки", "единицы"): the key of each (under "example.heads") and where it stands */
   readonly heads?: readonly Head[];
+  /**
+   * the running count over the scene ("шаров: 3", "шаров: 4" … then the record "24 : 2 = 12"): where it stands, and each text (its key under "example.heads") from its second of
+   * the step (the owner's plan, .local/sandbox/food-snow-ways.md, section 0: "нарастающий итог над сценой")
+   */
+  readonly tally?: StepTally;
 };
 
-/** a word on the ground of a scene: the key of its text under "example.heads", and its place */
-export type Head = { readonly key: string; readonly at: Vec3; readonly params?: Readonly<Record<string, string | number>> };
+/** a word on the ground of a scene: the key of its text under "example.heads", and its place; `stand` words stand on a sign of the scene and are not moved clear of it */
+export type Head = { readonly key: string; readonly at: Vec3; readonly params?: Readonly<Record<string, string | number>>; readonly stand?: true };
+
+/** the running count of a step: its place, and its texts by their seconds */
+export type StepTally = { readonly at: Vec3; readonly marks: readonly { readonly t: number; readonly key: string; readonly params?: Readonly<Record<string, string | number>> }[] };
 
 /** what the things of an example are: blocks, or rabbits with carrots, cats with fish, apples */
 export const THINGS = ["blocks", "bunnies", "cats", "apples"] as const;
@@ -41,6 +49,11 @@ export type Way = {
   readonly tens?: true;
   /** the name of the way for this example, when it is not the way's own (under "example.ways") */
   name?(example: Example): string;
+  /**
+   * the way "Покажи по-другому" goes on to from this one, when it fits the example, and what its first line says then (the snow field lies as the floor of tiles does: "рядов 12, в
+   * каждом 2"); left out, the next way that fits
+   */
+  bridge?(example: Example): { readonly way: string; readonly say: Say } | null;
   /** the steps; the last is the end, whose line says the answer in words */
   steps(example: Example, things: Things): Step[];
 };
@@ -63,9 +76,20 @@ export function partsOfStep(step: Step): Box3[] {
     const r = LABEL_SIZE / 2;
     parts.push({ x: [x - r, x + r], y: [y - r, y + r], z: [z - r, z + r] });
   }
-  for (const head of step.heads ?? []) parts.push({ x: [head.at[0] - HEAD_HALF, head.at[0] + HEAD_HALF], y: [GROUND, GROUND + HEAD_HIGH], z: [head.at[2] - 0.2, head.at[2] + 0.2] });
+  for (const head of step.heads ?? []) {
+    const y = Math.max(GROUND, head.at[1]);
+    parts.push({ x: [head.at[0] - HEAD_HALF, head.at[0] + HEAD_HALF], y: [y, y + HEAD_HIGH], z: [head.at[2] - 0.2, head.at[2] + 0.2] });
+  }
+  if (step.tally) {
+    const [x, y, z] = step.tally.at;
+    parts.push({ x: [x - TALLY_HALF, x + TALLY_HALF], y: [y - TALLY_HIGH / 2, y + TALLY_HIGH / 2], z: [z - 0.2, z + 0.2] });
+  }
   return parts;
 }
+
+/** the running count over a scene as the camera holds it: half its width and its height, in blocks (a word of a dozen letters, a little larger than a word on the ground) */
+const TALLY_HALF = 2.4;
+const TALLY_HIGH = 1.3;
 
 /** the parts of every step of a showing, each once: the camera holds them all, so it stands still from step to step */
 export function showingParts(steps: readonly Step[]): Box3[] {

@@ -65,7 +65,7 @@
   "close": "Close",
   "holdTip": "Hold «Next» to see the answer at once",
   "stepsLabel": "Steps of the showing",
-  "heads": { "hundreds": "hundreds", "tens": "tens", "ones": "ones", "first": "{{n}}", "more": "{{n}} more", "ice": "ice: {{n}}", "fire": "fire: {{n}}", "take": "will go: {{n}}", "rows": "rows: {{n}}", "per": "in a row: {{n}}", "all": "in all: {{n}}", "parts": "parts: {{n}}" },
+  "heads": { "hundreds": "hundreds", "tens": "tens", "ones": "ones", "first": "{{n}}", "more": "{{n}} more", "ice": "ice: {{n}}", "fire": "fire: {{n}}", "take": "will go: {{n}}", "rows": "rows: {{n}}", "per": "in a row: {{n}}", "all": "in all: {{n}}", "parts": "parts: {{n}}", "snowCells": "snow cells: {{n}}", "snowPer": "cells per ball: {{n}}", "snowLeft": "left: {{n}}", "snowBalls": "snowballs: {{n}}", "snowRecord": "{{a}} : {{b}} = {{q}}", "snowRecordRest": "{{a}} : {{b}} = {{q}}, {{r}} left" },
   "waysTitle": "How to show",
   "thingsTitle": "Show with",
   "things": { "blocks": "Cubes", "bunnies": "Bunnies and carrots", "cats": "Cats and fish", "apples": "Apples" },
@@ -99,7 +99,8 @@
     "divJumps": "Hops to zero",
     "divFloor": "Floor tiles",
     "divRemainder": "Remainder",
-    "divTens": "Sharing tens"
+    "divTens": "Sharing tens",
+    "divSnow": "Snow field"
   },
   "say": {
     "intro": {
@@ -311,6 +312,18 @@
       "rest": "Not enough for everyone: {{r}}",
       "end": "{{a}} : {{b}} = {{q}}, because {{b}} · {{q}} = {{a}} and {{q}} · {{b}} = {{a}}",
       "endRest": "{{a}} : {{b}} = {{q}}, {{r}} left over: {{b}} · {{q}} + {{r}} = {{q}} · {{b}} + {{r}} = {{a}}"
+    },
+    "divSnow": {
+      "field": "Snow cells: {{a}}. One snowball takes {{b}} of them",
+      "first": "The first snowball rolls and picks up cells: {{b}}",
+      "second": "The second one rolls faster",
+      "wave": "The others roll in a wave",
+      "rest": "Cells left: {{r}}. A snowball needs {{b}}, not enough! The little one falls apart",
+      "end": "{{a}} : {{b}} = {{q}}, because {{b}} · {{q}} = {{a}} and {{q}} · {{b}} = {{a}}. Snowballs from the field: {{q}}",
+      "endRest": "{{a}} : {{b}} = {{q}}, {{r}} left over: {{b}} · {{q}} + {{r}} = {{q}} · {{b}} + {{r}} = {{a}}. Snowballs: {{q}}",
+      "endBonus": "{{a}} : {{b}} = {{q}}, because {{b}} · {{q}} = {{a}} and {{q}} · {{b}} = {{a}}. Snowballs from the field: {{q}}. Three by three they make snowmen: {{s}}",
+      "endRestBonus": "{{a}} : {{b}} = {{q}}, {{r}} left over: {{b}} · {{q}} + {{r}} = {{q}} · {{b}} + {{r}} = {{a}}. Snowballs: {{q}}. Three by three they make snowmen: {{s}}",
+      "bridge": "Rows: {{q}}, {{b}} in each. Tiles on the floor lie the same way."
     }
   }
 }

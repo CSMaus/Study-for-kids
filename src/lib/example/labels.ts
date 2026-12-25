@@ -65,6 +65,8 @@ const HEAD_ROW = 1.3;
 export function clearHeads(step: Step): Step {
   if (!step.heads?.length) return step;
   const heads = step.heads.map((h) => {
+    // a word that stands on a sign of the scene (the snow field's drift and flag) is where the sign is
+    if (h.stand) return h;
     const [x, y, z] = h.at;
     let front = -Infinity;
     for (const t of step.things) {
@@ -79,6 +81,7 @@ export function clearHeads(step: Step): Step {
   // two words moved to one place ("9" of a frame pushed onto "ещё 4" of the row in front of it) stand one behind the other
   const placed: Vec3[] = [];
   const apart = heads.map((h) => {
+    if (h.stand) return h;
     let z = h.at[2];
     for (let moved = true; moved; ) {
       moved = false;

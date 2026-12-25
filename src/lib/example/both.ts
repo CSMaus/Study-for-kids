@@ -68,12 +68,15 @@ export function showsThings(step: Step, ex: Example): boolean {
   }
   if (ex.op === "mul") return total === ex.terms.reduce((s, n) => s * n, 1);
   const parts = step.things.filter((t) => valueOf(t) === 0 && t.num === undefined && t.look !== "plank").length;
-  return total === ex.terms[0] && parts >= ex.terms[1];
+  // a division by how many in each (the snow field: 2 cells to a snowball) shows its second number on a sign of its own, the flag over the first row
+  const signed = step.things.some((t) => t.shows === ex.terms[1]) && step.things.some((t) => t.shows === ex.terms[0]);
+  return total === ex.terms[0] && (parts >= ex.terms[1] || signed);
 }
 
+// a step of the snow field may keep every place and change only a look (snow becomes grass), a size (a snowball grows) or a jump (the jump of the end): those make it another step
 const sceneKey = (step: Step): string =>
   step.things
-    .map((t) => `${t.id}@${t.at.map((v) => v.toFixed(2)).join(",")}#${t.num ?? ""}${t.tone}${t.answer ? "!" : ""}`)
+    .map((t) => `${t.id}@${t.at.map((v) => v.toFixed(2)).join(",")}#${t.num ?? ""}${t.tone}${t.answer ? "!" : ""}${t.look}${t.scale ?? ""}${t.jump ?? ""}`)
     .sort()
     .join("|");
 

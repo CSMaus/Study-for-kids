@@ -22,6 +22,12 @@ export const SANDBOX_YARD = {
 const PLOT = { sand: 4, earth: 2, high: 0.14, bed: 0.1, rim: 0.26, thick: 0.16 } as const;
 /** the sign of the sandbox: where it stands (by the road of the south, beside the first plot), its post, and its board, which faces the road (+x) with a square of sand on it */
 export const SANDBOX_SIGN: Vec2 = [-2, 37.5];
+/**
+ * where the hero stands at the sign of the sandbox (the owner's word of 24.12.2026: the sandbox is a place of the world, and the atlas and the way back from its page both bring the hero to
+ * its sign): on the road of the south, in front of the board, near enough for the line of its key. `toSign` looks at the board (the atlas sets the hero down so, the sign and its line in
+ * sight at once); `fromSign` looks away from it, over the road (the way back from the page of the sandbox). the walk looks along (sin, cos) of its yaw
+ */
+export const SANDBOX_STAND = { x: SANDBOX_SIGN[0] + 1.8, z: SANDBOX_SIGN[1], toSign: -Math.PI / 2, fromSign: Math.PI / 2 } as const;
 const SIGN_POST = { size: [0.16, 1.2, 0.16] } as const;
 const SIGN_BOARD = { size: [0.08, 0.7, 1.1], high: 1.25, sand: [0.04, 0.4, 0.4] } as const;
 

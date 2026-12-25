@@ -24,7 +24,44 @@ export const TONE_COLOUR: Readonly<Record<Tone, number>> = {
   centre: 0xfff3b0,
   ice: 0xbfe8ff,
   fire: 0xff8a2a,
+  snow: 0xf4f8ff,
+  grass: P.GRASS,
 };
+
+/**
+ * the snow field (.local/sandbox/food-snow-ways.md, section 1): snow white with a cold blue in its shade and a sparkle on top, the grass of the world with pink and yellow flowers
+ * where the snow was, a carrot, coal, twigs and a tin bucket for a snowman, a drift with a wooden sign, a red flag. at night the moon lights it with a cold blue light and it twinkles
+ */
+export const SNOW = 0xf6faff;
+export const SNOW_SHADE = 0xdde7f5;
+export const SNOW_DEEP = 0xc4d4ea;
+export const SNOW_SPARK = 0xffffff;
+export const SNOW_GLOW = 0x9fbcff;
+export const GRASS = P.GRASS;
+export const GRASS_LIGHT = P.GRASS_LIGHT;
+export const GRASS_DARK = P.GRASS_TUFT;
+export const FLOWER_PINK = P.PINK;
+export const FLOWER_YELLOW = 0xffe066;
+export const FLOWER_WHITE = 0xfff6e8;
+export const FLOWER_HEART = 0xffb02e;
+export const COAL = P.INK;
+export const TWIG = 0x7a5232;
+export const TWIG_LIGHT = 0x9c6c44;
+export const BUCKET = 0x8fa3b8;
+export const BUCKET_DARK = 0x6a7d92;
+export const BUCKET_LIGHT = 0xc2d0de;
+export const SIGN_WOOD = P.PLANKS;
+export const SIGN_WOOD_DARK = P.PLANKS_SEAM;
+export const FLAG_RED = 0xff6f91;
+export const FLAG_POLE = 0x9c6c44;
+/** the cold light of the moon over the snow at night, and the glints of the snow */
+export const MOON_LIGHT = 0xbcd4ff;
+export const GLINT = 0xf2f9ff;
+export const GLINT_NIGHT = 0xd8e8ff;
+/** the snowflakes in the sky */
+export const FLAKE = 0xffffff;
+/** the sparkles of the end */
+export const SPARKLE = 0xfff3b0;
 
 /** the light shell of a ghost cube: how much of it is seen */
 export const GHOST_OPACITY = 0.42;

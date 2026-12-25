@@ -12,7 +12,7 @@ import { waysFor } from "./ways";
  * the things of one step stand together (the owner, 24.12.2026): the heaps of a step are at most 2 blocks apart, so an example is read at one look on 1280 and on 844. the browser
  * measures the drawn scene too (scripts/browser/sandbox-example.mjs, "solve", the line "разрыв"); this measures the steps as data, every way of every example the check walks
  */
-const EXAMPLES = ["9+4", "7+7", "11+2", "7+13", "17+13", "38+27", "99+99", "1+2+3+4", "7+7+7+7", "9-4", "15-7", "20-12", "33-29", "52-27", "48-23", "100-1", "3*4", "5*4", "6*4", "9*9", "23*4", "2*3*4", "12:3", "14:3", "24:4", "20:5", "72:3", "81:9", "99:9"];
+const EXAMPLES = ["9+4", "7+7", "11+2", "7+13", "17+13", "38+27", "99+99", "1+2+3+4", "7+7+7+7", "9-4", "15-7", "20-12", "33-29", "52-27", "48-23", "100-1", "3*4", "5*4", "6*4", "9*9", "23*4", "2*3*4", "12:3", "14:3", "24:4", "20:5", "72:3", "81:9", "99:9", "24:2", "25:4", "10:5", "60:6", "65:6", "18:3", "7:2", "2:2"];
 
 /** the box of a thing as it stands, unturned (the fire and the ice are cubes and bars) */
 const boxOf = (t: Thing) => {

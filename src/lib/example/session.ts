@@ -3,7 +3,7 @@ import { introSteps } from "./intro";
 import { withBoth } from "./both";
 import { declutterSteps } from "./labels";
 import { FIRST_BLOCKS, RANGE_BLOCKS, blocksOf, randomExample } from "./ranges";
-import type { Step, Things, Way } from "./steps";
+import type { Say, Step, Things, Way } from "./steps";
 
 /** a number from which the plate of a hundred is in the meeting of the tens */
 const HUNDRED = 100;
@@ -42,9 +42,11 @@ export type Session = {
   /** the blocks ticked, of every action, kept for each action apart; an action chosen with none of its blocks ticked is drawn from all its blocks */
   readonly ticked: readonly string[];
   readonly rest: boolean;
+  /** the line the first step of this showing says instead of its own, when "Покажи по-другому" came here by a bridge (a way says why the next one is the same picture) */
+  readonly bridge?: Say | null;
 };
 
-export const newSession = (): Session => ({ text: "", cursor: 0, fault: null, example: null, wayId: null, things: "blocks", step: 0, intro: false, introSeen: false, run: 0, instant: false, op: "add", ops: ["add", "sub"], ticked: FIRST_BLOCKS, rest: false });
+export const newSession = (): Session => ({ text: "", cursor: 0, fault: null, example: null, wayId: null, things: "blocks", step: 0, intro: false, introSeen: false, run: 0, instant: false, op: "add", ops: ["add", "sub"], ticked: FIRST_BLOCKS, rest: false, bridge: null });
 
 /** the steps of the showing: the meeting of the tens when it comes, then the way's own; in each, no number lies over another (labels.ts) */
 export function stepsOf(s: Session): Step[] {
@@ -66,7 +68,7 @@ export function start(s: Session, example: Example, wayId?: string): Session {
   const way = fitting.find((w) => w.id === wayId) ?? fitting.find((w) => w.id === s.wayId) ?? fitting[0];
   if (!way) return { ...s, example: null, wayId: null };
   const intro = way.tens === true && !s.introSeen;
-  return { ...s, example, wayId: way.id, step: 0, intro, introSeen: s.introSeen || intro, run: s.run + 1, instant: false, fault: null };
+  return { ...s, example, wayId: way.id, step: 0, intro, introSeen: s.introSeen || intro, run: s.run + 1, instant: false, fault: null, bridge: null };
 }
 
 /** the whole text written anew, the cursor after it */
@@ -150,13 +152,19 @@ export const toEnd = (s: Session): Session => (s.example ? { ...s, step: lastOf(
 export const again = (s: Session): Session => (s.example ? { ...s, step: 0, intro: false, run: s.run + 1, instant: false } : s);
 export const atEnd = (s: Session): boolean => s.example !== null && s.step >= lastOf(s);
 
-/** the same example by the next way that fits it, round and round */
+/**
+ * the same example by the next way that fits it, round and round; a way with a bridge goes on to the way it names when that fits (the snow field to the floor of tiles, which lies
+ * the same: .local/sandbox/food-snow-ways.md, section 1), and the first line of that way then says why
+ */
 export function other(s: Session): Session {
   if (!s.example) return s;
   const fitting = waysFor(s.example);
   const at = fitting.findIndex((w) => w.id === s.wayId);
-  const way = fitting[(at + 1) % fitting.length];
-  return start({ ...s, wayId: way.id }, s.example, way.id);
+  const bridge = fitting[at]?.bridge?.(s.example) ?? null;
+  const to = bridge ? fitting.find((w) => w.id === bridge.way) : undefined;
+  const way = to ?? fitting[(at + 1) % fitting.length];
+  const next = start({ ...s, wayId: way.id }, s.example, way.id);
+  return to && bridge ? { ...next, bridge: bridge.say } : next;
 }
 
 /** another way from its first step; the way that is shown already goes on where it is */

@@ -559,7 +559,8 @@ describe("The game on the page of the castle", () => {
       if (s.needs === "fullscreen" || s.devices === "phone") continue;
       for (const id of s.kind === "choice" ? s.options.map((o) => `${s.id}.${o}`) : [s.id]) expect(document.querySelector(`[data-setting="${id}"]`) !== null, id).toBe(s.enabled);
     }
-    expect(document.querySelector('[data-setting="music"]'), "music").toBeNull();
+    // the music has its slider since the engine plays music (.local/sound/brief-engine.md)
+    expect(document.querySelector('[data-setting="music"]'), "music").not.toBeNull();
     await act(async () => {
       fireEvent.change(slider(), { target: { value: "1.6" } });
     });

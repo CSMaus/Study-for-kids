@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "Звуки игры (docs/story-pack-k2-cas-fix/23-WORLD-SOUND.md). Чужих файлов нет: каждый звук собирается в коде из слоёв. events: таблица «событие шины → звук», читается сверху вниз, берётся первая подходящая строка. on: имя события (src/game/bus.ts). when: какие поля события должны совпасть (нет when: подходит любое). sound: имя звука из sounds. mix: world (звук мира, молчит на паузе и при скрытой вкладке) или menu (звук меню, слышен и на паузе). Новый звук добавляется строкой в events и записью в sounds. sounds: gain (громкость звука, 0..1), spread (случайный разброс высоты, доля: 0.08 значит плюс-минус 8%), gapMs (не чаще, чем раз в столько миллисекунд), layers (слои). Слой: wave (sine, triangle, square, sawtooth или noise), pan (где слышно, от -1 слева до 1 справа), fm (второй тон качает высоту: ratio, во сколько раз он выше; depth, на какую долю качает), grains (слой как россыпь мелких зёрен: count штук за within секунд, высота каждого до spread в сторону), verb (доля слоя в короткое эхо из шума), freq и to (частота в начале и в конце, Гц; у шума не нужны), at (задержка, с), attack (нарастание, с), decay (затухание, с), gain (громкость слоя), filter (для шума и не только: type lowpass, bandpass или highpass, freq, q). master: общий множитель громкости эффектов. surfaces: какие поверхности бывают под ногой; шаг по неизвестной звучит как stone.",
+  "note": "Звуки игры (docs/story-pack-k2-cas-fix/23-WORLD-SOUND.md). Звук играет файлы своей папки (folder: src/assets/sounds/<папка>/, любое имя, несколько файлов значат варианты; список папок в soundscape.json), а пока папка пустая, собирается в коде из слоёв (layers; нет слоёв значит тишина). hold: звук-петля, который тянется, пока событие повторяется, и затихает через столько секунд после последнего. events: таблица «событие шины → звук», читается сверху вниз, берётся первая подходящая строка. on: имя события (src/game/bus.ts). when: какие поля события должны совпасть (нет when: подходит любое). sound: имя звука из sounds. mix: world (звук мира, молчит на паузе и при скрытой вкладке) или menu (звук меню, слышен и на паузе). Новый звук добавляется строкой в events и записью в sounds. sounds: gain (громкость звука, 0..1), spread (случайный разброс высоты, доля: 0.08 значит плюс-минус 8%), gapMs (не чаще, чем раз в столько миллисекунд), layers (слои). Слой: wave (sine, triangle, square, sawtooth или noise), pan (где слышно, от -1 слева до 1 справа), fm (второй тон качает высоту: ratio, во сколько раз он выше; depth, на какую долю качает), grains (слой как россыпь мелких зёрен: count штук за within секунд, высота каждого до spread в сторону), verb (доля слоя в короткое эхо из шума), freq и to (частота в начале и в конце, Гц; у шума не нужны), at (задержка, с), attack (нарастание, с), decay (затухание, с), gain (громкость слоя), filter (для шума и не только: type lowpass, bandpass или highpass, freq, q). master: общий множитель громкости эффектов. surfaces: какие поверхности бывают под ногой; шаг по неизвестной звучит как stone.",
   "master": 0.6,
   "surfaces": ["stone", "carpet", "wood", "grass", "path"],
   "events": [
@@ -13,17 +13,32 @@
     { "on": "step", "when": { "surface": "grass" }, "sound": "step.grass", "mix": "world" },
     { "on": "step", "sound": "step.stone", "mix": "world" },
     { "on": "jump", "sound": "jump", "mix": "world" },
+    { "on": "land", "when": { "surface": "stone" }, "sound": "land.hard", "mix": "world" },
+    { "on": "land", "when": { "surface": "wood" }, "sound": "land.hard", "mix": "world" },
+    { "on": "land", "when": { "surface": "path" }, "sound": "land.hard", "mix": "world" },
     { "on": "land", "sound": "land", "mix": "world" },
     { "on": "door", "when": { "sealed": true }, "sound": "door.locked", "mix": "world" },
     { "on": "door", "when": { "closed": true }, "sound": "door.close", "mix": "world" },
+    { "on": "door", "when": { "id": "entry" }, "sound": "gate", "mix": "world" },
     { "on": "door", "sound": "door.open", "mix": "world" },
     { "on": "chest", "sound": "chest.open", "mix": "world" },
     { "on": "action", "when": { "what": "sit" }, "sound": "sit", "mix": "world" },
     { "on": "action", "when": { "what": "stand" }, "sound": "stand", "mix": "world" },
-    { "on": "action", "when": { "what": "telescope" }, "sound": "click", "mix": "world" },
+    { "on": "action", "when": { "what": "telescope" }, "sound": "telescope", "mix": "world" },
     { "on": "action", "when": { "what": "picture" }, "sound": "click", "mix": "world" },
     { "on": "menu.hover", "sound": "menu.hover", "mix": "menu" },
     { "on": "menu.press", "sound": "menu.press", "mix": "menu" },
+    { "on": "pause.open", "sound": "ui.open", "mix": "menu" },
+    { "on": "pause.close", "sound": "ui.close", "mix": "menu" },
+    { "on": "setting", "when": { "value": true }, "sound": "ui.toggle", "mix": "menu" },
+    { "on": "setting", "when": { "value": false }, "sound": "ui.toggle", "mix": "menu" },
+    { "on": "training", "when": { "what": "right" }, "sound": "training.right", "mix": "menu" },
+    { "on": "training", "when": { "what": "wrong" }, "sound": "training.wrong", "mix": "menu" },
+    { "on": "training", "when": { "what": "hint" }, "sound": "training.hint", "mix": "menu" },
+    { "on": "training", "when": { "what": "streak" }, "sound": "training.streak", "mix": "menu" },
+    { "on": "training", "when": { "what": "done" }, "sound": "training.done", "mix": "menu" },
+    { "on": "training", "when": { "what": "reward" }, "sound": "training.reward", "mix": "menu" },
+    { "on": "training", "when": { "what": "build" }, "sound": "training.build", "mix": "menu" },
     { "on": "menu.book", "when": { "what": "turn" }, "sound": "book.turn", "mix": "menu" },
     { "on": "menu.book", "when": { "what": "swish" }, "sound": "book.swish", "mix": "menu" },
     { "on": "menu.book", "when": { "what": "land" }, "sound": "book.land", "mix": "menu" },
@@ -43,6 +58,29 @@
     { "on": "block", "when": { "what": "hop" }, "sound": "block.hop", "mix": "world" },
     { "on": "block", "when": { "what": "move" }, "sound": "block.move", "mix": "world" },
     { "on": "block", "when": { "what": "answer" }, "sound": "block.answer", "mix": "world" },
+    { "on": "block", "when": { "what": "fire" }, "sound": "block.fire", "mix": "world" },
+    { "on": "block", "when": { "what": "ice" }, "sound": "block.ice", "mix": "world" },
+    { "on": "block", "when": { "what": "food" }, "sound": "block.food", "mix": "world" },
+    { "on": "block", "when": { "what": "snow" }, "sound": "block.snow", "mix": "world" },
+    { "on": "block", "when": { "what": "bunny" }, "sound": "bunny.squeak", "mix": "world" },
+    { "on": "block", "when": { "what": "cat" }, "sound": "cat.meow", "mix": "world" },
+    { "on": "block", "when": { "what": "fish" }, "sound": "fish.splash", "mix": "world" },
+    { "on": "block", "when": { "what": "snowSlap" }, "sound": "snow.slap", "mix": "world" },
+    { "on": "block", "when": { "what": "snowPat" }, "sound": "snow.pat", "mix": "world" },
+    { "on": "block", "when": { "what": "snowCrunch" }, "sound": "snow.crunch", "mix": "world" },
+    { "on": "block", "when": { "what": "snowPuff" }, "sound": "snow.puff", "mix": "world" },
+    { "on": "block", "when": { "what": "snowWind" }, "sound": "snow.wind", "mix": "world" },
+    { "on": "block", "when": { "what": "snowBells" }, "sound": "snow.bells", "mix": "world" },
+    { "on": "block", "when": { "what": "snowPop" }, "sound": "snow.pop", "mix": "world" },
+    { "on": "block", "when": { "what": "snowLaugh" }, "sound": "snow.laugh", "mix": "world" },
+    { "on": "block", "when": { "what": "snowCrumble" }, "sound": "snow.crumble", "mix": "world" },
+    { "on": "block", "when": { "what": "snowHop" }, "sound": "snow.hop", "mix": "world" },
+    { "on": "creature", "when": { "what": "bunny-hop" }, "sound": "bunny.hop", "mix": "world" },
+    { "on": "creature", "when": { "what": "bunny-squeak" }, "sound": "bunny.squeak", "mix": "world" },
+    { "on": "creature", "when": { "what": "cat-meow" }, "sound": "cat.meow", "mix": "world" },
+    { "on": "creature", "when": { "what": "dragon-rumble" }, "sound": "dragon.rumble", "mix": "world" },
+    { "on": "creature", "when": { "what": "dragon-wings" }, "sound": "dragon.wings", "mix": "world" },
+    { "on": "creature", "when": { "what": "fish-splash" }, "sound": "fish.splash", "mix": "world" },
     { "on": "travel", "when": { "what": "breath" }, "sound": "travel.breath", "mix": "menu" },
     { "on": "travel", "when": { "what": "gust" }, "sound": "travel.gust", "mix": "menu" },
     { "on": "travel", "when": { "what": "crumble" }, "sound": "travel.crumble", "mix": "menu" },
@@ -51,10 +89,13 @@
     { "on": "travel", "when": { "what": "click" }, "sound": "travel.click", "mix": "menu" },
     { "on": "travel", "when": { "what": "done" }, "sound": "travel.done", "mix": "menu" },
     { "on": "travel", "when": { "what": "fade" }, "sound": "travel.fade", "mix": "menu" },
-    { "on": "travel", "when": { "what": "clear" }, "sound": "travel.clear", "mix": "menu" }
+    { "on": "travel", "when": { "what": "clear" }, "sound": "travel.clear", "mix": "menu" },
+    { "on": "travel", "when": { "what": "wind" }, "sound": "travel.wind", "mix": "menu" },
+    { "on": "travel", "when": { "what": "petals" }, "sound": "travel.petals", "mix": "menu" }
   ],
   "sounds": {
     "step.stone": {
+      "folder": "hero/step-stone",
       "gain": 0.5,
       "spread": 0.08,
       "gapMs": 90,
@@ -64,12 +105,14 @@
       ]
     },
     "step.carpet": {
+      "folder": "hero/step-carpet",
       "gain": 0.5,
       "spread": 0.08,
       "gapMs": 90,
       "layers": [{ "wave": "noise", "attack": 0.01, "decay": 0.12, "gain": 0.6, "filter": { "type": "lowpass", "freq": 320, "q": 0.7 } }]
     },
     "step.wood": {
+      "folder": "hero/step-wood",
       "gain": 0.5,
       "spread": 0.08,
       "gapMs": 90,
@@ -79,6 +122,7 @@
       ]
     },
     "step.path": {
+      "folder": "hero/step-path",
       "gain": 0.5,
       "spread": 0.08,
       "gapMs": 90,
@@ -89,6 +133,7 @@
       ]
     },
     "step.grass": {
+      "folder": "hero/step-grass",
       "gain": 0.5,
       "spread": 0.1,
       "gapMs": 90,
@@ -98,6 +143,7 @@
       ]
     },
     "jump": {
+      "folder": "hero/jump",
       "gain": 0.45,
       "spread": 0.05,
       "gapMs": 120,
@@ -107,6 +153,17 @@
       ]
     },
     "land": {
+      "folder": "hero/land-soft",
+      "gain": 0.5,
+      "spread": 0.05,
+      "gapMs": 120,
+      "layers": [
+        { "wave": "sine", "freq": 150, "to": 70, "attack": 0.005, "decay": 0.15, "gain": 0.5 },
+        { "wave": "noise", "attack": 0.005, "decay": 0.1, "gain": 0.35, "filter": { "type": "lowpass", "freq": 400, "q": 0.7 } }
+      ]
+    },
+    "land.hard": {
+      "folder": "hero/land-hard",
       "gain": 0.5,
       "spread": 0.05,
       "gapMs": 120,
@@ -116,6 +173,7 @@
       ]
     },
     "splash": {
+      "folder": "hero/splash",
       "gain": 0.5,
       "spread": 0.08,
       "gapMs": 150,
@@ -126,6 +184,7 @@
       ]
     },
     "wade": {
+      "folder": "hero/step-water",
       "gain": 0.4,
       "spread": 0.12,
       "gapMs": 120,
@@ -135,6 +194,7 @@
       ]
     },
     "door.open": {
+      "folder": "world/door-open",
       "gain": 0.5,
       "spread": 0.04,
       "gapMs": 200,
@@ -143,7 +203,18 @@
         { "wave": "noise", "at": 0.24, "attack": 0.01, "decay": 0.12, "gain": 0.3, "filter": { "type": "lowpass", "freq": 250, "q": 0.7 } }
       ]
     },
+    "gate": {
+      "folder": "world/gate",
+      "gain": 0.5,
+      "spread": 0.04,
+      "gapMs": 600,
+      "layers": [
+        { "wave": "triangle", "freq": 210, "to": 300, "attack": 0.04, "decay": 0.3, "gain": 0.2, "filter": { "type": "lowpass", "freq": 900, "q": 0.7 } },
+        { "wave": "noise", "at": 0.24, "attack": 0.01, "decay": 0.12, "gain": 0.3, "filter": { "type": "lowpass", "freq": 250, "q": 0.7 } }
+      ]
+    },
     "door.close": {
+      "folder": "world/door-close",
       "gain": 0.5,
       "spread": 0.04,
       "gapMs": 200,
@@ -154,6 +225,7 @@
       ]
     },
     "door.locked": {
+      "folder": "world/door-locked",
       "gain": 0.5,
       "spread": 0.03,
       "gapMs": 300,
@@ -165,6 +237,7 @@
       ]
     },
     "chest.open": {
+      "folder": "world/chest-open",
       "gain": 0.5,
       "spread": 0.02,
       "gapMs": 300,
@@ -176,18 +249,21 @@
       ]
     },
     "sit": {
+      "folder": "hero/sit",
       "gain": 0.5,
       "spread": 0.06,
       "gapMs": 200,
       "layers": [{ "wave": "noise", "attack": 0.05, "decay": 0.22, "gain": 0.26, "filter": { "type": "bandpass", "freq": 700, "q": 0.6 } }]
     },
     "stand": {
+      "folder": "hero/stand",
       "gain": 0.5,
       "spread": 0.06,
       "gapMs": 200,
       "layers": [{ "wave": "noise", "attack": 0.03, "decay": 0.17, "gain": 0.22, "filter": { "type": "bandpass", "freq": 1000, "q": 0.6 } }]
     },
     "click": {
+      "folder": "world/click",
       "gain": 0.4,
       "spread": 0.03,
       "gapMs": 100,
@@ -196,19 +272,35 @@
         { "wave": "noise", "attack": 0.004, "decay": 0.015, "gain": 0.06, "filter": { "type": "bandpass", "freq": 2500, "q": 1 } }
       ]
     },
+    "telescope": {
+      "folder": "world/telescope",
+      "gain": 0.4,
+      "spread": 0.03,
+      "gapMs": 400,
+      "layers": [
+        { "wave": "sine", "freq": 1300, "to": 1000, "attack": 0.004, "decay": 0.04, "gain": 0.16 },
+        { "wave": "noise", "attack": 0.004, "decay": 0.015, "gain": 0.06, "filter": { "type": "bandpass", "freq": 2500, "q": 1 } }
+      ]
+    },
     "menu.hover": {
+      "folder": "ui/hover",
       "gain": 0.4,
       "spread": 0,
       "gapMs": 60,
       "layers": [{ "wave": "sine", "freq": 880, "attack": 0.008, "decay": 0.05, "gain": 0.08 }]
     },
     "menu.press": {
+      "folder": "ui/press",
       "gain": 0.45,
       "spread": 0,
       "gapMs": 60,
       "layers": [{ "wave": "sine", "freq": 660, "to": 880, "attack": 0.006, "decay": 0.1, "gain": 0.16 }]
     },
+    "ui.open": { "folder": "ui/open", "gain": 0.45, "spread": 0.03, "gapMs": 150, "layers": [] },
+    "ui.close": { "folder": "ui/close", "gain": 0.45, "spread": 0.03, "gapMs": 150, "layers": [] },
+    "ui.toggle": { "folder": "ui/toggle", "gain": 0.45, "spread": 0.03, "gapMs": 80, "layers": [] },
     "book.turn": {
+      "folder": "book/turn",
       "gain": 0.42,
       "spread": 0.14,
       "gapMs": 90,
@@ -220,6 +312,7 @@
       ]
     },
     "book.swish": {
+      "folder": "book/swish",
       "gain": 0.44,
       "spread": 0.12,
       "gapMs": 70,
@@ -231,6 +324,7 @@
       ]
     },
     "book.land": {
+      "folder": "book/land",
       "gain": 0.42,
       "spread": 0.1,
       "gapMs": 60,
@@ -241,6 +335,7 @@
       ]
     },
     "book.open": {
+      "folder": "book/open",
       "gain": 0.46,
       "spread": 0.05,
       "gapMs": 300,
@@ -252,6 +347,7 @@
       ]
     },
     "book.close": {
+      "folder": "book/close",
       "gain": 0.45,
       "spread": 0.06,
       "gapMs": 300,
@@ -262,6 +358,7 @@
       ]
     },
     "book.slam": {
+      "folder": "book/slam",
       "gain": 0.5,
       "spread": 0.05,
       "gapMs": 300,
@@ -274,6 +371,7 @@
       ]
     },
     "book.clasp": {
+      "folder": "book/clasp",
       "gain": 0.42,
       "spread": 0.05,
       "gapMs": 150,
@@ -287,6 +385,7 @@
       ]
     },
     "book.reveal": {
+      "folder": "book/reveal",
       "gain": 0.42,
       "spread": 0.02,
       "gapMs": 600,
@@ -301,6 +400,7 @@
       ]
     },
     "book.beacon": {
+      "folder": "book/beacon",
       "gain": 0.4,
       "spread": 0.04,
       "gapMs": 120,
@@ -311,6 +411,7 @@
       ]
     },
     "book.tab": {
+      "folder": "book/tab",
       "gain": 0.42,
       "spread": 0.08,
       "gapMs": 80,
@@ -321,6 +422,7 @@
       ]
     },
     "opened": {
+      "folder": "world/room-opened",
       "gain": 0.45,
       "spread": 0,
       "gapMs": 500,
@@ -332,6 +434,7 @@
       ]
     },
     "block.pop": {
+      "folder": "sandbox/pop",
       "gain": 0.42,
       "spread": 0.12,
       "gapMs": 35,
@@ -342,6 +445,7 @@
       ]
     },
     "block.burst": {
+      "folder": "sandbox/burst",
       "gain": 0.45,
       "spread": 0.1,
       "gapMs": 40,
@@ -353,6 +457,7 @@
       ]
     },
     "block.click": {
+      "folder": "sandbox/click",
       "gain": 0.45,
       "spread": 0.02,
       "gapMs": 80,
@@ -364,6 +469,7 @@
       ]
     },
     "block.crumble": {
+      "folder": "sandbox/crumble",
       "gain": 0.45,
       "spread": 0.06,
       "gapMs": 120,
@@ -376,6 +482,7 @@
       ]
     },
     "block.steam": {
+      "folder": "sandbox/steam",
       "gain": 0.3,
       "spread": 0.06,
       "gapMs": 90,
@@ -385,6 +492,7 @@
       ]
     },
     "block.hop": {
+      "folder": "sandbox/hop",
       "gain": 0.4,
       "spread": 0.08,
       "gapMs": 60,
@@ -394,12 +502,14 @@
       ]
     },
     "block.move": {
+      "folder": "sandbox/move",
       "gain": 0.35,
       "spread": 0.08,
       "gapMs": 150,
       "layers": [{ "wave": "noise", "attack": 0.05, "decay": 0.2, "gain": 0.18, "filter": { "type": "bandpass", "freq": 800, "q": 0.8 } }]
     },
     "block.answer": {
+      "folder": "sandbox/answer",
       "gain": 0.45,
       "spread": 0,
       "gapMs": 500,
@@ -412,6 +522,7 @@
       ]
     },
     "travel.breath": {
+      "folder": "travel/breath",
       "gain": 0.4,
       "spread": 0.02,
       "gapMs": 600,
@@ -423,6 +534,7 @@
       ]
     },
     "travel.gust": {
+      "folder": "travel/gust",
       "gain": 0.4,
       "spread": 0.05,
       "gapMs": 900,
@@ -433,6 +545,7 @@
       ]
     },
     "travel.crumble": {
+      "folder": "travel/crumble",
       "gain": 0.55,
       "spread": 0.05,
       "gapMs": 300,
@@ -444,6 +557,7 @@
       ]
     },
     "travel.tear": {
+      "folder": "travel/tear",
       "gain": 0.4,
       "spread": 0.35,
       "gapMs": 28,
@@ -454,6 +568,8 @@
       ]
     },
     "travel.whirl": {
+      "folder": "travel/whirl",
+      "hold": 0.7,
       "gain": 0.42,
       "spread": 0.14,
       "gapMs": 380,
@@ -465,6 +581,7 @@
       ]
     },
     "travel.click": {
+      "folder": "travel/click",
       "gain": 0.45,
       "spread": 0.01,
       "gapMs": 16,
@@ -476,6 +593,7 @@
       ]
     },
     "travel.done": {
+      "folder": "travel/done",
       "gain": 0.5,
       "spread": 0,
       "gapMs": 900,
@@ -488,12 +606,14 @@
       ]
     },
     "travel.fade": {
+      "folder": "travel/fade",
       "gain": 0.3,
       "spread": 0.04,
       "gapMs": 300,
       "layers": [{ "wave": "noise", "attack": 0.12, "decay": 0.22, "gain": 0.22, "filter": { "type": "lowpass", "freq": 900, "q": 0.7 } }]
     },
     "travel.clear": {
+      "folder": "travel/clear",
       "gain": 0.3,
       "spread": 0,
       "gapMs": 300,
@@ -501,6 +621,159 @@
         { "wave": "sine", "freq": 783.99, "attack": 0.01, "decay": 0.4, "gain": 0.12 },
         { "wave": "sine", "freq": 1174.66, "at": 0.06, "attack": 0.01, "decay": 0.45, "gain": 0.09 }
       ]
-    }
+    },
+    "travel.wind": {
+      "folder": "travel/wind",
+      "hold": 1.2,
+      "gain": 0.32,
+      "spread": 0.05,
+      "gapMs": 1200,
+      "layers": [
+        { "wave": "noise", "attack": 0.35, "decay": 1.1, "gain": 0.3, "filter": { "type": "bandpass", "freq": 420, "to": 900, "q": 0.6 }, "pan": -0.3 },
+        { "wave": "noise", "at": 0.2, "attack": 0.4, "decay": 1.0, "gain": 0.14, "filter": { "type": "bandpass", "freq": 1500, "to": 1100, "q": 0.9 }, "pan": 0.3 }
+      ]
+    },
+    "travel.petals": {
+      "folder": "travel/petals",
+      "gain": 0.28,
+      "spread": 0.08,
+      "gapMs": 900,
+      "layers": [
+        { "wave": "noise", "attack": 0.004, "decay": 0.03, "gain": 0.16, "filter": { "type": "highpass", "freq": 3800 }, "grains": { "count": 14, "within": 1.1, "spread": 0.7 } },
+        { "wave": "noise", "attack": 0.25, "decay": 0.7, "gain": 0.07, "filter": { "type": "bandpass", "freq": 5200, "q": 1.2 } }
+      ]
+    },
+    "block.fire": { "folder": "sandbox/fire", "gain": 0.45, "spread": 0.06, "gapMs": 200, "layers": [] },
+    "block.ice": { "folder": "sandbox/ice", "gain": 0.45, "spread": 0.06, "gapMs": 200, "layers": [] },
+    "block.food": { "folder": "sandbox/food", "gain": 0.45, "spread": 0.08, "gapMs": 60, "layers": [] },
+    "block.snow": { "folder": "sandbox/snow", "gain": 0.45, "spread": 0.08, "gapMs": 60, "layers": [] },
+    "snow.slap": {
+      "folder": "sandbox/snow-slap",
+      "gain": 0.4,
+      "spread": 0.1,
+      "gapMs": 70,
+      "layers": [
+        { "wave": "noise", "attack": 0.004, "decay": 0.14, "gain": 0.34, "filter": { "type": "lowpass", "freq": 700, "q": 0.7 } },
+        { "wave": "noise", "attack": 0.004, "decay": 0.04, "gain": 0.1, "filter": { "type": "bandpass", "freq": 1600, "q": 1.1 } },
+        { "wave": "sine", "freq": 120, "to": 70, "attack": 0.004, "decay": 0.12, "gain": 0.22 }
+      ]
+    },
+    "snow.pat": {
+      "folder": "sandbox/snow-pat",
+      "gain": 0.42,
+      "spread": 0.06,
+      "gapMs": 120,
+      "layers": [
+        { "wave": "noise", "attack": 0.004, "decay": 0.06, "gain": 0.3, "filter": { "type": "bandpass", "freq": 1100, "q": 1.2 } },
+        { "wave": "noise", "attack": 0.004, "decay": 0.025, "gain": 0.12, "filter": { "type": "highpass", "freq": 3000 } },
+        { "wave": "sine", "freq": 210, "to": 130, "attack": 0.004, "decay": 0.06, "gain": 0.16 }
+      ]
+    },
+    "snow.crunch": {
+      "folder": "sandbox/snow-crunch",
+      "gain": 0.4,
+      "spread": 0.03,
+      "gapMs": 70,
+      "layers": [
+        { "wave": "noise", "attack": 0.004, "decay": 0.03, "gain": 0.2, "filter": { "type": "bandpass", "freq": 1900, "q": 2.2 }, "grains": { "count": 5, "within": 0.09, "spread": 0.18 } },
+        { "wave": "noise", "attack": 0.005, "decay": 0.12, "gain": 0.16, "filter": { "type": "bandpass", "freq": 900, "q": 1.4 } },
+        { "wave": "sine", "freq": 392, "to": 330, "attack": 0.004, "decay": 0.08, "gain": 0.05 }
+      ]
+    },
+    "snow.puff": {
+      "folder": "sandbox/snow-puff",
+      "gain": 0.42,
+      "spread": 0.05,
+      "gapMs": 90,
+      "layers": [
+        { "wave": "noise", "attack": 0.02, "decay": 0.32, "gain": 0.3, "filter": { "type": "lowpass", "freq": 900, "to": 380, "q": 0.6 } },
+        { "wave": "sine", "freq": 160, "to": 75, "attack": 0.008, "decay": 0.22, "gain": 0.26 },
+        { "wave": "noise", "at": 0.05, "attack": 0.004, "decay": 0.02, "gain": 0.06, "filter": { "type": "highpass", "freq": 4200 }, "grains": { "count": 6, "within": 0.3, "spread": 0.4 } }
+      ]
+    },
+    "snow.wind": {
+      "folder": "sandbox/snow-wind",
+      "gain": 0.26,
+      "spread": 0.05,
+      "gapMs": 2500,
+      "layers": [
+        { "wave": "noise", "attack": 0.6, "decay": 1.6, "gain": 0.26, "filter": { "type": "bandpass", "freq": 420, "to": 900, "q": 1.6 }, "pan": -0.4 },
+        { "wave": "noise", "at": 0.4, "attack": 0.5, "decay": 1.4, "gain": 0.14, "filter": { "type": "bandpass", "freq": 1100, "to": 620, "q": 2 }, "pan": 0.4 }
+      ]
+    },
+    "snow.bells": {
+      "folder": "sandbox/snow-bells",
+      "gain": 0.4,
+      "spread": 0,
+      "gapMs": 1500,
+      "layers": [
+        { "wave": "sine", "freq": 1318.5, "attack": 0.004, "decay": 0.9, "gain": 0.1, "fm": { "ratio": 3.5, "depth": 0.08 }, "verb": 0.5, "pan": -0.3 },
+        { "wave": "sine", "freq": 1568, "at": 0.08, "attack": 0.004, "decay": 0.9, "gain": 0.09, "fm": { "ratio": 3.5, "depth": 0.08 }, "verb": 0.5, "pan": 0.3 },
+        { "wave": "sine", "freq": 2093, "at": 0.16, "attack": 0.004, "decay": 1.1, "gain": 0.08, "fm": { "ratio": 3.5, "depth": 0.08 }, "verb": 0.5 },
+        { "wave": "triangle", "freq": 523.25, "attack": 0.01, "decay": 0.8, "gain": 0.1 },
+        { "wave": "triangle", "freq": 659.25, "at": 0.02, "attack": 0.01, "decay": 0.8, "gain": 0.08 },
+        { "wave": "triangle", "freq": 783.99, "at": 0.04, "attack": 0.01, "decay": 0.9, "gain": 0.08 },
+        { "wave": "sine", "freq": 2637, "at": 0.2, "attack": 0.004, "decay": 0.04, "gain": 0.03, "grains": { "count": 8, "within": 0.6, "spread": 0.25 }, "verb": 0.6 }
+      ]
+    },
+    "snow.pop": {
+      "folder": "sandbox/snow-pop",
+      "gain": 0.45,
+      "spread": 0.05,
+      "gapMs": 150,
+      "layers": [
+        { "wave": "sine", "freq": 520, "to": 1250, "attack": 0.004, "decay": 0.07, "gain": 0.34 },
+        { "wave": "noise", "attack": 0.004, "decay": 0.02, "gain": 0.1, "filter": { "type": "bandpass", "freq": 2400, "q": 1.5 } },
+        { "wave": "sine", "freq": 1250, "to": 1500, "at": 0.03, "attack": 0.004, "decay": 0.06, "gain": 0.06 }
+      ]
+    },
+    "snow.laugh": {
+      "folder": "sandbox/snow-laugh",
+      "gain": 0.38,
+      "spread": 0.03,
+      "gapMs": 2000,
+      "layers": [
+        { "wave": "triangle", "freq": 392, "to": 440, "attack": 0.01, "decay": 0.12, "gain": 0.14, "fm": { "ratio": 2, "depth": 0.06 } },
+        { "wave": "triangle", "freq": 440, "to": 494, "at": 0.14, "attack": 0.01, "decay": 0.12, "gain": 0.13, "fm": { "ratio": 2, "depth": 0.06 } },
+        { "wave": "triangle", "freq": 494, "to": 523.25, "at": 0.28, "attack": 0.01, "decay": 0.14, "gain": 0.12, "fm": { "ratio": 2, "depth": 0.06 } },
+        { "wave": "sine", "freq": 523.25, "at": 0.42, "attack": 0.02, "decay": 0.6, "gain": 0.08, "verb": 0.4 },
+        { "wave": "sine", "freq": 659.25, "at": 0.42, "attack": 0.02, "decay": 0.6, "gain": 0.07, "verb": 0.4 },
+        { "wave": "sine", "freq": 783.99, "at": 0.42, "attack": 0.02, "decay": 0.7, "gain": 0.06, "verb": 0.4 }
+      ]
+    },
+    "snow.crumble": {
+      "folder": "sandbox/snow-crumble",
+      "gain": 0.4,
+      "spread": 0.05,
+      "gapMs": 300,
+      "layers": [
+        { "wave": "noise", "attack": 0.01, "decay": 0.4, "gain": 0.22, "filter": { "type": "lowpass", "freq": 1200, "to": 500, "q": 0.7 } },
+        { "wave": "noise", "attack": 0.004, "decay": 0.03, "gain": 0.08, "filter": { "type": "bandpass", "freq": 2400, "q": 1.6 }, "grains": { "count": 7, "within": 0.35, "spread": 0.3 } },
+        { "wave": "triangle", "freq": 660, "to": 330, "at": 0.05, "attack": 0.01, "decay": 0.3, "gain": 0.06 }
+      ]
+    },
+    "snow.hop": {
+      "folder": "sandbox/snow-hop",
+      "gain": 0.38,
+      "spread": 0.04,
+      "gapMs": 60,
+      "layers": [
+        { "wave": "sine", "freq": 300, "to": 560, "attack": 0.004, "decay": 0.1, "gain": 0.22 },
+        { "wave": "noise", "attack": 0.004, "decay": 0.05, "gain": 0.08, "filter": { "type": "bandpass", "freq": 1300, "q": 1.2 } }
+      ]
+    },
+    "training.right": { "folder": "training/right", "gain": 0.5, "spread": 0, "gapMs": 200, "layers": [] },
+    "training.wrong": { "folder": "training/wrong", "gain": 0.45, "spread": 0, "gapMs": 200, "layers": [] },
+    "training.hint": { "folder": "training/hint", "gain": 0.45, "spread": 0, "gapMs": 300, "layers": [] },
+    "training.streak": { "folder": "training/streak", "gain": 0.5, "spread": 0, "gapMs": 500, "layers": [] },
+    "training.done": { "folder": "training/done", "gain": 0.5, "spread": 0, "gapMs": 1000, "layers": [] },
+    "training.reward": { "folder": "training/reward", "gain": 0.5, "spread": 0, "gapMs": 1000, "layers": [] },
+    "training.build": { "folder": "training/build", "gain": 0.5, "spread": 0, "gapMs": 800, "layers": [] },
+    "bunny.hop": { "folder": "creatures/bunny-hop", "gain": 0.45, "spread": 0.1, "gapMs": 120, "layers": [] },
+    "bunny.squeak": { "folder": "creatures/bunny-squeak", "gain": 0.45, "spread": 0.08, "gapMs": 400, "layers": [] },
+    "cat.meow": { "folder": "creatures/cat-meow", "gain": 0.45, "spread": 0.06, "gapMs": 800, "layers": [] },
+    "dragon.rumble": { "folder": "creatures/dragon-rumble", "gain": 0.5, "spread": 0.04, "gapMs": 2000, "layers": [] },
+    "dragon.wings": { "folder": "creatures/dragon-wings", "gain": 0.5, "spread": 0.06, "gapMs": 600, "layers": [] },
+    "fish.splash": { "folder": "creatures/fish-splash", "gain": 0.45, "spread": 0.1, "gapMs": 600, "layers": [] }
   }
 }

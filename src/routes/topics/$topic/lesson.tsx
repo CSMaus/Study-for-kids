@@ -10,6 +10,7 @@ import type { LessonSpec, View } from "@/lessons/engine";
 import { HOUSES, topicOf } from "@/lessons/topics";
 import type { Topic } from "@/lessons/topics";
 import { useReducedMotion } from "@/lib/motion";
+import { usePageSound } from "@/lib/sandboxSound";
 import { frameAnchors, pictureOf } from "@/lib/picture";
 import { seedSearch } from "@/lib/search";
 import type { AnchorSpot, Picture as WorldPicture } from "@/world/vocabulary";
@@ -33,6 +34,8 @@ function Lesson() {
 function TopicLesson({ topic, found, seed }: { topic: string; found: Topic; seed: number | undefined }) {
   const { t } = useTranslation();
   const reduced = useReducedMotion();
+  // the bed, the music and the answers of a training (src/lib/sandboxSound.ts)
+  usePageSound("house");
   const world = (view: View) => (
     <LessonWorld
       spec={found.lesson}

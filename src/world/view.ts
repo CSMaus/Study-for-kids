@@ -10,6 +10,7 @@ import { FAR, FOV, NARROW_PAGE, NEAR, NO_BANDS, anchorSpots, cameraFor, makeProj
 import { TAP_PIXELS, actionOf, applyCommand, commandOf, gestureAt, groundAt, keysReach, type Gesture, type Point, type Pose } from "./cameraMove";
 import { catAt, catPlan, previewCats, type CatPlan, type CatPose } from "./cat";
 import { createCreatures, type CatRig, type RewardRig } from "./creatures";
+import { hearCreature } from "./creatureEar";
 import { MOON_FROM, doorLampAt, lightAt, moveNight, nightGiven } from "./daylight";
 import { createFrameMeter, frameMeter, setFrameMeter, workNow } from "./frames";
 import { qualityGiven, shareOf, type Quality } from "./quality";
@@ -367,6 +368,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   let travel: TravelEngine | null = null;
   let travelLink: TravelLink | null = null;
   let travelWarm = false;
+  /** the checks asked for the passage without its petals (scripts/browser/travel-look.mjs) */
+  let travelCalm = false;
   /** when this world was made, and how many frames it has drawn since: a passage handed over from another world (travel/handoff.ts) goes to the world made after it */
   const born = workNow();
   let drawnFrames = 0;
@@ -693,7 +696,10 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       } else {
         const pose = i < WALKERS && plans[i] ? catAt(plans[i], time, still) : null;
         rig.group.visible = pose !== null;
-        if (pose) creatures.poseCat(rig, pose, time, still);
+        if (pose) {
+          creatures.poseCat(rig, pose, time, still);
+          hearCreature("cat", i, pose.x, pose.z, pose.mode);
+        }
       }
     });
   };
@@ -705,6 +711,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       if (pose) {
         animalMeshes[i].position.set(pose.x, GROUND_LIFT + pose.y, pose.z);
         animalMeshes[i].rotation.set(pose.pitch, pose.heading, 0, "YXZ");
+        hearCreature("bunny", i, pose.x, pose.z, pose.mode);
         return;
       }
       animalMeshes[i].position.set(a.x, GROUND_LIFT + lift(a), a.z);
@@ -1231,6 +1238,10 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     (canvas as HTMLCanvasElement & { __scene?: unknown }).__scene = () => stage?.scene ?? scene;
     // the passage of cubes: its phase, its blocks and the time of its readings (scripts/browser/travel-look.mjs)
     (canvas as HTMLCanvasElement & { __travel?: unknown }).__travel = () => travel?.stats() ?? null;
+    // the passage without its petals and motes, so the joint of two frames is measured alone
+    (canvas as HTMLCanvasElement & { __travelCalm?: unknown }).__travelCalm = (on: boolean) => {
+      travelCalm = on;
+    };
     (canvas as HTMLCanvasElement & { __camera?: unknown }).__camera = () => ({ position: vec3(camera.position), target: vec3(controls.target), named, home, flying, goal: goal ? { position: vec3(goal.position), target: vec3(goal.target) } : null, aspect: camera.aspect, fov: camera.fov, view: camera.view ? [camera.view.fullWidth, camera.view.fullHeight, camera.view.width, camera.view.height] : null, free: [freeRight, freeBottom], size: [sizeW, sizeH], ratio: renderer.getPixelRatio() });
   }
 
@@ -1275,7 +1286,10 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       // through a lens (lens.ts) the world's own scene is drawn to the pass, which lays it on the screen; a stage, a low quality and a page that asked for no lens draw straight to the screen
       const through = stage === null && lens !== null && lensAllowed(quality) ? (lensPass ??= createLensPass(renderer)) : null;
       const lensed = through !== null && through.begin();
+      // in a passage the fog closes in to the haze its blocks stand in (the far land goes into it whole), and opens again after
+      const unveil = passage?.veil(shown.scene) ?? null;
       renderer.render(shown.scene, shown.camera);
+      unveil?.();
       meter.drawn(renderer.info.render.calls, renderer.info.render.triangles);
       if (lensed && through !== null && lens !== null) through.end(camera, lens);
     }
@@ -1286,7 +1300,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       if (!world && !capture) renderer.clear();
       // a world with no walk (the view from above, looked at from afar; the page of a house) reads its blocks further than the walk's own reach
       if (capture) passage.capture(shown.scene, shown.camera, flat, travelLink !== null ? 0 : Math.min(shown.camera.far, READ_FAR));
-      passage.draw(world, night);
+      passage.calm(travelCalm);
+      passage.draw(world, night, shown.scene);
     } else if (travel !== null && !travelWarm && compiling.size === 0) {
       travelWarm = true;
       travel.warm(shown.scene, shown.camera, flat);
@@ -1302,7 +1317,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     if (travel === null || !travel.active() || travel.wantsCapture()) return;
     // nothing of the world is drawn under it: the screen and its depths are cleared first
     renderer.clear();
-    travel.draw(false, night);
+    travel.draw(false, night, stage?.scene ?? scene);
   };
 
   /**

@@ -25,7 +25,7 @@ describe("The table of the sounds", () => {
     expect(new Set(doors).size).toBe(3);
     expect(of({ type: "chest", room: "throne" })).toBe("chest.open");
     expect(of({ type: "action", what: "sit" })).not.toBe(of({ type: "action", what: "stand" }));
-    expect(of({ type: "action", what: "telescope" })).toBe("click");
+    expect(of({ type: "action", what: "telescope" })).toBe("telescope");
     expect(of({ type: "action", what: "picture" })).toBe("click");
     expect(of({ type: "menu.hover", id: "x" })).not.toBe(of({ type: "menu.press", id: "x" }));
     expect(of({ type: "opened", what: "x" })).toBe("opened");
@@ -39,14 +39,20 @@ describe("The table of the sounds", () => {
     expect(soundEvents()).toEqual(expect.arrayContaining(["step", "jump", "land", "door", "chest", "action", "menu.hover", "menu.press", "opened"]));
   });
 
-  it("keeps the sounds of the menu and of travel under a pause and silences those of the world", () => {
-    // travel plays between screens (menu, atlas, top view), where the world is paused, so it rides the menu mix
-    for (const row of SOUND_ROWS) expect(row.mix, row.on).toBe(row.on.startsWith("menu.") || row.on === "travel" ? "menu" : "world");
+  it("keeps the sounds of the menu, of travel, of the pause, the settings and a training under a pause and silences those of the world", () => {
+    // travel plays between screens (menu, atlas, top view), where the world is paused, so it rides the menu mix; so do the pause opening and shutting, a switch of the settings and a training
+    const menu = (on: string) => on.startsWith("menu.") || on.startsWith("pause.") || ["travel", "setting", "training"].includes(on);
+    for (const row of SOUND_ROWS) expect(row.mix, row.on).toBe(menu(row.on) ? "menu" : "world");
+  });
+
+  it("gives every sound a folder of files, and a sound made in code to every sound the game had before the files (the new ones wait for their files)", () => {
+    for (const [name, spec] of Object.entries(SOUNDS)) expect(spec.folder, name).toMatch(/^[a-z]+\/[a-z-]+$/);
+    for (const name of ["jump", "land", "chest.open", "menu.press", "opened", "travel.whirl", "block.pop", "step.grass"]) expect(SOUNDS[name].layers.length, name).toBeGreaterThan(0);
+    for (const row of SOUND_ROWS) expect(SOUNDS[row.sound], row.on).toBeDefined();
   });
 
   it("makes every sound soft and short: a rise that does not click, a quiet layer, an end soon", () => {
     for (const [name, spec] of Object.entries(SOUNDS)) {
-      expect(spec.layers.length, name).toBeGreaterThan(0);
       expect(spec.gain, name).toBeLessThanOrEqual(0.6);
       expect(soundLength(spec), name).toBeLessThan(2.5);
       for (const layer of spec.layers) {
@@ -78,9 +84,9 @@ describe("The table of the sounds", () => {
     expect(effectsGain(7)).toBe(effectsGain(1));
   });
 
-  it("is switched on in the settings with the time of day, and the music is not (there is none)", () => {
+  it("is switched on in the settings with the time of day and the music", () => {
     const on = Object.fromEntries(SETTINGS.map((s) => [s.id, s.enabled]));
-    expect([on.time, on.cycle, on.effects, on.music]).toEqual([true, true, true, false]);
+    expect([on.time, on.cycle, on.effects, on.music]).toEqual([true, true, true, true]);
     expect(SETTINGS.find((s) => s.id === "cycle")?.help).toBe(true);
   });
 });

@@ -1,18 +1,27 @@
+import { FOLDER_KIND, LOUDNESS, MUSIC, BED, SILENCE_DB, UNLOAD_AFTER, musicGain, type LoudKind } from "@/game/soundscape";
 import { SOUNDS, effectsGain, type SoundLayer, type SoundMix, type SoundTune } from "@/game/sounds";
+import { SOUND_FILES } from "@/lib/soundFiles";
 
 /**
- * the sounds of the game made by the browser (docs/story-pack-k2-cas-fix/23-WORLD-SOUND.md): every sound is put together here from the layers its entry of data names (src/game/sounds.json),
- * a tone or a noise with a soft beginning and a fading end, so nothing clicks. a sound may also name recorded files (`files`, under public/sounds/): they are loaded after the first press,
- * and once one is loaded it is played instead of the layers; a missing file only leaves the layers. which event asks for which sound is the table's (src/game/sounds.ts); this file only
- * plays a sound by its name. a browser lets a page sound only after a press, so nothing is made until `allow` is called (the press "play"). the sounds of the world are silent while the
- * world stands (`setWorld(false)`: a pause) and all of it is silent in a hidden tab; the loudness is the setting's, and at zero nothing is played at all.
+ * the sounds of the game made by the browser (docs/story-pack-k2-cas-fix/23-WORLD-SOUND.md, .local/sound/sound-pack.md). a sound of the table (src/game/sounds.json) plays a recorded file
+ * of its folder (src/assets/sounds/<folder>/, found by src/lib/soundFiles.ts) once one is loaded, else its layers: a tone or a noise with a soft beginning and a fading end, so nothing
+ * clicks; with neither it is silent. a file is brought to the loudness of its kind when it is loaded (the mean power of its body, without the silence), and the silence it begins with is
+ * skipped. besides the sounds of events the engine plays:
+ *  - loops by a key (the bed of a place, a source of the world, a purring cat): a file goes round with a cross-fade at its end into itself or into another file of its folder, so no seam is
+ *    heard, at a level and a side that are changed smoothly; at a level of nothing it fades and stops;
+ *  - single sounds of a folder (the accents of a place), at a level and a side;
+ *  - music: streamed (an element of the page through the graph, never decoded whole), one track of a folder after another with a cross-fade, under the setting of the music; a short tune of
+ *    a reward over it, the music sinking under it and coming back.
+ * the files of the folders that are asked for (`want`) are loaded one at a time, and those not asked for in a minute are let go of. a browser lets a page sound only after a press, so
+ * nothing is made until `allow` is called. the sounds of the world are silent while the world stands (`setWorld(false)`: a pause) and all of it is silent in a hidden tab; the loudness
+ * of the effects is one setting, of the music another, and at zero nothing of it is played.
  *
  * every asking is counted, heard or not, so a check sees that a sound was called without hearing it: `called` by the name of the sound, `played` when it was really given to the browser,
- * `silent` by the reason when it was not.
+ * `silent` by the reason when it was not; the loops, the music and the files loaded are counted too.
  */
 
 /** why a sound that was asked for was not played */
-export type Silence = "locked" | "volume" | "hidden" | "paused" | "gap" | "none";
+export type Silence = "locked" | "volume" | "hidden" | "paused" | "gap" | "none" | "empty";
 
 export type SoundCounts = {
   called: Record<string, number>;
@@ -22,6 +31,17 @@ export type SoundCounts = {
   context: string;
   volume: number;
   world: boolean;
+  /** the sounds played from a recorded file, by their name or folder */
+  files: Record<string, number>;
+  /** the loops that sound now, by their key: the folder, the level asked for and the file */
+  loops: Record<string, { folder: string; level: number; file: string | null }>;
+  /** the music: the folder, the file and its level (the setting and the sinking under a reward), and the tunes of rewards played */
+  music: { folder: string | null; file: string | null; level: number; stings: number };
+  /** the folders whose files are loaded, and the files loaded */
+  folders: string[];
+  loaded: number;
+  /** the longest the engine held the page at once, in milliseconds: a tick of its loops and music, a sound played, a file measured */
+  work: { tick: number; play: number; measure: number };
 };
 
 export type SoundEngine = {
@@ -29,8 +49,28 @@ export type SoundEngine = {
   allow(): void;
   /** plays a sound by its name; `gain` makes this one playing louder or softer, `tune` sets its pitch and where it is heard. the answer is whether it was given to the browser */
   play(name: string, mix: SoundMix, gain?: number, tune?: SoundTune): boolean;
+  /** a loop by its key, from the files of a folder, at a level (0 fades it out and stops it) and a side; nothing until a file of the folder is loaded */
+  loop(key: string, folder: string, level: number, pan?: number, mix?: SoundMix): void;
+  /** the keys of the loops that sound */
+  loops(): string[];
+  /** one sound of a folder (an accent): at a level and a side; false when no file of it is loaded */
+  shot(folder: string, level: number, pan: number, mix?: SoundMix): boolean;
+  /** the music of a folder, or none: the track that plays goes over into it */
+  music(folder: string | null): void;
+  /** a short tune of a reward over the music: the music sinks under it and comes back */
+  sting(folder: string): boolean;
+  /** the folders the sounds of the place need now: their files are loaded, one at a time (those not asked for in a while are let go of) */
+  want(folders: readonly string[]): void;
+  /** whether a folder has files at all (a place with none takes the next in its chain) */
+  filled(folder: string): boolean;
+  /** for a check (development): files given to a folder besides those found on the disk, by their addresses */
+  addFiles(folder: string, urls: readonly string[]): void;
+  /** the loops and the music go on: a cross-fade begins, a track ends, a folder is let go of. called a few times a second */
+  tick(): void;
   /** the setting of the loudness of the effects, 0 to 1; it acts at once */
   setVolume(value: number): void;
+  /** the setting of the loudness of the music, 0 to 1 */
+  setMusicVolume(value: number): void;
   /** whether the world is heard (not under a pause) */
   setWorld(on: boolean): void;
   /** the tab is hidden: everything is silent until it is shown again */
@@ -39,6 +79,31 @@ export type SoundEngine = {
   /** how many sounds were given to the browser since the engine was made */
   total(): number;
   dispose(): void;
+};
+
+/** what the engine plays music with: an element of the page that streams a file (the browser's own, or a stand-in in a test) */
+export type MusicElement = {
+  src: string;
+  preload: string;
+  loop: boolean;
+  currentTime: number;
+  readonly duration: number;
+  readonly ended: boolean;
+  play(): Promise<void> | void;
+  pause(): void;
+};
+
+export type SoundEngineOptions = {
+  volume: number;
+  /** the setting of the music; left out, the music is not played */
+  music?: number;
+  random?: () => number;
+  /** the files of the folders; the game's own when left out */
+  files?: Readonly<Record<string, readonly string[]>>;
+  /** the seconds of a clock that runs (the letting go of what is not wanted counts by it) */
+  clock?: () => number;
+  /** makes the element a track streams from */
+  element?: (url: string) => MusicElement;
 };
 
 /** the shortest rise of a layer, so that no layer begins with a click, and the level a layer fades to */
@@ -51,13 +116,76 @@ const NOISE_SECONDS = 1;
 /** the short room of echo (a layer's `verb`): the noise fading over this long, made once when a sound first asks for it */
 const ROOM_SECONDS = 0.9;
 const ROOM_FADE = 3;
+/** a loop's next file is laid this long before its cross-fade begins, so a tick that comes late does not miss it */
+const LOOKAHEAD = 0.8;
+/** a loop at a level of nothing is let go of this long after it was asked to fade */
+const LOOP_GONE = 4;
+/** how far the file is brought to its loudness: never louder than so, never softer than so */
+const NORM_MOST = 8;
+const NORM_LEAST = 0.05;
+/** the loudest a sample may come to after it is brought to its loudness */
+const PEAK = 0.95;
+/** at most so many samples are read to find the loudness of a file (a long file is read by steps), and the silence it begins with is looked for so far in */
+const MEASURE_SAMPLES = 400000;
+const SILENCE_SEEK_SECONDS = 3;
+/** the silence a file begins with is skipped up to this much before its first sound */
+const SILENCE_KEEP = 0.005;
+/** the music's own loudness is measured while it plays: so many readings make it known, each softened into the last by this share */
+const MUSIC_READINGS = 24;
+const MUSIC_SOFTEN = 0.15;
+const MUSIC_NORM = [0.25, 4] as const;
 
-type Graph = { ctx: AudioContext; master: GainNode; world: GainNode; menu: GainNode; noise: AudioBuffer; rooms?: Map<AudioNode, ConvolverNode> };
+type Graph = { ctx: AudioContext; master: GainNode; world: GainNode; menu: GainNode; musicBus: GainNode; duck: GainNode; noise: AudioBuffer; rooms?: Map<AudioNode, ConvolverNode> };
 
-/** where the recorded files of the sounds are served from: public/sounds/ of the site */
-export function soundFileUrl(file: string): string {
-  const base = (import.meta.env?.BASE_URL as string | undefined) ?? "/";
-  return `${base.endsWith("/") ? base : `${base}/`}sounds/${file}`;
+/** a file that is loaded: its samples, what it is multiplied by to come to the loudness of its kind, and where its sound begins */
+type Loaded = { buffer: AudioBuffer; norm: number; offset: number };
+
+type Part = { src: AudioBufferSourceNode; gain: GainNode; url: string; end: number; norm: number; cross: number; handed: boolean };
+type Voice = { key: string; folder: string; level: number; out: GainNode; panner: StereoPannerNode | null; cur: Part | null; quietAt: number | null; last: string | null };
+
+type Track = { el: MusicElement; node: AudioNode | null; fade: GainNode; norm: GainNode; meter: AnalyserNode | null; folder: string; url: string; going: boolean };
+
+const dbToGain = (db: number): number => Math.pow(10, db / 20);
+const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+
+/** the loudness a folder's files are brought to */
+export function targetOf(folder: string): number {
+  const kind: LoudKind = FOLDER_KIND[folder] ?? "thing";
+  return dbToGain(LOUDNESS[kind] ?? LOUDNESS.thing);
+}
+
+/** what `measure` reads of a decoded file */
+export type Samples = { length: number; sampleRate: number; numberOfChannels: number; getChannelData(c: number): Float32Array };
+
+/**
+ * how a file is played: the share it is multiplied by to come to `target` (the mean power of the samples above the silence, read by steps on a long file; never louder than its peak
+ * allows), and the second its first sound begins at (the silence before it is skipped)
+ */
+export function measure(buffer: Samples, target: number): { norm: number; offset: number } {
+  const quiet = dbToGain(SILENCE_DB);
+  const data = buffer.getChannelData(0);
+  const length = Math.min(buffer.length, data.length);
+  let first = 0;
+  const seek = Math.min(length, Math.floor(buffer.sampleRate * SILENCE_SEEK_SECONDS));
+  while (first < seek && Math.abs(data[first]) < quiet) first++;
+  if (first >= seek) first = 0;
+  const step = Math.max(1, Math.floor(length / MEASURE_SAMPLES));
+  let sum = 0;
+  let count = 0;
+  let peak = 0;
+  for (let c = 0; c < Math.max(1, Math.min(2, buffer.numberOfChannels)); c++) {
+    const samples = c === 0 ? data : buffer.getChannelData(c);
+    for (let i = first; i < length; i += step) {
+      const a = Math.abs(samples[i]);
+      if (a > peak) peak = a;
+      if (a < quiet) continue;
+      sum += a * a;
+      count++;
+    }
+  }
+  const rms = count > 0 ? Math.sqrt(sum / count) : 0;
+  const norm = rms > 0 ? Math.min(clamp(target / rms, NORM_LEAST, NORM_MOST), peak > 0 ? PEAK / peak : NORM_MOST) : 1;
+  return { norm, offset: Math.max(0, first / buffer.sampleRate - SILENCE_KEEP) };
 }
 
 function contextClass(): typeof AudioContext | null {
@@ -66,9 +194,23 @@ function contextClass(): typeof AudioContext | null {
   return w.AudioContext ?? w.webkitAudioContext ?? null;
 }
 
-export function createSoundEngine(first: { volume: number; random?: () => number }): SoundEngine {
+const defaultClock = (): number => (typeof performance !== "undefined" ? performance.now() / 1000 : 0);
+/** the milliseconds of the page, for the measure of the engine's own work */
+const stamp = (): number => (typeof performance !== "undefined" ? performance.now() : 0);
+const defaultElement = (url: string): MusicElement => {
+  const el = new Audio();
+  el.preload = "auto";
+  el.src = url;
+  return el;
+};
+
+export function createSoundEngine(first: SoundEngineOptions): SoundEngine {
   const random = first.random ?? Math.random;
+  const files = first.files ?? SOUND_FILES;
+  const clock = first.clock ?? defaultClock;
+  const element = first.element ?? defaultElement;
   let volume = first.volume;
+  let musicVolume = first.music ?? 0;
   let worldOn = true;
   let hidden = false;
   let graph: Graph | null = null;
@@ -76,14 +218,43 @@ export function createSoundEngine(first: { volume: number; random?: () => number
   const called: Record<string, number> = {};
   const played: Record<string, number> = {};
   const silent: Record<string, number> = {};
+  const fromFile: Record<string, number> = {};
   const last = new Map<string, number>();
-  /** the recorded files that are loaded, by their path, and the file each sound played last */
-  const buffers = new Map<string, AudioBuffer>();
-  const lastFile = new Map<string, string>();
+  /** the files that are loaded, by their address; those that failed; those waiting to be loaded, in turn; the folder of each address; the file each name played last */
+  const loaded = new Map<string, Loaded>();
+  const failed = new Set<string>();
+  const queue: string[] = [];
+  const folderOfUrl = new Map<string, string>();
   let loading = false;
+  const lastFile = new Map<string, string>();
+  /** when each folder was last asked for; the folders of the sounds of events, kept for as long as the engine lives */
+  const wanted = new Map<string, number>();
+  const kept = new Set<string>();
+  const voices = new Map<string, Voice>();
+  /** the loops held by their events (the whirl): until when */
+  const holds = new Map<string, number>();
+  let musicFolder: string | null = null;
+  let track: Track | null = null;
+  const leaving: Track[] = [];
+  const stopAt = new Map<Track, number>();
+  let preloaded: { url: string; el: MusicElement } | null = null;
+  const musicNorms = new Map<string, { value: number; readings: number }>();
+  let stingUntil = 0;
+  let stings = 0;
+  const work = { tick: 0, play: 0, measure: 0 };
+  const timed = <T>(what: keyof typeof work, f: () => T): T => {
+    const from = stamp();
+    try {
+      return f();
+    } finally {
+      work[what] = Math.max(work[what], stamp() - from);
+    }
+  };
   const add = (into: Record<string, number>, name: string) => {
     into[name] = (into[name] ?? 0) + 1;
   };
+  const extra: Record<string, string[]> = {};
+  const filesOf = (folder: string | undefined): readonly string[] => (folder ? (extra[folder] ? [...(files[folder] ?? []), ...extra[folder]] : (files[folder] ?? [])) : []);
 
   const make = (): Graph | null => {
     const Ctx = contextClass();
@@ -98,42 +269,97 @@ export function createSoundEngine(first: { volume: number; random?: () => number
       world.connect(master);
       const menu = ctx.createGain();
       menu.connect(master);
+      const musicBus = ctx.createGain();
+      musicBus.gain.value = musicGain(musicVolume) * MUSIC.gain;
+      musicBus.connect(ctx.destination);
+      const duck = ctx.createGain();
+      duck.gain.value = 1;
+      duck.connect(musicBus);
       const noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * NOISE_SECONDS), ctx.sampleRate);
       const samples = noise.getChannelData(0);
       for (let i = 0; i < samples.length; i++) samples[i] = random() * 2 - 1;
-      return { ctx, master, world, menu, noise };
+      return { ctx, master, world, menu, musicBus, duck, noise };
     } catch {
       return null;
     }
   };
 
-  /** loads every recorded file the table names, once, after the first press (a browser decodes sound only with its sound made); one that fails is left out quietly */
-  const loadFiles = (g: Graph) => {
-    if (loading || typeof fetch !== "function" || typeof g.ctx.decodeAudioData !== "function") return;
+  /* ---------- the files: loaded one at a time, brought to their loudness, let go of when no longer asked for ---------- */
+
+  /** the next file in turn is fetched and decoded (the browser decodes off the page's own work) and measured; one that fails is left out quietly */
+  const pump = () => {
+    const g = graph;
+    if (loading || !g || queue.length === 0 || typeof fetch !== "function" || typeof g.ctx.decodeAudioData !== "function") return;
+    const url = queue.shift() as string;
+    const folder = folderOfUrl.get(url) ?? "";
     loading = true;
-    const files = new Set<string>();
-    for (const spec of Object.values(SOUNDS)) for (const f of spec.files ?? []) files.add(f);
-    for (const file of files) {
-      fetch(soundFileUrl(file))
-        .then((r) => (r.ok ? r.arrayBuffer() : null))
-        .then((data) => (data ? g.ctx.decodeAudioData(data) : null))
-        .then((buffer) => {
-          if (buffer) buffers.set(file, buffer);
-        })
-        .catch(() => {});
+    fetch(url)
+      .then((r) => (r.ok ? r.arrayBuffer() : null))
+      .then((data) => (data ? g.ctx.decodeAudioData(data) : null))
+      .then((buffer) => {
+        if (!buffer) {
+          failed.add(url);
+          return;
+        }
+        // a folder let go of while its file was on its way is not kept
+        if (!kept.has(folder) && !wanted.has(folder)) return;
+        const m = typeof buffer.getChannelData === "function" && buffer.length > 0 ? timed("measure", () => measure(buffer, targetOf(folder))) : { norm: 1, offset: 0 };
+        loaded.set(url, { buffer, norm: m.norm, offset: m.offset });
+      })
+      .catch(() => {
+        failed.add(url);
+      })
+      .finally(() => {
+        loading = false;
+        pump();
+      });
+  };
+  const ask = (folder: string) => {
+    for (const url of filesOf(folder)) {
+      folderOfUrl.set(url, folder);
+      if (!loaded.has(url) && !failed.has(url) && !queue.includes(url)) queue.push(url);
+    }
+  };
+  /** the folders of every sound of the table and of the tunes of rewards: short, and asked for by events at any moment, so they are kept */
+  const keepEvents = () => {
+    for (const spec of Object.values(SOUNDS)) if (spec.folder) kept.add(spec.folder);
+    for (const folder of Object.keys(FOLDER_KIND)) if (folder.startsWith("music/sting-")) kept.add(folder);
+    for (const folder of kept) ask(folder);
+    pump();
+  };
+  /** the folders not asked for in a while are let go of (none that is kept, none a loop still sounds with) */
+  const forget = () => {
+    const now = clock();
+    const sounding = new Set([...voices.values()].map((v) => v.folder));
+    for (const [folder, at] of wanted) {
+      if (now - at < UNLOAD_AFTER || kept.has(folder) || sounding.has(folder)) continue;
+      wanted.delete(folder);
+      for (const url of filesOf(folder)) loaded.delete(url);
+      for (let i = queue.length - 1; i >= 0; i--) if (folderOfUrl.get(queue[i]) === folder) queue.splice(i, 1);
     }
   };
 
-  /** one recorded file played: at the pitch of this playing, as loud as asked, where it is heard */
-  const playFile = (g: Graph, buffer: AudioBuffer, out: AudioNode, t0: number, rate: number, level: number, pan: number) => {
+  /** a loaded file of a folder: one at random, not the one played last by `name` when there are more */
+  const pick = (name: string, folder: string | undefined, avoid?: string | null): { url: string; file: Loaded } | null => {
+    const ready = filesOf(folder).filter((u) => loaded.has(u));
+    if (!ready.length) return null;
+    const not = avoid !== undefined ? avoid : lastFile.get(name);
+    const others = ready.length > 1 ? ready.filter((u) => u !== not) : ready;
+    const url = others[Math.min(others.length - 1, Math.floor(random() * others.length))];
+    lastFile.set(name, url);
+    return { url, file: loaded.get(url) as Loaded };
+  };
+
+  /** one recorded file played: from its first sound, at the pitch of this playing, as loud as asked and brought to its loudness, where it is heard */
+  const playFile = (g: Graph, file: Loaded, out: AudioNode, t0: number, rate: number, level: number, pan: number) => {
     const source = g.ctx.createBufferSource();
-    source.buffer = buffer;
+    source.buffer = file.buffer;
     source.playbackRate.value = rate;
     const loud = g.ctx.createGain();
-    loud.gain.value = level;
+    loud.gain.value = level * file.norm;
     source.connect(loud);
     const extra: AudioNode[] = [];
-    const side = Math.max(-1, Math.min(1, pan));
+    const side = clamp(pan, -1, 1);
     if (side !== 0 && typeof g.ctx.createStereoPanner === "function") {
       const panner = g.ctx.createStereoPanner();
       panner.pan.value = side;
@@ -141,7 +367,7 @@ export function createSoundEngine(first: { volume: number; random?: () => number
       panner.connect(out);
       extra.push(panner);
     } else loud.connect(out);
-    source.start(t0);
+    source.start(t0, file.offset);
     source.onended = () => {
       source.disconnect();
       loud.disconnect();
@@ -149,20 +375,12 @@ export function createSoundEngine(first: { volume: number; random?: () => number
     };
   };
 
-  /** the loaded file a sound plays now: one at random, not the one it played last when it has more */
-  const fileOf = (name: string, files: readonly string[] | undefined): AudioBuffer | null => {
-    const ready = (files ?? []).filter((f) => buffers.has(f));
-    if (!ready.length) return null;
-    const others = ready.length > 1 ? ready.filter((f) => f !== lastFile.get(name)) : ready;
-    const file = others[Math.min(others.length - 1, Math.floor(random() * others.length))];
-    lastFile.set(name, file);
-    return buffers.get(file) ?? null;
-  };
-
   const wake = () => {
     if (!graph || hidden || graph.ctx.state !== "suspended") return;
     graph.ctx.resume().catch(() => {});
   };
+
+  /* ---------- the layers made by the browser ---------- */
 
   /** the short room of echo for an output, made the first time a layer sends into it: the noise of the graph fading out, as the answer of a small hall */
   const roomOf = (g: Graph, out: AudioNode): ConvolverNode => {
@@ -200,7 +418,7 @@ export function createSoundEngine(first: { volume: number; random?: () => number
     envelope.gain.setValueAtTime(FLOOR, at);
     envelope.gain.linearRampToValueAtTime(Math.max(FLOOR, l.gain * level), at + attack);
     envelope.gain.exponentialRampToValueAtTime(FLOOR, end);
-    const side = Math.max(-1, Math.min(1, (l.pan ?? 0) + pan));
+    const side = clamp((l.pan ?? 0) + pan, -1, 1);
     const extra: AudioNode[] = [];
     if (side !== 0 && typeof g.ctx.createStereoPanner === "function") {
       const panner = g.ctx.createStereoPanner();
@@ -268,10 +486,207 @@ export function createSoundEngine(first: { volume: number; random?: () => number
     };
   };
 
-  return {
+  /* ---------- the loops ---------- */
+
+  const mixOut = (g: Graph, mix: SoundMix): GainNode => (mix === "world" ? g.world : g.menu);
+
+  /** a file of a loop laid at `at`: it rises over `rise` seconds (none: at once) to its loudness */
+  const lay = (g: Graph, v: Voice, at: number, rise: number): Part | null => {
+    const chosen = pick(`loop:${v.key}`, v.folder, v.last);
+    if (!chosen) return null;
+    const { url, file } = chosen;
+    const src = g.ctx.createBufferSource();
+    src.buffer = file.buffer;
+    const gain = g.ctx.createGain();
+    if (rise > 0) {
+      gain.gain.setValueAtTime(FLOOR, at);
+      gain.gain.linearRampToValueAtTime(file.norm, at + rise);
+    } else gain.gain.value = file.norm;
+    src.connect(gain);
+    gain.connect(v.out);
+    src.start(at);
+    src.onended = () => {
+      src.disconnect();
+      gain.disconnect();
+    };
+    v.last = url;
+    add(fromFile, v.folder);
+    const duration = file.buffer.duration > 0 ? file.buffer.duration : 1;
+    return { src, gain, url, end: at + duration, norm: file.norm, cross: Math.min(BED.crossfade, duration / 3), handed: false };
+  };
+  const drop = (v: Voice) => {
+    try {
+      v.cur?.src.stop();
+    } catch {
+      /* it had not begun */
+    }
+    v.out.disconnect();
+    v.panner?.disconnect();
+    voices.delete(v.key);
+  };
+  /** a loop goes on: its first file is laid when one is loaded, the next is laid before the end of the one that sounds and the two cross over; a loop at nothing is let go of */
+  const serve = (g: Graph, v: Voice) => {
+    const now = g.ctx.currentTime;
+    if (v.level <= 0) {
+      v.quietAt ??= clock();
+      if (clock() - v.quietAt >= LOOP_GONE) drop(v);
+      return;
+    }
+    v.quietAt = null;
+    if (!v.cur) {
+      v.cur = lay(g, v, now + LEAD, 0);
+      return;
+    }
+    const cur = v.cur;
+    if (!cur.handed && now >= cur.end - cur.cross - LOOKAHEAD) {
+      const at = Math.max(now + LEAD, cur.end - cur.cross);
+      const next = lay(g, v, at, cur.cross);
+      if (!next) return;
+      cur.gain.gain.setValueAtTime(cur.norm, at);
+      cur.gain.gain.linearRampToValueAtTime(FLOOR, at + cur.cross);
+      cur.src.stop(at + cur.cross + 0.05);
+      cur.handed = true;
+      v.cur = next;
+    }
+  };
+
+  /* ---------- the music ---------- */
+
+  const musicLevel = () => musicGain(musicVolume) * MUSIC.gain;
+  /** a track of a folder is begun: streamed through the graph, rising over `rise` seconds, measured while it plays; the next track of the folder is begun to be brought */
+  const begin = (g: Graph, folder: string, avoid: string | null, rise: number): Track | null => {
+    const list = filesOf(folder);
+    if (!list.length) return null;
+    const others = list.length > 1 ? list.filter((u) => u !== avoid) : list;
+    const url = others[Math.min(others.length - 1, Math.floor(random() * others.length))];
+    const el = preloaded && preloaded.url === url ? preloaded.el : element(url);
+    if (preloaded && preloaded.url === url) preloaded = null;
+    el.loop = list.length === 1;
+    const now = g.ctx.currentTime;
+    const fade = g.ctx.createGain();
+    fade.gain.setValueAtTime(FLOOR, now);
+    fade.gain.linearRampToValueAtTime(1, now + Math.max(0.05, rise));
+    const norm = g.ctx.createGain();
+    norm.gain.value = musicNorms.get(url)?.value ?? 1;
+    fade.connect(norm);
+    norm.connect(g.duck);
+    let node: AudioNode | null = null;
+    let meter: AnalyserNode | null = null;
+    try {
+      if (typeof g.ctx.createMediaElementSource === "function" && typeof HTMLMediaElement !== "undefined" && el instanceof HTMLMediaElement) {
+        node = g.ctx.createMediaElementSource(el);
+        node.connect(fade);
+        if (typeof g.ctx.createAnalyser === "function") {
+          meter = g.ctx.createAnalyser();
+          meter.fftSize = 2048;
+          node.connect(meter);
+        }
+      }
+    } catch {
+      node = null;
+    }
+    if (!hidden) void Promise.resolve(el.play()).catch(() => {});
+    if (list.length > 1) {
+      const nextUrl = list.find((u) => u !== url);
+      if (nextUrl && preloaded?.url !== nextUrl) preloaded = { url: nextUrl, el: element(nextUrl) };
+    }
+    add(fromFile, folder);
+    return { el, node, fade, norm, meter, folder, url, going: false };
+  };
+  /** a track goes: it fades over `over` seconds and is stopped */
+  const letGo = (g: Graph, t: Track, over: number) => {
+    const now = g.ctx.currentTime;
+    t.going = true;
+    t.fade.gain.cancelScheduledValues(now);
+    t.fade.gain.setValueAtTime(1, now);
+    t.fade.gain.linearRampToValueAtTime(FLOOR, now + over);
+    leaving.push(t);
+    stopAt.set(t, clock() + over + 0.1);
+  };
+  const stopTrack = (t: Track) => {
+    t.el.pause();
+    t.node?.disconnect();
+    t.meter?.disconnect();
+    t.fade.disconnect();
+    t.norm.disconnect();
+  };
+  /** the loudness of the music is read while it plays and the track is brought to the music's loudness, slowly, until it is known */
+  const hearMusic = (g: Graph, t: Track) => {
+    if (!t.meter) return;
+    const known = musicNorms.get(t.url) ?? { value: 1, readings: 0 };
+    if (known.readings >= MUSIC_READINGS) return;
+    const samples = new Float32Array(t.meter.fftSize);
+    t.meter.getFloatTimeDomainData(samples);
+    let sum = 0;
+    for (const s of samples) sum += s * s;
+    const rms = Math.sqrt(sum / samples.length);
+    if (rms < dbToGain(SILENCE_DB)) return;
+    const want = clamp(targetOf(t.folder) / rms, MUSIC_NORM[0], MUSIC_NORM[1]);
+    const value = known.readings === 0 ? want : known.value + (want - known.value) * MUSIC_SOFTEN;
+    musicNorms.set(t.url, { value, readings: known.readings + 1 });
+    t.norm.gain.setTargetAtTime(value, g.ctx.currentTime, 0.5);
+  };
+  const serveMusic = (g: Graph) => {
+    const now = clock();
+    for (let i = leaving.length - 1; i >= 0; i--) {
+      const t = leaving[i];
+      if ((stopAt.get(t) ?? 0) <= now) {
+        stopTrack(t);
+        stopAt.delete(t);
+        leaving.splice(i, 1);
+      }
+    }
+    const playable = musicFolder && musicLevel() > 0 && filesOf(musicFolder).length > 0 ? musicFolder : null;
+    if (!playable) {
+      if (track) {
+        letGo(g, track, MUSIC.crossfade);
+        track = null;
+      }
+      return;
+    }
+    if (!track || track.folder !== playable) {
+      const was = track;
+      if (was) letGo(g, was, MUSIC.crossfade);
+      track = begin(g, playable, null, was ? MUSIC.crossfade : 1);
+      return;
+    }
+    hearMusic(g, track);
+    // a folder of more tracks: the next one comes in before this one ends (one track goes round by itself)
+    const t = track;
+    const duration = Number.isFinite(t.el.duration) ? t.el.duration : 0;
+    if (!t.el.loop && (t.el.ended || (duration > 0 && t.el.currentTime >= duration - MUSIC.crossfade))) {
+      letGo(g, t, t.el.ended ? 0.05 : MUSIC.crossfade);
+      track = begin(g, playable, t.url, t.el.ended ? 0.4 : MUSIC.crossfade);
+    }
+  };
+
+  const countsNow = (): SoundCounts => {
+    const loops: SoundCounts["loops"] = {};
+    for (const v of voices.values()) loops[v.key] = { folder: v.folder, level: v.level, file: v.cur?.url ?? null };
+    const folders = new Set<string>();
+    for (const url of loaded.keys()) folders.add(folderOfUrl.get(url) ?? "?");
+    const duckNow = clock() < stingUntil ? MUSIC.duck : 1;
+    return {
+      called: { ...called },
+      played: { ...played },
+      silent: { ...silent },
+      context: graph ? graph.ctx.state : "none",
+      volume,
+      world: worldOn,
+      files: { ...fromFile },
+      loops,
+      music: { folder: track?.folder ?? null, file: track?.url ?? null, level: track ? musicLevel() * duckNow : 0, stings },
+      folders: [...folders].sort(),
+      loaded: loaded.size,
+      work: { ...work },
+    };
+  };
+
+  const engine: SoundEngine = {
     allow() {
+      const fresh = !graph;
       graph ??= make();
-      if (graph) loadFiles(graph);
+      if (graph && fresh) keepEvents();
       wake();
     },
     play(name, mix, gain = 1, tune = {}) {
@@ -283,7 +698,16 @@ export function createSoundEngine(first: { volume: number; random?: () => number
         add(silent, why ?? "none");
         return false;
       }
-      const now = graph.ctx.currentTime;
+      const g = graph;
+      const now = g.ctx.currentTime;
+      // a sound held by its events (the whirl) is a loop while they come: it is not cut by its own gap
+      if (spec.hold && spec.folder && filesOf(spec.folder).some((u) => loaded.has(u))) {
+        holds.set(name, clock() + spec.hold);
+        engine.loop(`hold:${name}`, spec.folder, spec.gain * gain * (spec.fileGain ?? 1), tune.pan ?? 0, mix);
+        add(played, name);
+        given++;
+        return true;
+      }
       const before = last.get(name);
       if (before !== undefined && (now - before) * 1000 < spec.gapMs) {
         add(silent, "gap");
@@ -292,11 +716,17 @@ export function createSoundEngine(first: { volume: number; random?: () => number
       last.set(name, now);
       wake();
       const rate = (1 + (random() * 2 - 1) * spec.spread) * (tune.rate ?? 1);
-      const out = mix === "world" ? graph.world : graph.menu;
+      const out = mixOut(g, mix);
       try {
-        const recorded = fileOf(name, spec.files);
-        if (recorded) playFile(graph, recorded, out, now + LEAD, rate, spec.gain * gain * (spec.fileGain ?? 1), tune.pan ?? 0);
-        else for (const l of spec.layers) layer(graph, l, out, now + LEAD, rate, spec.gain * gain, tune.pan ?? 0);
+        const recorded = pick(name, spec.folder);
+        if (recorded) {
+          playFile(g, recorded.file, out, now + LEAD, rate, spec.gain * gain * (spec.fileGain ?? 1), tune.pan ?? 0);
+          add(fromFile, name);
+        } else if (spec.layers.length > 0) for (const l of spec.layers) layer(g, l, out, now + LEAD, rate, spec.gain * gain, tune.pan ?? 0);
+        else {
+          add(silent, "empty");
+          return false;
+        }
       } catch {
         add(silent, "none");
         return false;
@@ -305,9 +735,104 @@ export function createSoundEngine(first: { volume: number; random?: () => number
       given++;
       return true;
     },
+    loop(key, folder, level, pan = 0, mix = "world") {
+      const g = graph;
+      if (!g) return;
+      let v = voices.get(key);
+      if (!v) {
+        if (level <= 0 || !filesOf(folder).some((u) => loaded.has(u))) return;
+        const out = g.ctx.createGain();
+        out.gain.value = 0;
+        let panner: StereoPannerNode | null = null;
+        if (typeof g.ctx.createStereoPanner === "function") {
+          panner = g.ctx.createStereoPanner();
+          out.connect(panner);
+          panner.connect(mixOut(g, mix));
+        } else out.connect(mixOut(g, mix));
+        v = { key, folder, level: 0, out, panner, cur: null, quietAt: null, last: null };
+        voices.set(key, v);
+      }
+      const now = g.ctx.currentTime;
+      const target = Math.max(0, level);
+      if (Math.abs(target - v.level) > 0.001) v.out.gain.setTargetAtTime(target, now, BED.fade / 3);
+      v.level = target;
+      if (v.panner) v.panner.pan.setTargetAtTime(clamp(pan, -1, 1), now, 0.12);
+      serve(g, v);
+    },
+    loops: () => [...voices.keys()],
+    shot(folder, level, pan, mix = "world") {
+      const g = graph;
+      const name = `shot:${folder}`;
+      add(called, name);
+      if (!g || effectsGain(volume) <= 0 || hidden || (mix === "world" && !worldOn)) return false;
+      const chosen = pick(name, folder);
+      if (!chosen) return false;
+      playFile(g, chosen.file, mixOut(g, mix), g.ctx.currentTime + LEAD, 1 + (random() * 2 - 1) * 0.04, level, pan);
+      add(played, name);
+      add(fromFile, folder);
+      given++;
+      return true;
+    },
+    music(folder) {
+      musicFolder = folder;
+      if (graph) serveMusic(graph);
+    },
+    sting(folder) {
+      const g = graph;
+      if (!g || hidden || musicLevel() <= 0 || clock() < stingUntil) return false;
+      const chosen = pick(`sting:${folder}`, folder);
+      if (!chosen) return false;
+      const now = g.ctx.currentTime;
+      const length = chosen.file.buffer.duration > 0 ? chosen.file.buffer.duration - chosen.file.offset : 1;
+      playFile(g, chosen.file, g.musicBus, now + LEAD, 1, 1, 0);
+      g.duck.gain.setTargetAtTime(MUSIC.duck, now, 0.12);
+      g.duck.gain.setTargetAtTime(1, now + length, MUSIC.duckBack / 3);
+      stingUntil = clock() + length;
+      stings++;
+      add(fromFile, folder);
+      return true;
+    },
+    want(folders) {
+      const now = clock();
+      for (const f of folders) {
+        wanted.set(f, now);
+        ask(f);
+      }
+      pump();
+    },
+    filled: (folder) => filesOf(folder).length > 0,
+    addFiles(folder, urls) {
+      (extra[folder] ??= []).push(...urls);
+      if (kept.has(folder) || wanted.has(folder)) {
+        ask(folder);
+        pump();
+      }
+    },
+    tick() {
+      const g = graph;
+      if (!g) return;
+      const now = clock();
+      for (const [name, until] of holds) {
+        if (now < until) continue;
+        holds.delete(name);
+        const v = voices.get(`hold:${name}`);
+        if (v) engine.loop(v.key, v.folder, 0);
+      }
+      for (const v of [...voices.values()]) serve(g, v);
+      serveMusic(g);
+      forget();
+      pump();
+    },
     setVolume(value) {
       volume = value;
       if (graph) graph.master.gain.setTargetAtTime(effectsGain(volume), graph.ctx.currentTime, FOLLOW);
+    },
+    setMusicVolume(value) {
+      musicVolume = value;
+      if (graph) {
+        graph.musicBus.gain.setTargetAtTime(musicLevel(), graph.ctx.currentTime, FOLLOW * 3);
+        serveMusic(graph);
+      }
     },
     setWorld(on) {
       if (on === worldOn) return;
@@ -317,16 +842,36 @@ export function createSoundEngine(first: { volume: number; random?: () => number
     setHidden(next) {
       if (next === hidden) return;
       hidden = next;
+      // the streamed music is an element of the page: it is held still with the rest
+      for (const t of [track, ...leaving]) {
+        if (!t) continue;
+        if (hidden) t.el.pause();
+        else if (!t.going) void Promise.resolve(t.el.play()).catch(() => {});
+      }
       if (!graph) return;
       if (hidden) graph.ctx.suspend().catch(() => {});
       else wake();
     },
-    counts: () => ({ called: { ...called }, played: { ...played }, silent: { ...silent }, context: graph ? graph.ctx.state : "none", volume, world: worldOn }),
+    counts: countsNow,
     total: () => given,
     dispose() {
       const g = graph;
       graph = null;
+      for (const t of [track, ...leaving]) if (t) stopTrack(t);
+      track = null;
+      leaving.length = 0;
+      preloaded?.el.pause();
+      preloaded = null;
+      voices.clear();
+      queue.length = 0;
+      loaded.clear();
       if (g) g.ctx.close().catch(() => {});
     },
   };
+  // the work of a sound played and of a tick is measured (counts().work)
+  const playNow = engine.play;
+  const tickNow = engine.tick;
+  engine.play = (name, mix, gain, tune) => timed("play", () => playNow(name, mix, gain, tune));
+  engine.tick = () => timed("tick", tickNow);
+  return engine;
 }

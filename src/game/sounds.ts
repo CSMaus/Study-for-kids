@@ -2,7 +2,7 @@ import data from "./sounds.json";
 
 /**
  * the sounds of the game (docs/story-pack-k2-cas-fix/23-WORLD-SOUND.md) as rules: which sound an event of the bus (bus.ts) asks for, by the table of data (sounds.json), and what a sound
- * is made of. a sound is a few layers, each a tone or a noise with a soft beginning and a fading end: no file is played. nothing here makes a sound or reads the page: the side of the
+ * is made of: the recorded files of its folder, and until there are any a few layers, each a tone or a noise with a soft beginning and a fading end. nothing here makes a sound or reads the page: the side of the
  * page (src/lib/castleSound.ts) plays what this names, and another engine reads the same table. a new sound is a line of the table and an entry of the sounds.
  */
 
@@ -52,13 +52,16 @@ export type SoundSpec = {
   spread: number;
   /** the least time between two playings, in milliseconds */
   gapMs: number;
+  /** the layers made by the browser while the folder has no file; none: silence until a file is there */
   layers: readonly SoundLayer[];
   /**
-   * recorded files of the sound (paths under public/sounds/, e.g. "sfx/step-grass-1.mp3"): when any of them is loaded, one of them is played (never the same one twice in a row when there
-   * are more), at the sound's pitch spread; until they are loaded, or when they are missing, the layers are played instead
+   * the folder of the recorded files of the sound (src/assets/sounds/<folder>/, the list of folders in soundscape.json): when any of its files is loaded, one of them is played (never the
+   * same one twice in a row when there are more), brought to the loudness of its kind and at the sound's pitch spread; until then, or with the folder empty, the layers are played
    */
-  files?: readonly string[];
-  /** how loud the files are played against the layers' `gain`, 1 as they are */
+  folder?: string;
+  /** a file played as a loop that lasts while the event keeps coming (the whirl of the passage), and fades this many seconds after the last one */
+  hold?: number;
+  /** how loud the files are played against the sound's `gain`, 1 as they are */
   fileGain?: number;
 };
 

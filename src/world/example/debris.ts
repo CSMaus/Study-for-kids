@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { makeRng } from "../rng";
 import type { Vec3 } from "../vocabulary";
-import { STEAM } from "./palette";
+import { GLINT, SNOW, SNOW_SHADE, SPARKLE, STEAM } from "./palette";
 import { GROUND } from "./scene";
 
 /**
@@ -38,7 +38,22 @@ const STEAM_OUT = 0.9;
 const STEAM_SWELL = 1.8;
 const STEAM_DRAG = 1.6;
 
-type Piece = { at: THREE.Vector3; v: THREE.Vector3; born: number; life: number; size: number; spin: THREE.Vector3; steam?: true };
+/**
+ * a puff of snow dust (a cell that slaps down, a snowball that rolls and sits, a small one that crumbles: the snow field): soft white and pale blue bits that fly out low, fall
+ * gently and do not bounce; and the sparkles of the end, tiny warm bits that rise and fade
+ */
+const SNOW_PIECES = 7;
+const SNOW_SIZES = [0.09, 0.19] as const;
+const SNOW_OUT = 1.7;
+const SNOW_UP = [1.2, 2.8] as const;
+const SNOW_GRAVITY = 8;
+const SNOW_LIFE = [0.5, 0.9] as const;
+const SPARKLE_PIECES = 6;
+const SPARKLE_SIZE = 0.08;
+const SPARKLE_UP = [1.8, 3.4] as const;
+const SPARKLE_GRAVITY = 1.5;
+
+type Piece = { at: THREE.Vector3; v: THREE.Vector3; born: number; life: number; size: number; spin: THREE.Vector3; steam?: true; gravity?: number };
 
 export type Debris = {
   object: THREE.InstancedMesh;
@@ -46,6 +61,10 @@ export type Debris = {
   burst(at: Vec3, colour: number, small?: boolean): void;
   /** a puff of steam at a point (ice and fire that meet and are gone) */
   steam(at: Vec3): void;
+  /** a puff of snow dust at a point; `much` makes it bigger (a snowball that crumbles) */
+  snow(at: Vec3, much?: number): void;
+  /** the sparkles of the end at a point */
+  sparkle(at: Vec3): void;
   /** moves the pieces to the time; true while any is flying */
   advance(time: number, still: boolean): boolean;
   /** how many pieces fly now (for a check) */
@@ -105,6 +124,43 @@ export function createDebris(): Debris {
 
   return {
     object: mesh,
+    snow(at, much = 1) {
+      const count = Math.round(SNOW_PIECES * much);
+      for (let k = 0; k < count; k++) {
+        const angle = rng() * Math.PI * 2;
+        const out = SNOW_OUT * (0.35 + rng() * 0.8) * Math.sqrt(much);
+        keep(
+          {
+            at: new THREE.Vector3(at[0] + (rng() - 0.5) * 0.5, at[1] + (rng() - 0.5) * 0.2, at[2] + (rng() - 0.5) * 0.5),
+            v: new THREE.Vector3(Math.cos(angle) * out, SNOW_UP[0] + rng() * (SNOW_UP[1] - SNOW_UP[0]), Math.sin(angle) * out),
+            born: now,
+            life: SNOW_LIFE[0] + rng() * (SNOW_LIFE[1] - SNOW_LIFE[0]),
+            size: SNOW_SIZES[0] + rng() * (SNOW_SIZES[1] - SNOW_SIZES[0]),
+            spin: new THREE.Vector3((rng() - 0.5) * SPIN * 0.5, (rng() - 0.5) * SPIN * 0.5, (rng() - 0.5) * SPIN * 0.5),
+            gravity: SNOW_GRAVITY,
+          },
+          new THREE.Color(rng() < 0.3 ? SNOW_SHADE : SNOW).offsetHSL(0, 0, (rng() - 0.5) * 0.04),
+        );
+      }
+    },
+    sparkle(at) {
+      for (let k = 0; k < SPARKLE_PIECES; k++) {
+        const angle = rng() * Math.PI * 2;
+        const out = 0.9 * rng();
+        keep(
+          {
+            at: new THREE.Vector3(at[0] + (rng() - 0.5) * 0.6, at[1] + (rng() - 0.5) * 0.4, at[2] + (rng() - 0.5) * 0.6),
+            v: new THREE.Vector3(Math.cos(angle) * out, SPARKLE_UP[0] + rng() * (SPARKLE_UP[1] - SPARKLE_UP[0]), Math.sin(angle) * out),
+            born: now,
+            life: LIFE_LEAST + rng() * (LIFE_MOST - LIFE_LEAST),
+            size: SPARKLE_SIZE * (0.7 + rng() * 0.6),
+            spin: new THREE.Vector3(SPIN * rng(), SPIN * rng(), 0),
+            gravity: SPARKLE_GRAVITY,
+          },
+          new THREE.Color(rng() < 0.5 ? SPARKLE : GLINT),
+        );
+      }
+    },
     steam(at) {
       for (let k = 0; k < STEAM_PIECES; k++) {
         const angle = rng() * Math.PI * 2;
@@ -157,10 +213,14 @@ export function createDebris(): Debris {
           p.at.addScaledVector(p.v, dt);
           continue;
         }
-        p.v.y -= GRAVITY * dt;
+        p.v.y -= (p.gravity ?? GRAVITY) * dt;
         p.at.addScaledVector(p.v, dt);
         const floor = GROUND + p.size / 2;
-        if (p.at.y < floor) {
+        if (p.at.y < floor && p.gravity !== undefined) {
+          // snow and sparkles settle where they fall: no bounce
+          p.at.y = floor;
+          p.v.set(0, 0, 0);
+        } else if (p.at.y < floor) {
           p.at.y = floor;
           p.v.y = Math.abs(p.v.y) * BOUNCE;
           p.v.x *= BOUNCE * 2;

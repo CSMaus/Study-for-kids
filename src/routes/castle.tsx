@@ -15,7 +15,7 @@ import { CastleOverview } from "@/components/CastleOverview";
 import { CastleSigns, SignTask } from "@/components/CastleSigns";
 import { castleSpot, pageOf, signsOf, spotAt, type WorldSign } from "@/lib/castleSigns";
 import { VILLAGE_SEATS, villageGates } from "@/lib/villageMap";
-import { backOf, leaveGame } from "@/lib/walkReturn";
+import { backOf, leaveGame, takeArriving } from "@/lib/walkReturn";
 import { actionOfKey } from "@/game/actions";
 import { useCastleAmbience } from "@/lib/castleAmbience";
 import { useCastleGame } from "@/lib/useCastleGame";
@@ -50,6 +50,7 @@ import { lineText } from "@/explain/texts";
 import { useReducedMotion } from "@/lib/motion";
 import { leaveByCubes } from "@/lib/travelPages";
 import { batonWaiting } from "@/world/travel/handoff";
+import type { TravelTint } from "@/world/travel/link";
 import { whenIdle } from "@/lib/idle";
 import { walkVillage } from "@/lib/sandboxYard";
 
@@ -100,7 +101,7 @@ function viewAxis(code: string): { axis: InputAxis; sign: number } | null {
 }
 
 /** where a walk begins: the place and the door, and the very point when a walk is continued */
-type WalkStart = { place: PlaceId; by: string; at?: { x: number; z: number; floor: number; yaw: number; pitch: number; free?: boolean } };
+type WalkStart = { place: PlaceId; by: string; at?: { x: number; z: number; floor: number; yaw: number; pitch: number; free?: boolean }; tint?: TravelTint };
 
 /** the item the picture was last turned to, and whether it came into the picture (done) or went out of it (taken back) */
 type Turn = { item: Item; adds: boolean };
@@ -346,11 +347,11 @@ export function Castle() {
     [press],
   );
   // the hero is taken to a point of the world outside (a place pressed on the map of the world): the walk begins again there
-  // (with `free`, where the hero cannot stand it is set down at the nearest point it can)
+  // (with `free`, where the hero cannot stand it is set down at the nearest point it can; `tint`, the light of a place that has its own, the sandbox's rose)
   const walkTo = useCallback(
-    (x: number, z: number, yaw = 0, free = false) => {
+    (x: number, z: number, yaw = 0, free = false, tint?: TravelTint) => {
       arrived.current = false;
-      setStart({ place: "world", by: "village", at: { x, z, floor: 0, yaw, pitch: 0, free } });
+      setStart({ place: "world", by: "village", at: { x, z, floor: 0, yaw, pitch: 0, free }, ...(tint ? { tint } : {}) });
       setArrival((n) => n + 1);
       press({ type: "travel", cubes: true });
     },
@@ -362,8 +363,8 @@ export function Castle() {
     const hero = mapOpen ? castle.hero() : null;
     return hero && hero.place === "world" ? { x: hero.x, z: hero.z } : null;
   }, [mapOpen, castle]);
-  // a place pressed on the atlas: the road to the castle (src/lib/worldPlaces.ts), the square or the camp (src/lib/atlasPlaces.ts), where the hero is set down (or at the nearest point it
-  // can stand on); the sandbox opens its page as its sign does (CastleSigns), and the page's way back returns to where the hero stood
+  // a place pressed on the atlas: the road to the castle (src/lib/worldPlaces.ts), the square, the sandbox or the camp (src/lib/atlasPlaces.ts), where the hero is set down (or at the
+  // nearest point it can stand on). the sandbox is a place of the world (the owner, 24.12.2026): the hero is brought to its sign in its rose light, and its page opens there, at the sign
   const goPlace = useCallback(
     (id: string) => {
       const castleRoad = id === "castle" ? worldPlaces().find((place) => place.id === "castle") : undefined;
@@ -372,23 +373,9 @@ export function Castle() {
         return;
       }
       const to = atlasPlaces().find((place) => place.place === id);
-      if (to?.land) {
-        walkTo(to.land.x, to.land.z, to.land.yaw, true);
-        return;
-      }
-      const sign = to?.kind === "sandbox" ? signsOf(progress).find((s) => s.kind === "sandbox") : undefined;
-      const page = sign ? pageOf(sign) : null;
-      if (page) {
-        // the atlas is shut first, so the walk is seen and falls apart into cubes; the sandbox's own picture is put together (world/travel/handoff.ts)
-        press({ type: "resume" });
-        leaveByCubes({ to: "new", tint: "rose", way: "page:atlas:sandbox", still, say: (e) => bus.emit(e), by: "walk" }, () => {
-          press({ type: "pause" });
-          leaveGame("walk");
-          void navigate(page);
-        });
-      }
+      if (to) walkTo(to.land.x, to.land.z, to.land.yaw, true, to.kind === "sandbox" ? "rose" : undefined);
     },
-    [progress, walkTo, navigate, press, still, bus],
+    [walkTo],
   );
   // development only: the scripts that check the signs put the hero at a point of the world; a built page has no such hook
   useEffect(() => {
@@ -443,15 +430,19 @@ export function Castle() {
 
   // a page the game opened (a training, the sandbox) leads back with `?back=`: the walk again where the hero stood, or the view from above. the address is then made plain, so a reload
   // opens on the main menu as always
+  // the browser's "back" on the sandbox leaves no `?back=` in the address: the way back it took is asked once instead (src/lib/walkReturn.ts, `takeArriving`)
   const backTo = backOf(raw);
   const atStart = game.id === "start";
   const hasSave = castle.hasSave;
   useEffect(() => {
-    if (!backTo || !atStart) return;
+    if (!atStart) return;
+    const popped = backTo ? null : takeArriving();
+    const to = backTo ?? popped;
+    if (!to) return;
     // a page that went back by a passage of cubes (its picture is in blocks, handed to the walk) brings the walk with no loading screen
-    if (backTo === "walk" && hasSave) press({ type: "play", cubes: batonWaiting("walk") });
-    else if (backTo === "above") press({ type: "overview", owner: false });
-    void navigate({ search: (() => ({})) as never, replace: true });
+    if (to === "walk" && hasSave) press({ type: "play", cubes: batonWaiting("walk") });
+    else if (to === "above") press({ type: "overview", owner: false });
+    if (backTo) void navigate({ search: (() => ({})) as never, replace: true });
   }, [backTo, atStart, hasSave, press, navigate]);
 
   if (fillsWindow(game)) {

@@ -1,4 +1,5 @@
 import { workNow } from "../frames";
+import type { SceneLight } from "./gather";
 import type { TravelEvent, TravelTint } from "./link";
 import type { PaceName } from "./plan";
 
@@ -9,7 +10,10 @@ import type { PaceName } from "./plan";
  * a page asks the world shown for the reading the same way (`askDeparture`): the world that draws takes the asking in its next frame.
  */
 
-/** the blocks of a place, read: the numbers of their instances (engine.ts), the camera they were seen with, the middle of the place, its sky, and the small frame with the mask of its sky */
+/**
+ * the blocks of a place, read from its scene (gather.ts): the numbers of their instances (engine.ts), the camera they were seen with, the middle of the place, the layers of the textures they
+ * show (the world that takes them is another canvas: the textures go with them as bytes), the light of their scene and the radius they were read to
+ */
 export type HandSet = {
   data: Float32Array;
   count: number;
@@ -17,13 +21,10 @@ export type HandSet = {
   view: Float32Array;
   proj: Float32Array;
   origin: [number, number, number];
-  top: [number, number, number];
-  low: [number, number, number];
-  col: Uint8Array | null;
-  mask: Uint8Array | null;
-  w: number;
-  h: number;
-  lin: boolean;
+  layers: Uint8Array;
+  layerCount: number;
+  light: SceneLight;
+  reach: number;
 };
 
 /** a still picture of the screen left (the menu's picture): it is laid as a wall of blocks before the camera of the world that comes */
