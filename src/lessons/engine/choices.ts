@@ -170,13 +170,22 @@ function textHash(text: string): number {
   return h;
 }
 
-/** the answers a child chooses from: the right one and its wrong ones, in an order of the seed and of the example, so the place of the right one tells nothing */
-export function choicesOf(example: ChoiceExample, seed: number, key: string): number[] {
+/**
+ * the answers a child chooses from: the right one and its wrong ones, in an order of the seed and of the example, so the place of the right one tells nothing. `away`, a place the
+ * right one is not to stand at (in a house, the place of the number pressed at the slip that brought this example: the owner, 26.12.2026): when the order puts it there, it changes
+ * places with another of the choices, which the same draws pick
+ */
+export function choicesOf(example: ChoiceExample, seed: number, key: string, away?: number): number[] {
   const rng = makeRng(mixSeed(seed, textHash(key)));
   const all = [example.answer, ...distractorsOf(example)];
   for (let i = all.length - 1; i > 0; i--) {
     const j = rng.int(0, i);
     [all[i], all[j]] = [all[j], all[i]];
+  }
+  if (away !== undefined && all.length > 1 && all[away] === example.answer) {
+    const other = rng.int(0, all.length - 2);
+    const to = other >= away ? other + 1 : other;
+    [all[away], all[to]] = [all[to], all[away]];
   }
   return all;
 }

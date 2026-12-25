@@ -139,6 +139,11 @@ export type StepSpec = {
   readonly slips?: Readonly<Partial<Record<SlipKind, SlipSpec>>>;
   /** the picture after a right answer: the check */
   readonly after: Picture;
+  /**
+   * a part of a house: how many blocks its right answer puts up (the blocks only, not the flowers of a garden, nor what the rabbits laid), which the dragon may chip off once
+   * the part stands; left out, none. the engine counts with it and draws nothing
+   */
+  readonly blocks?: number;
   /** the line under the record after a right answer: the way of working, written down */
   readonly summary: TextRef;
 };
@@ -197,6 +202,11 @@ export type LessonSpec = {
    * same examples, the same step), and the next lesson is of the plan of now. a lesson's plan grew on 23.12.2026
    */
   readonly older?: readonly (readonly PlanEntry[])[];
+  /**
+   * a house: how many blocks of its frame the dragon may chip off, all above the foot (big-house/plan.ts, `frameChippable`; the owner, 26.12.2026). the engine knows no picture,
+   * so the topic tells it; left out, none
+   */
+  readonly frameBlocks?: number;
 };
 
 /** a step of a built lesson: the spec, where it stands, and the answer, which only the engine reads */
@@ -228,10 +238,21 @@ export type Lesson = {
   readonly ids: readonly string[];
   /** how many tasks had to share a first or a second number with an earlier one, because no other example was left */
   readonly soft: number;
+  /** a house: the blocks of its frame the dragon may chip off, as its spec says (`LessonSpec.frameBlocks`); left out, none */
+  readonly frameBlocks?: number;
 };
 
-/** what the child is told after an attempt: `number` asks for a number, `almost` a first slip, `advice` points to the hint, `another` a slip after which the example was replaced, `right` */
-export type Feedback = "number" | "almost" | "advice" | "another" | "right";
+/**
+ * what the child is told after an attempt: `number` asks for a number, `almost` a first slip, `advice` points to the hint, `another` a slip after which the example was replaced,
+ * `right`, `repaired` a right answer in a house that only mended the blocks the dragon chipped off, the part not built yet and another example brought for it
+ */
+export type Feedback = "number" | "almost" | "advice" | "another" | "right" | "repaired";
+
+/**
+ * what the dragon by a house does at the answer just given: `shake` a slip that costs nothing (the first step, the house nudged), `chip` a slip that chipped blocks off, `repair`
+ * a right answer that mended them (alone, `repaired`, or with the part built when it was mended once on the part or no other example could come)
+ */
+export type DragonEvent = "shake" | "chip" | "repair";
 
 /** an example a slip put out of a lesson: the step it was asked at, its name (`Lesson.ids`), and the ids of its fact and its split for the account, when it had them */
 export type Swap = { readonly step: number; readonly key: string; readonly fact?: string; readonly split?: string };
@@ -262,6 +283,21 @@ export type Run = {
   readonly origin?: readonly string[];
   /** how many tasks were done in a house of an older plan, before the run was carried over to the new one: the examples of those are made anew and not counted */
   readonly carried?: number;
+  /** a house: the chips the dragon made on the part in hand (any number, 26.12.2026); left out, none. cleared at the next step only */
+  readonly chips?: number;
+  /** a house: the blocks off what stands above its foot (never more than the finished parts put up and the frame's `frameBlocks`); left out, none. a right answer mends them, a reload does not */
+  readonly chipped?: number;
+  /** a house: a right answer on the part in hand has mended the house once already, so the next right one builds; cleared at the next step only */
+  readonly mended?: boolean;
+  /** a house: the examples that went when a right answer mended the house, in order: kept out of the lesson, and counted as met with no help */
+  readonly mendedOut?: readonly Swap[];
+  /** a house: what the dragon does at the last answer; not kept over a reload, cleared at the hint and the next step */
+  readonly dragon?: DragonEvent;
+  /**
+   * a house: the place among the choices of the number a slip was given at, when the slip brought another example; the right answer of that example is not put at that place
+   * (the owner, 26.12.2026). left out, none; cleared when another example comes for any other reason and at the next step
+   */
+  readonly missedAt?: number;
 };
 
 /** where the child stands in the lesson, counted from 1 */
@@ -296,6 +332,12 @@ export type StepView = {
   readonly feedback: Feedback | null;
   /** the answers to choose from, the right one among them at a place of the seed: every step has them, the child picks one and types none (the owner, 23.12.2026) */
   readonly choices: readonly number[];
+  /** a house: the blocks the dragon has chipped off the parts that stand, 0 when none (always 0 in a lesson) */
+  readonly chipped: number;
+  /** a house: what the dragon does at the last answer, or null (always null in a lesson) */
+  readonly dragon: DragonEvent | null;
+  /** a house: the house was mended once on this part, so the next right answer builds it (always false in a lesson) */
+  readonly mended: boolean;
 };
 
 /** what is left of a lesson when it is over: how much was done, which examples, where the hint was needed */

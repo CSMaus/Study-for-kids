@@ -36,7 +36,8 @@ export function usePageSound(place: "sandbox" | "house"): BlockPlay {
     };
     const sync = () => made.setHidden(document.visibilityState === "hidden");
     const off = gameBus.on("*", (e) => {
-      if (e.type !== "training") return;
+      // the page plays the sounds of a training, and on a house's page the touches of the dragon by its field (src/components/HouseWorld.tsx)
+      if (e.type !== "training" && !(place === "house" && e.type === "creature" && e.what.startsWith("dragon-"))) return;
       const row = soundRowOf(e);
       if (row) made.play(row.sound, row.mix);
       const sting = stingOf(e);

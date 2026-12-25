@@ -41,8 +41,16 @@ export type GameEvent =
    * finished house), a part of a house built
    */
   | { type: "training"; what: "right" | "wrong" | "hint" | "streak" | "done" | "reward" | "build" }
-  /** a creature near the hero was heard: a rabbit hops or squeaks, a cat mews, the dragon rumbles or beats its wings, a fish splashes in the river; how loud and on which side */
-  | { type: "creature"; what: "bunny-hop" | "bunny-squeak" | "cat-meow" | "dragon-rumble" | "dragon-wings" | "fish-splash"; gain?: number; pan?: number }
+  /**
+   * a creature near the hero was heard: a rabbit hops or squeaks, a cat mews, the dragon rumbles or beats its wings, a fish splashes in the river; how loud and on which side. the dragon by
+   * the field of a house touches the building: a poke (a knock and a creak), a nibble (a click), a block drawn out (a rustle) and pushed back in (a soft click)
+   */
+  | {
+      type: "creature";
+      what: "bunny-hop" | "bunny-squeak" | "cat-meow" | "dragon-rumble" | "dragon-wings" | "fish-splash" | "dragon-poke" | "dragon-bite" | "dragon-shift" | "dragon-back" | "dragon-chip" | "dragon-fire" | "dragon-mend";
+      gain?: number;
+      pan?: number;
+    }
   /**
    * where the hero is and which way it faces, said a few times a second while it moves (for the sounds that come from a point of the world): the place, the point, the turn (0 is south),
    * and the dragon's middle when it is near

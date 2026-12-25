@@ -17,9 +17,10 @@ const onDisk = (): string[] =>
     .sort();
 
 describe("The folders of sound files", () => {
-  it("has on the disk exactly the folders of the table, 138 of them", () => {
+  // 145 since the chip, the fire and the mend of the dragon by the field of a house (25.12.2026, work A subtask 4); 142 since its four touches (poke, bite, shift, back); 138 before
+  it("has on the disk exactly the folders of the table, 145 of them", () => {
     const ids = SOUND_FOLDERS.map((f) => f.id).sort();
-    expect(ids).toHaveLength(138);
+    expect(ids).toHaveLength(145);
     expect(new Set(ids).size).toBe(ids.length);
     expect(onDisk()).toEqual(ids);
   });

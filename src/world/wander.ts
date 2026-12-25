@@ -122,6 +122,24 @@ export const YARD_MARGIN = 1;
 const EVICT_RINGS = 40;
 const EVICT_ANGLES = 16;
 
+/** half the side of a cell of the ground: the points that round to a cell are this far from its middle at the most */
+const CELL_HALF = 0.5;
+
+/**
+ * of the cells of the ground things stand on (keys "x,z" of whole blocks, a point taken by the cell it rounds to), those a yard does not already hold whole: an animal keeps off a yard
+ * anyway, so a cell inside one changes nothing of where it may stand, and the ways the animals walk need not be made again for it (a part of a house that grows inside its yard)
+ */
+export function cellsOutside(cells: Iterable<string>, yards: readonly Footprint[]): string[] {
+  const out: string[] = [];
+  for (const cell of cells) {
+    const [x, z] = cell.split(",").map(Number);
+    // the points of a cell are those that round to it: from half a block before its middle to half a block after it
+    const held = yards.some((y) => x - CELL_HALF > y.x0 && x + CELL_HALF < y.x1 && z - CELL_HALF > y.z0 && z + CELL_HALF < y.z1);
+    if (!held) out.push(cell);
+  }
+  return out;
+}
+
 /** the ground of a yard, with its margin already in it, as ground an animal may not stand on */
 export function yardBlocked(yard: Footprint | null): Blocked {
   return (x, z) => yard !== null && x > yard.x0 && x < yard.x1 && z > yard.z0 && z < yard.z1;

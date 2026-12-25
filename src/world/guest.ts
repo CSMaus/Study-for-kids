@@ -66,6 +66,11 @@ export type Guest = {
    * when another object is given, so the guest gives the same one until its ground changed. left out, no grass grows on the guest's footprints
    */
   grass?(): GrassGround;
+  /**
+   * lamps of the guest that are off (not visible) most of the time and lit now and then (the fire of the dragon by the field of a house): the world makes the shaders of what it shows
+   * with them lit too, ahead (view.ts, `prepare`), so the first time one is lit nothing is made in that frame. left out, none
+   */
+  lamps?: readonly THREE.Light[];
   /** called each frame; true when something of the guest moves, so the frame is drawn though nothing else changed */
   advance(tick: Tick): boolean;
   dispose(): void;

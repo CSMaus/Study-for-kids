@@ -188,7 +188,8 @@ describe("A slip in a house of multiplication", () => {
           const done = answer(HOUSES[which], lesson, run, String(answerOf(lesson, step)));
           expect(done.run.phase).toBe("solved");
           lesson = done.lesson;
-          run = { ...done.run, phase: "asking", step: step + 1, hintShown: false, feedback: null };
+          // on to the next step as `next` goes: the slips of a part are counted afresh (25.12.2026: a second slip on one part may chip the house, so they must not run on)
+          run = { ...done.run, phase: "asking", step: step + 1, wrong: 0, hintShown: false, feedback: null };
           if (step === PART_KINDS.length - 1) break;
         }
       }

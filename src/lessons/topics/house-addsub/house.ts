@@ -1,7 +1,7 @@
 import type { Item, Param } from "@/lessons/engine";
 import { extentOf } from "@/world/vocabulary";
 import type { BuildPart, BuildWord, FlowerSpot, FlowerVariety, Picture as WorldPicture, Vec2, Word } from "@/world/vocabulary";
-import { COLUMNS, RING, ROOF_BLOCKS, WALL_BLOCKS, WALL_LAYERS, YARD_REACH, columnBlocks, finishedWords, frameWord, frontThings, houseBlocks, namedWord, piece, roofChain, standingWord, stretchBlocks, withLast } from "../big-house/plan";
+import { COLUMNS, RING, ROOF_BLOCKS, WALL_BLOCKS, WALL_LAYERS, YARD_REACH, blocksGrowing, columnBlocks, finishedWords, frameWord, frontThings, houseBlocks, namedWord, piece, roofChain, standingWord, stretchBlocks, withLast } from "../big-house/plan";
 import type { Chain, Which } from "../big-house/plan";
 
 export type { Which };
@@ -120,6 +120,11 @@ export function pictureBefore(which: Which, index: number, start: number, size: 
 export function pictureAfter(which: Which, index: number, start: number, size: number, have: number, added: number): readonly Item[] {
   const { words: rest, piece: own } = words(which, index, start, size, have, added);
   return [...rest.map((word) => thing(word, [])), thing(own, ["n", "h", "d"])];
+}
+
+/** the blocks the right answer of a task puts up, the `added` of its piece: what the dragon may chip off once the part stands */
+export function blocksAfter(which: Which, index: number, start: number, size: number, have: number, added: number): number {
+  return blocksGrowing(words(which, index, start, size, have, added).piece);
 }
 
 // --- the finished house

@@ -53,6 +53,18 @@ export function frameParts(which: Which): BuildPart[] {
     .map((p) => p.part);
 }
 
+/** the layer of the walls on the ground: the course under the walls and the feet of the posts, which stay with the floor whatever the dragon does */
+const GROUND_LAYER = 1;
+
+/**
+ * the blocks of the frame the dragon may chip off (the owner, 26.12.2026: «дом до основания может быть разрушен неправильными ответами!!»): every block of the frame above its foot,
+ * the posts, the lintel, the belt and the gables. the foot stays: the floor and the lowest row of the frame on the ground. the engine is told how many they are (the lesson's
+ * `frameBlocks`), the picture which they are (houseDragon.ts, `chipQueueOf`), both from here, so the two always agree
+ */
+export function frameChippable(which: Which): BuildPart[] {
+  return frameParts(which).filter((p) => p.kind === "block" && p.at[1] > GROUND_LAYER);
+}
+
 /** the block of the shell at a cell of the walls or the roof */
 function cellOf(which: Which, i: number, y: number, k: number): BuildPart {
   const found = shellOf(which).find((p) => same(p.part, i, y, k));
@@ -188,6 +200,12 @@ export function frameWord(which: Which): BuildWord {
   const parts = frameParts(which);
   return { word: "build", parts, placed: parts.length, building: 0, settle: true };
 }
+
+/**
+ * the blocks a word puts up as it grows: of the parts that grow (after the `placed`, `building` of them) only the blocks, never a flower; not the things that grow with them.
+ * a part of a house that stands may have these chipped off by the dragon (the engine's `blocks` of a step)
+ */
+export const blocksGrowing = (word: BuildWord): number => word.parts.slice(word.placed, word.placed + word.building).filter((part) => part.kind === "block").length;
 
 /** a chain or a piece of it standing whole */
 export const standingWord = (chain: Chain): BuildWord => ({ word: "build", parts: chain.parts, placed: chain.parts.length, building: 0, extras: chain.extras });

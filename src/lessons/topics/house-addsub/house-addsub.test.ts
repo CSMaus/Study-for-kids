@@ -197,7 +197,8 @@ describe("A slip in a house of addition and subtraction", () => {
           run = after.run;
           const done = answer(HOUSES[which], lesson, run, String(answerOf(lesson, step)));
           expect(done.run.phase).toBe("solved");
-          run = { ...done.run, phase: "asking", step: step + 1, hintShown: false, feedback: null };
+          // on to the next step as `next` goes: the slips of a part are counted afresh (25.12.2026: the fourth slip on one part may chip the house, so they must not run on)
+          run = { ...done.run, phase: "asking", step: step + 1, wrong: 0, hintShown: false, feedback: null };
           lesson = done.lesson;
           if (step === PART_COUNT - 1) break;
         }

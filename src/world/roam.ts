@@ -26,20 +26,52 @@ export const DAY_STEPS = 70;
 const REPEAT_BACK = 5;
 const REPEAT_TRIPLE = 3;
 
-/** which of the places can be walked between in a straight line over free ground */
-export function graphOf<T>(spots: readonly Spot<T>[], blocked: Blocked): number[][] {
+/**
+ * how many points of the ground are looked at between two pauses of a plan made over several frames (`graphSteps`): the ways of all the animals of a world are some 30 to 40 thousand
+ * points, a frame of 60 to 75 ms with the processor slowed 4 times when made at once (26.12.2026); a pause after this many keeps each frame's share to a few ms
+ */
+export const POINTS_PER_PAUSE = 2500;
+
+/**
+ * which of the places can be walked between in a straight line over free ground, made in pieces: it pauses (yields) after some `POINTS_PER_PAUSE` points of the ground looked at, so a
+ * world can make it over several frames. the same answer as `graphOf`, in the same order
+ */
+export function* graphSteps<T>(spots: readonly Spot<T>[], blocked: Blocked): Generator<void, number[][], void> {
   const adj: number[][] = spots.map(() => []);
+  let looked = 0;
+  const counted: Blocked = (x, z) => {
+    looked++;
+    return blocked(x, z);
+  };
   // a way is the same both ways, so each pair is looked at once
-  spots.forEach((a, i) => {
+  for (let i = 0; i < spots.length; i++) {
+    const a = spots[i];
     for (let j = i + 1; j < spots.length; j++) {
       const b = spots[j];
-      if (Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) >= LEG_LEAST && clear(a.at, b.at, blocked, WALK_PROBE)) {
+      if (Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) >= LEG_LEAST && clear(a.at, b.at, counted, WALK_PROBE)) {
         adj[i].push(j);
         adj[j].push(i);
       }
+      if (looked >= POINTS_PER_PAUSE) {
+        looked = 0;
+        yield;
+      }
     }
-  });
+  }
   return adj.map((list) => list.sort((p, q) => p - q));
+}
+
+/** what a thing made in pieces (a generator that pauses) comes to, made all at once */
+export function finish<R>(steps: Generator<void, R, void>): R {
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+  }
+}
+
+/** which of the places can be walked between in a straight line over free ground */
+export function graphOf<T>(spots: readonly Spot<T>[], blocked: Blocked): number[][] {
+  return finish(graphSteps(spots, blocked));
 }
 
 /** the shortest way from one place to another over the graph, without the place it starts at; empty when there is none or it is the same place */
@@ -148,9 +180,14 @@ const cumulative = (legs: readonly { rest: number; walk: number }[]): { starts: 
 
 /** the day of the rabbit of a number for a seed, over ground that is free */
 export function bunnyPlan(seed: number, index: number, blocked: Blocked): BunnyPlan {
+  return finish(bunnyPlanSteps(seed, index, blocked));
+}
+
+/** the day of a rabbit (`bunnyPlan`) made in pieces: it pauses while the ways between its places are looked at (`graphSteps`), so a world can make it over several frames */
+export function* bunnyPlanSteps(seed: number, index: number, blocked: Blocked): Generator<void, BunnyPlan, void> {
   const rng = makeRng(seed * REPEAT_BACK + index * REPEAT_TRIPLE + LEG_LEAST);
   const spots = bunnySpots(rng, blocked);
-  const seq = route(graphOf(spots, blocked), rng, DAY_STEPS);
+  const seq = route(yield* graphSteps(spots, blocked), rng, DAY_STEPS);
   if (seq.length === 0) return { legs: [], starts: [], total: 0, offset: 0 };
   const history: BunnyAction[] = [];
   const legs: BunnyLeg[] = [];

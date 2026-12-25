@@ -141,7 +141,18 @@ describe("The textures of the materials", () => {
   });
 
   it("have every material of the brief", () => {
-    expect([...MATERIALS].sort()).toEqual(["blossom", "brick", "chest", "door", "doorLeaf", "earth", "flowerBox", "grass", "leaves", "lid", "log", "pathTile", "planks", "plaster", "porch", "roofBlue", "roofPink", "sand", "slab", "squareTile", "stone", "water", "window"]);
+    // "charred": the blocks the dragon's fire scorches by the field of a house (.local/sandbox/spec-table-dragon.md 2.3, work A subtask 4)
+    expect([...MATERIALS].sort()).toEqual(["blossom", "brick", "charred", "chest", "door", "doorLeaf", "earth", "flowerBox", "grass", "leaves", "lid", "log", "pathTile", "planks", "plaster", "porch", "roofBlue", "roofPink", "sand", "slab", "squareTile", "stone", "water", "window"]);
+  });
+
+  it("draw a scorched block coal dark, darker than any material a house is built of, with a few embers glowing in its cracks", () => {
+    const inside = (id: string) => mean(lightness(id).filter((_, i) => !onRing(i)));
+    for (const id of ["stone", "planks", "plaster", "brick", "roofPink", "roofBlue", "log.side", "door", "window"]) expect(inside("charred"), id).toBeLessThan(inside(id) * 0.6);
+    const px = paint("charred");
+    let embers = 0;
+    for (let i = 0; i < px.length; i += 4) if (px[i] > 180 && px[i] > px[i + 2] * 2) embers++;
+    expect(embers).toBeGreaterThanOrEqual(3);
+    expect(faceTextures("charred")).toEqual({ top: "charred", side: "charred", bottom: "charred" });
   });
 
   it("draw the blossom with the pattern of the leaves in pink", () => {

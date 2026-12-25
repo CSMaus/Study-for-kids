@@ -224,6 +224,14 @@ try {
 
   if (run("lesson")) {
     await tab.goto(HOUSE_PAGE, 1000);
+    // the red dragon comes by the field after the page (src/components/HouseWorld.tsx): the scene is measured with it lying there (its hook of development, window.__dragonHouse)
+    let lying = false;
+    for (let n = 0; n < 80 && !lying; n++) {
+      lying = (await tab.evaluate(`window.__dragonHouse?.state?.() ?? "none"`)) === "lie";
+      if (!lying) await pause(250);
+    }
+    console.log(`house-page: дракон ${lying ? "лежит" : "НЕ лёг"}`);
+    await pause(1000);
     await scene("house-page");
     // the first task answered: the blocks of the step grow in one after another (a shot while they grow, and the frames of the growing)
     const { solve, READ_STEP } = await import("./walk.mjs");

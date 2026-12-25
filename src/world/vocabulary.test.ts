@@ -148,6 +148,49 @@ describe("The word build", () => {
   });
 });
 
+/** the dragon's marks of a building (work A subtask 4, 25.12.2026): blocks chipped off are not there and crumble as they go, scorched blocks are charred, mended blocks grow back with no number */
+describe("The word build with the dragon's marks", () => {
+  const row: BuildPart[] = Array.from({ length: 8 }, (_, i) => ({ kind: "block", material: "stone", at: [i, 0, 0] }) as BuildPart);
+  const keysOf = (p: Picture) => describePicture(p).items.map((i) => i.key);
+
+  it("leaves the chipped blocks out and names them to crumble, the others keeping their keys", () => {
+    const whole = describePicture([{ word: "build", parts: row, placed: 8, building: 0 }]);
+    const chipped = describePicture([{ word: "build", parts: row, placed: 8, building: 0, chipped: [6, 7] }]);
+    expect(chipped.items.map((i) => i.key)).toEqual(whole.items.slice(0, 6).map((i) => i.key));
+    expect([...(chipped.crumbles ?? [])].sort()).toEqual([whole.items[6].key, whole.items[7].key].sort());
+    expect(whole.crumbles).toBeUndefined();
+  });
+
+  it("draws the scorched blocks charred, with the key they had, so they do not grow again", () => {
+    const whole = keysOf([{ word: "build", parts: row, placed: 8, building: 0 }]);
+    const scene = describePicture([{ word: "build", parts: row, placed: 8, building: 0, charred: [5] }]);
+    expect(scene.items.map((i) => i.key)).toEqual(whole);
+    expect(scene.items.map((i) => ("material" in i ? i.material : null))).toEqual(["stone", "stone", "stone", "stone", "stone", "charred", "stone", "stone"]);
+  });
+
+  it("grows the mended blocks back with their old keys, one after another, after a short wait and with no number", () => {
+    const whole = keysOf([{ word: "build", parts: row, placed: 8, building: 0 }]);
+    const scene = describePicture([{ word: "build", parts: row, placed: 8, building: 0, mended: [5, 6, 7] }]);
+    expect(scene.items.map((i) => i.key)).toEqual(whole);
+    expect(scene.items.some((i) => "num" in i && i.num !== undefined)).toBe(false);
+    const orders = scene.items.map((i) => ("order" in i ? i.order : undefined));
+    expect(orders.slice(0, 5).every((o) => o === undefined)).toBe(true);
+    const grow = orders.slice(5) as number[];
+    expect(grow[0]).toBeGreaterThan(0);
+    expect(grow[1]).toBeGreaterThan(grow[0]);
+    expect(grow[2]).toBeGreaterThan(grow[1]);
+    // all are back within two seconds of the mend
+    expect(grow[2] * STAGGER).toBeLessThan(2);
+  });
+
+  it("never marks the parts that grow in now", () => {
+    const scene = describePicture([{ word: "build", parts: row, placed: 6, building: 2, chipped: [6], charred: [7], mended: [6] }]);
+    expect(scene.items).toHaveLength(8);
+    expect(scene.items.map((i) => ("num" in i ? i.num : undefined)).slice(6)).toEqual([7, 8]);
+    expect(scene.items.every((i) => !("material" in i) || i.material === "stone")).toBe(true);
+  });
+});
+
 describe("The words decor and finale", () => {
   it("hold the flowers, posts and lamps asked for, and no night by themselves", () => {
     const scene = describePicture([{ word: "decor", flowers: [[0, 3], [1, 3]], posts: [[2, 6]], lamps: [[3, 3], [4, 3], [5, 3]] }]);

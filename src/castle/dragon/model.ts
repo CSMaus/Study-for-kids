@@ -31,12 +31,22 @@ export const SOLE_BACK: readonly (readonly [number, number, number])[] = [
 ];
 export type WingRig = { g: THREE.Group; s: number; hand: THREE.Group; axis: THREE.Vector3; sg: number; f: THREE.Group };
 
+/**
+ * the one claw of a finger on the right front paw (the right of a body that faces +x is +z), in the units of the body at rest: its root on the top of the paw over the middle of its toes, its
+ * tip some 2.8 ahead and a little lower, a unit past the claws of the toes. shrunk to this share of its size it is hidden in its root (no dragon shows it but the one that pokes with it)
+ */
+export const TALON_ROOT = new THREE.Vector3(9.4, 0.78, 3.6);
+export const TALON_TIP = new THREE.Vector3(12.2, 0.32, 3.6);
+export const TALON_HIDDEN = 0.001;
+
 export type Rig = {
   /** the whole dragon: what a place puts in the scene */
   root: THREE.Group;
   body: THREE.Group;
   links: THREE.Group[];
   legs: LegRig[];
+  /** the one claw of a finger on the right front paw: a part that turns from its root (`TALON_ROOT`), hidden at the scale `TALON_HIDDEN` and put out to 1 */
+  talon: THREE.Group;
   wings: WingRig[];
   tailTip: THREE.Group;
   headComp: THREE.Group;
@@ -163,6 +173,7 @@ function copyRig(m: Rig): Rig {
     body: of(m.body),
     links: m.links.map(of),
     legs: m.legs.map((L) => ({ front: L.front, j: L.j.map(of), P: L.P.map((p) => p.clone()), len: [...L.len], r: [...L.r] })),
+    talon: of(m.talon),
     wings: m.wings.map((w) => ({ g: of(w.g), s: w.s, hand: of(w.hand), axis: w.axis.clone(), sg: w.sg, f: of(w.f) })),
     tailTip: of(m.tailTip),
     headComp: of(m.headComp),
@@ -303,6 +314,7 @@ function* rigSteps(raw: boolean): Generator<void, Rig, void> {
   const legF = new THREE.Group();
   const legB = new THREE.Group();
   const legs: LegRig[] = [];
+  let talon: THREE.Group | null = null;
   const V0 = V(0, 0, 0);
   /** a bone of a leg: its blocks filled, a pause, its faces made a part at a time */
   function* part(par: THREE.Object3D, piv: THREE.Vector3, parPiv: THREE.Vector3, make: (g: Grid) => void): Generator<void, THREE.Group, void> {
@@ -345,6 +357,12 @@ function* rigSteps(raw: boolean): Generator<void, Rig, void> {
     yield;
     const hand = yield* part(fore, W, E, (G) => paw(V(8.6, 0.5, 3.6 * s), G));
     legs.push({ front: true, j: [upper, fore, hand], P: [S, E, W], len: [], r: [] });
+    if (s === 1) {
+      // the one claw of a finger on the right front paw (the owner, 25.12.2026: "a finger with a claw, in fact one claw"): over the middle of its toes, longer than theirs, of their colour.
+      // it is a part of its own that turns from its root on the top of the paw, and is shrunk into that root until a gesture puts it out (dragon.ts)
+      talon = yield* part(hand, TALON_ROOT, W, (G) => G.cap(TALON_ROOT, TALON_TIP, 0.36, 0.08, claw));
+      talon.scale.setScalar(TALON_HIDDEN);
+    }
     yield;
     const H = V(-3.3, 2.8, 3.0 * s);
     const K = V(-0.7, 2.0, 4.4 * s);
@@ -769,6 +787,7 @@ function* rigSteps(raw: boolean): Generator<void, Rig, void> {
     body,
     links,
     legs,
+    talon: talon as unknown as THREE.Group,
     wings,
     tailTip,
     headComp,

@@ -59,7 +59,8 @@
       "almost": "Presque. Essaie encore",
       "advice": "Prends ton temps. Appuie sur « Indice », il va t'aider",
       "another": "Ce n'est pas ce nombre. Voici un autre exemple, essaie-le",
-      "right": "C'est juste !"
+      "right": "C'est juste !",
+      "repaired": "C'est juste ! Le dragon a reculé, et la maison est de nouveau entière"
     },
     "done": {
       "lesson": {

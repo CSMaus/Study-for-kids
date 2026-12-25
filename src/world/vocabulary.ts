@@ -156,7 +156,23 @@ export type BuildWord = {
    * rabbits put up, the blocks already there that a new example asks for); left out, they are there at once. what the picture before had stands as it stood
    */
   settle?: boolean;
+  /**
+   * the dragon by the field of a house (.local/sandbox/spec-table-dragon.md, 3): the indices of the parts it chipped off. they are not in the picture; going from it they fall apart
+   * (the view crumbles each block into small bits that drop to the ground), where a thing that goes otherwise shrinks
+   */
+  chipped?: readonly number[];
+  /** the indices of the parts it scorched: they stand with the charred material (its fire chars them, and then they fall) */
+  charred?: readonly number[];
+  /** the indices of the parts that are mended: they grow back one after another, quickly, with no number (a block that was chipped off comes back), the rest of the word standing */
+  mended?: readonly number[];
 };
+
+/**
+ * the seats (of the time between two parts that grow, labels.ts `STAGGER`, 0.13 s) before the first mended part grows back, while the dragon draws its paw back, and over which the others
+ * follow it: three seats and five and a half, so a mend is whole in some 1.3 s whether one block or six come back (the spec asks 1 to 1.5 s)
+ */
+export const MEND_FROM = 3;
+export const MEND_SPREAD = 5.5;
 
 /** a flower of a decor word: x and z, and the kind of it when it is not the first */
 export type FlowerSpot = Vec2 | readonly [number, number, FlowerVariety];
@@ -258,6 +274,8 @@ export type Scene = {
   night: boolean;
   /** the keys of things that, when they are gone from the picture, go first; the others that go with them go after a pause */
   leaveFirst: ReadonlySet<string>;
+  /** the keys of the parts of buildings chipped off (`BuildWord.chipped`): when a thing of these is gone from the picture, it falls apart instead of shrinking */
+  crumbles?: ReadonlySet<string>;
 };
 
 /** the things of an earlier picture that are gone from a new one, told into those that go first and those that go after */
@@ -398,15 +416,43 @@ function buildItems(word: BuildWord): Item[] {
   // with `rowTotals` only the last part of each row is numbered, and its number is how many parts stand at the end of that row
   const totals = word.rowTotals === true && rowSize !== undefined;
   const numbered = (i: number): boolean => !totals || (i + 1) % (rowSize ?? 1) === 0 || i === shown - 1;
+  // the dragon's marks: what it chipped off is not there, what it scorched is charred, what is mended grows back in its turn with no number
+  // (only what stands is marked: a part that grows in now is never chipped, scorched or mended)
+  const off = new Set((word.chipped ?? []).filter((i) => i < word.placed));
+  const charred = new Set((word.charred ?? []).filter((i) => i < word.placed));
+  const mended = (word.mended ?? []).filter((i) => i < word.placed && !off.has(i));
+  const mendSeat = new Map(mended.map((i, n) => [i, MEND_FROM + (mended.length > 1 ? (n * MEND_SPREAD) / (mended.length - 1) : 0)]));
   word.parts.slice(0, shown).forEach((part, i) => {
-    const made = partItem(part, [dx, dz], orderOf(i), i >= word.placed && numbered(i) ? i + 1 : undefined, false);
-    items.push(totals && made.kind !== "lid" && made.kind !== "chest" ? ({ ...made, hold: true } as Item) : made);
+    if (off.has(i)) return;
+    const seat = mendSeat.get(i);
+    const made = partItem(charred.has(i) && part.kind === "block" ? { ...part, material: "charred" } : part, [dx, dz], seat ?? orderOf(i), seat === undefined && i >= word.placed && numbered(i) ? i + 1 : undefined, false);
+    // a charred block keeps the key it had: it is the same block, scorched, and is not made again
+    const keyed = charred.has(i) && part.kind === "block" ? ({ ...made, key: partItem(part, [dx, dz], undefined, undefined, false).key } as Item) : made;
+    items.push(totals && keyed.kind !== "lid" && keyed.kind !== "chest" ? ({ ...keyed, hold: true } as Item) : keyed);
   });
   for (const extra of word.extras ?? []) {
     whole("extra along", extra.along, 0, word.parts.length - 1);
     if (extra.along < shown) items.push(partItem(extra.part, [dx, dz], orderOf(extra.along), undefined, true));
   }
   return items;
+}
+
+/** the keys of the things the building words of a picture show (every part that stands or grows, and the things that stand with them), as `describe` keys them: what sways together when the building is touched (touch.ts) */
+export function buildingKeys(picture: Picture): string[] {
+  return picture.flatMap((w) => (w.word === "build" ? buildItems(w).map((i) => i.key) : []));
+}
+
+/** the key of each part of a building word, by its index, as `describe` keys the thing it is (whether it is shown or not): what the dragon's marks of a word are told by (picture.ts) */
+export function partKeys(word: BuildWord): string[] {
+  const at = word.at ?? ORIGIN;
+  return word.parts.map((part) => partItem(part, at, undefined, undefined, false).key);
+}
+
+/** the keys of the parts a building word says are chipped off: they fall apart when they go */
+function chippedKeysOf(word: BuildWord): string[] {
+  if (!word.chipped?.length) return [];
+  const keys = partKeys(word);
+  return word.chipped.filter((i) => i >= 0 && i < word.placed).map((i) => keys[i]);
 }
 
 /** the thing a part of a building is, moved by the building's place; a thing that is not a part carries `extra` and no number */
@@ -641,6 +687,7 @@ export function describe(picture: Picture): Scene {
   const covered: Footprint[] = [];
   let night = false;
   const leaveFirst = new Set<string>();
+  const crumbles = new Set<string>();
   for (const word of picture) {
     switch (word.word) {
       case "frame10":
@@ -655,6 +702,7 @@ export function describe(picture: Picture): Scene {
         break;
       case "build":
         items.push(...buildItems(word));
+        for (const key of chippedKeysOf(word)) crumbles.add(key);
         break;
       case "decor":
         items.push(...decorItems(word));
@@ -690,7 +738,7 @@ export function describe(picture: Picture): Scene {
     }
   }
   const open = items.filter((item) => item.kind === "lid" || item.kind === "chest" || item.kind === "reward" || item.kind === "kerb" || item.kind === "sign" || item.kind === "turf" || !covered.some((area) => under(item.at, area)));
-  return { items: open, night, leaveFirst };
+  return { items: open, night, leaveFirst, ...(crumbles.size > 0 ? { crumbles } : {}) };
 }
 
 const isExtra = (item: Item): boolean => "extra" in item && item.extra === true;

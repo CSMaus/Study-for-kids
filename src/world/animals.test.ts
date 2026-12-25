@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { catAt, catPlan } from "./cat";
+import { catAt, catPlan, catPlanSteps } from "./cat";
 import { housePicture } from "./houses";
 import { HOUSE_A, HOUSE_B } from "./gallery";
 import { inZone, plants } from "./layout";
-import { bunnyAt, bunnyPlan, chooseAction } from "./roam";
+import { POINTS_PER_PAUSE, bunnyAt, bunnyPlan, bunnyPlanSteps, chooseAction } from "./roam";
 import { makeRng } from "./rng";
-import { YARD_MARGIN, blockedBy, yardBlocked } from "./wander";
+import { YARD_MARGIN, blockedBy, cellsOutside, yardBlocked } from "./wander";
 import { yardOf } from "./vocabulary";
 
 const SEEDS = 100;
@@ -124,5 +124,68 @@ describe("The animals' days", () => {
     const seen = new Set<string>();
     for (let i = 0; i < 200; i++) seen.add(chooseAction(rng, [["a", 1], ["b", 1], ["c", 1]], ["a"]));
     expect([...seen].sort()).toEqual(["b", "c"]);
+  });
+});
+
+// 26.12.2026 (work A, run 5, Ф3): the ways are made again only for other ground; a cell inside a yard is no other ground (view.ts, `groundKey`)
+// 26.12.2026 (work A, run 5, Ф3): the world makes the plans a piece a frame; made in pieces they are the very plans made at once, and no piece looks at much more of the ground than its share
+describe("The plans of the animals made in pieces", () => {
+  it("are the plans made at once, and each piece looks at no more than its share of points of the ground and one way more", () => {
+    for (const seed of [1, 2, 3]) {
+      const { set, blocked } = worldFor(seed);
+      let looked = 0;
+      const counted = (x: number, z: number) => {
+        looked++;
+        return blocked(x, z);
+      };
+      const check = <R,>(steps: Generator<void, R, void>, whole: R) => {
+        let pieces = 0;
+        let most = 0;
+        for (;;) {
+          looked = 0;
+          const next = steps.next();
+          most = Math.max(most, looked);
+          if (next.done) {
+            expect(next.value).toEqual(whole);
+            break;
+          }
+          pieces++;
+        }
+        // over the share at the most one way (every twentieth of a block, some 1500 points over the whole platform) and, in the first piece, the looking for the places (some 800)
+        expect(most).toBeLessThan(POINTS_PER_PAUSE + 2500);
+        return pieces;
+      };
+      let pieces = 0;
+      for (let i = 0; i < 3; i++) pieces += check(bunnyPlanSteps(seed, i, counted), bunnyPlan(seed, i, blocked));
+      for (let i = 0; i < 2; i++) pieces += check(catPlanSteps(seed, i, set.trees, counted), catPlan(seed, i, set.trees, blocked));
+      // (the days of the five animals are many pieces, not one)
+      expect(pieces).toBeGreaterThan(5);
+    }
+  });
+});
+
+describe("The cells of the ground a yard already holds", () => {
+  it("are left out, a cell at or over the edge of the yard is kept", () => {
+    const yard = { x0: -3, x1: 3, z0: -2, z1: 2 };
+    expect(cellsOutside(["0,0", "2,1", "-2,-1", "3,0", "2,2", "-3,0", "9,9"], [yard])).toEqual(["3,0", "2,2", "-3,0", "9,9"]);
+    // a second yard holds its own
+    expect(cellsOutside(["9,9", "3,0"], [yard, { x0: 8, x1: 10, z0: 8, z1: 10 }])).toEqual(["3,0"]);
+    expect(cellsOutside(["0,0"], [])).toEqual(["0,0"]);
+  });
+
+  it("change nothing of where an animal may stand: the days of the animals are the same with them taken and without", () => {
+    for (const seed of [1, 2, 3]) {
+      const set = plants(seed);
+      const yard = yardOf(housePicture(seed % 2 === 0 ? HOUSE_A : HOUSE_B, true), YARD_MARGIN)!;
+      const cells = new Set<string>();
+      for (let x = Math.ceil(yard.x0); x <= Math.floor(yard.x1); x++) for (let z = Math.ceil(yard.z0); z <= Math.floor(yard.z1); z++) cells.add(`${x},${z}`);
+      const held = new Set([...cells].filter((c) => !cellsOutside([c], [yard]).length));
+      expect(held.size).toBeGreaterThan(0);
+      // the ground as the world takes it: a point taken by the cell it rounds to, or by the yard
+      const withCells = blockedBy(set, (x, z) => held.has(`${Math.round(x)},${Math.round(z)}`) || yardBlocked(yard)(x, z));
+      const without = blockedBy(set, yardBlocked(yard));
+      for (let i = 0; i < 3; i++) expect(bunnyPlan(seed, i, withCells)).toEqual(bunnyPlan(seed, i, without));
+      for (let i = 0; i < 2; i++) expect(catPlan(seed, i, set.trees, withCells)).toEqual(catPlan(seed, i, set.trees, without));
+    }
   });
 });

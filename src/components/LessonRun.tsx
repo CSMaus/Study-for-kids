@@ -3,9 +3,12 @@ import { Stage, StageSay, StageTitle } from "@kit/index";
 import { LessonPanel, StepLines } from "@/components/LessonPanel";
 import { WorldFrame } from "@/components/WorldFrame";
 import { occasionKey } from "@/lessons/engine";
-import type { FinishedView, LessonSpec, View } from "@/lessons/engine";
+import type { FinishedView, Lesson, LessonSpec, View } from "@/lessons/engine";
 import { browserSeed } from "@/lib/lessons";
 import { useLessonRunner } from "@/lib/useLessonRunner";
+
+/** what the world of a lesson's page is told beside the view: the lesson as it is now (a slip in a house may have replaced its example), the answers given and the new beginnings on this page */
+export type WorldMoment = { lesson: Lesson; answers: number; restarts: number };
 
 export type LessonRunProps = {
   /** the lesson or the house, as its topic describes it */
@@ -18,8 +21,8 @@ export type LessonRunProps = {
   seed?: number;
   /** the examples of the address, as the names of `decodeTasks`, in place of a seed: the lesson is made of exactly these (the homework by a link) */
   tasks?: readonly string[];
-  /** the world's picture for what is on: the view says which thing of the lesson is in hand and what is drawn */
-  renderWorld?: (view: View) => ReactNode;
+  /** the world's picture for what is on: the view says which thing of the lesson is in hand and what is drawn; the moment, the lesson and how many answers and new beginnings there were */
+  renderWorld?: (view: View, moment: WorldMoment) => ReactNode;
   /**
    * what stands beside "Сначала" when the lesson or the house is over: the way to the house, back to the village.
    * given what the lesson was (its seed and its examples, each with the part it built and the mark of the hint),
@@ -45,7 +48,7 @@ export function LessonRun(props: LessonRunProps) {
 
 function Runner({ spec, occasion, title, seed, tasks, renderWorld, finish, aside, freshSeed = browserSeed }: LessonRunProps) {
   // the one runner of a lesson, shared with the dialogue of the game (GameLesson)
-  const { lesson, view, text, onAnswer, onHint, onNext, onRestart } = useLessonRunner({ spec, occasion, seed, tasks, freshSeed });
+  const { lesson, view, text, onAnswer, onHint, onNext, onRestart, answers, restarts } = useLessonRunner({ spec, occasion, seed, tasks, freshSeed });
 
   // the lines of the step over the picture, the same the dialogue of the game writes over its task
   const overlay =
@@ -58,7 +61,7 @@ function Runner({ spec, occasion, title, seed, tasks, renderWorld, finish, aside
   return (
     <Stage>
       {title ? <StageTitle>{title}</StageTitle> : null}
-      <WorldFrame overlay={overlay}>{renderWorld?.(view)}</WorldFrame>
+      <WorldFrame overlay={overlay}>{renderWorld?.(view, { lesson, answers, restarts })}</WorldFrame>
       <LessonPanel
         view={view}
         text={text}

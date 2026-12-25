@@ -32,6 +32,8 @@ const LIGHT_DECAY = 0.5;
 const LIGHT_GAIN = 0.5;
 const LIGHT_MID = 2;
 const RAMP_STEPS = 4;
+/** the order of drawing of a flame drawn over the walls: after the solid things */
+const FLAME_OVER_ORDER = 10;
 
 type Spark = { l: number; p: THREE.Vector3; v: THREE.Vector3; r: number };
 
@@ -78,6 +80,16 @@ export class Flame {
     return n;
   }
 
+  /**
+   * the flame drawn over what stands between it and the camera (true), or hidden by it (false, as it always is on the tower): the short fire of the dragon by a house's field goes at
+   * blocks behind the walls, and is seen on them. only a state of drawing changes, not the shader
+   */
+  over(on: boolean): void {
+    if (this.material.depthTest === !on) return;
+    this.material.depthTest = !on;
+    this.mesh.renderOrder = on ? FLAME_OVER_ORDER : 0;
+  }
+
   /** all out at once, with no light */
   clear(): void {
     for (let i = 0; i < FLAME_MAX; i++) {
@@ -98,9 +110,10 @@ export class Flame {
 
   /**
    * one frame. `mouth` and `ahead` are in the space of the mesh (the dragon's own units): where the breath leaves and the way it goes (a unit vector);
-   * `scale` is the size of the dragon in the world, which the reach of the light follows.
+   * `scale` is the size of the dragon in the world, which the reach of the light follows. `speed` is how fast the new blocks fly, as a share of their own speed (the short fire of the
+   * dragon by a house's field flies as far as the blocks it chips; 1 on the tower), and `big` how big its new blocks grow, as a share of their own size
    */
-  step(dt: number, on: boolean, mouth: THREE.Vector3, ahead: THREE.Vector3, scale: number): void {
+  step(dt: number, on: boolean, mouth: THREE.Vector3, ahead: THREE.Vector3, scale: number, speed = 1, big = 1): void {
     const rng = this.rng;
     if (on) {
       this.owed += dt * FLAME_RATE;
@@ -111,8 +124,8 @@ export class Flame {
         this.cursor = (this.cursor + 1) % FLAME_MAX;
         o.l = 0;
         this.launched++;
-        o.p.copy(mouth).addScaledVector(ahead, (n / count) * SPEED_LOW * dt);
-        o.v.copy(ahead).multiplyScalar(SPEED_LOW + rng() * SPEED_SPAN);
+        o.p.copy(mouth).addScaledVector(ahead, (n / count) * SPEED_LOW * speed * dt);
+        o.v.copy(ahead).multiplyScalar((SPEED_LOW + rng() * SPEED_SPAN) * speed);
         o.v.x += (rng() - 0.5) * SCATTER;
         o.v.y += (rng() - 0.5) * SCATTER;
         o.v.z += (rng() - 0.5) * SCATTER;
@@ -132,7 +145,7 @@ export class Flame {
       o.v.multiplyScalar(1 - Math.min(DRAG_MOST, dt * DRAG));
       o.v.y += RISE * dt;
       const l = Math.min(1, o.l);
-      const sz = l >= 1 ? 0 : (SIZE_LOW + SIZE_GROW * l) * (SIZE_VARY_LOW + SIZE_VARY_SPAN * o.r) * (l > FADE_FROM ? (1 - l) / (1 - FADE_FROM) : 1);
+      const sz = l >= 1 ? 0 : big * (SIZE_LOW + SIZE_GROW * l) * (SIZE_VARY_LOW + SIZE_VARY_SPAN * o.r) * (l > FADE_FROM ? (1 - l) / (1 - FADE_FROM) : 1);
       const x = l * RAMP_STEPS;
       const k = Math.min(RAMP_STEPS - 1, Math.floor(x));
       const f = x - k;

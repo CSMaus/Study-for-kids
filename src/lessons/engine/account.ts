@@ -121,6 +121,11 @@ export function learn(account: Account, lesson: Lesson, run: Run): Account {
     if (out.fact) facts[out.fact] = met(facts[out.fact], number, true);
     if (out.split) splits[out.split] = met(splits[out.split], number, true);
   }
+  // an example that went when a right answer mended the house was met and answered with no help
+  for (const out of run.mendedOut ?? []) {
+    if (out.fact) facts[out.fact] = met(facts[out.fact], number, false);
+    if (out.split) splits[out.split] = met(splits[out.split], number, false);
+  }
   lesson.tasks.forEach((task, taskIndex) => {
     // the tasks done in a house of an older plan were made anew when the run was carried over: the child never saw them
     if (!task.fact || taskIndex < (run.carried ?? 0)) return;

@@ -2,8 +2,8 @@ import { buildLesson, choose, factOf } from "@/lessons/engine";
 import type { Bound, Generator, Group, Item, KindSpec, LessonSpec, Numbers, Param, Source, StepBuilder, Task } from "@/lessons/engine";
 import { DEFAULT_BAND, forBand, type Band, type ByBand } from "@/world/band";
 import { extentOf } from "@/world/vocabulary";
-import type { BuildPart, Picture as WorldPicture, Vec2, Word } from "@/world/vocabulary";
-import { YARD_REACH, finishedWords, frameWord, houseBlocks, namedWord, piece, standingWord } from "../big-house/plan";
+import type { BuildPart, BuildWord, Picture as WorldPicture, Vec2, Word } from "@/world/vocabulary";
+import { YARD_REACH, blocksGrowing, finishedWords, frameChippable, frameWord, houseBlocks, namedWord, piece, standingWord } from "../big-house/plan";
 import type { Chain } from "../big-house/plan";
 import { DEFAULT_GARDENS, FAMILY, FRONT_ROW, FRONT_ROWS, GARDEN_ROWS, GARDEN_SIZES, KIND_IDS, LAST_PIECE, PART_KINDS, ROOF_ROWS, ROW, SMALL_ROWS, SMALL_SIZES, WALL_ROWS, chainsOf, gardenRows, partOfKind, smallRows } from "./plans";
 import type { Family, PartKind, Which } from "./plans";
@@ -197,7 +197,7 @@ const stepOf =
     const rest = k > 0;
     const { words, chain, from } = standing(which, kind, task, before);
     const own = piece(chain, from, from + r * c);
-    const growing: Word = { word: "build", parts: own.parts, extras: own.extras, placed: 0, building: own.parts.length, rowSize: c, rowTotals: true };
+    const growing: BuildWord = { word: "build", parts: own.parts, extras: own.extras, placed: 0, building: own.parts.length, rowSize: c, rowTotals: true };
     const family = FAMILY[kind];
     return {
       asks: "total",
@@ -215,6 +215,8 @@ const stepOf =
       hintDots: [{ rows: r, cols: c, filled: total }],
       // the part grows row after row; the number stands over the last block of each row and says how many blocks stand by then (c, 2c, 3c, ...)
       after: [...words.map((word) => thing(word, [])), thing(growing, ["total"])],
+      // what the dragon may chip off once the part stands: its blocks, none of a garden
+      blocks: blocksGrowing(growing),
       // the written sum has as many terms as there are rows
       summary: { id: `summary.${r}`, values: { r, c, total } },
     };
@@ -239,6 +241,7 @@ export function houseSpecOf(which: Which, band: Band = DEFAULT_BAND): LessonSpec
     form: "house",
     kinds: Object.fromEntries(parts.map((part) => [KIND_IDS[part], kindOf(which, part)])),
     plan: parts.map((part) => ({ kind: KIND_IDS[part], level: "numbers" as const, part: `part.${part}` })),
+    frameBlocks: frameChippable(which).length,
   };
 }
 

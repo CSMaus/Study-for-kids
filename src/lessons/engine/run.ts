@@ -99,14 +99,33 @@ export function askHint(lesson: Lesson, run: Run): Run {
   if (!step || run.phase !== "asking") return run;
   const hinted = run.hinted.includes(step.index) ? run.hinted : [...run.hinted, step.index].sort((a, b) => a - b);
   const level = Math.min(hintLevels(step), openLevels(step, run) + 1);
-  return { ...run, hintShown: true, hinted, ...(hintLevels(step) > 1 ? { hintLevel: level } : {}) };
+  return { ...withoutDragon(run), hintShown: true, hinted, ...(hintLevels(step) > 1 ? { hintLevel: level } : {}) };
 }
 
-/** on to the next step, or to the end; only after a right answer */
+/** the run without what the dragon of a house did at the last answer */
+function withoutDragon(run: Run): Run {
+  if (run.dragon === undefined) return run;
+  const rest: { -readonly [K in keyof Run]: Run[K] } = { ...run };
+  delete rest.dragon;
+  return rest;
+}
+
+/** the run of a house without the chips and the mending of the part that is done, and the place of its last slip among the choices */
+function withoutPart(run: Run): Run {
+  if (run.chips === undefined && run.mended === undefined && run.dragon === undefined && run.missedAt === undefined) return run;
+  const rest: { -readonly [K in keyof Run]: Run[K] } = { ...run };
+  delete rest.chips;
+  delete rest.mended;
+  delete rest.dragon;
+  delete rest.missedAt;
+  return rest;
+}
+
+/** on to the next step, or to the end; only after a right answer. the chips of a house and its mending belong to the part, and go with it */
 export function next(lesson: Lesson, run: Run): Run {
   if (run.phase !== "solved") return run;
   const step = run.step + 1;
-  const rest = withoutHintLevel(withoutSlip(run));
+  const rest = withoutPart(withoutHintLevel(withoutSlip(run)));
   if (step >= lesson.steps.length) return { ...rest, step: lesson.steps.length, phase: "finished", wrong: 0, hintShown: false, feedback: null };
   return { ...rest, step, phase: "asking", wrong: 0, hintShown: false, feedback: null };
 }
@@ -160,7 +179,10 @@ export function viewOf(lesson: Lesson, run: Run): View {
     summary: solved ? step.summary : null,
     feedback: run.feedback,
     // every step is answered by a choice, in a lesson as in a house (the owner, 23.12.2026: no answer is typed, the keyboard of a phone breaks the page)
-    choices: choicesOfStep(lesson, step),
+    choices: choicesOfStep(lesson, step, run.missedAt),
+    chipped: run.chipped ?? 0,
+    dragon: run.dragon ?? null,
+    mended: run.mended === true,
   };
 }
 
@@ -172,7 +194,7 @@ const UNDO: Readonly<Record<Op, Op>> = { "+": "−", "−": "+", "·": ":", ":":
  * for (8 + ? = 10 is 10 − 8, ? − 3 = 5 is 5 + 3, 12 − ? = 5 is 12 − 5, 4 · ? = 12 is 12 : 4, 12 : ? = 3 is 12 : 3), so that the numbers of the entry are never among the
  * answers; a step with no entry is taken as its answer alone, and its wrong answers are the numbers near it
  */
-function exampleOfStep(step: Step): ChoiceExample {
+export function exampleOfStep(step: Step): ChoiceExample {
   const { answer } = step;
   const confused = step.confused !== undefined ? { confused: step.confused } : {};
   const entry = step.entry;
@@ -189,6 +211,6 @@ function exampleOfStep(step: Step): ChoiceExample {
  * the answers of a step to choose from: the right one and the slips of its example, in an order of the seed and the example, so the place of the right one tells nothing. every
  * step has them (the owner, 23.12.2026: no answer is typed, in a lesson as in a house)
  */
-export function choicesOfStep(lesson: Lesson, step: Step): number[] {
-  return choicesOf(exampleOfStep(step), mixSeed(lesson.seed, step.index), lesson.ids[step.taskIndex] ?? "");
+export function choicesOfStep(lesson: Lesson, step: Step, missedAt?: number): number[] {
+  return choicesOf(exampleOfStep(step), mixSeed(lesson.seed, step.index), lesson.ids[step.taskIndex] ?? "", missedAt);
 }

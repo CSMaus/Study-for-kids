@@ -105,7 +105,7 @@ export function buildLesson(spec: LessonSpec, seed: number, from?: Source): Less
       });
     }
   });
-  return { id: spec.id, form: spec.form, seed, tasks, steps, picks, ids, soft: softCount(tasks) };
+  return { id: spec.id, form: spec.form, seed, tasks, steps, picks, ids, soft: softCount(tasks), ...(spec.frameBlocks !== undefined ? { frameBlocks: spec.frameBlocks } : {}) };
 }
 
 /**

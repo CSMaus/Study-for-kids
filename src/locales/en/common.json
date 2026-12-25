@@ -59,7 +59,8 @@
       "almost": "Almost. Try again",
       "advice": "Take your time. Press “Hint”. It will help",
       "another": "Not that number. Here is another example, try it",
-      "right": "Correct!"
+      "right": "Correct!",
+      "repaired": "Correct! The dragon stepped back, and the house is whole again"
     },
     "done": {
       "lesson": {

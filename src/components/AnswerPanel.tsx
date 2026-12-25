@@ -5,7 +5,7 @@ import { Actions, Button, Panel, Verdict } from "@kit/index";
 import { AnswerChoice, AnswerChoices } from "@kit/components/answer-choices";
 
 /**
- * the one answer panel of the app: the buttons of the answers under the question, the button of the hint or the one that goes on, what the child is told, and the hint. a step of a
+ * the one answer panel of the app: the buttons of the answers under the question, what the child is told, the button of the hint or the one that goes on, and the hint. a step of a
  * training or a house (StepForm of LessonPanel) and a story of the castle (CastleTask) are the same action, a question with a number for its answer, so both show this and differ
  * only in the frame round it (the owner, 23.12.2026: one action, one implementation). every answer is chosen, never typed: the keyboard of a phone breaks the page.
  */
@@ -102,6 +102,11 @@ export function AnswerPanel({ choices, solved, autoFocus, onChoose, next, hintLa
           </AnswerChoice>
         ))}
       </AnswerChoices>
+      {/* what the child is told stands right under the numbers, over the button of the hint: on a phone (844 x 390) the panel is full by then, and under the button it was below the
+          edge of the panel, seen only when scrolled to (26.12.2026, work A, run 5, Ф2) */}
+      <Verdict good={good ? true : undefined} aria-live="polite">
+        {feedback}
+      </Verdict>
       <Actions>
         {solved ? (
           <Button
@@ -120,9 +125,6 @@ export function AnswerPanel({ choices, solved, autoFocus, onChoose, next, hintLa
           </Button>
         )}
       </Actions>
-      <Verdict good={good ? true : undefined} aria-live="polite">
-        {feedback}
-      </Verdict>
       <div aria-live="polite" ref={hintBox}>
         {hint ? (
           <Panel tone="muted" data-part="hint">

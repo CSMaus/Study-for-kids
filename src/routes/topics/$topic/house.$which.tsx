@@ -1,9 +1,11 @@
 import { Link, createFileRoute, notFound } from "@tanstack/react-router";
-import { lazy, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Actions, Button, Heading, Lede, Panel, Stage, StageTitle, TaskPanel, Text } from "@kit/index";
 import { BackToGame } from "@/components/BackToGame";
-import { LessonRun } from "@/components/LessonRun";
+// the world loads on demand, so that three is not in the pack of the first page (src/components/HouseWorld.tsx)
+import { HouseWorld, World, type HouseAnswer, type HousePonder } from "@/components/HouseWorld";
+import { LessonRun, type WorldMoment } from "@/components/LessonRun";
 import { useProgress } from "@/components/VillageProgress";
 import { WorldFrame } from "@/components/WorldFrame";
 import { buildLesson, occasionKey } from "@/lessons/engine";
@@ -12,13 +14,10 @@ import type { Picture as WorldPicture } from "@/world/vocabulary";
 import { HOUSE_FINALES, houseOf, houseTopicOf } from "@/lessons/topics";
 import { TASKS_PARAM, finishCode, isListCode, tasksOfCode } from "@/lib/homework";
 import { useReducedMotion } from "@/lib/motion";
-import { worldPicture } from "@/lib/picture";
+import { builtBlocks, worldPicture } from "@/lib/picture";
 import { usePageSound } from "@/lib/sandboxSound";
 import { seedSearch } from "@/lib/search";
 import type { SeedSearch } from "@/lib/search";
-
-// the world loads on demand, so that three is not in the pack of the first page
-const World = lazy(() => import("@/world/World").then((m) => ({ default: m.World })));
 
 /**
  * the search part of the address of a house: the list of examples of a homework by a link (`?tasks=<code>`, the code the
@@ -77,9 +76,8 @@ function TopicHouse({ topic, which, spec, seed, tasks, names }: { topic: string;
     const lesson = buildLesson(spec, finished.seed, keys);
     return worldPicture(lesson.steps[lesson.steps.length - 1].after);
   };
-  const world = (view: View) => (
-    <World picture={view.phase === "finished" ? endOf(view) : worldPicture(view.picture)} camera="house" reducedMotion={reduced} resetCamera={view.phase === "finished" ? 0 : view.position.step} label={t("world.label")} />
-  );
+  // the world of the building, with the red dragon lying by its field and watching, and touching the house at the child's answers (src/components/HouseWorld.tsx)
+  const world = (view: View, moment: WorldMoment) => <RunWorld view={view} moment={moment} endOf={endOf} reduced={reduced} label={t("world.label")} />;
 
   const progress = useProgress();
   const [viewing, setViewing] = useState(false);
@@ -134,6 +132,41 @@ function TopicHouse({ topic, which, spec, seed, tasks, names }: { topic: string;
           </Button>
         </>
       )}
+    />
+  );
+}
+
+/**
+ * a slip told as in a lesson: after the first slips of a part ("another") the hint is pointed to, though the example is replaced still (26.12.2026), or no other example could come.
+ * the dragon then looks at the panel, where the hint is
+ */
+const STUCK: readonly (string | null)[] = ["almost", "advice"];
+
+/**
+ * the world of a house while it is built (.local/sandbox/spec-table-dragon.md 2.3 and 3): the picture of the step, and the dragon told what the engine says of the child's answers. the blocks
+ * off are the engine's (`View.chipped`), the blocks each finished part put up are the picture's (`builtBlocks`); each new answer is told by its number with what the dragon does at it and
+ * whether the slip was told as in a lesson (`STUCK`); the example in hand and the open hint are told for the long think; a new beginning resets the dragon at once
+ */
+function RunWorld({ view, moment, endOf, reduced, label }: { view: View; moment: WorldMoment; endOf: (finished: FinishedView) => WorldPicture; reduced: boolean; label: string }) {
+  const finished = view.phase === "finished";
+  const taskIndex = finished ? -1 : view.position.task - 1;
+  const { lesson } = moment;
+  // the blocks of the parts that stand (those before the task in hand), worked out again only for another task or lesson
+  const blocks = useMemo(() => (finished ? [] : builtBlocks(lesson, taskIndex)), [finished, lesson, taskIndex]);
+  const answered: HouseAnswer = { n: moment.answers, dragon: finished ? null : view.dragon, stuck: !finished && STUCK.includes(view.feedback) };
+  const pondering: HousePonder | null = finished ? null : { example: view.phase === "asking" ? `${view.position.step}|${lesson.ids[taskIndex]}` : null, paused: view.hint !== null };
+  return (
+    <HouseWorld
+      picture={finished ? endOf(view) : worldPicture(view.picture)}
+      finished={finished}
+      reducedMotion={reduced}
+      resetCamera={finished ? 0 : view.position.step}
+      label={label}
+      chipped={finished ? 0 : view.chipped}
+      blocks={blocks}
+      answered={answered}
+      reset={moment.restarts}
+      pondering={pondering}
     />
   );
 }

@@ -13,7 +13,7 @@ import { waterFrame } from "./water";
 export const TILE = 16;
 export type Pixels = Uint8Array;
 
-export const MATERIALS = ["grass", "earth", "stone", "planks", "log", "leaves", "roofPink", "roofBlue", "door", "window", "slab", "lid", "chest", "plaster", "doorLeaf", "pathTile", "brick", "flowerBox", "porch", "blossom", "sand", "squareTile", "water"] as const;
+export const MATERIALS = ["grass", "earth", "stone", "planks", "log", "leaves", "roofPink", "roofBlue", "door", "window", "slab", "lid", "chest", "plaster", "doorLeaf", "pathTile", "brick", "flowerBox", "porch", "blossom", "sand", "squareTile", "water", "charred"] as const;
 /** the one material that is seen through: water, a block of it as a game of blocks has it, with no border (its picture moves, src/world/water.ts) */
 export const SEE_THROUGH: readonly MaterialId[] = ["water"];
 export type MaterialId = (typeof MATERIALS)[number];
@@ -47,6 +47,7 @@ export const BORDER_STRENGTH: Record<string, number> = {
   blossom: 0.3,
   sand: 0.35,
   squareTile: 0.55,
+  charred: 0.6,
 };
 
 const OPAQUE = 255;
@@ -363,6 +364,16 @@ function squareTile(): Pixels {
   return px;
 }
 
+function charred(): Pixels {
+  // a block the dragon's fire scorched: coal black with a fine grain, cracks darker still across it, grey ash along the top and in patches, and a few embers glowing in the cracks
+  const px = speckled(c(P.CHARRED), 14, "charred");
+  marks(px, c(P.CHARRED_CRACK), [[2, 3, 5, 1], [6, 4, 1, 3], [7, 7, 4, 1], [10, 8, 1, 4], [3, 10, 1, 4], [4, 13, 4, 1], [12, 2, 1, 3], [13, 5, 2, 1]], 0.95);
+  marks(px, c(P.CHARRED_ASH), [[1, 1, 6, 1], [9, 1, 5, 1], [11, 11, 3, 2], [1, 6, 2, 2], [8, 13, 2, 1]], 0.6);
+  marks(px, c(P.CHARRED_EMBER), [[6, 5], [8, 7], [10, 10], [3, 12], [13, 5]], 0.9);
+  border(px, BORDER_STRENGTH.charred);
+  return px;
+}
+
 const PAINTERS: Record<string, () => Pixels> = {
   "grass.top": grassTop,
   "grass.cap": grassCap,
@@ -390,6 +401,7 @@ const PAINTERS: Record<string, () => Pixels> = {
   blossom,
   sand,
   squareTile,
+  charred,
   // the first picture of the shimmer: the view paints the others over it as the time goes (view.ts)
   water: () => waterFrame(0),
 };

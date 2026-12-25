@@ -1,5 +1,7 @@
 import { buildLesson, isSeed } from "./build";
 import type { Source } from "./build";
+import { CHOICES } from "./choices";
+import { chippableOf } from "./damage";
 import { start, summaryOf } from "./run";
 import type { Account } from "./account";
 import { SLIP_KINDS } from "./types";
@@ -59,7 +61,7 @@ function readRun(raw: unknown, spec: LessonSpec): { run: Run; lesson: Lesson } |
   if (raw.slipped !== undefined && (!Array.isArray(raw.slipped) || !raw.slipped.every(isWhole))) return null;
   if (raw.tasks !== undefined && (!Array.isArray(raw.tasks) || !raw.tasks.every((key) => typeof key === "string"))) return null;
   const feedback = raw.feedback;
-  if (feedback !== null && feedback !== "number" && feedback !== "almost" && feedback !== "advice" && feedback !== "another" && feedback !== "right") return null;
+  if (feedback !== null && feedback !== "number" && feedback !== "almost" && feedback !== "advice" && feedback !== "another" && feedback !== "right" && feedback !== "repaired") return null;
   const swapped = readSwaps(raw.swapped);
   const origin = raw.origin === undefined ? undefined : Array.isArray(raw.origin) && raw.origin.every((key) => typeof key === "string") ? (raw.origin as string[]) : null;
   if (!swapped || origin === null || (raw.carried !== undefined && !isWhole(raw.carried))) return null;
@@ -81,6 +83,15 @@ function readRun(raw: unknown, spec: LessonSpec): { run: Run; lesson: Lesson } |
   const steps = lesson.steps.length;
   if (!inside || raw.hinted.some((i) => i >= steps) || (raw.slipped as number[] | undefined)?.some((i) => i >= steps)) return null;
   const sorted = (list: readonly number[]) => [...list].sort((a, b) => a - b);
+  // the dragon of a house (25.12.2026): the chips of the part in hand, the blocks off, no more than the parts before it put up, and the mending. a run kept before has none of
+  // them, and a value that is not as expected reads as none; a reload mends nothing, and what the dragon did at the last answer is not done again
+  const house = lesson.form === "house" && raw.phase !== "finished";
+  // (26.12.2026: a part has no count of chips any more, and what may be off is all above the foot of the house; a run kept with two chips and six off at most reads as it did)
+  const chips = house && isWhole(raw.chips) ? raw.chips : 0;
+  const chipped = house && isWhole(raw.chipped) ? Math.min(raw.chipped, chippableOf(lesson, lesson.steps[raw.step].taskIndex)) : 0;
+  const mendedOut = house ? (readSwaps(raw.mendedOut) ?? []).filter((s) => s.step < steps) : [];
+  // the place of the last slip among the choices (26.12.2026): the choices stand in the same order after a reload
+  const missedAt = house && isWhole(raw.missedAt) && raw.missedAt < CHOICES ? raw.missedAt : undefined;
   return {
     lesson,
     run: {
@@ -98,6 +109,11 @@ function readRun(raw: unknown, spec: LessonSpec): { run: Run; lesson: Lesson } |
       ...(swapped.length ? { swapped: swapped.filter((s) => s.step < steps) } : {}),
       ...(origin ? { origin } : {}),
       ...(isWhole(raw.carried) && raw.carried > 0 ? { carried: raw.carried } : {}),
+      ...(chips > 0 ? { chips } : {}),
+      ...(chipped > 0 ? { chipped } : {}),
+      ...(house && raw.mended === true ? { mended: true } : {}),
+      ...(mendedOut.length ? { mendedOut } : {}),
+      ...(missedAt !== undefined ? { missedAt } : {}),
     },
   };
 }

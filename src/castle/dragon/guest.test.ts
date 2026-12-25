@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { insideRects, type Tick } from "@/world/guest";
-import { dragonGuest, MEADOW_FREE, type DragonGuest } from "./guest";
+import { dragonGuest, LAND_LEFT, MEADOW_FREE, type DragonGuest } from "./guest";
 import { STAND_PLACE } from "./stand";
 
 /** the dragon as a guest of the world: put at a place with a turn, flying between two named places, in one place of the world at a time */
@@ -83,5 +83,76 @@ describe("The dragon guest", () => {
     expect(g.dragon.state()).toBe("alert");
     expect(g.object.position.x).toBeCloseTo(STAND_PLACE.perch.at[0], 1);
     expect(g.object.position.y).toBeCloseTo(STAND_PLACE.perch.at[1], 1);
+  });
+});
+
+/** the dragon by the field of a house's page: one place, no meadow, the short way in, and lying there watching */
+describe("The dragon guest with no meadow", () => {
+  const PERCH = { at: [-6, 0.5, 1] as const, yaw: -0.9 };
+  const WATCHER = { turn: 1.1, tilt: 0.5 };
+  const lone = (o: Partial<Parameters<typeof dragonGuest>[0]> = {}) => guest({ perch: PERCH, meadow: undefined, scale: 0.2, watcher: WATCHER, ...o });
+
+  it("keeps no ground, and neither flies nor shows a flight", () => {
+    const g = lone();
+    expect(g.footprints).toEqual([]);
+    expect(g.where()).toBe("perch");
+    expect(g.fly()).toBe(false);
+    expect(g.show("perch", 1, true)).toBe(false);
+    expect(g.dragon.state()).toBe("alert");
+  });
+
+  it(`comes in by the last ${LAND_LEFT} seconds of its way in or less, lands on the perch and lies down at once`, () => {
+    const g = lone();
+    g.land();
+    expect(g.dragon.state()).toBe("arrive");
+    let t = 0;
+    while (g.dragon.state() === "arrive" && t < 30) {
+      t += 0.05;
+      g.advance(tick(t));
+    }
+    expect(g.dragon.state()).toBe("lie");
+    // (one frame of 50 ms over, at most: the frames do not fall on the end of the way exactly)
+    expect(t).toBeLessThanOrEqual(LAND_LEFT + 0.051);
+    run(g, t, () => false, 80);
+    expect(g.object.position.x).toBeCloseTo(PERCH.at[0], 2);
+    expect(g.object.position.y).toBeCloseTo(PERCH.at[1], 2);
+    expect(g.object.position.z).toBeCloseTo(PERCH.at[2], 2);
+  });
+
+  it("lies and nothing else for two minutes after the way in: no sleep, no fire, no stand, no flight of its own", () => {
+    const g = lone({ seed: 3 });
+    g.land();
+    const states: string[] = [];
+    let t = 0;
+    // the way in (at most six seconds), then two minutes, a frame of 50 ms at a time
+    for (let n = 0; n < (LAND_LEFT + 120) / 0.05; n++) {
+      t += 0.05;
+      g.advance(tick(t));
+      if (states[states.length - 1] !== g.dragon.state()) states.push(g.dragon.state());
+    }
+    expect(states).toEqual(["arrive", "lie"]);
+    expect(g.dragon.inspect().firing).toBe(false);
+  });
+
+  it("with the clock standing in the way in, it lies on the perch at once, and goes on lying when the clock moves again", () => {
+    const g = lone();
+    g.land();
+    g.advance(tick(0.5));
+    expect(g.dragon.state()).toBe("arrive");
+    g.advance(tick(0.55, 0.05, true));
+    expect(g.dragon.state()).toBe("lie");
+    expect(g.object.position.x).toBeCloseTo(PERCH.at[0], 2);
+    expect(g.object.position.y).toBeCloseTo(PERCH.at[1], 2);
+    run(g, 1, () => false, 400);
+    expect(g.dragon.state()).toBe("lie");
+  });
+
+  it("with less motion from the start, it is lying at once, with no way in", () => {
+    const g = lone();
+    g.land();
+    g.advance(tick(0, 0, true));
+    expect(g.dragon.state()).toBe("lie");
+    expect(g.dragon.inspect().pose).toBe("lie");
+    expect(g.object.position.y).toBeCloseTo(PERCH.at[1], 2);
   });
 });

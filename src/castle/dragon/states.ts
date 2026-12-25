@@ -5,7 +5,31 @@ import type { PoseName } from "./spine";
  * (the prototype's ST and NEXT). at rest the states change by themselves along `NEXT`; after sleep always comes the stretch.
  */
 
-export type StateName = "alert" | "stand" | "look" | "lie" | "sleep" | "stretch" | "fire" | "fire2" | "hop" | "leave" | "gone" | "arrive" | "circle";
+/**
+ * what the dragon that watches by the field of a house does to the building when it is asked (the page asks, never the dragon by itself): a poke of the nose, a nibble at the edge, a
+ * puff of smoke at it, a block nudged half out of its place, a poke of its one claw, a push of its paw as if to push the building over. each is done lying and ends lying
+ */
+export type Gesture = "poke" | "bite" | "smoke" | "nudge" | "claw" | "paw";
+export const GESTURES: readonly Gesture[] = ["poke", "bite", "smoke", "nudge", "claw", "paw"];
+
+/**
+ * the gestures of the first step (.local/sandbox/spec-table-dragon.md, 2.3): a poke of the claw, a poke of the nose, a nibble at the edge, a push of the paw, a block nudged out. the smoke
+ * is no touch and is not among them
+ */
+export const FIRST_STEP: readonly Gesture[] = ["claw", "poke", "bite", "paw", "nudge"];
+
+/** a gesture of the first step by chance: never the one before (`last`), and a nudge only when a block may be nudged out (none is on the first part, nor while one is out) */
+export function chooseGesture(rng: () => number, last: Gesture | null, canNudge: boolean): Gesture {
+  const list = FIRST_STEP.filter((g) => g !== last && (canNudge || g !== "nudge"));
+  return list[Math.min(list.length - 1, Math.floor(rng() * list.length))];
+}
+
+/**
+ * the short fire of the dragon that watches (.local/sandbox/spec-table-dragon.md 2.3, the chip by fire): lying, it breathes in and breathes a short flame at the blocks it chips, which char
+ * and then fall. asked by the page only, like the gestures, and in no list of `NEXT`
+ */
+export const BURN = "burn";
+export type StateName = "alert" | "stand" | "look" | "lie" | "sleep" | "stretch" | "fire" | "fire2" | "hop" | "leave" | "gone" | "arrive" | "circle" | Gesture | typeof BURN;
 
 export type Wings = readonly [number, number, number];
 export type StateSpec = { pose: PoseName; w: Wings; eye: 0 | 1; dur: readonly [number, number] };
@@ -26,6 +50,14 @@ export const STATES: Readonly<Record<StateName, StateSpec>> = {
   gone: { pose: "fly", w: [0, 0, 0], eye: 0, dur: [6, 10] },
   arrive: { pose: "fly", w: [0, 0, 0], eye: 0, dur: [30, 30] },
   circle: { pose: "fly", w: [0, 0, 0], eye: 0, dur: [120, 120] },
+  // the gestures are done lying, with the wings as they lie; how long each lasts is the gesture's own (dragon.ts, `GESTURE_LASTS`), these are only their ceilings
+  poke: { pose: "lie", w: [-0.25, 0, 1.5], eye: 0, dur: [3, 3] },
+  bite: { pose: "lie", w: [-0.25, 0, 1.5], eye: 0, dur: [3, 3] },
+  smoke: { pose: "lie", w: [-0.25, 0, 1.5], eye: 0, dur: [3, 3] },
+  nudge: { pose: "lie", w: [-0.25, 0, 1.5], eye: 0, dur: [3, 3] },
+  claw: { pose: "lie", w: [-0.25, 0, 1.5], eye: 0, dur: [3, 3] },
+  paw: { pose: "lie", w: [-0.25, 0, 1.5], eye: 0, dur: [3, 3] },
+  burn: { pose: "lie", w: [-0.25, 0, 1.5], eye: 0, dur: [3, 3] },
 };
 
 /** where each state goes next, by chance; the states a child can ask for have a way back to alert */
@@ -43,6 +75,14 @@ export const NEXT: Readonly<Record<StateName, readonly StateName[]>> = {
   lie: ["sleep", "alert", "sleep"],
   sleep: ["stretch"],
   stretch: ["alert", "stand"],
+  // a gesture is asked by the page only and is in no list above: after it the dragon lies again
+  poke: ["lie"],
+  bite: ["lie"],
+  smoke: ["lie"],
+  nudge: ["lie"],
+  claw: ["lie"],
+  paw: ["lie"],
+  burn: ["lie"],
 };
 
 /** the states of rest, which change by themselves */

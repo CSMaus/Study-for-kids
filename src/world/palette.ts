@@ -145,6 +145,15 @@ export const SQUARE_TILE_LIGHT = 0xf4e4c0;
 export const SQUARE_TILE_JOINT = 0x7a6448;
 
 /**
+ * a block the red dragon's fire scorched (.local/sandbox/spec-table-dragon.md 2.3, the house's field): a coal black with cracks darker still, grey ash on its edges and a few embers still
+ * glowing in the cracks, so it reads as burnt and not as another stone
+ */
+export const CHARRED = 0x2e2724;
+export const CHARRED_CRACK = 0x120e10;
+export const CHARRED_ASH = 0x7a706a;
+export const CHARRED_EMBER = 0xf07a2a;
+
+/**
  * the water of the world outside (the river, the moat, the fountains): whole blocks of blue, painted in points sixteen to a block, from the deep of a wave to its glint, and how much of what
  * is under it is seen through each (src/world/water.ts paints it; src/castle/outer/palette.ts gives the same colours to the castle)
  */

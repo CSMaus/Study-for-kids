@@ -33,6 +33,10 @@ export type LessonRunner = {
   readonly onNext: () => void;
   /** the occasion begun afresh */
   readonly onRestart: () => void;
+  /** how many answers were given on this page (a new number is a new answer, though the run may say the same as before: the dragon by a house reacts to each) */
+  readonly answers: number;
+  /** how many times the occasion was begun afresh on this page */
+  readonly restarts: number;
 };
 
 /**
@@ -46,6 +50,8 @@ export function useLessonRunner({ spec, occasion, seed, tasks, freshSeed = brows
   const { lesson, run } = state;
   /** the right answers in a row, with no slip between (for the sound of a streak) */
   const streak = useRef(0);
+  const [answers, setAnswers] = useState(0);
+  const [restarts, setRestarts] = useState(0);
 
   /** a new run of the same lesson becomes the state and is kept; a lesson that has just ended is added to the account of examples */
   const go = (updated: Run, now: Lesson = lesson) => {
@@ -58,14 +64,18 @@ export function useLessonRunner({ spec, occasion, seed, tasks, freshSeed = brows
     lesson,
     run,
     view: viewOf(lesson, run),
+    answers,
+    restarts,
     text: (ref) => lineText(spec.id, ref.id, ref.values),
     onAnswer: (input) => {
       const after = answer(spec, lesson, run, input, storedAccount());
       // the sound of the answer (src/game/sounds.json, "training"): right, or a soft "try again"; every few right ones in a row a streak instead
-      const right = after.run.phase === "solved" && run.phase === "asking";
+      // a right answer that only mended a house the dragon chipped (`repaired`) is right too, though the part waits for another example
+      const right = run.phase === "asking" && (after.run.phase === "solved" || after.run.feedback === "repaired");
       streak.current = right ? streak.current + 1 : 0;
       gameBus.emit({ type: "training", what: right ? (streak.current % STREAK === 0 ? "streak" : "right") : "wrong" });
       go(after.run, after.lesson);
+      setAnswers((n) => n + 1);
     },
     onHint: () => {
       gameBus.emit({ type: "training", what: "hint" });
@@ -92,6 +102,7 @@ export function useLessonRunner({ spec, occasion, seed, tasks, freshSeed = brows
       const begun = start(fresh);
       storeProgress(keep(forget(storedProgress(), occasion), occasion, fresh, begun));
       setState({ lesson: fresh, run: begun });
+      setRestarts((n) => n + 1);
     },
   };
 }

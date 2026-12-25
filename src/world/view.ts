@@ -8,7 +8,7 @@ import { createGrassField } from "./grassView";
 import { WIND_TIME } from "./wind";
 import { FAR, FOV, NARROW_PAGE, NEAR, NO_BANDS, anchorSpots, cameraFor, makeProjector, pixelsPerBlock, sideOf, thinBoost, toolsReserve, withBands, type Bands, type CameraName, type CameraPose, type Side } from "./cameras";
 import { TAP_PIXELS, actionOf, applyCommand, commandOf, gestureAt, groundAt, keysReach, type Gesture, type Point, type Pose } from "./cameraMove";
-import { catAt, catPlan, previewCats, type CatPlan, type CatPose } from "./cat";
+import { catAt, catPlanSteps, previewCats, type CatPlan, type CatPose } from "./cat";
 import { createCreatures, type CatRig, type RewardRig } from "./creatures";
 import { hearCreature } from "./creatureEar";
 import { MOON_FROM, doorLampAt, lightAt, moveNight, nightGiven } from "./daylight";
@@ -34,11 +34,13 @@ import { BUNNY, flowerParts, petParts, wildParts, type Part } from "./shapes";
 import { SKY_BODY_SIZE, clouds, drift, mountains, skyBodyAt, stars } from "./sky";
 import { CHEST_BASE, CHEST_LOCK, CHEST_LOCK_FRONT, CHEST_LOCK_RISE, CHEST_TOP, CHEST_TOP_RISE, GLOW_GROWTH, KNOB_SIZE, LAMP_BULB_RISE, LAMP_BULB_SIZE, LAMP_POST_RISE, LAMP_POST_SIZE, POST_SIZE, SIGN_BOARD_SIZE, SIGN_POST, SLAB_SIZE, boxesOf, highlightBoxes, middleOf } from "./solids";
 import { FLOWER_VARIETIES, GROUND_TOP, LID_KNOB_HEIGHT, PLATE_SIZE, SIGN_HEIGHT, describe, extentOf, leaveWaves, sameTap, yardOf, yardsOf, type Anchor, type AnchorSpot, type Footprint, type Highlight, type Item, type Picture, type PlotWord, type Scene, type Tap, type Vec3 } from "./vocabulary";
-import { bunnyAt, bunnyPlan, type BunnyPlan } from "./roam";
+import { bunnyAt, bunnyPlanSteps, finish, type BunnyPlan } from "./roam";
+import { makeRng, seedOf } from "./rng";
+import { OUT_LASTS, outAt, swayAngle, swayAxis, type Touch } from "./touch";
 import { createTravelEngine, type TravelEngine } from "./travel/engine";
 import { handPending, takeAsked, takeBaton } from "./travel/handoff";
 import type { TravelLink } from "./travel/link";
-import { GROUND_LIFT, YARD_MARGIN, blockedBy, evict, lift, spawnAnimals, type Animal, type Blocked } from "./wander";
+import { GROUND_LIFT, YARD_MARGIN, blockedBy, cellsOutside, evict, lift, spawnAnimals, type Animal, type Blocked } from "./wander";
 
 /**
  * the picture of the world: a three.js scene made from the pure parts of this folder. blocks of one material are one
@@ -168,6 +170,11 @@ export type WorldView = {
   /** the link a page asks for a passage of cubes through (travel/link.ts): the engine of the passage is made when the first link is given, and drawn in this loop; `null` lets go of the link */
   setTravel(link: TravelLink | null): void;
   /**
+   * a touch of the building the picture shows (touch.ts): the things it names sway together at each new number of its sway, and its one loose block slides to where it is asked. which things
+   * it names and which block is loose are taken when the picture is next set (they come with the picture they are of); a block out of its place stays drawn by itself till then
+   */
+  setTouch(touch: Touch | null): void;
+  /**
    * the shaders of what the scene holds now are made ahead, as the browser can make them beside the page, and nothing is drawn until they are: the first drawing then does not make them
    * all in one long step (the title picture, which is made behind a kept image). a browser that cannot make them beside the page makes them at the first drawing, as before
    */
@@ -280,7 +287,27 @@ type Entry = { at: Vec3; born: number | null; done: boolean; gone?: number; item
 /** a group of instances of one geometry */
 type Batch = { mesh: THREE.InstancedMesh; entries: Entry[] };
 /** the things of one picture, drawn: batches of instances, single solids, and what they need to be let go of */
-type Layer = { group: THREE.Group; batches: Batch[]; solids: THREE.Object3D[]; disposables: { dispose(): void }[]; since: number };
+type Layer = { group: THREE.Group; batches: Batch[]; solids: THREE.Object3D[]; disposables: { dispose(): void }[]; since: number; sway: Sway | null; bits: Bit[] };
+/**
+ * a bit of a block the dragon chipped off (vocabulary.ts, `BuildWord.chipped`): each block falls apart into eight, which fly out a little from where they were in it, fall to the ground turning,
+ * lie there and are gone. the instance of its batch, where it starts, its way and its turn
+ */
+type Bit = { mesh: THREE.InstancedMesh; index: number; from: Vec3; v: Vec3; spin: Vec3 };
+/** how long the bits of a crumbled block last, the size of a bit (a block is two by two by two of them, a little smaller, so they part), how hard they fall, and the share of the time they shrink away in */
+const CRUMBLE_LASTS = 0.95;
+const BIT = 0.44;
+const BIT_FALL = 16;
+const BIT_FADE = 0.35;
+/** how fast a bit flies out from the middle of its block and up, and how much each is given by chance */
+const BIT_OUT = 1.4;
+const BIT_UP = 2.2;
+const BIT_SCATTER = 1.1;
+const BIT_SPIN = 9;
+/**
+ * the building a touch names, drawn apart in a layer (touch.ts): its standing things laid in a group that tips about the middle of its foot (`pivot`, on the ground), and the block that may
+ * slide drawn by itself in it, with its place
+ */
+type Sway = { group: THREE.Group; pivot: Vec3; loose: { mesh: THREE.Mesh; at: Vec3; key: string }[] };
 const UNIT_SIZE: Vec3 = [1, 1, 1];
 
 /** the whole number nearest a coordinate, as the cell of the ground it lies in */
@@ -513,6 +540,18 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   let plan: Planned[] = [];
   let sprites: THREE.Sprite[] = [];
   let known = new Set<string>();
+  /** the touch of the building (touch.ts): the touch as last told, when its last sway began, how hard and from where, and the slide of its loose block (from where to where, since when, which block) */
+  let touch: Touch | null = null;
+  let swayN: number | null = null;
+  let swayAt = -Infinity;
+  let swayStrength = 0;
+  let swayFrom: readonly [number, number] = [0, 0];
+  let outFrom: Vec3 = [0, 0, 0];
+  let outGoal: Vec3 = [0, 0, 0];
+  let outSince = -Infinity;
+  let outKey: string | null = null;
+  let snapN: number | undefined = undefined;
+  const swayTurn = new THREE.Vector3();
   let clockTime = 0;
   let stillNow = false;
   let night = 0;
@@ -670,16 +709,42 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
    * each asked for the plans of the animals (some 60 ms each, the ways of every rabbit over the ground)
    */
   let plansDue = false;
+  /** the ground of the picture the plans were last asked for (the cells its things stand on and its yards) */
+  let plannedFor = "";
   const makePlans = () => {
     plansDue = true;
   };
-  const planNow = () => {
-    if (!plansDue) return;
-    plansDue = false;
+  /**
+   * the plans being made, a piece a frame (26.12.2026, work A, run 5, Ф3: made at once they were a frame of 60 to 75 ms with the processor slowed 4 times, at the end of a house, where the
+   * cat of the finale widens the yard, and at "Start over"): the ways between the places are looked at a few thousand points a frame (roam.ts `graphSteps`), and the new plans are put in
+   * all at once when all are made, so till then every animal goes on by the plan it had (which kept it off the ground of then). the first plans of a world are made at once (no animal
+   * is there before them), and so are all with less motion (its frames are not all drawn)
+   */
+  let planning: Generator<void, void, void> | null = null;
+  let planned = false;
+  function* planSteps(): Generator<void, void, void> {
     // a cat goes from tree to tree among those that are drawn: a tree the picture's ground leaves out is not there to sit in
     const trees = visiblePlants(dressing, yard).trees.filter((t) => !plantFootprints(t).some(touchesGuests));
-    plans = cats.slice(0, WALKERS).map((_, i) => catPlan(WORLD_SEED, i, trees, walls));
-    bunnyPlans = animals.map((_, i) => bunnyPlan(WORLD_SEED, i, walls));
+    const nextCats: CatPlan[] = [];
+    for (let i = 0; i < Math.min(WALKERS, cats.length); i++) nextCats.push(yield* catPlanSteps(WORLD_SEED, i, trees, walls));
+    const nextBunnies: BunnyPlan[] = [];
+    for (let i = 0; i < animals.length; i++) nextBunnies.push(yield* bunnyPlanSteps(WORLD_SEED, i, walls));
+    plans = nextCats;
+    bunnyPlans = nextBunnies;
+    planned = true;
+  }
+  const planNow = () => {
+    if (plansDue) {
+      plansDue = false;
+      planning = planSteps();
+    }
+    if (planning === null) return;
+    if (!planned || stillNow) {
+      finish(planning);
+      planning = null;
+      return;
+    }
+    if (planning.next().done) planning = null;
   };
   const stillCat = (x: number, z: number): CatPose => ({ x, y: 0, z, heading: 0, mode: "stand", phase: 0 });
   const placeCats = (time: number, still: boolean) => {
@@ -804,7 +869,58 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       (g.mesh.material as THREE.MeshBasicMaterial).opacity = opacity;
     }
   };
-  const newLayer = (delay = 0): Layer => ({ group: new THREE.Group(), batches: [], solids: [], disposables: [], since: clockTime + delay });
+  const newLayer = (delay = 0): Layer => ({ group: new THREE.Group(), batches: [], solids: [], disposables: [], since: clockTime + delay, sway: null, bits: [] });
+  const bitTurn = new THREE.Euler();
+  /** the bits of a crumbled block where they are now: thrown out, falling, lying on the ground, and at the end shrinking away */
+  const moveBits = (layer: Layer) => {
+    const t = Math.max(0, clockTime - layer.since);
+    const floor = GROUND_TOP + BIT / 2;
+    const fade = Math.min(1, Math.max(0, (CRUMBLE_LASTS - t) / (CRUMBLE_LASTS * BIT_FADE)));
+    for (const b of layer.bits) {
+      // where it meets the ground it lies: the time it falls to the floor, from its height and its way up
+      const a = BIT_FALL / 2;
+      const down = b.from[1] - floor;
+      const land = (b.v[1] + Math.sqrt(b.v[1] * b.v[1] + 4 * a * down)) / (2 * a);
+      const f = Math.min(t, land);
+      dummy.position.set(b.from[0] + b.v[0] * f, Math.max(floor, b.from[1] + b.v[1] * f - a * f * f), b.from[2] + b.v[2] * f);
+      bitTurn.set(b.spin[0] * f, b.spin[1] * f, b.spin[2] * f);
+      dummy.rotation.copy(bitTurn);
+      dummy.scale.setScalar(Math.max(0.0001, BIT * fade));
+      dummy.updateMatrix();
+      b.mesh.setMatrixAt(b.index, dummy.matrix);
+    }
+    dummy.rotation.set(0, 0, 0);
+    dummy.scale.set(1, 1, 1);
+    for (const batch of layer.batches) {
+      batch.mesh.instanceMatrix.needsUpdate = true;
+      instancesMoved(batch.mesh);
+    }
+  };
+  /** the blocks the dragon chipped off, falling apart: eight bits each, one batch for each material (the bits of a charred block are charred), the same shaders as the blocks */
+  const crumble = (items: readonly Item[]): Layer => {
+    const layer = newLayer();
+    const blocks = items.filter((i): i is Extract<Item, { kind: "block" }> => i.kind === "block");
+    for (const m of MATERIALS) {
+      const same = blocks.filter((b) => b.material === m);
+      if (same.length === 0) continue;
+      const mesh = new THREE.InstancedMesh(SIDED, kit.drawn[m], same.length * 8);
+      same.forEach((b, n) => {
+        const rng = makeRng(seedOf(b.key));
+        for (let k = 0; k < 8; k++) {
+          const o: Vec3 = [k & 1 ? 1 : -1, k & 2 ? 1 : -1, k & 4 ? 1 : -1];
+          const from: Vec3 = [b.at[0] + o[0] * BIT * 0.5, b.at[1] + o[1] * BIT * 0.5, b.at[2] + o[2] * BIT * 0.5];
+          const v: Vec3 = [o[0] * BIT_OUT + (rng() - 0.5) * BIT_SCATTER, BIT_UP * (0.6 + 0.4 * rng()) + o[1] * 0.4, o[2] * BIT_OUT + (rng() - 0.5) * BIT_SCATTER];
+          const spin: Vec3 = [(rng() - 0.5) * BIT_SPIN, (rng() - 0.5) * BIT_SPIN, (rng() - 0.5) * BIT_SPIN];
+          layer.bits.push({ mesh, index: n * 8 + k, from, v, spin });
+        }
+      });
+      layer.group.add(mesh);
+      layer.batches.push({ mesh, entries: [] });
+    }
+    moveBits(layer);
+    scene.add(layer.group);
+    return layer;
+  };
   const addBatch = (layer: Layer, geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], items: readonly Item[], leaving: boolean, offset: Vec3 = [0, 0, 0]) => {
     if (items.length === 0) return;
     const mesh = new THREE.InstancedMesh(geometry, material, items.length);
@@ -826,13 +942,81 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
    * the things of a layer that stand whole (blocks, plates, boxes), laid into one shape for each material (world/merge.ts): no face that lies against a box of the same size, and none that
    * looks down from the ground. a tap finds the thing by the triangle it hit (`owners`)
    */
-  const layInto = (layer: Layer, list: readonly Standing[]) => {
+  const layInto = (layer: Layer, list: readonly Standing[], into: THREE.Object3D = layer.group) => {
     for (const s of list) if (s.item.kind !== "flower" && "order" in s.item && s.item.order !== undefined && !known.has(s.item.key)) addGlow(s.item, clockTime + s.item.order * STAGGER);
     for (const shape of layStanding(list, GROUND_TOP, (m) => groupsBy(kit.faces[m]))) {
       layer.disposables.push(shape.geometry);
       const mesh = new THREE.Mesh(shape.geometry, kit.faces[shape.material]);
       mesh.userData = { owners: shape.owners, items: shape.items };
-      layer.group.add(mesh);
+      into.add(mesh);
+    }
+  };
+  /**
+   * the standing things of a layer, with a touch (touch.ts): the building it names laid apart in a group that tips about the middle of its foot, the block that may slide (and one that is
+   * still out of its place from before) drawn by itself in that group, the rest laid as always. with no touch, all of it laid as always
+   */
+  const layStandingOf = (layer: Layer, list: readonly Standing[]) => {
+    const named = touch && touch.keys.length > 0 ? new Set(touch.keys) : null;
+    if (!named) {
+      layInto(layer, list);
+      return;
+    }
+    // a block that is out of its place, or still sliding back, stays by itself; one that is back is laid with the rest again
+    const sliding = outKey !== null && (outGoal.some((v) => v !== 0) || clockTime - outSince < OUT_LASTS);
+    if (!sliding) outKey = null;
+    const alone = new Set([touch?.loose, outKey].filter((k): k is string => typeof k === "string"));
+    const building = list.filter((s) => named.has(s.item.key));
+    layInto(
+      layer,
+      list.filter((s) => !named.has(s.item.key)),
+    );
+    if (building.length === 0) return;
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    let z0 = Infinity;
+    let z1 = -Infinity;
+    for (const s of building) {
+      x0 = Math.min(x0, s.item.at[0] - s.size[0] / 2);
+      x1 = Math.max(x1, s.item.at[0] + s.size[0] / 2);
+      z0 = Math.min(z0, s.item.at[2] - s.size[2] / 2);
+      z1 = Math.max(z1, s.item.at[2] + s.size[2] / 2);
+    }
+    const pivot: Vec3 = [(x0 + x1) / 2, GROUND_TOP, (z0 + z1) / 2];
+    const group = new THREE.Group();
+    group.position.set(...pivot);
+    const inner = new THREE.Group();
+    inner.position.set(-pivot[0], -pivot[1], -pivot[2]);
+    group.add(inner);
+    layer.group.add(group);
+    const sway: Sway = { group, pivot, loose: [] };
+    layInto(
+      layer,
+      building.filter((s) => !(alone.has(s.item.key) && s.item.kind === "block")),
+      inner,
+    );
+    for (const s of building) {
+      if (!alone.has(s.item.key) || s.item.kind !== "block") continue;
+      const mesh = new THREE.Mesh(SIDED, kit.drawn[s.material]);
+      mesh.position.set(...s.item.at);
+      // the block by itself is not looked for under a tap (the page that touches a building has no taps)
+      mesh.raycast = () => {};
+      inner.add(mesh);
+      sway.loose.push({ mesh, at: s.item.at, key: s.item.key });
+    }
+    layer.sway = sway;
+  };
+  /** the touch as it is now: the building tipped by its sway, the block out of its place by as far as it has slid */
+  const moveTouch = () => {
+    const sway = current?.sway;
+    if (!sway) return;
+    const angle = stillNow ? 0 : swayAngle(clockTime - swayAt, swayStrength);
+    const axis = swayAxis([sway.pivot[0], sway.pivot[2]], swayFrom);
+    swayTurn.set(axis[0], axis[1], axis[2]);
+    sway.group.quaternion.setFromAxisAngle(swayTurn, angle);
+    const out = outAt(outFrom, outGoal, clockTime - outSince, stillNow);
+    for (const l of sway.loose) {
+      const by = l.key === outKey ? out : ([0, 0, 0] as Vec3);
+      l.mesh.position.set(l.at[0] + by[0], l.at[1] + by[1], l.at[2] + by[2]);
     }
   };
   /** a single solid thing of a layer, with the item it stands for, and the size it has when it is whole */
@@ -894,7 +1078,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     // (the same for the plates and the boxes of any size: a standing one is laid with the blocks of its material)
     const grows = (item: Item): boolean => !leaving && !stillNow && "order" in item && item.order !== undefined && !known.has(item.key);
     const moving = <T extends Item>(list: readonly T[]): readonly T[] => (leaving ? list : list.filter(grows));
-    if (!leaving) layInto(layer, standingOf(items.filter((i) => !grows(i))));
+    if (!leaving) layStandingOf(layer, standingOf(items.filter((i) => !grows(i))));
     const blocks = of("block");
     for (const m of MATERIALS) addBatch(layer, SIDED, kit.drawn[m], moving(blocks).filter((i) => i.material === m), leaving);
     // the plates of the frame, and the flat plates of a building (a tile of the path) of their own material and size
@@ -1037,7 +1221,10 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     const built: Scene = describe(picture);
     const next = new Set(built.items.map((i) => i.key));
     // a thing that is not in the new picture goes before the eyes by shrinking, unless there is less motion
-    const going = still ? [] : shown.filter((i) => !next.has(i.key));
+    const gone = still ? [] : shown.filter((i) => !next.has(i.key));
+    // what the dragon chipped off falls apart; the rest that goes shrinks away
+    const crumbling = built.crumbles ? gone.filter((i) => i.kind === "block" && built.crumbles?.has(i.key)) : [];
+    const going = crumbling.length > 0 ? gone.filter((i) => !crumbling.includes(i)) : gone;
     if (still) {
       fading.forEach(letGo);
       fading = [];
@@ -1053,6 +1240,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       fading.push(fill(waves.first, true));
       fading.push(fill(waves.later, true, LEAVE_PAUSE));
     } else if (going.length > 0) fading.push(fill(going, true));
+    if (crumbling.length > 0) fading.push(crumble(crumbling));
     current = fill(built.items, false);
     lampAt = doorLampAt(built.items, LAMP_AT);
     lamp.position.set(...lampAt);
@@ -1066,7 +1254,14 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     yards = yardsOf(picture, YARD_MARGIN);
     animals = animals.map((a) => evict(a, walls));
     placeAnimals();
-    makePlans();
+    // the plans of the animals are made again only when the ground they keep off is another (a chip of the dragon, a block that grows on a block, leave it as it was): they are the same
+    // for the same ground, and cost a long frame (60 to 120 ms with the processor slowed 4 times, measured 25.12.2026). a cell inside a yard is no other ground (the animals keep off the
+    // yard anyway, wander.ts `cellsOutside`), so a part of a house that grows inside its yard leaves the plans as they were: they would come out the same (26.12.2026, work A, run 5, Ф3)
+    const groundKey = cellsOutside(occupied, yards).sort().join(";") + JSON.stringify(yards);
+    if (groundKey !== plannedFor) {
+      plannedFor = groundKey;
+      makePlans();
+    }
     placeWild(yard);
     // the trees and bushes that would stand in the ground the picture names are not drawn
     const yardKey = JSON.stringify(yard) + guestsKey;
@@ -1090,10 +1285,14 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   /** the layers of what is going shrink, and are let go of when nothing of them is left */
   const stepFading = () => {
     fading = fading.filter((layer) => {
-      const s = Math.min(1, 1 - (clockTime - layer.since) / GROW);
+      const s = Math.min(1, 1 - (clockTime - layer.since) / (layer.bits.length > 0 ? CRUMBLE_LASTS : GROW));
       if (s <= 0) {
         letGo(layer);
         return false;
+      }
+      if (layer.bits.length > 0) {
+        moveBits(layer);
+        return true;
       }
       layer.batches.forEach(writeBatch);
       layer.solids.forEach((m) => m.scale.setScalar((m.userData.whole as number) * s));
@@ -1643,6 +1842,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     current?.batches.forEach((b) => {
       if (b.entries.some((e) => !e.done)) writeBatch(b);
     });
+    moveTouch();
     updateGlows();
     updateBadges();
   };
@@ -1966,6 +2166,34 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       dirty = true;
     },
     setGuests,
+    setTouch(next) {
+      touch = next;
+      // a new number of the sway starts one now (the first number told starts none: it is the one there was)
+      const sway = next?.sway ?? null;
+      if (sway && swayN !== null && sway.n !== swayN) {
+        swayAt = clockTime;
+        swayStrength = sway.strength;
+        swayFrom = sway.from;
+      }
+      swayN = sway ? sway.n : swayN;
+      // the loose block slides from where it is now to where it is asked; a block that is out stays the one that slides back
+      const goal: Vec3 = next?.out ?? [0, 0, 0];
+      if (goal.some((v, i) => v !== outGoal[i])) {
+        outFrom = outAt(outFrom, outGoal, clockTime - outSince, stillNow);
+        outGoal = [goal[0], goal[1], goal[2]];
+        outSince = clockTime;
+        if (next?.out && next.loose) outKey = next.loose;
+      }
+      // a new number of the snap: the block is where it is asked at once, with no slide
+      if (next?.snap !== undefined && next.snap !== snapN) {
+        if (snapN !== undefined) {
+          outFrom = [outGoal[0], outGoal[1], outGoal[2]];
+          outSince = -Infinity;
+        }
+        snapN = next.snap;
+      }
+      dirty = true;
+    },
     setDriver,
     setStage,
     setLens(next) {
@@ -1990,6 +2218,14 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       // the shaders are made for where the drawing goes: through a lens it goes to the lens's picture first, which keeps colours as the scene counts them
       const through = stage === null && lens !== null && lensAllowed(quality) ? (lensPass ??= createLensPass(renderer)) : null;
       const lensed = through !== null && through.begin();
+      // the lamps a guest lights now and then (the dragon's fire): the shaders are made with them lit first, then as things are now, so a material keeps both and the one drawn next is
+      // the one waited for. a material keeps every shader it was made with (three.js, by the lights it is lit by), so lighting the lamp later makes nothing
+      const lamps = stage === null ? guestList.flatMap((g) => g.lamps ?? []).filter((l) => !l.visible) : [];
+      if (lamps.length > 0) {
+        lamps.forEach((l) => (l.visible = true));
+        renderer.compile(scene, camera).forEach((m) => compiling.add(m));
+        lamps.forEach((l) => (l.visible = false));
+      }
       renderer.compile(stage?.scene ?? scene, stage?.camera ?? camera).forEach((m) => compiling.add(m));
       if (lensed) renderer.setRenderTarget(null);
     },

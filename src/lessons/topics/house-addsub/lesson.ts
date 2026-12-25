@@ -3,8 +3,9 @@ import type { Generator, KindSpec, LessonSpec, Numbers, StepBuilder, Task } from
 import { DEFAULT_BAND, forBand, type Band, type ByBand } from "@/world/band";
 import type { Picture as WorldPicture, Vec2 } from "@/world/vocabulary";
 import { BECAME, FORM_NAMES, MISSING, differencesOf, houseGroup, sumsOf } from "./groups";
-import { LAID, PART_COUNT, PIECES, TASK_BLOCKS, finaleWords, houseExtent, houseWords, pictureAfter, pictureBefore } from "./house";
+import { LAID, PART_COUNT, PIECES, TASK_BLOCKS, blocksAfter, finaleWords, houseExtent, houseWords, pictureAfter, pictureBefore } from "./house";
 import type { Which } from "./house";
+import { frameChippable } from "../big-house/plan";
 
 /**
  * the houses of addition and subtraction (.local/lesson-houses.md, section 2.1). a house has eight tasks: four pieces of the walls and four of the roof (house.ts). a task asks
@@ -106,6 +107,7 @@ function stepOf(which: Which, index: number): StepBuilder {
       hintPicture: null,
       hintDots: [{ rows: DOT_ROWS, cols: DOT_COLS, filled: h }],
       after: pictureAfter(which, index, start, n, h, d),
+      blocks: blocksAfter(which, index, start, n, h, d),
       summary: { id: `${name}.summary`, values: missing ? ({ d, n } as Numbers) : ({ h, d, n } as Numbers) },
     };
   };
@@ -145,6 +147,7 @@ export function houseSpecOf(which: Which, band: Band = DEFAULT_BAND, forms: read
     form: "house",
     kinds: kindsOf(which, forms, PART_COUNT),
     plan: Array.from({ length: PART_COUNT }, (_, index) => ({ kind: `part${index + 1}`, level: "visible" as const, part: `part.${index + 1}` })),
+    frameBlocks: frameChippable(which).length,
   };
 }
 

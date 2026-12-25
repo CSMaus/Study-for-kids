@@ -1,5 +1,5 @@
 import { PLATFORM_HALF, TREE_REACH, type Tree } from "./layout";
-import { DAY_STEPS, chooseAction, graphOf, legAt, route } from "./roam";
+import { DAY_STEPS, chooseAction, finish, graphSteps, legAt, route } from "./roam";
 import { between, makeRng } from "./rng";
 import type { Vec2 } from "./vocabulary";
 import { SPEED, type Blocked } from "./wander";
@@ -100,9 +100,14 @@ const stayFor = (activity: Activity, sit: number, rng: () => number): number => 
  * never the last three things over again) and then walks on. the day is minutes long and does not go round in a circle
  */
 export function catPlan(seed: number, index: number, trees: readonly Tree[], blocked: Blocked): CatPlan {
+  return finish(catPlanSteps(seed, index, trees, blocked));
+}
+
+/** the plan of a cat (`catPlan`) made in pieces: it pauses while the ways between its places are looked at (roam.ts `graphSteps`), so a world can make it over several frames */
+export function* catPlanSteps(seed: number, index: number, trees: readonly Tree[], blocked: Blocked): Generator<void, CatPlan, void> {
   const rng = makeRng(seed * ANGLES + index + 1);
   const spots = stations(trees, blocked, rng);
-  const seq = route(graphOf(spots, blocked), rng, DAY_STEPS);
+  const seq = route(yield* graphSteps(spots, blocked), rng, DAY_STEPS);
   if (seq.length === 0) return { legs: [], starts: [], total: 0, offset: 0 };
   const history: Activity[] = [];
   const legs: Leg[] = [];
