@@ -4,22 +4,24 @@ import { GameBackdrop, GameBackdropPicture } from "@kit/components/game-backdrop
 import type { Pacer, TitleView } from "@/castle/plan/TitleView";
 import type { TitleFrame } from "@/castle/plan/title";
 import { inIdleMoments, whenIdle } from "@/lib/idle";
-import { copyCanvas, readSnapshot, sceneVersion, snapshotKey, writeSnapshot } from "@/lib/titleSnapshot";
+import { copyCanvas, openEarly, readNearest, sceneVersion, SIZE_STEP, sizeStep, snapshotKey, villageOf, writeSnapshot, type Look, type NearReading } from "@/lib/titleSnapshot";
 import { webglAvailable } from "@/lib/webgl";
 import { currentBand } from "@/world/band";
 import type { Picture } from "@/world/vocabulary";
 
 /**
  * the picture behind the start screen of the game on the page: the castle built whole with the dragon on its tower (src/castle/plan/TitleView.tsx), in the kit's layer for it, which lies
- * over the ground of the cover and under the book. it is an ornament and never stands in the way: while it is made, in a browser that cannot draw it and when it breaks, nothing of it is
- * seen and the ground of the cover shows as it did. it measures the window and the strip that is clear above the book, so that the camera can put the dragon in that strip (title.ts). a
- * script can tell that the picture is on the screen by `data-ready` on the layer.
+ * over the ground of the cover and under the book. it is an ornament and never stands in the way: in a browser that cannot draw it and when it breaks, the ground of the cover shows as
+ * it did. it measures the window and the strip that is clear above the book, so that the camera can put the dragon in that strip (title.ts). a script can tell that the picture is on
+ * the screen by `data-ready` on the layer, and what it shows first by `data-kept` on the image (kept, near, base).
  *
- * the picture is kept (src/lib/titleSnapshot.ts) as it is at its first moment. a picture kept for this village, night, window and band is shown at once, with the menu, as an image;
- * behind it the live picture is made in the free moments of the page, a piece at a time, held at that same first moment, and when it is drawn the image gives way to it and it moves
- * on from there. with less motion the image stays and nothing is made. with none kept the menu comes first and the live picture is made after it in the same way and kept for the
- * next time. a change that needs another picture (the night) keeps the picture there is until the new one is ready. a browser that keeps nothing (no IndexedDB, a private window)
- * draws the picture live each time, as before.
+ * a picture is on the screen with the menu at every visit (the owner, 26.12.2026: everything is to be there at once, in a moment, not after seconds), as an image:
+ *   - the picture kept (src/lib/titleSnapshot.ts) nearest to this window and night, whatever code or village it was drawn with: it is chosen as soon as the window is measured, without
+ *     waiting for the version of the code (in development a hash of many files);
+ *   - with none kept for this night (the first visit), the picture built into the game for it (src/assets/title/, baked from the live picture by scripts/browser/title-base.mjs).
+ * behind the image the live picture is made in the free moments of the page, a piece at a time, held at its first moment, and when it is drawn the image gives way to it softly (more
+ * slowly when the image was not of this very key, so the little that differs melts) and it moves on from there; it is then kept for the next visit. with less motion only an image of
+ * this very key stays alone: any other is replaced by the live picture, which then stands. a browser that keeps nothing (no IndexedDB) shows the built-in picture and draws the live one.
  */
 
 /** the book of the menu, as the kit names it: the strip above it is where the dragon is shown */
@@ -27,15 +29,49 @@ const BOOK = '[data-slot="game-menu"][data-part="main"]';
 /** while the book is not on the screen yet (the game is loading) the strip is taken as this share of the height of the window */
 const CLEAR_SHARE = 0.16;
 const NO_FRAME: TitleFrame = { width: 0, height: 0, clear: 0 };
-/** the ms after which an image that gives way to the live picture is taken out */
+/** the ms after which an image that gives way to the live picture is taken out: an image of this very key fades in 0.18 s, another in 0.6 s (game-backdrop.css) */
 const LEAVE_MS = 300;
+const LEAVE_NEAR_MS = 800;
+/**
+ * the longest the image waits for the base of kept pictures, in ms: then the built-in picture is shown and the live one made, and what the base gives later is not shown. a base can
+ * keep silent for long or for ever: WebKit holds every opening of it while a deletion of it waits for a page that has it open (a page in the cache of back and forward), and then the
+ * start screen stood with no picture at all (26.12.2026, 1 visit in 36)
+ */
+const KEPT_WAIT_MS = 120;
+
+/** the pictures built into the game, by night and window: src/assets/title/<day|night>-<width>x<height>.webp */
+type Base = { night: boolean; width: number; height: number; url: string };
+const BASE_FILES = import.meta.glob<string>("/src/assets/title/*.webp", { eager: true, query: "?url", import: "default" });
+const BASES: Base[] = Object.entries(BASE_FILES).flatMap(([name, url]) => {
+  const m = /\/(day|night)-(\d+)x(\d+)\.webp$/.exec(name);
+  return m ? [{ night: m[1] === "night", width: Number(m[2]), height: Number(m[3]), url }] : [];
+});
+
+/** the built-in picture of this night whose shape is nearest to the window's; null when the game has none */
+function basePicture(night: boolean, width: number, height: number): string | null {
+  let best: Base | null = null;
+  let far = Infinity;
+  for (const b of BASES) {
+    if (b.night !== night) continue;
+    const d = Math.abs(Math.log(b.width / b.height / (width / height)));
+    if (d < far) [best, far] = [b, d];
+  }
+  return best?.url ?? null;
+}
 
 /** whether the browser can draw the picture is asked once for the page and not each time the start screen comes back: every asking makes a drawing surface, and a browser keeps only so many */
 let able: boolean | null = null;
 const canDraw = (): boolean => (able ??= webglAvailable());
 
-/** the free moments of the page given to the live picture */
-const pace: Pacer = (run) => inIdleMoments(run);
+/**
+ * the free moments of the page given to the live picture: brisk ones, as the menu has little else to do while it is made, and watched: moments that stop coming before it is made are
+ * asked for again after PACE_WATCH_MS (it stood unmade behind its image in a few visits of a hundred, 26.12.2026)
+ */
+const PACE_WATCH_MS = 2500;
+const pace: Pacer = (run) => inIdleMoments(run, true, PACE_WATCH_MS);
+
+// the base of kept pictures is opened as soon as the page has this file, before the start screen is drawn
+if (typeof window !== "undefined") openEarly();
 
 /** a picture that breaks is left out: the start screen stays as it is without it */
 class Quiet extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -63,22 +99,26 @@ export type CastleBackdropProps = {
   at: string;
 };
 
-/** a kept image shown: its key, its address in the page, and whether it is giving way to the live picture */
-type Kept = { key: string; url: string; leaving: boolean };
+/**
+ * the image shown: the key it was kept under (null for a built-in picture), its address in the page, whether the page made that address (and lets it go), and whether it is giving
+ * way to the live picture
+ */
+type Kept = { key: string | null; url: string; own: boolean; leaving: boolean };
 
 export function CastleBackdrop({ picture, night, reducedMotion, at }: CastleBackdropProps) {
   const layer = useRef<HTMLDivElement>(null);
   const [frame, setFrame] = useState<TitleFrame>(NO_FRAME);
   const [ready, setReady] = useState(false);
   const [kept, setKept] = useState<Kept | null>(null);
-  // whether the kept pictures have been asked about once; whether the browser keeps pictures at all; whether there was none for a key, so the picture is to be made live
+  // whether an image has been chosen once; whether the browser keeps pictures at all
   const [asked, setAsked] = useState(false);
   const [keeps, setKeeps] = useState(true);
-  const [missed, setMissed] = useState(false);
-  // the live picture has taken the place of the kept image: from then on it follows every change itself
+  // the live picture has taken the place of the image: from then on it follows every change itself
   const [handed, setHanded] = useState(false);
-  // the drawn picture's code, loaded only when it is to be made: a kept picture with less motion needs none of it (three, the world, the castle)
+  // the drawn picture's code, loaded only when it is to be made: an image of this very key with less motion needs none of it (three, the world, the castle)
   const [drawn, setDrawn] = useState<{ View: typeof TitleView } | null>(null);
+  // the images the browser could not read, by address or key: they are not shown again
+  const [broken, setBroken] = useState<readonly string[]>([]);
 
   useEffect(() => {
     const el = layer.current;
@@ -96,101 +136,177 @@ export function CastleBackdrop({ picture, night, reducedMotion, at }: CastleBack
     return () => watch.disconnect();
   }, [at]);
 
-  // the version of the code that draws the picture (titleSnapshot.ts): this file's own address in a built page, which changes with the files it loads on demand
-  const [scene, setScene] = useState<string | null>(null);
-  useEffect(() => {
-    let gone = false;
-    void sceneVersion(import.meta.url).then((v) => {
-      if (!gone) setScene(v);
-    });
-    return () => {
-      gone = true;
-    };
-  }, []);
-
-  // the key of the picture as it is to be now: null until the window is measured and the version is known
-  const key = useMemo(
-    () =>
-      scene !== null && frame.width > 0 && frame.height > 0
-        ? snapshotKey({ scene, picture, night, width: frame.width, height: frame.height, ratio: window.devicePixelRatio || 1, band: currentBand() })
-        : null,
-    [scene, picture, night, frame.width, frame.height],
+  // what the picture is to show now, without the version of the code: enough to choose the nearest image
+  const village = useMemo(() => villageOf(picture, currentBand()), [picture]);
+  const ratio = typeof window === "undefined" ? 1 : window.devicePixelRatio || 1;
+  // the image is chosen anew only when the window moves to another step of size: the look is made of the steps, not of the points
+  const stepW = sizeStep(frame.width);
+  const stepH = sizeStep(frame.height);
+  const look = useMemo<Look | null>(
+    () => (stepW > 0 && stepH > 0 ? { night, width: stepW * SIZE_STEP, height: stepH * SIZE_STEP, ratio, village } : null),
+    [night, stepW, stepH, ratio, village],
   );
-  const keyNow = useRef(key);
-  useEffect(() => {
-    keyNow.current = key;
-  }, [key]);
 
-  // the kept picture is asked for each new key until the live picture has taken over. one that is found takes the place of the image there was; with none the image there was stays
-  // until the live picture is ready
-  const keptKey = kept?.key ?? null;
-  // the key whose kept image the browser could not read: it is not shown again
-  const [broken, setBroken] = useState<string | null>(null);
+  // the version of the code that draws the picture (titleSnapshot.ts), asked for once an image is on its way: it is needed only to tell an image of this very key and to keep the live
+  // picture, never to show one. in a built page it is this file's own address, which changes with the files it loads on demand
+  const [scene, setScene] = useState<string | null>(null);
+  // the image has been painted: decoded, and two frames after that, so that the making of the live picture (its first moment holds the page for a while) never comes before the image is
+  // drawn (WebKit: the image was in the page but drawn only 120 to 390 ms later, 8 visits in 60, 26.12.2026)
+  const [painted, setPainted] = useState(false);
+  const decoded = useRef<Promise<unknown>>(Promise.resolve());
   useEffect(() => {
-    if (key === null || handed || keptKey === key) return;
+    if (!ready || painted) return;
     let gone = false;
-    void readSnapshot(key).then(({ image, usable }) => {
+    let id = 0;
+    void decoded.current.then(() => {
       if (gone) return;
-      setAsked(true);
-      setKeeps(usable);
-      if (image && key !== broken && typeof URL.createObjectURL === "function") {
-        setKept({ key, url: URL.createObjectURL(image), leaving: false });
-        setMissed(false);
-      } else setMissed(true);
+      if (typeof requestAnimationFrame === "undefined") return setPainted(true);
+      id = requestAnimationFrame(() => {
+        id = requestAnimationFrame(() => setPainted(true));
+      });
     });
     return () => {
       gone = true;
+      if (id !== 0) cancelAnimationFrame(id);
     };
-  }, [key, handed, keptKey, broken]);
-
-  // an image is let go of when another comes or the layer goes
-  const url = kept?.url ?? null;
+  }, [ready, painted]);
+  // the image is on the screen (or there is none to wait for): what is loaded for the live picture is asked for only then, so it does not keep the image waiting on the wire
+  const shown = painted || kept === null;
   useEffect(() => {
-    if (url === null) return;
-    return () => URL.revokeObjectURL(url);
-  }, [url]);
-
-  // the live picture is made when there is no kept one, and behind a kept one unless the reader asked for less motion
-  const wanted = asked && (missed || kept === null || !reducedMotion);
-  const available = useMemo(() => (wanted ? canDraw() : true), [wanted]);
-  // its code is loaded in a free moment after the menu and put in the layer as it is, not through a boundary of suspense, which would hold the picture back a while more; a code that
-  // does not come leaves what there is
-  useEffect(() => {
-    if (!wanted || !available) return;
+    if (!asked || !shown) return;
     let gone = false;
     const stop = whenIdle(() => {
-      import("@/castle/plan/TitleView")
-        .then((m) => {
-          if (!gone) setDrawn({ View: m.TitleView });
-        })
-        .catch(() => {});
+      void sceneVersion(import.meta.url).then((v) => {
+        if (!gone) setScene(v);
+      });
     });
     return () => {
       gone = true;
       stop();
     };
-  }, [wanted, available]);
+  }, [asked, shown]);
+
+  // the key of the picture as it is to be now: null until the window is measured and the version is known
+  const key = useMemo(
+    () =>
+      scene !== null && frame.width > 0 && frame.height > 0
+        ? snapshotKey({ scene, picture, night, width: frame.width, height: frame.height, ratio, band: currentBand() })
+        : null,
+    [scene, picture, night, frame.width, frame.height, ratio],
+  );
+  const keyNow = useRef(key);
+  const inputsNow = useRef({ picture, night, frame, ratio, look });
+  useEffect(() => {
+    keyNow.current = key;
+    inputsNow.current = { picture, night, frame, ratio, look };
+  });
+
+  // the image is chosen for each new look until the live picture has taken over: the nearest kept picture, else the built-in one. the one there is stays when the same is chosen
+  useEffect(() => {
+    if (look === null || handed) return;
+    let gone = false;
+    // the built-in picture is asked of the wire while the kept ones are read, so that on a first visit it is not asked for only after (once there, the browser keeps it)
+    const warm = basePicture(look.night, look.width, look.height);
+    if (warm !== null && typeof Image !== "undefined") new Image().src = warm;
+    // the first of the reading and the end of the wait chooses the image; a reading that comes after only says whether the browser keeps pictures
+    let chosen = false;
+    const choose = ({ image, usable, key: found }: NearReading) => {
+      chosen = true;
+      setAsked(true);
+      setKeeps(usable);
+      setKept((was) => {
+        if (image && found !== null && !broken.includes(found) && typeof URL.createObjectURL === "function") {
+          if (was && was.key === found) return was;
+          return { key: found, url: URL.createObjectURL(image), own: true, leaving: false };
+        }
+        const base = basePicture(look.night, look.width, look.height);
+        if (base === null || broken.includes(base)) return was && was.key === null ? null : was;
+        if (was && was.url === base) return was;
+        return { key: null, url: base, own: false, leaving: false };
+      });
+    };
+    const late = setTimeout(() => {
+      if (!gone && !chosen) choose({ image: null, usable: true, key: null });
+    }, KEPT_WAIT_MS);
+    void readNearest(look, keyNow.current).then((reading) => {
+      if (gone) return;
+      clearTimeout(late);
+      if (chosen) setKeeps(reading.usable);
+      else choose(reading);
+    });
+    return () => {
+      gone = true;
+      clearTimeout(late);
+    };
+  }, [look, handed, broken]);
+
+  // an image the page made an address for is let go of when another comes or the layer goes
+  const ownUrl = kept?.own ? kept.url : null;
+  useEffect(() => {
+    if (ownUrl === null) return;
+    return () => URL.revokeObjectURL(ownUrl);
+  }, [ownUrl]);
+
+  // the image is of this very key: with less motion it stays and nothing is made behind it
+  const exact = kept !== null && kept.key !== null && kept.key === key;
+  // the live picture is made when there is no image, and behind the image unless the reader asked for less motion and the image is of this very key (which is known with the version)
+  const wanted = asked && (kept === null || !reducedMotion || (key !== null && !exact));
+  const available = useMemo(() => (wanted ? canDraw() : true), [wanted]);
+  // its code is loaded as soon as the image is on the screen (not before: in development its hundreds of files would keep the image itself waiting on the wire), and put in the layer as
+  // it is, not through a boundary of suspense, which would hold the picture back a while more; a code that does not come leaves what there is
+  useEffect(() => {
+    if (!wanted || !available || !shown) return;
+    let gone = false;
+    import("@/castle/plan/TitleView")
+      .then((m) => {
+        if (!gone) setDrawn({ View: m.TitleView });
+      })
+      .catch(() => {});
+    return () => {
+      gone = true;
+    };
+  }, [wanted, available, shown]);
 
   const onReady = useCallback(() => setReady(true), []);
-  // a kept image the browser cannot read is let go of: the live picture is made
+  // the image read is shown at once; the live picture waits for it to be decoded as well (it is decoded off the page's thread, and may be drawn only some frames after it is read)
+  const onImage = useCallback((event: { currentTarget: HTMLImageElement }) => {
+    const img = event.currentTarget;
+    decoded.current = typeof img.decode === "function" ? img.decode().catch(() => {}) : Promise.resolve();
+    setReady(true);
+  }, []);
+  // an image the browser cannot read is let go of: the next is chosen (the built-in one, or none and the live picture)
+  const keptKey = kept?.key ?? null;
+  const keptUrl = kept?.url ?? null;
   const onBroken = useCallback(() => {
-    setBroken(keptKey);
+    const mark = keptKey ?? keptUrl;
+    if (mark !== null) setBroken((was) => [...was, mark]);
     setKept(null);
-    setMissed(true);
-  }, [keptKey]);
-  // the image that gives way is taken out once it has faded out over the live picture (the kit fades it in less than this)
+  }, [keptKey, keptUrl]);
+  // the image that gives way is taken out once it has faded out over the live picture
   const leaving = kept?.leaving ?? false;
   useEffect(() => {
     if (!leaving) return;
-    const id = setTimeout(() => setKept(null), LEAVE_MS);
+    const id = setTimeout(() => setKept(null), exact ? LEAVE_MS : LEAVE_NEAR_MS);
     return () => clearTimeout(id);
-  }, [leaving]);
+  }, [leaving, exact]);
   const holding = kept !== null && !handed;
-  // the live picture is drawn whole at its first moment: it is copied and kept under the key of the window it was drawn for, and takes the place of the image there was
+  // the live picture is drawn whole at its first moment: it is copied and kept under the key of the window it was drawn for, with what it shows, and takes the place of the image
   const onPicture = useCallback(
     (canvas: HTMLCanvasElement) => {
-      const under = keyNow.current;
-      if (keeps && under !== null) void copyCanvas(canvas).then((image) => (image ? writeSnapshot(under, image) : false));
+      const drawnFor = inputsNow.current;
+      if (keeps && drawnFor.look !== null) {
+        const copying = copyCanvas(canvas);
+        const lookOf = drawnFor.look;
+        void Promise.all([copying, sceneVersion(import.meta.url)]).then(([image, v]) =>
+          image
+            ? writeSnapshot(
+                snapshotKey({ scene: v, picture: drawnFor.picture, night: drawnFor.night, width: drawnFor.frame.width, height: drawnFor.frame.height, ratio: drawnFor.ratio, band: currentBand() }),
+                image,
+                lookOf,
+              )
+            : false,
+        );
+      }
       setHanded(true);
       setKept((was) => (was ? { ...was, leaving: true } : was));
     },
@@ -198,8 +314,7 @@ export function CastleBackdrop({ picture, night, reducedMotion, at }: CastleBack
   );
 
   if (!available && kept === null) return null;
-  const live = wanted && available && drawn !== null;
-  return (
+  const live = wanted && available && drawn !== null;  return (
     <GameBackdrop ref={layer} ready={ready}>
       {live ? (
         <Quiet>
@@ -215,7 +330,17 @@ export function CastleBackdrop({ picture, night, reducedMotion, at }: CastleBack
           />
         </Quiet>
       ) : null}
-      {kept ? <GameBackdropPicture key={kept.url} src={kept.url} leaving={kept.leaving} onLoad={onReady} onError={onBroken} /> : null}
+      {kept ? (
+        <GameBackdropPicture
+          key={kept.url}
+          src={kept.url}
+          near={!exact}
+          leaving={kept.leaving}
+          data-kept={kept.key === null ? "base" : exact ? "kept" : "near"}
+          onLoad={onImage}
+          onError={onBroken}
+        />
+      ) : null}
     </GameBackdrop>
   );
 }

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { buildLesson, chipPiece, chippableOf, frameBlocksOf } from "@/lessons/engine";
-import type { Lesson } from "@/lessons/engine";
+import { answer, buildLesson, chipPiece, chippableOf, frameBlocksOf, next, start, stepOf, viewOf } from "@/lessons/engine";
+import type { Lesson, LessonSpec, StepView } from "@/lessons/engine";
 import { HOUSES } from "@/lessons/topics";
 import { builtBlocks, chippedKeys, growingBlockKeys, markBlocks, worldPicture } from "@/lib/picture";
 import { frameChippable, frameParts } from "@/lessons/topics/big-house/plan";
 import { buildingKeys, describe as describeScene, partKeys, yardsOf } from "@/world/vocabulary";
 import { cellsOutside, YARD_MARGIN } from "@/world/wander";
-import { FRAME_CHIP_KEYS, chipOrderOf, chipQueueOf, chipSightOf, houseTouchOf, NOSE_AT, OUT_ALONG, OUT_BY, OUT_UP } from "./houseDragon";
+import { FRAME_CHIP_KEYS, chipOrderOf, chipQueueOf, chipSightOf, handReachOf, houseTouchOf, NOSE_AT, OUT_ALONG, OUT_BY, OUT_UP } from "./houseDragon";
 
 /**
  * what the dragon by the field of a house touches (houseDragon.ts): the things of the building, its point nearest the dragon's nose, and a block of a finished part the camera sees that
@@ -157,7 +157,7 @@ describe("The ruin of a house down to its foot", () => {
           const step = lesson.steps.find((s) => s.taskIndex === task)!;
           const picture = worldPicture(step.before);
           const parts = builtBlocks(lesson, task);
-          const queue = chipQueueOf(picture, parts);
+          const queue = chipQueueOf(picture, parts, handReachOf(spec, lesson, task, parts));
           const where0 = `seed ${seed}, part ${task + 1}`;
           // as many as the engine may have off, each once: every block of the finished parts and of the frame above its foot
           expect(queue.length, where0).toBe(chippableOf(lesson, task));
@@ -202,13 +202,109 @@ describe("The ruin of a house down to its foot", () => {
   it("is the same from the same picture (a reload with blocks off shows the same holes), and begins at the house of addition (seed 8, the second part) with blocks the camera sees", () => {
     const lesson = buildLesson(HOUSES.addition.a, 8);
     const picture = () => worldPicture(lesson.steps.find((s) => s.taskIndex === 1)!.before);
-    const queue = chipQueueOf(picture(), builtBlocks(lesson, 1));
-    expect(chipQueueOf(picture(), builtBlocks(lesson, 1))).toEqual(queue);
+    const reach = () => handReachOf(HOUSES.addition.a, lesson, 1, builtBlocks(lesson, 1));
+    const queue = chipQueueOf(picture(), builtBlocks(lesson, 1), reach());
+    expect(chipQueueOf(picture(), builtBlocks(lesson, 1), reach())).toEqual(queue);
     const seen = chipSightOf(picture());
     // (the first part of seed 8 is all behind the front wall: run 8 showed six of its blocks off and the owner saw no chip)
     expect(seen(queue[0])).toBe(true);
     expect(builtBlocks(lesson, 1)[0].filter(seen)).toEqual([]);
   });
+});
+
+// 26.12.2026 (run 10, «дыры не прыгают»): after every slip the part in hand comes with another example (`swapExample`), and with it the rabbits' blocks of the part are more or fewer.
+// the holes the child has seen must not move to other blocks till they are mended: the queue of the chips is the same for every example a part may take. before (run 9) it was worked out
+// of the whole picture, and about one new example in fifteen moved holes already made (scratchRuin.test.ts measured it)
+describe("The holes of a house over the examples of a part", () => {
+  /** every example a slip may bring at the part `task`: of its kind's list, all that fit the parts before, the loosest way the swap asks (`swapExample`, loose 3) */
+  const examplesAt = (spec: LessonSpec, lesson: Lesson, task: number) => {
+    const kind = spec.kinds[spec.plan[task].kind];
+    const builder = kind.steps[spec.plan[task].level]![0];
+    const before = lesson.tasks.slice(0, task);
+    return (kind.generator.list?.() ?? []).filter((t) => !kind.fits || kind.fits(t, before, [], true)).map((t) => ({ key: t.key, picture: worldPicture(builder(t, before).before) }));
+  };
+
+  for (const [name, spec] of [
+    ["addition", HOUSES.addition.a],
+    ["multiplication", HOUSES.multiplication.a],
+  ] as const) {
+    it(`keep the same blocks off on the house of ${name} whatever example a slip brings (seeds 1 to 39, every part from the second, every example the part may take, every count off)`, () => {
+      let examples = 0;
+      let changed = 0;
+      for (let seed = 1; seed < 40; seed++) {
+        const lesson = buildLesson(spec, seed);
+        for (let task = 1; task < lesson.tasks.length; task++) {
+          const parts = builtBlocks(lesson, task);
+          const reach = handReachOf(spec, lesson, task, parts);
+          const queue = chipQueueOf(worldPicture(lesson.steps.find((s) => s.taskIndex === task)!.before), parts, reach);
+          for (const ex of examplesAt(spec, lesson, task)) {
+            examples++;
+            const other = chipQueueOf(ex.picture, parts, reach);
+            const where = `seed ${seed}, part ${task + 1}, example ${ex.key}`;
+            expect(other.length, where).toBe(queue.length);
+            // the first `chipped` blocks, for every count off from one to all the engine may take
+            let moved = 0;
+            for (let off = 1; off <= queue.length; off++) if (other[off - 1] !== queue[off - 1]) moved = moved || off;
+            expect(moved, `${where}: the holes move at ${moved} off`).toBe(0);
+            if (describeScene(ex.picture).items.length !== describeScene(worldPicture(lesson.steps.find((s) => s.taskIndex === task)!.before)).items.length) changed++;
+          }
+        }
+      }
+      // (the examples were many, and many of them had other blocks of the part in hand standing)
+      expect(examples).toBeGreaterThan(name === "addition" ? 1000 : 500);
+      expect(changed).toBeGreaterThan(name === "addition" ? 500 : 0);
+    }, 300000);
+
+    it(`still begin every chip with a block seen at its moment on the house of ${name}, with the rabbits' blocks of whatever example a slip brings standing (seeds 1 to 39, the second and fifth parts)`, () => {
+      let checked = 0;
+      for (let seed = 1; seed < 40; seed++) {
+        const lesson = buildLesson(spec, seed);
+        for (const task of [1, 4]) {
+          const parts = builtBlocks(lesson, task);
+          const queue = chipQueueOf(worldPicture(lesson.steps.find((s) => s.taskIndex === task)!.before), parts, handReachOf(spec, lesson, task, parts));
+          const chips = chipsOf(lesson, task, queue.length);
+          for (const ex of examplesAt(spec, lesson, task)) {
+            for (const { from, size } of chips) {
+              const seen = chipSightOf(markBlocks(ex.picture, { chipped: queue.slice(0, from) }));
+              const piece = queue.slice(from, from + size);
+              expect(piece.some(seen), `seed ${seed}, part ${task + 1}, example ${ex.key}, ${from} off: the chip ${piece.join(" ")} has a block seen`).toBe(true);
+              checked++;
+            }
+          }
+        }
+      }
+      expect(checked).toBeGreaterThan(1000);
+    }, 600000);
+
+    it(`stay the same on the house of ${name} through eight slips running, as the engine swaps the example (seeds 1 to 39, the second and fifth parts)`, () => {
+      let swaps = 0;
+      for (let seed = 1; seed < 40; seed++) {
+        for (const part of [1, 4]) {
+          let lesson = buildLesson(spec, seed);
+          let run = start(lesson);
+          for (let i = 0; i < part; i++) {
+            ({ lesson, run } = answer(spec, lesson, run, String(stepOf(lesson, run)!.answer)));
+            run = next(lesson, run);
+          }
+          const parts = builtBlocks(lesson, part);
+          let was: string[] | null = null;
+          for (let w = 0; w < 8; w++) {
+            // as the page has it after each slip: the lesson of now, its reach worked out again
+            const queue = chipQueueOf(worldPicture(stepOf(lesson, run)!.before), builtBlocks(lesson, part), handReachOf(spec, lesson, part, builtBlocks(lesson, part)));
+            expect(builtBlocks(lesson, part)).toEqual(parts);
+            const off = (viewOf(lesson, run) as StepView).chipped;
+            if (was && off > 0) {
+              swaps++;
+              expect(queue.slice(0, off), `seed ${seed}, part ${part + 1}, slip ${w}`).toEqual(was.slice(0, off));
+            }
+            was = queue;
+            ({ lesson, run } = answer(spec, lesson, run, String(stepOf(lesson, run)!.answer + 1)));
+          }
+        }
+      }
+      expect(swaps).toBeGreaterThan(100);
+    }, 300000);
+  }
 });
 
 // 26.12.2026 (work A, run 5, Ф3): the world made the ways of the animals again at every part that grew (a long frame, 75 ms with the processor slowed 4 times), for the cells the part

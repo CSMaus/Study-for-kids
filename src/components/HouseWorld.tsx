@@ -80,6 +80,7 @@ export function HouseWorld({
   label,
   chipped = 0,
   blocks,
+  reach,
   answered,
   reset = 0,
   pondering = null,
@@ -91,6 +92,8 @@ export function HouseWorld({
   label: string;
   chipped?: number;
   blocks?: readonly (readonly string[])[];
+  /** every block the part in hand may have standing by any example a slip brings (houseDragon.ts, `handReachOf`): the order of the chips takes them as standing in the way */
+  reach?: Picture;
   /** the answer given last (see `HouseAnswer`): the dragon reacts to each new one */
   answered?: HouseAnswer;
   /** a new number: the house was begun afresh ("Сначала"), the dragon and its marks are reset at once, with no slide and no growth */
@@ -116,7 +119,9 @@ export function HouseWorld({
   const parts = useMemo(() => chipOrderOf(JSON.parse(signature) as Picture, JSON.parse(rawPartsKey) as string[][]), [signature, rawPartsKey]);
   // the blocks in the order they are chipped off, the finished parts and the frame above its foot, each next one seen with those before it off (houseDragon.ts, `chipQueueOf`; worked out
   // once a picture); the first `target` of it are off
-  const queue = useMemo(() => chipQueueOf(JSON.parse(signature) as Picture, JSON.parse(rawPartsKey) as string[][]), [signature, rawPartsKey]);
+  // with every block the part in hand may have standing by any example (`reach`), so a new example after a slip keeps the holes where they were (run 10)
+  const reachKey = JSON.stringify(reach ?? []);
+  const queue = useMemo(() => chipQueueOf(JSON.parse(signature) as Picture, JSON.parse(rawPartsKey) as string[][], JSON.parse(reachKey) as Picture), [signature, rawPartsKey, reachKey]);
   /** how many blocks are to be off (the page's, or a command of development's), and the dragon's marks as they are drawn; a page opened with blocks off has them off at once */
   const [target, setTarget] = useState(chipped);
   const [chippedWas, setChippedWas] = useState(chipped);

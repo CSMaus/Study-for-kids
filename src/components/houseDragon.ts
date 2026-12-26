@@ -1,7 +1,9 @@
 import { chipPiece } from "@/lessons/engine";
+import type { Lesson, LessonSpec } from "@/lessons/engine";
 import { frameChippable } from "@/lessons/topics/big-house/plan";
+import { worldPicture } from "@/lib/picture";
 import { PRESETS } from "@/world/cameras";
-import { buildingKeys, describe, extentOf, partKeys, type Box3, type BuildWord, type Item, type Picture, type Vec2, type Vec3 } from "@/world/vocabulary";
+import { buildingKeys, describe, extentOf, partKeys, type Box3, type BuildPart, type BuildWord, type Item, type Picture, type Vec2, type Vec3 } from "@/world/vocabulary";
 
 /**
  * the red dragon of the tower by the field of a house's page (.local/sandbox/spec-table-dragon.md, 2.1). all the houses stand on one plan: the walls from x -4.5 to 4.5 and z -3.5
@@ -207,6 +209,50 @@ export function chipSightOf(picture: Picture): (key: string) => boolean {
   };
 }
 
+/**
+ * what of a picture the order of the chips is worked out of (26.12.2026, run 10: «дыры не прыгают»): only the building words that stand through every example of the part in hand, those
+ * with a block of a finished part (`own`) or of the frame among the blocks they hold (the chains built so far with the rabbits' first blocks, `LAID`, and the frame with its foot). the word
+ * of the part in hand (the rabbits' blocks of this example, more or fewer after every slip, `swapExample`) and the rows the rabbits laid after a slip (the house of multiplication) are left
+ * out: they change with the example, and with them in, a new example could move holes the child had seen. in their place the queue takes every block the part in hand may have standing
+ * by any example (`handReachOf`), so it is the same for every example of a part and every chip is still seen whatever the example
+ */
+function chipGroundOf(picture: Picture, own: ReadonlySet<string>): Picture {
+  return picture.filter((w) => w.word === "build" && isGround(w, own));
+}
+const isGround = (w: BuildWord, own: ReadonlySet<string>): boolean => {
+  const keys = partKeys(w);
+  return w.parts.some((p, i) => i < w.placed && p.kind === "block" && (own.has(keys[i]) || FRAME_CHIP_KEYS.has(keys[i])));
+};
+
+/**
+ * every block the part in hand of task `taskIndex` may have standing before its answer, whatever example a slip brings (`swapExample`): the rabbits' blocks of each example the part may
+ * take (of its kind's list, all that fit the parts before, as loosely as a swap asks), as one word that stands. the queue of the chips takes them all as standing in the way
+ * (`chipQueueOf`, `reach`), so a block it judges seen is seen with the blocks of any example, and the queue is the same for all of them (run 10, «дыры не прыгают»). worked out once a part:
+ * the parts before do not change at a slip
+ */
+export function handReachOf(spec: LessonSpec, lesson: Lesson, taskIndex: number, parts: readonly (readonly string[])[]): Picture {
+  const place = spec.plan[taskIndex];
+  if (!place) return [];
+  const kind = spec.kinds[place.kind];
+  const builder = kind.steps[place.level]?.[0];
+  if (!builder) return [];
+  const before = lesson.tasks.slice(0, taskIndex);
+  const own = new Set(parts.flat());
+  const got = new Map<string, BuildPart>();
+  for (const task of kind.generator.list?.() ?? [lesson.tasks[taskIndex]]) {
+    if (!task || (kind.fits && !kind.fits(task, before, [], true))) continue;
+    for (const w of worldPicture(builder(task, before).before)) {
+      if (w.word !== "build" || isGround(w, own)) continue;
+      const keys = partKeys(w);
+      w.parts.forEach((p, i) => {
+        if (i < w.placed && (p.kind === "block" || p.kind === "box") && !got.has(keys[i])) got.set(keys[i], p);
+      });
+    }
+  }
+  const all = [...got.values()];
+  return all.length > 0 ? [{ word: "build", parts: all, placed: all.length, building: 0 }] : [];
+}
+
 /** the key of the cell a point is in, by halves (as `sightOf` keys what stands) */
 const cellKeyOf = (p: Vec3): string => p.map((v) => Math.round(v * 2)).join(",");
 
@@ -219,14 +265,15 @@ const cellKeyOf = (p: Vec3): string => p.map((v) => Math.round(v * 2)).join(",")
  * (`chipSightOf`'s test, at both sizes) with the blocks before it already off, so every chip takes a block seen at its moment, and the wall at the back shows as the front one goes.
  * the order: the blocks of the finished parts before those of the frame (the child's work goes first, as before), and of each the nearest the camera first, so the house crumbles from
  * its corner nearest the camera, from the top down, and back from there; of one distance by key. a block no taking off ever shows (behind the part in hand, say) is kept for the last
- * chips, never the first of one. it is worked out of the picture alone, so a reload with blocks off shows the same holes.
+ * chips, never the first of one. it is worked out of what stands through every example of the part (`chipGroundOf`) with every block the part in hand may have (`reach`, of
+ * `handReachOf`), so a reload with blocks off and a new example after a slip show the same holes (run 10).
  *
  * what it costs: each block's rays to the camera are cast once against what stands, and what stands in their way is noted; a block taken off then only counts down the rays it stood in
  */
-export function chipQueueOf(picture: Picture, parts: readonly (readonly string[])[]): string[] {
+export function chipQueueOf(picture: Picture, parts: readonly (readonly string[])[], reach: Picture = []): string[] {
   const growing = new Set(growingKeysOf(picture));
   const own = new Set(parts.flat());
-  const standing = standingItems(picture).filter((i) => i.kind === "block" || i.kind === "box");
+  const standing = standingItems([...chipGroundOf(picture, own), ...reach]).filter((i) => i.kind === "block" || i.kind === "box");
   const near = CAMERA_EYES[0];
   const cands = standing
     .map((item, at) => ({ item, at }))

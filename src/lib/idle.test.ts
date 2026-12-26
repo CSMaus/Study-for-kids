@@ -17,6 +17,49 @@ describe("inIdleMoments in a browser with no requestIdleCallback (Safari)", () =
     expect(left).toBe(0);
   });
 
+  it("brisk: begins at once and its moments follow each other closely", () => {
+    vi.stubGlobal("requestIdleCallback", undefined);
+    vi.useFakeTimers();
+    let left = 300;
+    let first = -1;
+    inIdleMoments(() => {
+      if (first < 0) first = Date.now();
+      return --left > 0;
+    }, true);
+    const start = Date.now();
+    vi.advanceTimersByTime(1600);
+    expect(left).toBe(0);
+    expect(first - start).toBeLessThan(50);
+  });
+
+  it("watched: a moment that never comes is asked for again, and the work ends; unwatched it stands", () => {
+    vi.useFakeTimers();
+    // a browser that loses the third moment asked for
+    const losing = () => {
+      let asked = 0;
+      vi.stubGlobal("requestIdleCallback", (run: (d: { timeRemaining(): number }) => void) => {
+        asked++;
+        if (asked !== 3) setTimeout(() => run({ timeRemaining: () => 0 }), 1);
+        return asked;
+      });
+      vi.stubGlobal("cancelIdleCallback", () => {});
+    };
+    losing();
+    let left = 10;
+    inIdleMoments(() => --left > 0, true);
+    vi.advanceTimersByTime(10000);
+    expect(left).toBe(8);
+    losing();
+    left = 10;
+    let runs = 0;
+    inIdleMoments(() => (runs++, --left > 0), true, 2500);
+    vi.advanceTimersByTime(10000);
+    expect(left).toBe(0);
+    // once ended, the watch asks for nothing more
+    expect(runs).toBe(10);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("stops when called off", () => {
     vi.stubGlobal("requestIdleCallback", undefined);
     vi.useFakeTimers();

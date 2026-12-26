@@ -33,6 +33,8 @@
    until the walk takes it over as a wall of blocks */
 [data-slot="game-backdrop"] > :is(canvas, [data-part="picture"]) { transition: opacity 0.18s linear, filter 0.9s ease-out, transform 1.6s ease-out; }
 :root[data-passage] [data-slot="game-backdrop"] > :is(canvas, [data-part="picture"]) { filter: sepia(0.28) saturate(1.25) brightness(1.08); transform: scale(1.025); }
+/* an image only near to the live picture (another window, village or code, or the picture built into the game) melts into it more slowly (the page takes it out after 0.8 s) */
+[data-slot="game-backdrop"] > [data-part="picture"][data-near] { transition: opacity 0.6s ease-in-out, filter 0.9s ease-out, transform 1.6s ease-out; }
 
 /* the dusk over the picture: the night's indigo rises from the bottom edge and closes in a little from the corners, so the book and its words are read against it; the top, where the
    picture has what is to be seen, is left clear */

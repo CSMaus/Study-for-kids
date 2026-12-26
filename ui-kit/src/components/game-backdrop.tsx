@@ -17,8 +17,10 @@ export function GameBackdrop({ ready = false, children, className, ...props }: R
 
 /**
  * the picture of the backdrop as a still image (a copy of the picture once drawn): it covers the layer as the canvas does and lies over it, so the canvas can be made behind it. when the
- * canvas shows the same picture it gives way (`leaving`): it fades out in a moment (the page then takes it out). it says nothing to a reader of the screen
+ * canvas shows the same picture it gives way (`leaving`): it fades out in a moment (the page then takes it out). an image that is only near to the picture (`near`: drawn for another
+ * window, village or code, or built into the game) fades out more slowly, so that what differs melts into the live picture rather than jumps. whatever shape of window it was made for,
+ * it covers the layer (object-fit: cover). it says nothing to a reader of the screen
  */
-export function GameBackdropPicture({ leaving = false, ...props }: Omit<React.ComponentProps<"img">, "alt" | "className" | "style"> & { leaving?: boolean }) {
-  return <img data-part="picture" data-leaving={leaving ? "" : undefined} alt="" draggable={false} decoding="async" {...props} />;
+export function GameBackdropPicture({ leaving = false, near = false, ...props }: Omit<React.ComponentProps<"img">, "alt" | "className" | "style"> & { leaving?: boolean; near?: boolean }) {
+  return <img data-part="picture" data-leaving={leaving ? "" : undefined} data-near={near ? "" : undefined} alt="" draggable={false} decoding="async" {...props} />;
 }

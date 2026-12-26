@@ -761,9 +761,9 @@ try {
   if (mode === "ruin") {
     // the ruin down to the foot (run 9, 26.12.2026: «дом до основания может быть разрушен неправильными ответами!!»): on the second part, slips one after another, shots after 2, 5, 10
     // and 20 of them and once the house is down to its foot (the engine's count stops growing); a right answer mends it all; three slips more chip again; the right answer then mends and
-    // builds; on the third part a chip, the mend, a chip again kept over a reload (the same holes), and the right answer that builds; "Start over" leaves nothing off.
+    // builds; on the third part a chip, the mend, a chip again kept over a reload (the same holes), and the right answer that builds.
     // NIGHT=1: the way to the end of the house instead, and there the dragon's chips by its hook of development down to the foot (the night of the lesson comes only at the end, with
-    // nothing off), for the look of a ruin at night. QUICK=1: only up to the shot after 5 slips (for the languages). ONLY=1280,844, LANG_UI, SEED (8 here when not given).
+    // nothing off), for the look of a ruin at night; then "Start over" (on the panel of the end only) leaves nothing off. QUICK=1: only up to the shot after 5 slips (for the languages). ONLY=1280,844, LANG_UI, SEED (8 here when not given).
     // out: shots/dragon-house/ruin/
     const SUBR = process.env.DIR ?? "ruin";
     mkdirSync(`${OUT}${SUBR}/`, { recursive: true });
@@ -833,6 +833,10 @@ try {
         }
         await settle(tab, 120000);
         await shot("night-ruined", (s) => s.off > 0 && s.off === s.target);
+        // "Start over" (on the panel of the end only): the first step, nothing off
+        say((await pressText(tab, words.task.restart)) === "ok", `${size.tag}: «${words.task.restart}» нажата`);
+        await pause(2500);
+        await shot("restart", (s) => s.step === "1" && s.off === 0 && s.target === 0);
         await tab.close();
         continue;
       }
@@ -909,9 +913,7 @@ try {
       await answerRight(tab);
       await pause(2500);
       await shot("part3-built", (s) => s.off === 0);
-      say((await pressText(tab, words.task.restart)) === "ok", `${size.tag}: «${words.task.restart}» нажата`);
-      await pause(2000);
-      await shot("restart", (s) => s.step === "1" && s.off === 0);
+      // ("Start over" is on the panel of the end only: NIGHT=1 goes there, ruins the house by the hook and presses it)
       for (const l of [...new Set(tab.lines)].filter((x) => !x.includes("tanstack-router") && !x.includes("code-split"))) say(false, `консоль ${size.tag}: ${l}`);
       await tab.close();
     }

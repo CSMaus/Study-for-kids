@@ -84,6 +84,9 @@ function* titleSteps(parts: Parts, watchFrom: () => Vec3): Generator<void, void,
   parts.dragon = dragonGuest({ perch: { at: inWorld(DRAGON_PERCH.at), yaw: DRAGON_PERCH.yaw }, meadow: { at: inWorld(DRAGON_PERCH.meadow), yaw: 0 }, scale: DRAGON_PERCH.scale, seed: DRAGON_SEED });
   // the dragon looks at whoever looks at the picture
   parts.dragon.watch(new THREE.Vector3(...watchFrom()));
+  yield;
+  // the balls round the meshes of its body, one mesh a step: else the first drawing of the picture counts them from every corner moved by its bones, a task of some 50 ms (26.12.2026)
+  yield* parts.dragon.boundsAhead();
 }
 
 export function TitleView({ picture = NO_PICTURE, night, reducedMotion, frame, onReady, onPicture, held = false, paced }: TitleViewProps) {
@@ -152,8 +155,7 @@ export function TitleView({ picture = NO_PICTURE, night, reducedMotion, frame, o
     };
   }, []);
 
-  const shown = made !== null && stage === "whole";
-  const guests = useMemo<readonly Guest[]>(() => (made && shown ? made.guests : []), [made, shown]);
+  const shown = made !== null && stage === "whole";  const guests = useMemo<readonly Guest[]>(() => (made && shown ? made.guests : []), [made, shown]);
   // the camera of the title: its place is counted each frame from the window as it is now and from the world's time, which stands at 0 while the picture stands at its first moment
   const driver = useMemo<Driver | null>(() => {
     if (!shown) return null;
