@@ -63,6 +63,12 @@
   },
   "done": "Done",
   "close": "Close",
+  "practice": {
+    "start": "Solve it yourself",
+    "say": "Solve it and choose the answer",
+    "hint": "Look at the picture: it shows how to solve this example. Then choose the answer.",
+    "close": "Back to showing"
+  },
   "holdTip": "Hold «Next» to see the answer at once",
   "stepsLabel": "Steps of the showing",
   "heads": { "hundreds": "hundreds", "tens": "tens", "ones": "ones", "first": "{{n}}", "more": "{{n}} more", "ice": "ice: {{n}}", "fire": "fire: {{n}}", "take": "will go: {{n}}", "rows": "rows: {{n}}", "per": "in a row: {{n}}", "all": "in all: {{n}}", "parts": "parts: {{n}}", "snowCells": "snow cells: {{n}}", "snowPer": "cells per ball: {{n}}", "snowLeft": "left: {{n}}", "snowBalls": "snowballs: {{n}}", "snowRecord": "{{a}} : {{b}} = {{q}}", "snowRecordRest": "{{a}} : {{b}} = {{q}}, {{r}} left" },

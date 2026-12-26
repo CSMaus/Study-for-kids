@@ -1,5 +1,5 @@
 import { FOOD_SCALE, modelParts } from "@/world/example/models";
-import { TONE_COLOUR } from "@/world/example/palette";
+import { colourOfTone } from "@/world/example/stuff";
 import { sizeOf, type Look, type Thing } from "@/world/example/scene";
 
 /**
@@ -31,7 +31,7 @@ function halfOf(thing: Thing): [number, number, number] {
 }
 
 /** the picture of the things of a scene */
-export function thumbOf(things: readonly Thing[]): Thumb {
+export function thumbOf(things: readonly Thing[], way: string | null = null): Thumb {
   if (things.length === 0) return { width: 1, height: 1, squares: [] };
   let lo = [Infinity, Infinity, Infinity];
   let hi = [-Infinity, -Infinity, -Infinity];
@@ -50,7 +50,8 @@ export function thumbOf(things: readonly Thing[]): Thumb {
   const squares: { s: Square; depth: number }[] = [];
   for (const t of things) {
     const half = halfOf(t);
-    const colour = TONE_COLOUR[t.tone];
+    // the colours of the picture of a way are those of the stuff its blocks are made of in the scene (world/example/stuff.ts)
+    const colour = colourOfTone(way, t.tone);
     const faint = t.look === "ghost" || t.tone === "ghost" ? ({ faint: true } as const) : {};
     const parts = isModel(t.look) ? modelParts(t.look, t.tone) : null;
     if (parts && !flat) {

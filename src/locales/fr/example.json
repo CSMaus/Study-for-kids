@@ -63,6 +63,12 @@
   },
   "done": "Prêt",
   "close": "Fermer",
+  "practice": {
+    "start": "Résous toi-même",
+    "say": "Résous et choisis la réponse",
+    "hint": "Regarde l’image : elle montre comment résoudre cet exemple. Ensuite, choisis la réponse.",
+    "close": "Retour à la démonstration"
+  },
   "holdTip": "Maintiens « Suite » pour voir tout de suite la réponse",
   "stepsLabel": "Étapes",
   "heads": { "hundreds": "centaines", "tens": "dizaines", "ones": "unités", "first": "{{n}}", "more": "encore {{n}}", "ice": "glace : {{n}}", "fire": "feu : {{n}}", "take": "vont partir : {{n}}", "rows": "rangées : {{n}}", "per": "par rangée : {{n}}", "all": "en tout : {{n}}", "parts": "parts : {{n}}", "snowCells": "neige : {{n}} cases", "snowPer": "par boule : {{n}}", "snowLeft": "reste : {{n}}", "snowBalls": "boules : {{n}}", "snowRecord": "{{a}} : {{b}} = {{q}}", "snowRecordRest": "{{a}} : {{b}} = {{q}}, reste {{r}}" },

@@ -1,4 +1,4 @@
-import { GROUND, LABEL_SIZE, extentOfThings, labelPoint, type Leave, type Thing } from "@/world/example/scene";
+import { GROUND, extentOfThings, labelHalf, labelPoint, type Leave, type Thing } from "@/world/example/scene";
 import type { Box3, Vec3 } from "@/world/vocabulary";
 import type { Example, Op } from "./example";
 
@@ -73,7 +73,7 @@ export function partsOfStep(step: Step): Box3[] {
     if (box) parts.push(box);
     if (thing.num === undefined) continue;
     const [x, y, z] = labelPoint(thing);
-    const r = LABEL_SIZE / 2;
+    const r = labelHalf(thing);
     parts.push({ x: [x - r, x + r], y: [y - r, y + r], z: [z - r, z + r] });
   }
   for (const head of step.heads ?? []) {

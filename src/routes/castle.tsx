@@ -22,6 +22,10 @@ import { useCastleGame } from "@/lib/useCastleGame";
 import { fillsWindow, hasWalk, isPlaying, nameOf } from "@/game/machine";
 import { GameContext } from "@/lib/castleGame";
 import { useGameTheme } from "@/lib/gameTheme";
+import { setTravelStyle } from "@/world/travel/style";
+import { setTravelHero } from "@/world/travel/hero";
+import { travelHeroOf } from "@/lib/travelHero";
+import { heroLookOf } from "@/lib/heroLook";
 import type { PlaceId } from "@/castle/walk/place";
 import type { WalkWhere } from "@/castle/walk/WalkView";
 import { doorInto, open as openIn } from "@/castle/state/rules";
@@ -139,6 +143,14 @@ export function Castle() {
   const buttons = castle.settings.buttons === "frame" ? "frame" : "leaf";
   const icons = castle.settings.icons === "pixel" ? "pixel" : "silhouette";
   useGameTheme(buttons, icons);
+  // the middle of the passage through the atlas the player chose (owner, 26.12.2026): the world reads it at the next passage
+  const travel = castle.settings.travel === "portal" ? "portal" : "tornado";
+  useEffect(() => setTravelStyle(travel), [travel]);
+  // the hero of the passage through the atlas, with the player's look (the world of the atlas is walked in the first person and has no body of the hero to read)
+  const heroLook = castle.look;
+  useEffect(() => {
+    if (heroLook) setTravelHero(travelHeroOf(heroLookOf(heroLook)));
+  }, [heroLook]);
   const game = castle.state;
   const press = castle.press;
   const store = useCastleStore(mode);

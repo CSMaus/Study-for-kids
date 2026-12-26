@@ -256,7 +256,7 @@ describe("The actions and their keys", () => {
 
 describe("The settings", () => {
   it("are the settings of the description, each with a value to begin with that it can hold", () => {
-    expect(SETTINGS.map((s) => s.id)).toEqual(["camera", "time", "cycle", "sensitivity", "music", "effects", "quality", "fullscreen", "orientation", "icons", "buttons"]);
+    expect(SETTINGS.map((s) => s.id)).toEqual(["camera", "time", "cycle", "sensitivity", "music", "effects", "quality", "fullscreen", "orientation", "icons", "buttons", "travel"]);
     for (const s of SETTINGS) expect(cleanValue(s, s.default), s.id).toBe(s.default);
   });
 

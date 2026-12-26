@@ -3,7 +3,10 @@ import { useTranslation } from "react-i18next";
 import { Actions, SidePanel, Stage, StageTitle, Tabs, TabsContent, TabsList, TabsTrigger } from "@kit/index";
 import { BackToGame } from "@/components/BackToGame";
 import { ExamplePanel, ExampleSay, ExampleSteps, type ExampleMoves } from "@/components/SandboxExample";
+import { PracticeSay, SandboxPractice } from "@/components/SandboxPractice";
 import { SandboxNotes, SandboxSay } from "@/components/SandboxSay";
+import { choose, nextPractice, startPractice, type Practice } from "@/lib/example/practice";
+import { waysFor } from "@/lib/example/ways";
 import { SandboxTools } from "@/components/SandboxTools";
 import { SandboxWorld, type SandboxScene } from "@/components/SandboxWorld";
 import { WorldFrame } from "@/components/WorldFrame";
@@ -69,15 +72,49 @@ export function Sandbox() {
     }),
     [],
   );
+  // the child solving examples of the ranges chosen (the owner, 26.12.2026): null while the tab shows; `hinted` while the hint shows the example in hand over the picture
+  const [practice, setPractice] = useState<Practice | null>(null);
+  const [hinted, setHinted] = useState(false);
+  const practiceMoves = {
+    start: () => {
+      setHinted(false);
+      setPractice(startPractice(session, Math.random));
+    },
+    choose: (value: number) => {
+      if (!practice) return;
+      const after = choose(practice, value, session, Math.random);
+      // a wrong number brings another example: the showing of the one that went is put away
+      if (after.example !== practice.example) setHinted(false);
+      setPractice(after);
+    },
+    next: () => {
+      if (!practice) return;
+      setHinted(false);
+      setPractice(nextPractice(practice, session, Math.random));
+    },
+    hint: () => {
+      if (!practice) return;
+      // the hint is the showing of this very example, step by step over the picture, when a way can show it
+      if (waysFor(practice.example).length > 0) setSession((s) => S.start(s, practice.example));
+      setHinted(true);
+    },
+    close: () => {
+      setPractice(null);
+      setHinted(false);
+    },
+  };
+  // the picture shows the steps while the tab shows, or the hint of the example the child solves; else the ground waits for it
+  const shown = practice === null || hinted;
   const { example, wayId, things, intro, run, step: stepAt, instant } = session;
   const steps = useMemo(() => S.stepsOf({ ...S.newSession(), example, wayId, things, intro }), [example, wayId, things, intro]);
   const extent = useMemo(() => extentOfSteps(steps), [steps]);
   const step = steps[stepAt];
   const scene = useMemo<SandboxScene | null>(
     () =>
-      tab === "example" && step
+      tab === "example" && shown && step
         ? {
             key: `${run}:${stepAt}`,
+            way: wayId,
             things: step.things.map((thing) => ({ ...thing, id: `${run}/${thing.id}` })),
             leave: step.leave ?? "shrink",
             instant,
@@ -85,14 +122,14 @@ export function Sandbox() {
             tally: step.tally ? { at: step.tally.at, marks: step.tally.marks.map((m) => ({ t: m.t, text: t(`example.heads.${m.key}`, m.params ?? {}) })) } : null,
           }
         : null,
-    [tab, step, run, stepAt, instant, t],
+    [tab, shown, step, run, stepAt, wayId, instant, t],
   );
   // the sandbox is shown by day or by night as the game's settings keep the time (its sound bed already follows them); `?night=1` shows the night in development
   const night = useMemo(() => gameSaves.load().settings.time === "night" || (import.meta.env.DEV && new URLSearchParams(window.location.search).get("night") === "1"), []);
-  const area = tab === "example" ? (extent ?? WAITING) : null;
+  const area = tab === "example" ? ((shown ? extent : null) ?? WAITING) : null;
   // the camera holds the whole showing, every step part by part, with room round it, and stays where it is from step to step (the owner, 23.12.2026: the camera held each step
   // so near that the sandbox round it was not seen, and it jumped from step to step)
-  const showing = tab === "example" && step !== undefined;
+  const showing = tab === "example" && shown && step !== undefined;
   // the meeting of the cube, the bar and the plate is a showing of its own: the camera holds it, and then the way
   const inIntro = showing && step !== undefined && step.say.key.startsWith("intro.");
   const focus = useMemo(() => (showing ? showingParts(steps.filter((s) => s.say.key.startsWith("intro.") === inIntro)) : null), [showing, inIntro, steps]);
@@ -100,7 +137,7 @@ export function Sandbox() {
   const onSettled = useCallback(() => setSession((s) => (S.stepsOf(s)[s.step]?.auto ? S.next(s) : s)), []);
   // the answer is heard once a showing, when its last step comes
   const answered = useRef(-1);
-  const ended = tab === "example" && S.atEnd(session);
+  const ended = tab === "example" && shown && S.atEnd(session);
   useEffect(() => {
     if (!ended || answered.current === run) return;
     answered.current = run;
@@ -128,6 +165,8 @@ export function Sandbox() {
         overlay={
           tab === "build" ? (
             <SandboxSay state={state} />
+          ) : practice && !hinted ? (
+            <PracticeSay practice={practice} />
           ) : (
             <>
               <ExampleSay session={session} />
@@ -186,7 +225,11 @@ export function Sandbox() {
             />
           </TabsContent>
           <TabsContent value="example">
-            <ExamplePanel session={session} moves={moves} />
+            {practice ? (
+              <SandboxPractice practice={practice} hinted={hinted} onChoose={practiceMoves.choose} onNext={practiceMoves.next} onHint={practiceMoves.hint} onClose={practiceMoves.close} />
+            ) : (
+              <ExamplePanel session={session} moves={moves} onPractice={practiceMoves.start} />
+            )}
           </TabsContent>
         </Tabs>
       </SidePanel>

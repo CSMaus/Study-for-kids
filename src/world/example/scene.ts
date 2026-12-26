@@ -183,20 +183,63 @@ export const onFace = (look: Look): boolean => look === "cube" || look === "ghos
 export const FACE_OUT = 0.08;
 
 /**
- * a bar of ten standing up has its sign on the front face of its top cell, where the tenth cube had its number when they gathered; over its top the sign made the picture a block
- * taller, and on a phone held across the numbers too small (the owner, 23.12.2026)
+ * the head of a bar of ten: the end its number stands at (1 its top as it stands or its right end as it lies, -1 the other). the total of a column (10, 20, 30) stands on a cap,
+ * a block of the bar's own stuff a little larger than a cell, set on the head of the bar, so it is read from afar (the owner, 26.12.2026; drawn in example/guest.ts)
  */
-export const onTopCell = (thing: Pick<Thing, "look" | "spin">): boolean => thing.look === "ten" && !thing.spin;
+export const headOf = (thing: Pick<Thing, "spin">): 1 | -1 => {
+  const spin = thing.spin ?? 0;
+  return Math.cos(spin) > 0.01 || (Math.abs(Math.cos(spin)) <= 0.01 && -Math.sin(spin) > 0) ? 1 : -1;
+};
+export const CAP = 1.26;
+/** a cap with no room for its size (bars side by side) is as large as a cell's place */
+export const CAP_SMALL = 1;
+/** the middle of the cap of a bar along the bar, from the middle of the bar: its foot is the foot of the head cell */
+export const capAlong = (thing: Pick<Thing, "spin">, cap: number): number => headOf(thing) * (TEN / 2 - 1 + cap / 2);
 
-/** the middle of the sign of a thing that stands at rest: on the front face of a cube, else over its top, as it is turned about the axis toward the viewer */
+/**
+ * the marker of an animal or a food: a little wooden board on a stick, as a gardener marks a bed, standing behind the thing and over its top, with its number burnt into it. a
+ * number cut into the sand in front of each was hidden by the next row of a heap (the apples of 9 + 4), and an apple's own face is half a cube's: its number was too small
+ */
+export const onMarker = (thing: Pick<Thing, "look">): boolean => thing.look === "bunny" || thing.look === "cat" || thing.look === "carrot" || thing.look === "fish" || thing.look === "apple";
+export const MARKER: Vec3 = [0.84, 0.84, 0.1];
+export const MARKER_STICK: Vec3 = [0.09, 1.6, 0.07];
+const MARKER_OVER = 0.42;
+const TOPS: Partial<Record<Look, number>> = { apple: 0.85, carrot: 1.1, fish: 0.6, bunny: 1.12, cat: 1.12 };
+/** the middle of the board of the marker of a thing, from the middle of the thing */
+export function markerAt(thing: Pick<Thing, "look" | "size">): Vec3 {
+  const [, h, d] = sizeOf({ look: thing.look, size: thing.size });
+  return [0, -h / 2 + (TOPS[thing.look] ?? h) + MARKER_OVER, -Math.min(0.2, d / 4)];
+}
+
+/**
+ * the middle of the number of a thing that stands at rest, as the camera of the example reads it from the front: on the front face of a cube, on the cap of a bar, on the top
+ * of a tile or a cell of snow, on the marker of an animal or a food (the faces themselves: example/digits.ts platesOf)
+ */
 export function labelPoint(thing: Thing): Vec3 {
   const [w, h, d] = sizeOf(thing);
-  if (onFace(thing.look)) return [thing.at[0], thing.at[1], thing.at[2] + d / 2 + FACE_OUT];
-  if (onTopCell(thing)) return [thing.at[0], thing.at[1] + h / 2 - 0.5, thing.at[2] + d / 2 + FACE_OUT];
+  const [x, y, z] = thing.at;
+  if (onFace(thing.look)) return [x, y, z + d / 2 + FACE_OUT];
   const spin = thing.spin ?? 0;
-  const half = (h * Math.abs(Math.cos(spin)) + w * Math.abs(Math.sin(spin))) / 2;
-  return [thing.at[0], thing.at[1] + half + LABEL_LIFT, thing.at[2]];
+  if (thing.look === "ten") {
+    const along = capAlong(thing, CAP);
+    return [x - Math.sin(spin) * along, y + Math.cos(spin) * along, z + CAP / 2];
+  }
+  if (thing.look === "hundred") {
+    const along = TEN / 2 - 1;
+    return [x - Math.sin(spin) * along, y + Math.cos(spin) * along, z + d / 2];
+  }
+  if (onMarker(thing)) {
+    const k = thing.scale ?? 1;
+    const at = markerAt(thing);
+    return [x + at[0] * k, y + at[1] * k, z + (at[2] + MARKER[2] / 2) * k];
+  }
+  if (thing.look === "tile" || thing.look === "snow" || thing.look === "grass") return [x, y + h / 2, z];
+  if (thing.look === "plank" && Math.min(w, h) < Math.min(w, d) && !spin) return [x, y + h / 2, z];
+  return [x, y, z + d / 2];
 }
+
+/** half the side of the square the number of a thing takes round `labelPoint`, in blocks: the camera holds it */
+export const labelHalf = (thing: Pick<Thing, "look">): number => (thing.look === "ten" ? CAP / 2 : thing.look === "hundred" ? 1 : LABEL_SIZE / 2);
 
 /** how much a thing counts: its own value, else its look's (a tile, a plank and a post count nothing unless told) */
 export function valueOf(thing: Thing): number {

@@ -38,7 +38,9 @@ try {
     for (const time of times) {
       const tab = await openTab(w, h, { mobile });
       if (process.env.THROTTLE) await tab.send("Emulation.setCPUThrottlingRate", { rate: Number(process.env.THROTTLE) });
-      const q = time === "night" ? "?night=1" : "";
+      // TRAVEL=portal|tornado and CHEAP=1 choose the middle of the passage and the cheap mode by the address
+      const parts = [time === "night" ? "night=1" : "", process.env.TRAVEL ? `travel=${process.env.TRAVEL}` : "", process.env.CHEAP ? "cheap=1" : ""].filter(Boolean);
+      const q = parts.length > 0 ? `?${parts.join("&")}` : "";
       await tab.goto(`${URL_}/castle${q}`, 3000);
       await tab.evaluate(`(() => { const s = ${saved}; for (const [k, v] of Object.entries(s)) localStorage.setItem(k, v); return "ok"; })()`);
       await tab.goto(`${URL_}/castle${q}`, 4000);
@@ -60,18 +62,43 @@ try {
           rows.push({ beacon, error: "the atlas did not open on its beacon" });
           continue;
         }
+        // PROFILE=1: the first press is profiled for 600 ms, and the functions that took the most of it (their own time, by file and line) are printed
+        const profile = process.env.PROFILE && go === 0;
+        if (profile) {
+          await tab.send("Profiler.enable");
+          await tab.send("Profiler.setSamplingInterval", { interval: 200 });
+          await tab.send("Profiler.start");
+        }
         const press = await tab.evaluate(`(() => { const t = performance.now(); window.__q1.mark = t; document.querySelector('[data-slot="castle-atlas"] [data-spread]:not([inert]) [data-page="village"] [data-beacon="${beacon}"]')?.dispatchEvent(new MouseEvent("click", { bubbles: true })); return t; })()`);
-        await pause(4500);
+        if (profile) {
+          await pause(700);
+          const { profile: p } = await tab.send("Profiler.stop");
+          const byId = new Map(p.nodes.map((n) => [n.id, n]));
+          const self = new Map();
+          let t = p.startTime;
+          p.samples.forEach((id, i) => {
+            t += p.timeDeltas[i];
+            const n = byId.get(id);
+            const f = n.callFrame;
+            const name = `${f.functionName || "(anon)"} ${f.url.split("/").pop()}:${f.lineNumber + 1}`;
+            self.set(name, (self.get(name) ?? 0) + (p.timeDeltas[i + 1] ?? 0) / 1000);
+          });
+          const top = [...self].filter(([k]) => !k.startsWith("(idle)")).sort((a, b) => b[1] - a[1]).slice(0, 18);
+          console.log(`profile of the first press (ms of own time, x${process.env.THROTTLE ?? 1}):`);
+          for (const [k, ms] of top) console.log(`  ${ms.toFixed(1).padStart(7)}  ${k}`);
+          await pause(3800);
+        } else await pause(4500);
         const r = JSON.parse(await tab.evaluate(`(() => {
           const f = window.__q1.frames.filter((x) => x[0] >= ${press} && x[0] <= ${press} + 4500);
           const gaps = f.slice(1).map((x, i) => x[0] - f[i][0]);
-          const long = window.__long.filter(([s]) => s >= ${press} - 50 && s <= ${press} + 4500).map(([, d]) => Math.round(d));
-          return JSON.stringify({ frames: f.length, worst: Math.round(Math.max(0, ...gaps)), over20: gaps.filter((g) => g > 20).length, over33: gaps.filter((g) => g > 33.4).length, over50: gaps.filter((g) => g > 50).length, long, maxDraws: Math.max(0, ...f.map((x) => x[1])) });
+          const long = window.__long.filter(([s]) => s >= ${press} - 50 && s <= ${press} + 4500).map(([s, d]) => Math.round(d) + "@" + Math.round(s - ${press}));
+          const slow = gaps.map((g, i) => [g, f[i + 1][0] - ${press}]).filter(([g]) => g > 20).map(([g, at]) => Math.round(g) + "@" + Math.round(at));
+          return JSON.stringify({ frames: f.length, worst: Math.round(Math.max(0, ...gaps)), over20: gaps.filter((g) => g > 20).length, over33: gaps.filter((g) => g > 33.4).length, over50: gaps.filter((g) => g > 50).length, long, slow, maxDraws: Math.max(0, ...f.map((x) => x[1])) });
         })()`));
         rows.push({ beacon, ...r });
         await pause(1500);
       }
-      for (const r of rows) console.log(`${w} ${time}${process.env.THROTTLE ? ` x${process.env.THROTTLE}` : ""} ${r.beacon}: ${r.error ?? `frames ${r.frames}, worst ${r.worst} ms, >20 ${r.over20}, >33 ${r.over33}, >50 ${r.over50}, long ${r.long.join("/") || "none"}, most draws in a frame ${r.maxDraws}`}`);
+      for (const r of rows) console.log(`${w} ${time}${process.env.THROTTLE ? ` x${process.env.THROTTLE}` : ""} ${r.beacon}: ${r.error ?? `frames ${r.frames}, worst ${r.worst} ms, >20 ${r.over20}, >33 ${r.over33}, >50 ${r.over50}, long ${r.long.join("/") || "none"}, slow ${r.slow?.join("/") || "none"}, most draws in a frame ${r.maxDraws}`}`);
       console.log(`    console: ${[...new Set(tab.lines)].slice(0, 4).join(" | ") || "clean"}`);
       await tab.close();
     }

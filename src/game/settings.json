@@ -12,6 +12,7 @@
     { "id": "fullscreen", "kind": "toggle", "default": false, "enabled": true, "stored": false, "devices": "all", "needs": "fullscreen" },
     { "id": "orientation", "kind": "choice", "options": ["landscape", "any"], "default": "landscape", "enabled": true, "stored": true, "devices": "phone" },
     { "id": "icons", "kind": "choice", "options": ["silhouette", "pixel"], "default": "silhouette", "enabled": true, "stored": true, "devices": "all" },
-    { "id": "buttons", "kind": "choice", "options": ["leaf", "frame"], "default": "leaf", "enabled": true, "stored": true, "devices": "all" }
+    { "id": "buttons", "kind": "choice", "options": ["leaf", "frame"], "default": "leaf", "enabled": true, "stored": true, "devices": "all" },
+    { "id": "travel", "kind": "choice", "options": ["tornado", "portal"], "default": "tornado", "enabled": true, "stored": true, "devices": "all" }
   ]
 }

@@ -222,6 +222,84 @@ export const TRAVEL_CLOUD_NIGHT = 0x9aa6d8;
 export const TRAVEL_PETAL = 0xffb7d0;
 export const TRAVEL_PETAL_PALE = 0xfff0f4;
 export const TRAVEL_LEAF = 0xc8ec8a;
+/** the portal of the passage (26.12.2026, the owner's choice of the sketch «Портал»): the warm dusk the world goes into round the window by day and by night (high, low, its clouds), the ring of small lit cubes from the hot gold of its inner edge through rose to lilac outside, the hot glow of the edge */
+export const TRAVEL_DUSK_TOP = 0x8a7478;
+export const TRAVEL_DUSK_LOW = 0xe9cdb0;
+export const TRAVEL_DUSK_CLOUD = 0xfff0dc;
+export const TRAVEL_DUSK_NIGHT_TOP = 0x1c1a3a;
+export const TRAVEL_DUSK_NIGHT_LOW = 0x5e4c74;
+export const TRAVEL_DUSK_NIGHT_CLOUD = 0xb39ac8;
+export const TRAVEL_RING_GOLD = 0xffd27a;
+export const TRAVEL_RING_ROSE = 0xff9ec8;
+export const TRAVEL_RING_LILAC = 0xc9a6f0;
+export const TRAVEL_RING_HOT = 0xffc77a;
+/** the tornado: the soft warm blue of the round of sky over the funnel, and the lilac and rose haze on its blocks */
+export const TRAVEL_FUNNEL_TOP = 0x8fb2ec;
+export const TRAVEL_FUNNEL_HAZE = 0xe8c8e0;
+/** the swarm in the funnel's walls, in the colours of the village's own blocks (cherry blossom, leaves, boards, stone, cream), and the warm bluish haze over the place come to */
+export const TRAVEL_SWARM_CHERRY = 0xf2b9cc;
+export const TRAVEL_SWARM_LEAF = 0x7cb85a;
+export const TRAVEL_SWARM_WOOD = 0xc9975a;
+export const TRAVEL_SWARM_STONE = 0xb9b4ad;
+export const TRAVEL_SWARM_CREAM = 0xf3e6cc;
+export const TRAVEL_SWARM_HAZE = 0xcfdcef;
+
+/**
+ * the blocks of ice and of heat (world/blocks.ts; the owner, 26.12.2026: "кубики льда не выглядят таковыми, как и кубики огня"). a floe: clear light ice at its rim, deep blue in
+ * its depth, a bright edge, white cracks and frost, a blue shade under the frost, a cold light of its own at night. a stone of heat: a dark crust, lighter where it is worn, lava
+ * in its cracks from red-orange to a yellow-white core, grey ash when it has gone out; and the warm light it throws
+ */
+export const BLOCK_ICE_CLEAR = 0xc4ebff;
+export const BLOCK_ICE_DEEP = 0x3f8fd6;
+export const BLOCK_ICE_EDGE = 0xf6fdff;
+export const BLOCK_ICE_FROST = 0xffffff;
+export const BLOCK_ICE_SHADE = 0x2f64b0;
+export const BLOCK_ICE_NIGHT = 0x8fb4ff;
+export const BLOCK_HEAT_CRUST = 0x2a1a17;
+export const BLOCK_HEAT_WORN = 0x5a382c;
+export const BLOCK_HEAT_LAVA = 0xff4a10;
+export const BLOCK_HEAT_CORE = 0xffee9a;
+export const BLOCK_HEAT_ASH = 0x8c8682;
+export const BLOCK_FIRE_LIGHT = 0xff8a3a;
+export const BLOCK_STEAM_UNDER = 0x9fb6d2;
+// the dragon's treasure, which adding is shown with: sun amber (honey, deep, the light inside it), moonstone (milk, deep blue, silver, its shade, its light at night), and the gold
+// that solders them and caps a ten grown into one ingot
+export const BLOCK_AMBER = 0xe57f0a;
+export const BLOCK_AMBER_DEEP = 0x9a3c05;
+export const BLOCK_AMBER_LIGHT = 0xffbd14;
+export const BLOCK_AMBER_GLOW = 0xfff2a2;
+// (moonstone: pearl, the milk of its cloud, silver, the blue shade under its number, the blue of its sheen, the blue of its light on the ground)
+// (the owner, 27.12.2026: its body is warm, pearl with a grey lilac shade; the only blue of it is its sheen, and its number is the deep blue of a night sky)
+export const BLOCK_MOON = 0xf8f3ee;
+export const BLOCK_MOON_DEEP = 0xa3aec8;
+export const BLOCK_MOON_SILVER = 0xf6f9ff;
+export const BLOCK_MOON_SHADE = 0x16266a;
+export const BLOCK_MOON_NIGHT = 0x2382ff;
+/** the floor of the number of a moonstone by day: a deep full blue, far darker than its body */
+export const BLOCK_MOON_INK = 0x1148d2;
+export const BLOCK_MOON_GLOW = 0x4a78ff;
+export const BLOCK_GEM_GOLD = 0xffcf3a;
+export const BLOCK_GEM_GOLD_DEEP = 0xb07a10;
+// the hewn stones of a wall, which multiplying is shown with (sandstone, slate, a green stone for a third kind, the mortar of their joints, moss), and the crates things are
+// dealt into, which dividing is shown with (its boards, the gaps between them, its iron, a number burnt into it, its rope)
+export const BLOCK_STONE_SAND = 0xdcc08a;
+export const BLOCK_STONE_SLATE = 0x8a9bb4;
+export const BLOCK_STONE_GREEN = 0x9fae8c;
+/** the plain grey stone of the world: a slab of a path or of a floor, a post */
+export const BLOCK_STONE_FLAG = 0xc9c4b8;
+/** the two woods of a fence whose sides are told apart: a light board and a dark one */
+export const FENCE_LIGHT = 0xf0d9a8;
+export const FENCE_DARK = 0x8a5a36;
+export const BLOCK_STONE_MORTAR = 0x6b6156;
+export const BLOCK_STONE_MOSS = 0x6f9a4a;
+export const BLOCK_CRATE_WOOD = 0xe0b072;
+export const BLOCK_CRATE_DARK = 0x9a6a3c;
+export const BLOCK_CRATE_IRON = 0x4a4f5c;
+export const BLOCK_CRATE_BURN = 0x2e1a10;
+export const BLOCK_CRATE_ROPE = 0xe6d3a0;
+// (the tag of planed wood on a crate, which its number is burnt on, and the scorched rim of the burn)
+export const BLOCK_CRATE_TAG = 0xfff1d2;
+export const BLOCK_CRATE_SCORCH = 0xd06a1c;
 
 export type Rgb = readonly [number, number, number];
 

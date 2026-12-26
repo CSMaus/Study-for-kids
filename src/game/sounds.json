@@ -55,6 +55,13 @@
     { "on": "block", "when": { "what": "click" }, "sound": "block.click", "mix": "world" },
     { "on": "block", "when": { "what": "crumble" }, "sound": "block.crumble", "mix": "world" },
     { "on": "block", "when": { "what": "steam" }, "sound": "block.steam", "mix": "world" },
+    { "on": "block", "when": { "what": "number" }, "sound": "block.number", "mix": "world" },
+    { "on": "block", "when": { "what": "iceFrost" }, "sound": "ice.frost", "mix": "world" },
+    { "on": "block", "when": { "what": "iceMelt" }, "sound": "ice.melt", "mix": "world" },
+    { "on": "block", "when": { "what": "iceTap" }, "sound": "ice.tap", "mix": "world" },
+    { "on": "block", "when": { "what": "fireCrack" }, "sound": "fire.crack", "mix": "world" },
+    { "on": "block", "when": { "what": "fireTap" }, "sound": "fire.tap", "mix": "world" },
+    { "on": "block", "when": { "what": "fireIdle" }, "sound": "fire.idle", "mix": "world" },
     { "on": "block", "when": { "what": "hop" }, "sound": "block.hop", "mix": "world" },
     { "on": "block", "when": { "what": "move" }, "sound": "block.move", "mix": "world" },
     { "on": "block", "when": { "what": "answer" }, "sound": "block.answer", "mix": "world" },
@@ -486,6 +493,80 @@
         { "wave": "noise", "at": 0.11, "attack": 0.004, "decay": 0.05, "gain": 0.1, "filter": { "type": "bandpass", "freq": 2200, "q": 1.5 } },
         { "wave": "noise", "at": 0.17, "attack": 0.004, "decay": 0.05, "gain": 0.08, "filter": { "type": "bandpass", "freq": 1500, "q": 1.5 } },
         { "wave": "sine", "freq": 230, "to": 110, "attack": 0.006, "decay": 0.24, "gain": 0.22 }
+      ]
+    },
+    "block.number": {
+      "folder": "sandbox/number",
+      "gain": 0.22,
+      "spread": 0.05,
+      "gapMs": 140,
+      "layers": [
+        { "wave": "sine", "freq": 1320, "to": 1760, "attack": 0.01, "decay": 0.3, "gain": 0.16 },
+        { "wave": "triangle", "at": 0.06, "freq": 2640, "attack": 0.006, "decay": 0.22, "gain": 0.07 },
+        { "wave": "noise", "attack": 0.02, "decay": 0.18, "gain": 0.05, "filter": { "type": "highpass", "freq": 5200, "q": 0.7 } }
+      ]
+    },
+    "ice.frost": {
+      "folder": "sandbox/ice-frost",
+      "gain": 0.22,
+      "spread": 0.06,
+      "gapMs": 140,
+      "layers": [
+        { "wave": "noise", "attack": 0.004, "decay": 0.06, "gain": 0.1, "filter": { "type": "highpass", "freq": 6200, "q": 0.8 } },
+        { "wave": "noise", "at": 0.07, "attack": 0.004, "decay": 0.05, "gain": 0.08, "filter": { "type": "highpass", "freq": 7000, "q": 0.8 } },
+        { "wave": "noise", "at": 0.15, "attack": 0.004, "decay": 0.09, "gain": 0.07, "filter": { "type": "bandpass", "freq": 5200, "q": 1.2 } },
+        { "wave": "sine", "at": 0.1, "freq": 2480, "to": 3100, "attack": 0.01, "decay": 0.3, "gain": 0.06 }
+      ]
+    },
+    "ice.melt": {
+      "folder": "sandbox/ice-melt",
+      "gain": 0.28,
+      "spread": 0.05,
+      "gapMs": 120,
+      "layers": [
+        { "wave": "noise", "attack": 0.02, "decay": 0.5, "gain": 0.26, "filter": { "type": "highpass", "freq": 3400, "q": 0.6 } },
+        { "wave": "sine", "at": 0.12, "freq": 880, "to": 420, "attack": 0.01, "decay": 0.22, "gain": 0.07 }
+      ]
+    },
+    "ice.tap": {
+      "folder": "sandbox/ice-tap",
+      "gain": 0.3,
+      "spread": 0.02,
+      "gapMs": 60,
+      "layers": [
+        { "wave": "sine", "freq": 1568, "attack": 0.004, "decay": 0.5, "gain": 0.2 },
+        { "wave": "triangle", "freq": 3136, "attack": 0.004, "decay": 0.28, "gain": 0.06 }
+      ]
+    },
+    "fire.crack": {
+      "folder": "sandbox/fire-crack",
+      "gain": 0.26,
+      "spread": 0.06,
+      "gapMs": 140,
+      "layers": [
+        { "wave": "noise", "attack": 0.004, "decay": 0.05, "gain": 0.2, "filter": { "type": "bandpass", "freq": 1800, "q": 1.4 } },
+        { "wave": "noise", "at": 0.05, "attack": 0.004, "decay": 0.12, "gain": 0.14, "filter": { "type": "lowpass", "freq": 900, "q": 0.7 } },
+        { "wave": "sine", "freq": 160, "to": 70, "attack": 0.004, "decay": 0.2, "gain": 0.16 }
+      ]
+    },
+    "fire.tap": {
+      "folder": "sandbox/fire-tap",
+      "gain": 0.28,
+      "spread": 0.06,
+      "gapMs": 80,
+      "layers": [
+        { "wave": "noise", "attack": 0.01, "decay": 0.28, "gain": 0.2, "filter": { "type": "bandpass", "freq": 700, "q": 0.6 } },
+        { "wave": "noise", "at": 0.04, "attack": 0.004, "decay": 0.04, "gain": 0.12, "filter": { "type": "highpass", "freq": 3000, "q": 1 } }
+      ]
+    },
+    "fire.idle": {
+      "folder": "sandbox/fire-idle",
+      "gain": 0.12,
+      "spread": 0.1,
+      "gapMs": 900,
+      "layers": [
+        { "wave": "noise", "attack": 0.004, "decay": 0.03, "gain": 0.1, "filter": { "type": "bandpass", "freq": 2200, "q": 1.6 } },
+        { "wave": "noise", "at": 0.11, "attack": 0.004, "decay": 0.04, "gain": 0.07, "filter": { "type": "bandpass", "freq": 1500, "q": 1.6 } }
       ]
     },
     "block.steam": {

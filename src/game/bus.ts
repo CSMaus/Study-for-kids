@@ -34,6 +34,10 @@ export type GameEvent =
   | { type: "opened"; what: string }
   /** a block of the sandbox: it pops in, bursts, clicks into a ten, crumbles, a thing hops or moves, an example is answered */
   | { type: "block"; what: "pop" | "burst" | "click" | "crumble" | "hop" | "move" | "answer" | "steam" | "fire" | "ice" | "food" | "snow" | "bunny" | "cat" | "fish"
+        // a number comes in its block: frost spreads in ice, lava burns through the crust, a figure is cut (world/example/digits.ts)
+        | "number"
+        // the blocks of ice and of heat (world/blocks.ts): frost grows into a number, ice melts, a floe is touched; the crust cracks into a number, a stone is touched, it crackles
+        | "iceFrost" | "iceMelt" | "iceTap" | "fireCrack" | "fireTap" | "fireIdle"
         // the snow field of the sandbox (.local/sandbox/food-snow-ways.md, section 1)
         | "snowSlap" | "snowPat" | "snowCrunch" | "snowPuff" | "snowWind" | "snowBells" | "snowPop" | "snowLaugh" | "snowCrumble" | "snowHop" }
   /**

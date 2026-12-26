@@ -77,6 +77,9 @@ export const FIRE_HOT = 0xffd34a;
 export const FIRE_DEEP = 0xe8452a;
 export const FIRE_GLOW = 0xff7a1a;
 export const STEAM = 0xf4f8fb;
+/** the chips a floe throws as it lands, and the ash of a stone of heat that has gone out */
+export const ICE_CHIP = P.BLOCK_ICE_CLEAR;
+export const ASH = P.BLOCK_HEAT_ASH;
 
 /** the colour of a burst of each block of the free building */
 export const MATERIAL_DEBRIS: Readonly<Record<string, number>> = { stone: P.STONE, planks: P.PLANKS, earth: P.EARTH };
@@ -96,7 +99,24 @@ export const FISH_DARK = 0x3f82c8;
 export const FISH_BELLY = 0xdff1ff;
 export const INK = P.INK;
 
-/** the numbers written over the things: a light round face and a dark figure, as the world's badges */
+/**
+ * the numbers of the things, drawn on the faces of the blocks in the stuff of the block (example/digits.ts): the dark and the light a toy block's own colour is mixed with for the
+ * figure and its thin edge; the cut in ice; the coal in fire; the snow pressed down; the wood burnt; the dark grains on the sand; the gold of the answer and its dark edge
+ */
+export const DIGIT_LIGHT = 0xffffff;
+/** what the texture of a block is multiplied by on the floor of a cut (a toy block, a stone); round frost in ice; in the cooled crust round lava; in pressed snow, burnt wood, cut sand */
+export const DIGIT_FLOOR = 0x6e6a78;
+export const DIGIT_ICE_DEEP = 0x5f9fd8;
+export const DIGIT_ICE_LIGHT = 0xc8ecff;
+export const DIGIT_CRUST = 0x4a2a22;
+export const DIGIT_SNOW = 0x9ab4e4;
+export const DIGIT_BURNT = 0x5a4434;
+export const DIGIT_EMBER = 0xff9a3a;
+export const DIGIT_GOLD = 0xffcf3a;
+/** what the block round the gold of an answer is multiplied by */
+export const DIGIT_GOLD_EDGE = 0xa08a78;
+
+/** the words on the ground: a light edge and a dark letter, as the world's badges */
 export const NUMBER_FACE = P.NUMBER_FACE;
 export const NUMBER_INK = P.NUMBER_INK;
 /** the face of a number that is the answer */

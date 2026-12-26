@@ -16,16 +16,25 @@ A 3D voxel game where a child practises maths. There is a rabbit village, a cast
 ## What is in it
 
 - **A world to walk around:** the rabbit village, a castle with rooms and a red dragon on its tower, and a camp.
-- **An atlas book.** Its map takes the hero to any place, with a transition that rebuilds the world from its blocks.
+- **An atlas book.** Its map takes the hero to any place. The world falls apart into its blocks, and the blocks build the new place. The middle of the trip comes in one of two styles, chosen in the game menu:
+  - **Tornado:** the blocks and petals whirl up around the hero;
+  - **Portal:** a glowing ring opens a window onto the new place.
 - **Trainings:**
   - addition and subtraction;
   - multiplication.
 
   Each step shows the task with blocks and has a hint. The answer is picked from buttons.
-- **Houses:** each solved task adds one part.
+- **Houses:**
+  - each solved task adds one part;
+  - the red dragon flies down from the castle and watches the building;
+  - a wrong answer gets a nudge, and later wrong answers chip blocks off, down to the foundation;
+  - the next right answer mends the house;
+  - after every wrong answer the example changes, buttons and all.
 - **The sandbox:**
   - free building;
-  - a solution show: type any example up to 100 and watch it solved step by step, in several ways.
+  - a solution show: type any example up to 100 and watch it solved step by step, in several ways;
+  - the counting blocks are things of the world: sun amber and moon stone for addition, ice and fire for subtraction, wall stone for multiplication, amber treasure shared out for division; each number is carved into its block;
+  - «Solve it yourself»: examples of the chosen kind, answered with buttons.
 - **Sound:** ambience, effects and music.
 - **A page for grown-ups:** homework links and progress.
 - **A save page:** moves progress between devices as a file or a QR code.

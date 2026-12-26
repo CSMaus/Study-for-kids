@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { actionOfKey } from "@/game/actions";
 import { createGame } from "@/game/game";
+import type { Look } from "@/game/look";
 import { WHEEL, initialState, isPlaying, nameOf, takesPointer, type GameInput, type GameState } from "@/game/machine";
 import { SAVE_VERSION, type HeroSave } from "@/game/save";
 import { cleanValues, storedValues, type SettingValues } from "@/game/settings";
@@ -35,6 +36,8 @@ export type CastleGame = {
   hold: GameHold;
   state: GameState;
   settings: SettingValues;
+  /** how the player chose the hero to look */
+  look?: Look;
   /** what was pressed: the game is told, the mouse is taken or let go, and what the game asks besides is done */
   press: (input: GameInput) => void;
   /** where the walk begins when it is entered now: where it was left, or nowhere yet */
@@ -310,5 +313,5 @@ export function useCastleGame({ owner, kept, onExit }: { owner: boolean; kept: b
 
   const hold = useMemo<GameHold>(() => ({ game, port, kept }), [game, port, kept]);
   const hero = useCallback(() => (live.current.kept ? heroes.current.play : heroes.current.view), []);
-  return { hold, state: snap.state, settings: snap.settings, press, hero, hasSave, locked, free };
+  return { hold, state: snap.state, settings: snap.settings, look: snap.look, press, hero, hasSave, locked, free };
 }

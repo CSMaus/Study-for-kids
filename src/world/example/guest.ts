@@ -7,22 +7,30 @@ import { textureOf } from "../view";
 import { cssOf } from "../palette";
 import { pixelTexture } from "../shared";
 import type { Vec3 } from "../vocabulary";
+import { FIRES, createBlocks, digitShare, roundedCube, type BlockKind } from "../blocks";
+import * as P from "../palette";
+import { FLAGSTONE, colourOfStuff, colourOfTone, stuffOfWay } from "./stuff";
+import { createBlockFx, type Flame, type FxGroup } from "../blockFx";
 import { createDebris } from "./debris";
+import { BOARD, BOARD_Y, DIGIT_SHARE, TILES, createDigitAtlas, createDigitTiles, digitMaterial, digitStyle, platesOf, type DigitStyle, type Plate } from "./digits";
 import { modelParts, modelScale } from "./models";
 import { JUMP_TIME, PAT_DEPTH, PAT_FIRST, PAT_GAP, POP_TIME, SQUASH_TIME, ease, fallAt, goesAfter, growAt, jumpAt, legsOf, pointOnWay, popScale, rollAt, squashAt, widthFor } from "./motion";
 import * as C from "./palette";
-import { FACE_OUT, GROUND, LABEL_LIFT, LABEL_SIZE, SNOW_LOOKS, SNOW_SIZE, TEN, WINTER_LOOKS, onFace, onTopCell, sizeOf, type BeatSound, type Leave, type Look, type Thing, type Tone } from "./scene";
+import { CAP, CAP_SMALL, GROUND, MARKER, MARKER_STICK, POST_SIZE, SNOW_LOOKS, capAlong, headOf, markerAt, onMarker, SNOW_SIZE, TEN, WINTER_LOOKS, sizeOf, type BeatSound, type Leave, type Look, type Thing, type Tone } from "./scene";
 
 /**
  * the drawing of the examples of the sandbox: a guest of the world (guest.ts) that shows one scene of an example after another. a thing keeps its name from scene to scene, so a
  * thing that is in both goes from its first place to its second on a low arc (or hopping through the points on its way), a new thing pops in like a spring, and a thing that is gone
  * leaves as the step says: it bursts into pieces, clicks into the bar that takes its place, crumbles, shrinks or walks away. the things of one look and one colour are one pool of
- * instances, one call to the screen; the numbers over them are small round signs. the time is the world's, given each frame; with less motion every scene stands at once.
+ * instances, one call to the screen; the numbers are drawn on the faces of the blocks themselves (digits.ts), all of them one call more. the time is the world's, given each frame; with less motion every scene stands at once.
  *
  * what happens is told out as cues (a pop, a burst, a click, a crumble, a move, a hop) for the page to give a sound to, and when the scene has come to rest the page is told so.
  */
 
-export type Cue = "pop" | "burst" | "click" | "crumble" | "move" | "hop" | "steam" | "fire" | "ice" | "food" | "bunny" | "cat" | "fish" | BeatSound;
+export type Cue = "pop" | "burst" | "click" | "crumble" | "move" | "hop" | "steam" | "fire" | "ice" | "food" | "bunny" | "cat" | "fish" | "number" | "iceFrost" | "iceMelt" | "iceTap" | "fireCrack" | "fireTap" | "fireIdle" | BeatSound;
+
+/** the way of showing the scenes are of, by its name (what its blocks are made of is said in ./stuff.ts); null for the plain coloured blocks */
+export type Theme = string | null;
 
 /** a running count over the scene ("шаров: 3", "шаров: 4" … "24 : 2 = 12"): where it stands, and each text from its second of the step */
 export type Tally = { readonly at: Vec3; readonly marks: readonly { readonly t: number; readonly text: string }[] };
@@ -48,6 +56,10 @@ export type ExampleStage = {
   /** a burst of pieces at a point, in a colour (a block broken in the free building) */
   burst(at: Vec3, colour: number): void;
   setListener(listener: ExampleListener): void;
+  /** the cheap picture: the look does not go along the heights of the numbers, and half the flames, embers and mist are drawn */
+  cheap(on: boolean): void;
+  /** what is done with the numbers of the scenes shown from now on: the blocks of a number are made of the stuff of that (sample: one of each stuff side by side, for a look) */
+  theme(next: Theme): void;
   /** a guest with the ground it stands on: what the world is given */
   guest(footprints: Guest["footprints"]): Guest;
   /** the bed of sand the example stands on, a little larger than all of it; null for none (the free building) */
@@ -79,6 +91,14 @@ const FROM_WAIT = 0.6;
 
 /* ---------- the look ---------- */
 const CUBE = 0.97;
+/** a gem is a little smaller than its cell (a dark gap is seen between two) and rounded all over; a stone of a wall is only worn at its edges */
+const GEM_SIZE = 0.94;
+const GEM_ROUND = 0.14;
+const STONE_ROUND = 0.06;
+/** the gold band that solders two beams of one bar: how wide and how high */
+const SOLDER: readonly [number, number] = [0.99, 0.09];
+/** the cap of a rounded beam with room round it: hardly wider than the beam (the larger cap of a notched bar stood out of a beam's head as a knob) */
+const CAP_SNUG = 1.08;
 /** a bar is ten cubes on a core a little thinner: the gaps between them are the notches */
 const NOTCH_CUBE: Vec3 = [0.98, 0.9, 0.98];
 const CORE = 0.82;
@@ -89,39 +109,38 @@ const TOY_INNER = 232;
 const TOY_GRAIN = 14;
 const TOY_LIGHT = 255;
 const TOY_DARK = 176;
-/** the signs of the numbers: the canvas they are drawn on, the circle, the figure, how large they stand and how high over a thing */
-const SIGN_CANVAS = 128;
-/** (LABEL_RADIUS in scene.ts is this share of the sign's side: a test of the signs that lie over one another reads it) */
-const SIGN_RADIUS = 58;
-const SIGN_LINE = 7;
-const SIGN_FONT = 72;
-const SIGN_FONT_SMALL = 54;
-const SIGN_DROP = 5;
-const SIGN_SIZE = LABEL_SIZE;
-const SIGN_LIFT = LABEL_LIFT;
+/** the words on the ground are drawn after the things */
 const SIGN_ORDER = 9;
 /**
- * a number is never smaller on the screen than this, its circle top to bottom, in pixels of the page: a scene that is wide stands far from the camera, and on a phone held across
- * its numbers were 10 to 16 px (99 + 99, 9 + 4; the owner wants 18 px at the least, 24.12.2026). the sign grows, at most SIGN_GROW_MOST times, as the camera sees it
+ * a number comes on its face as a thing of the world: its pixels come one by one for this long, lit brightly as they come, and the light cools for this long after. the anchors of
+ * the numbers (the group "example-signs": no picture, only where each number is and how tall its figure stands) are what the checks in the browser read
  */
-const SIGN_LEAST_PX = 19;
-const SIGN_GROW_MOST = 2.2;
-const signView = new THREE.Vector3();
-/** before a sign is drawn: how large it would stand on the screen, and how much it grows to stand SIGN_LEAST_PX; the next frame's scale keeps the growth (userData.grow) */
-function growSign(this: THREE.Sprite, renderer: THREE.WebGLRenderer, _scene: THREE.Scene, camera: THREE.Camera) {
-  if (!(camera instanceof THREE.PerspectiveCamera)) return;
-  signView.setFromMatrixPosition(this.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
-  const depth = -signView.z;
-  const high = renderer.domElement.clientHeight;
-  if (depth <= 0 || high <= 0) return;
-  const was = (this.userData.grow as number | undefined) ?? 1;
-  const px = ((SIGN_SIZE * SIGN_RADIUS * 2) / SIGN_CANVAS) * (high / (2 * depth * Math.tan((camera.fov * Math.PI) / 360)));
-  const grow = Math.min(SIGN_GROW_MOST, Math.max(1, SIGN_LEAST_PX / px));
-  if (Math.abs(grow - was) < 1e-3) return;
-  this.userData.grow = grow;
-  this.scale.multiplyScalar(grow / was);
-  this.updateMatrixWorld();
-}
+const DIGIT_COME = 0.42;
+const DIGIT_COOL = 0.9;
+const DIGIT_FLASH = 1.1;
+/**
+ * the weight of a floe and of a stone of heat (.local/sandbox/blocks-ice-fire.md, section 7): the seconds of the last of their way down, from how high each comes, and how much
+ * each gives as it lands; the seconds heat takes to eat ice; how wet the ice near heat is; the most blocks of a step that throw chips or embers as they land
+ */
+const LAND_TIME = 0.16;
+const ICE_DROP = 0.28;
+const HEAT_DROP = 0.5;
+const ICE_GIVE = 0.05;
+const HEAT_GIVE = 0.13;
+const MELT_TIME = 0.3;
+const WET = 0.75;
+const LANDS_MOST = 14;
+const weighty = (t: { look: string; tone: string }): boolean => (t.tone === "ice" || t.tone === "fire") && (t.look === "cube" || t.look === "ten");
+/** how much of that flash a block of the world's stuff takes as its number comes */
+const BLOCK_FLASH = 0.3;
+/** the numbers are drawn after the things seen through (the ice, a ghost) */
+const DIGIT_ORDER = 2;
+/** the anchor of a number is as large as a round sign whose circle (58 of 128) is as tall as the figure: scripts/browser/sandbox-example.mjs measures it so */
+const ANCHOR = 128 / (2 * 58);
+/** the gold of the answer breathes */
+const GOLD_WAVE = 0.22;
+/** a face is read when it is turned at least this much toward the camera (the cosine of the angle) */
+const FACE_SEEN = 0.2;
 const GONE = 0.0001;
 /** the bed of sand under the example: how thick it is over the ground (thinner than a tile of a number line, so nothing sinks into it that is seen) */
 const PLATFORM_HIGH = 0.04;
@@ -178,7 +197,26 @@ type Body = {
   popStart: number | null;
   leave: BodyLeave | null;
   leaveStart: number;
-  label: THREE.Sprite | null;
+  /** the anchor of its number (where it is and how tall, for the checks), the plates of the number on its faces, where they begin in the batch, and how they are written */
+  label: THREE.Object3D | null;
+  plates?: readonly Plate[];
+  plateAt?: number;
+  /** the plate its number is read on now (the camera chooses), and the plates another thing stands against */
+  pick?: number;
+  blocked?: readonly boolean[];
+  /** the cap of a bar of ten: its size, its stuff, and its place in the batch of the caps of that stuff */
+  cap?: number;
+  /** its place in the batch of the markers (an animal, a food) */
+  markAt?: number;
+  /** another thing stands against it (over it or beside it): none of its corners is chipped */
+  joined?: boolean;
+  /** ice with heat close by: it is wet */
+  wet?: boolean;
+  capTone?: Tone;
+  capAt?: number;
+  style?: DigitStyle;
+  /** when its number began to come on its faces (a new thing, a number that changed); none: it stands */
+  litFrom?: number | null;
   /** its size as its change began, and when the change of its size began (a snowball that grows) */
   scaleFrom?: number;
   scaleStart?: number;
@@ -205,7 +243,10 @@ type Body = {
   rollBase?: THREE.Quaternion;
 };
 
-type Pool = { mesh: THREE.InstancedMesh; bodies: Body[] };
+/** what is told of each instance of a batch of the world's blocks (world/blocks.ts), and the shape made for the batch to carry it */
+type Told = { block: THREE.InstancedBufferAttribute; state: THREE.InstancedBufferAttribute; shape: THREE.BufferGeometry };
+/** `part`: a further piece of bodies another pool already has (the second beam of a bar clicked from the cubes of two numbers): only its place and its grain are set */
+type Pool = { mesh: THREE.InstancedMesh; bodies: Body[]; told?: Told; part?: boolean };
 
 const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
 const same = (a: Vec3, b: Vec3) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
@@ -309,6 +350,14 @@ function fireTexture(): THREE.DataTexture {
 }
 
 /** how the fire flickers: how bright its glow is at most and how it wavers, by the world's time */
+/** stones of heat this near along the row are one fire; how bright a fire of one stone is, how much each more adds, and the most */
+const FIRE_APART = 1.6;
+const FIRE_LEAST = 0.5;
+const FIRE_EACH = 0.06;
+const FIRE_MOST = 1.6;
+/** the three high tongues of flame on a block with nothing over it: where each stands on its top (in sides of the block), how wide it is and how many times as tall; a side tongue */
+const FLAME_TOPS: readonly (readonly [number, number, number, number])[] = [[-0.27, -0.12, 0.36, 1.35], [0.03, -0.3, 0.46, 1.5], [0.28, -0.16, 0.32, 1.25]];
+const FLAME_SIDE = 0.2;
 const FIRE_GLOW_MID = 0.35;
 const FIRE_GLOW_WAVE = 0.18;
 const fireGlow = (time: number): number => FIRE_GLOW_MID + FIRE_GLOW_WAVE * (Math.sin(time * 9.1) * 0.6 + Math.sin(time * 23.7 + 1.3) * 0.4);
@@ -384,8 +433,16 @@ export function createExampleStage(): ExampleStage {
   const toy = toyTexture();
   const ice = iceTexture();
   const fireMap = fireTexture();
-  /** the material of the fire, once there is one: its glow flickers with the world's time */
-  let fire: THREE.MeshLambertMaterial | null = null;
+  // the blocks of ice, of heat and of a toy's colour are the world's own stuff (world/blocks.ts): one program a kind, and what each block is (its number, its grain) told for each
+  const blocks = createBlocks();
+  /** the fires that light the blocks: where the stones of heat of the scene stand, group by group, and how bright each group is */
+  let fires: { at: Vec3; bright: number }[] = [];
+  let theme: Theme = null;
+  let flameHomes:{ flame: Flame; body: Body; off: Vec3 }[] = [];
+  // what lives round them, group by group: flame, embers and smoke, a warm light, a cold mist and frost on the ground (world/blockFx.ts)
+  const fx = createBlockFx();
+  group.add(fx.object);
+  let cheapNow = false;
   // the bed of sand: the sand of the world's sandbox, one grain pattern to a block
   const sand = textureOf("sand");
   sand.wrapS = THREE.RepeatWrapping;
@@ -430,7 +487,52 @@ export function createExampleStage(): ExampleStage {
   };
   const geometries = new Map<string, THREE.BufferGeometry>();
   const materials = new Map<string, THREE.Material>();
-  const signTextures = new Map<string, THREE.Texture>();
+  // the numbers on the faces: one picture of all the numbers, one stuff, one batch of plates made again with the pools
+  const atlas = createDigitAtlas();
+  const planks = textureOf("planks");
+  const earth = textureOf("earth");
+  const digitTiles = createDigitTiles({ toy, ice, fire: fireMap, sand, planks, earth });
+  const digitStuff = digitMaterial(atlas, digitTiles);
+  const digitTime = digitStuff.userData.time as { value: number };
+  const plateShape = new THREE.PlaneGeometry(1, 1);
+  let digits: THREE.InstancedMesh | null = null;
+  let digitData: { fx: THREE.InstancedBufferAttribute } | null = null;
+  /** where each plate stood when it was last written: its direction and its middle, six numbers a plate, for the choice of the face the camera reads */
+  let faces: Float32Array | null = null;
+  // the caps of the bars of ten: a block of the bar's stuff on its head, where the total of the column stands
+  const caps = new THREE.Group();
+  caps.name = "example-caps";
+  group.add(caps);
+  const capShape = new THREE.BoxGeometry(1, 1, 1);
+  const capMeshes = new Map<Tone, THREE.InstancedMesh>();
+  const capTold = new Map<Tone, Told>();
+  /** a shape of its own for a batch of the world's blocks, with what is told of each instance; none for another stuff */
+  const toldOf = (stuff: THREE.Material, shape: THREE.BufferGeometry, count: number): Told | undefined => {
+    if (stuff.userData.block === undefined) return undefined;
+    const own = shape.clone();
+    return { ...blocks.attributes(own, count), shape: own };
+  };
+  const capM = new THREE.Matrix4();
+  // the markers of the animals and the food: a wooden board on a stick behind each, one batch
+  const markShape = (() => {
+    const board = new THREE.BoxGeometry(...MARKER);
+    const stick = new THREE.BoxGeometry(...MARKER_STICK);
+    stick.translate(0, -MARKER_STICK[1] / 2, -0.01);
+    const merged = mergeGeometries([board, stick], false);
+    board.dispose();
+    stick.dispose();
+    return merged;
+  })();
+  let markers: THREE.InstancedMesh | null = null;
+  const markM = new THREE.Matrix4();
+  /** until when a number of the scene is coming or cooling */
+  let litUntil = 0;
+  /** whether a number of the scene glows by the time (the gold of an answer) */
+  let glowing = false;
+  const base = new THREE.Matrix4();
+  const flat = new THREE.Matrix4();
+  const plateM = new THREE.Matrix4();
+  const paint = new THREE.Color();
   const dummy = new THREE.Object3D();
   let listener: ExampleListener = {};
   let bodies: Body[] = [];
@@ -500,12 +602,81 @@ export function createExampleStage(): ExampleStage {
   const tint = new THREE.Color();
   const grassTint = new THREE.Color(C.GRASS);
 
-  const geometryOf = (look: Look, tone: Tone, cells?: readonly Tone[]): THREE.BufferGeometry => {
-    const parts = modelParts(look, tone);
-    const key = cells ? `cells:${cells.join(",")}` : parts ? `${look}:${tone}` : look;
+  /**
+   * what the block of a number is made of, by what is done with the numbers (.local/sandbox/blocks-world.md): adding is the dragon's treasure, sun amber and moonstone;
+   * multiplying is the hewn stones of a wall; dividing is stones dealt into crates. `round` is how far a single cube of it is rounded (0 a plain box): a gem is rounded
+   * all over, a stone of a wall is worn at its edges (.local/sandbox/gems-passport.md)
+   */
+  const stuffOf = (look: Look, tone: Tone, cells?: readonly Tone[]): { kind: BlockKind; sort: number; round: number } | null => {
+    if (look === "ghost" || tone === "ghost" || tone === "ice" || tone === "fire" || tone === "wood" || tone === "earth" || cells || modelParts(look, tone) !== null) return null;
+    if (look !== "cube" && look !== "ten" && look !== "hundred" && look !== "tile" && look !== "post") return null;
+    // a post is a small pillar of the plain stone of the world, wherever the blocks have a stuff; a slab is of the stuff of its tone, the plain stone when it is nobody's
+    const kind = look === "post" ? (stuffOfWay(theme, "tile") ? FLAGSTONE : null) : stuffOfWay(theme, tone);
+    if (!kind) return null;
+    const plain = look === "tile" || look === "post" || kind.kind === "crate" || kind.kind === "ice" || kind.kind === "heat";
+    return { ...kind, round: plain ? 0 : kind.kind === "stone" ? STONE_ROUND : GEM_ROUND };
+  };
+
+  /** the colour of the face of a thing where a number is cut into it: of its stuff, of its wood; undefined for the plain colour of its tone */
+  const faceColour = (look: Look, tone: Tone): number | undefined => {
+    if (look === "plank") return fenceOf(tone) ?? undefined;
+    const stuff = stuffOf(look, tone);
+    return stuff ? colourOfStuff(stuff) : undefined;
+  };
+  /** the wood of a board of a fence whose sides are told apart: light and dark in turn (the first and the third number light); null for a plain board */
+  const fenceOf = (tone: Tone): number | null =>
+    tone === "wood" || tone === "earth" || tone === "ghost" || stuffOfWay(theme, tone) === null ? null : tone === "a" || tone === "c" ? P.FENCE_LIGHT : P.FENCE_DARK;
+
+  /** the runs of one tone of a bar clicked from the cubes of two numbers, from its foot: each is a beam of its own stuff, end to end; null where its tones have no stuff */
+  const runsOf = (cells: readonly Tone[]): { tone: Tone; from: number; count: number }[] | null => {
+    const runs: { tone: Tone; from: number; count: number }[] = [];
+    cells.forEach((tone, i) => {
+      const last = runs[runs.length - 1];
+      if (last && last.tone === tone) last.count++;
+      else runs.push({ tone, from: i, count: 1 });
+    });
+    return runs.every((r) => stuffOf("ten", r.tone) !== null) ? runs : null;
+  };
+
+  /** a beam of so many cells of a bar of ten, from the cell `from` of it: rounded as a cube of its stuff is, its picture running on from the cells under it */
+  const beamOf = (tone: Tone, from: number, count: number): THREE.BufferGeometry => {
+    const round = stuffOf("ten", tone)?.round ?? STONE_ROUND;
+    const wide = round === GEM_ROUND ? GEM_SIZE : CUBE;
+    const key = `beam:${round}:${from}:${count}`;
     let g = geometries.get(key);
     if (g) return g;
-    if (cells) g = cellsBar(cells);
+    g = roundedCube([wide, count - (1 - wide), wide], round);
+    const side = g.getAttribute("aFace");
+    const uv = g.getAttribute("uv");
+    for (let i = 0; i < uv.count; i++) if (Math.abs(side.getY(i)) < 0.5) uv.setY(i, uv.getY(i) + from);
+    g.translate(0, from + count / 2 - TEN / 2, 0);
+    geometries.set(key, g);
+    return g;
+  };
+
+  /** the gold band round the joint of two beams of one bar, at the foot of the cell `from` */
+  const solder = new THREE.MeshLambertMaterial({ color: P.BLOCK_GEM_GOLD, emissive: new THREE.Color(P.BLOCK_GEM_GOLD_DEEP), emissiveIntensity: 0.6 });
+  const solderOf = (from: number): THREE.BufferGeometry => {
+    const key = `solder:${from}`;
+    let g = geometries.get(key);
+    if (g) return g;
+    g = new THREE.BoxGeometry(SOLDER[0], SOLDER[1], SOLDER[0]);
+    g.translate(0, from - TEN / 2, 0);
+    geometries.set(key, g);
+    return g;
+  };
+
+  const geometryOf = (look: Look, tone: Tone, cells?: readonly Tone[]): THREE.BufferGeometry => {
+    const parts = modelParts(look, tone);
+    const round = stuffOf(look, tone, cells)?.round ?? 0;
+    if (round > 0 && look === "ten") return beamOf(tone, 0, TEN);
+    const key = cells ? `cells:${cells.join(",")}` : parts ? `${look}:${tone}` : round > 0 ? `round:${look}:${round}` : look;
+    let g = geometries.get(key);
+    if (g) return g;
+    const wide = round === GEM_ROUND ? GEM_SIZE : CUBE;
+    // a slab of a hundred is one rounded shape, as a beam of ten is: the seams of its cells are drawn on it
+    if (round > 0) g = look === "hundred" ? roundedCube([TEN - (1 - wide), TEN - (1 - wide), wide], round) : roundedCube(wide, round);
+    else if (cells) g = cellsBar(cells);
     else if (parts) {
       // a model stands on its feet at 0: it is lowered by half its height, so its place is its middle, as a cube's is
       g = modelGeometry(parts, modelScale(look));
@@ -516,6 +687,15 @@ export function createExampleStage(): ExampleStage {
     else if (look === "hundred") g = notched(TEN, TEN);
     else if (look === "cube" || look === "ghost") g = new THREE.BoxGeometry(CUBE, CUBE, CUBE);
     else if (look === "plank") g = new THREE.BoxGeometry(1, 1, 1);
+    else if (look === "post") {
+      // a post with a square board at its head, a little sign of the world: its number is cut into the board
+      const pole = new THREE.BoxGeometry(...POST_SIZE);
+      const board = new THREE.BoxGeometry(...BOARD);
+      board.translate(0, BOARD_Y, 0);
+      g = mergeGeometries([pole, board], false);
+      pole.dispose();
+      board.dispose();
+    }
     else g = new THREE.BoxGeometry(...sizeOf({ look }));
     geometries.set(key, g);
     return g;
@@ -528,21 +708,27 @@ export function createExampleStage(): ExampleStage {
     const element = !seeThrough && (tone === "ice" || tone === "fire") ? tone : null;
     // the snow has a material of its own, which glows a little under the moon
     const snowy = model && SNOW_LOOKS.has(look);
-    const key = cells ? "cells" : snowy ? "snow" : model ? "model" : element ?? `${seeThrough ? "ghost" : "toy"}:${tone}`;
+    // what the blocks of a number are made of follows what is done with the numbers (.local/sandbox/blocks-world.md): adding is the dragon's treasure, sun amber and moonstone;
+    // multiplying is the hewn stones of a wall, row by row; dividing is stones dealt into crates
+    const kind = stuffOf(look, tone, cells);
+    const fence = look === "plank" && !seeThrough ? fenceOf(tone) : null;
+    // a ghost is a pale stone of the same shape, seen through: the colour of the stuff of its tone, washed out
+    const pale = seeThrough ? tint.set(tone === "ghost" ? colourOfTone(theme, "tile") : colourOfTone(theme, tone)).lerp(white, theme === null ? 0 : 0.5).getHex() : 0;
+    const key = cells ? "cells" : snowy ? "snow" : model ? "model" : fence !== null ? `fence:${fence}` : element ?? (kind ? `block:${kind.kind}:${kind.sort}:${kind.round}` : seeThrough ? `ghost:${tone}:${pale}` : `toy:${tone}`);
     let m = materials.get(key);
     if (m) return m;
     if (snowy) {
       snowMaterial = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: new THREE.Color(C.SNOW_GLOW), emissiveIntensity: SNOW_NIGHT_GLOW * nightNow });
       m = snowMaterial;
     } else if (cells) m = new THREE.MeshLambertMaterial({ map: toy, vertexColors: true });
-    else if (element === "ice") m = new THREE.MeshLambertMaterial({ map: ice, transparent: true, opacity: C.ICE_OPACITY });
-    else if (element === "fire") {
-      fire = new THREE.MeshLambertMaterial({ map: fireMap, emissive: new THREE.Color(C.FIRE_GLOW), emissiveIntensity: FIRE_GLOW_MID });
-      m = fire;
-    } else if (model) m = new THREE.MeshLambertMaterial({ vertexColors: true });
-    else if (seeThrough) m = new THREE.MeshLambertMaterial({ color: C.TONE_COLOUR[tone], transparent: true, opacity: C.GHOST_OPACITY, depthWrite: false });
+    else if (element === "ice") m = blocks.material("ice");
+    else if (element === "fire") m = blocks.material("heat");
+    else if (model) m = new THREE.MeshLambertMaterial({ vertexColors: true });
+    else if (seeThrough) m = new THREE.MeshLambertMaterial({ color: theme === null ? C.TONE_COLOUR[tone] : pale, transparent: true, opacity: C.GHOST_OPACITY, depthWrite: false });
+    else if (fence !== null) m = new THREE.MeshLambertMaterial({ map: textureOf("planks"), color: fence });
     else if (tone === "wood" || tone === "earth") m = new THREE.MeshLambertMaterial({ map: textureOf(tone === "wood" ? "planks" : "earth") });
-    else m = new THREE.MeshLambertMaterial({ map: toy, color: C.TONE_COLOUR[tone] });
+    else if (kind) m = blocks.material(kind.kind, undefined, kind.sort, kind.round > 0);
+    else m = blocks.material("toy", { map: toy, colour: C.TONE_COLOUR[tone] });
     materials.set(key, m);
     return m;
   };
@@ -558,35 +744,6 @@ export function createExampleStage(): ExampleStage {
     }
     fadeMaterials.add(m);
     return m;
-  };
-
-  const signTexture = (n: number, answer: boolean): THREE.Texture => {
-    const key = `${n}:${answer ? 1 : 0}`;
-    let t = signTextures.get(key);
-    if (t) return t;
-    const canvas = document.createElement("canvas");
-    canvas.width = SIGN_CANVAS;
-    canvas.height = SIGN_CANVAS;
-    const g = canvas.getContext("2d");
-    if (g) {
-      const mid = SIGN_CANVAS / 2;
-      g.fillStyle = cssOf(answer ? C.NUMBER_ANSWER : C.NUMBER_FACE);
-      g.strokeStyle = cssOf(C.NUMBER_INK);
-      g.lineWidth = SIGN_LINE;
-      g.beginPath();
-      g.arc(mid, mid, SIGN_RADIUS, 0, Math.PI * 2);
-      g.fill();
-      g.stroke();
-      g.fillStyle = cssOf(C.NUMBER_INK);
-      g.font = `bold ${String(n).length > 2 ? SIGN_FONT_SMALL : SIGN_FONT}px sans-serif`;
-      g.textAlign = "center";
-      g.textBaseline = "middle";
-      g.fillText(String(n), mid, mid + SIGN_DROP);
-    }
-    t = new THREE.CanvasTexture(canvas);
-    t.colorSpace = THREE.SRGBColorSpace;
-    signTextures.set(key, t);
-    return t;
   };
 
   /**
@@ -614,6 +771,14 @@ export function createExampleStage(): ExampleStage {
     let scale = b.popStart === null ? 1 : b.fall || b.rise ? (now >= b.popStart ? 1 : 0) : popScale(now - b.popStart);
     let height = 1;
     let width = 1;
+    // a floe and a stone of heat have weight: they do not spring in, they come down the last of their way, faster and faster, and land (a floe hardly gives, a stone thuds)
+    if (weighty(t) && b.popStart !== null && !b.fall && !b.rise) {
+      const age = now - b.popStart;
+      scale = age < 0 ? 0 : 1;
+      const q = Math.min(1, Math.max(0, age / LAND_TIME));
+      at = [at[0], at[1] + (t.tone === "ice" ? ICE_DROP : HEAT_DROP) * (1 - q * q), at[2]];
+      height *= squashAt(age - LAND_TIME, t.tone === "ice" ? ICE_GIVE : HEAT_GIVE);
+    }
     // its own size: along a roll by the points it came to, else growing springily to its new size
     const goal = t.scale ?? 1;
     let size = goal;
@@ -655,8 +820,11 @@ export function createExampleStage(): ExampleStage {
     if (b.leave !== null) {
       const gone = now - b.leaveStart;
       if (gone >= 0) {
-        if (b.leave === "burst" || b.leave === "crumble" || b.leave === "steam") scale = 0;
-        else if (b.leave === "flatten") {
+        if (b.leave === "burst" || b.leave === "crumble") scale = 0;
+        else if (b.leave === "steam") {
+          // heat eats ice: they touch, it hisses, and both are gone inside the column of steam, as they are (the owner, 26.12.2026: no melting down, the touch and the steam are it)
+          if (gone >= MELT_TIME) scale = 0;
+        } else if (b.leave === "flatten") {
           // pressed into the ground, a little wider, as the grass rises in its place
           const q = Math.min(1, gone / FLATTEN_TIME);
           height *= Math.max(0.04, 1 - q);
@@ -769,6 +937,13 @@ export function createExampleStage(): ExampleStage {
     return [1, 1, 1];
   };
 
+  /** the state of a block as its stuff is told: ice, how wet it is (near heat, and all wet as it melts); heat, how far it has gone out as it is eaten */
+  const wetOf = (b: Body): number => {
+    const melting = b.leave === "steam" ? Math.min(1, Math.max(0, (now - b.leaveStart) / MELT_TIME)) : 0;
+    if (b.thing.tone === "fire") return melting;
+    return b.thing.tone === "ice" ? Math.max(b.wet ? WET : 0, melting > 0 ? 1 : 0) : 0;
+  };
+
   const write = () => {
     for (const pool of pools) {
       const tinted = pool.mesh.instanceColor !== null;
@@ -781,36 +956,110 @@ export function createExampleStage(): ExampleStage {
         const drop = ((1 - height) * look) / 2;
         euler.set(0, turn, spin, "YXZ");
         quat.setFromEuler(euler);
-        if (rolled) quat.premultiply(rolled);
-        matrix.compose(one.set(0, 0, 0), quat, vec.set(stretch[0] * s, stretch[1] * s, stretch[2] * s));
         squashM.makeScale(width, height, width);
         squashM.setPosition(at[0], at[1] - drop, at[2]);
-        matrix.premultiply(squashM);
+        // the place of the thing before its roll, for a number that keeps to its front (a snowball)
+        const plain = rolled && b.plates?.some((p) => p.unrolled) ? flat.compose(one.set(0, 0, 0), quat, vec.set(s, s, s)).premultiply(squashM) : null;
+        if (rolled) quat.premultiply(rolled);
+        // the place of the thing at its own size: the plates of its number stand in it; the thing itself is stretched to its look after
+        base.compose(one.set(0, 0, 0), quat, vec.set(s, s, s));
+        base.premultiply(squashM);
+        matrix.copy(base).scale(vec.set(stretch[0], stretch[1], stretch[2]));
         pool.mesh.setMatrixAt(i, matrix);
+        // a block of the world's stuff: its own grain; a bar is cells one over another; its number is told below
+        const told = pool.told;
+        if (told) {
+          told.block.setXYZW(i, 0, 0, hashOf(b.thing.id), 0);
+          told.state.setXYZW(i, wetOf(b), 0, b.thing.look === "ten" || b.thing.look === "hundred" ? 1 : 0, b.joined === false ? 0 : 1);
+        }
+        if (pool.part) return;
         if (tinted) {
           // a cell of snow pressed down turns to the colour of the grass that comes
           const k = b.leave === "flatten" ? Math.min(1, Math.max(0, (now - b.leaveStart) / FLATTEN_TIME)) : 0;
           pool.mesh.setColorAt(i, tint.copy(white).lerp(grassTint, k));
         }
-        if (b.label) {
-          const own = sizeOf({ look: b.thing.look, size: b.thing.size });
-          const k = Math.max(scale, 0) * size;
-          const half = ((own[1] * Math.abs(Math.cos(spin)) + own[0] * Math.abs(Math.sin(spin))) / 2) * height;
-          // a cube's sign on its front face (scene.ts labelPoint), so in a tower each number is on its own cube; the others over the top
-          if (onFace(b.thing.look)) b.label.position.set(at[0], at[1], at[2] + (own[2] / 2) * k + FACE_OUT);
-          else if (onTopCell(b.thing) && Math.abs(spin) < 1e-3) b.label.position.set(at[0], at[1] + (own[1] / 2 - 0.5) * k, at[2] + (own[2] / 2) * k + FACE_OUT);
-          else b.label.position.set(at[0], at[1] - drop + half * k + SIGN_LIFT, at[2]);
+        if (b.cap !== undefined && b.capTone !== undefined && b.capAt !== undefined) {
+          // the cap goes with its bar: a block on the bar's head
+          capM.makeScale(b.cap, b.cap, b.cap).setPosition(0, capAlong(b.thing, b.cap), 0);
+          capM.premultiply(base);
+          const mesh = capMeshes.get(b.capTone);
+          if (mesh) {
+            mesh.setMatrixAt(b.capAt, capM);
+            mesh.instanceMatrix.needsUpdate = true;
+            mesh.boundingSphere = null;
+          }
+        }
+        if (b.markAt !== undefined && markers) {
+          // the marker of an animal or a food goes with it, upright, and does not turn with it
+          const q = Math.max(scale, GONE) * size;
+          markM.makeScale(q, q, q).setPosition(at[0], at[1], at[2]);
+          const [mx, my, mz] = markerAt(b.thing);
+          capM.makeTranslation(mx, my, mz).premultiply(markM);
+          markers.setMatrixAt(b.markAt, capM);
+        }
+        if (b.label && b.plates && b.plateAt !== undefined && b.style && digits && digitData) {
           const from = b.numFrom ?? -Infinity;
           const seen = scale > GONE && (b.popStart === null || now >= b.popStart) && now >= from && now < (b.numUntil ?? Infinity);
-          b.label.visible = seen;
-          // a number that comes later pops in springily
-          const pop = Number.isFinite(from) ? popScale(now - from) : 1;
-          b.label.scale.setScalar(SIGN_SIZE * Math.min(1, Math.max(scale, 0)) * pop * ((b.label.userData.grow as number | undefined) ?? 1));
+          // the number comes in its block (frost spreads, lava burns through, the cut deepens), lit as it comes, and the light cools; with less motion it stands at once
+          const lit = Number.isFinite(from) ? from : (b.litFrom ?? null);
+          const age = lit === null || stillNow ? Infinity : now - lit;
+          const come = seen ? Math.min(1, Math.max(0, age / DIGIT_COME)) : 0;
+          const flash = age >= 0 && age < DIGIT_COME + DIGIT_COOL ? DIGIT_FLASH * Math.min(1, (age / DIGIT_COME) * 3) * (1 - Math.max(0, age - DIGIT_COME) / DIGIT_COOL) : 0;
+          const style = b.style;
+          const wave = style.pulse && !stillNow ? 1 + GOLD_WAVE * Math.sin(now * 3.1) : 1;
+          const flicker = style.flicker && !stillNow ? fireGlow(now) / FIRE_GLOW_MID : 1;
+          const bright = (style.bright + style.night * nightNow) * wave * flicker + flash;
+          const k = Math.max(scale, 0) * size;
+          // the number of a block of the world's stuff is a volume of the block itself (world/blocks.ts): told to the block, or to the cap of its bar; no plate is drawn
+          const capped = b.cap !== undefined && b.capTone !== undefined && b.capAt !== undefined;
+          const inBlock = capped ? capTold.get(b.capTone as Tone) : b.thing.look === "cube" ? told : undefined;
+          const slot = capped ? (b.capAt as number) : i;
+          if (inBlock) {
+            inBlock.block.setXYZW(slot, 0, 0, hashOf(capped ? `${b.thing.id}^` : b.thing.id), 0);
+            inBlock.state.setXYZW(slot, wetOf(b), flash * BLOCK_FLASH, (capped ? 2 : 0) + (b.thing.answer === true ? 4 : 0), capped || b.joined !== false ? 1 : 0);
+          }
+          for (let j = 0; j < b.plates.length; j++) {
+            const p = b.plates[j];
+            if (inBlock && seen && j === (b.pick ?? 0)) inBlock.block.setXYZW(slot, (b.thing.num ?? 0) + 1, p.code, inBlock.block.getZ(slot), come);
+            if (!seen) plateM.makeScale(0, 0, 0);
+            else plateM.multiplyMatrices(p.upright ? markM : p.unrolled && plain ? plain : base, p.local);
+            if (faces && seen) {
+              const e = plateM.elements;
+              const long = Math.max(1e-6, Math.hypot(e[8], e[9], e[10]));
+              faces.set([e[8] / long, e[9] / long, e[10] / long, e[12], e[13], e[14]], (b.plateAt + j) * 6);
+            }
+            const picked = j === (b.pick ?? 0);
+            if (picked && seen) {
+              b.label.position.set(plateM.elements[12], plateM.elements[13], plateM.elements[14]);
+              b.label.scale.setScalar(Math.max(GONE, p.size * (inBlock ? digitShare(b.thing.num ?? 0) : DIGIT_SHARE) * ANCHOR * k));
+            }
+            if (picked) b.label.visible = seen && come > 0.5;
+            if (!picked || inBlock) plateM.makeScale(0, 0, 0);
+            digits.setMatrixAt(b.plateAt + j, plateM);
+            digitData.fx.setXYZW(b.plateAt + j, come, bright, style.relief, style.kind);
+          }
         }
       });
       pool.mesh.instanceMatrix.needsUpdate = true;
+      if (pool.told) {
+        pool.told.block.needsUpdate = true;
+        pool.told.state.needsUpdate = true;
+      }
       if (pool.mesh.instanceColor) pool.mesh.instanceColor.needsUpdate = true;
       pool.mesh.boundingSphere = null;
+    }
+    if (markers) {
+      markers.instanceMatrix.needsUpdate = true;
+      markers.boundingSphere = null;
+    }
+    for (const t of capTold.values()) {
+      t.block.needsUpdate = true;
+      t.state.needsUpdate = true;
+    }
+    if (digits && digitData) {
+      digits.instanceMatrix.needsUpdate = true;
+      digitData.fx.needsUpdate = true;
+      digits.boundingSphere = null;
     }
     writeWinter();
   };
@@ -819,10 +1068,196 @@ export function createExampleStage(): ExampleStage {
     for (const pool of pools) {
       shapes.remove(pool.mesh);
       pool.mesh.dispose();
+      pool.told?.shape.dispose();
     }
     pools = [];
-    signs.children.forEach((s) => (s as THREE.Sprite).material.dispose());
     signs.clear();
+    for (const mesh of capMeshes.values()) {
+      caps.remove(mesh);
+      mesh.dispose();
+    }
+    capMeshes.clear();
+    capTold.forEach((t) => t.shape.dispose());
+    capTold.clear();
+    if (markers) {
+      caps.remove(markers);
+      markers.dispose();
+      markers = null;
+    }
+    faces = null;
+    if (digits) {
+      group.remove(digits);
+      digits.geometry.dispose();
+      digits.dispose();
+      digits = null;
+      digitData = null;
+    }
+  };
+
+  /** the box a thing takes at rest, and the box of the cap of a bar */
+  type Box = { lo: Vec3; hi: Vec3 };
+  const boxOf = (t: Thing): Box => {
+    const [w, h, d] = sizeOf(t);
+    const c = Math.abs(Math.cos(t.spin ?? 0));
+    const s = Math.abs(Math.sin(t.spin ?? 0));
+    const half: Vec3 = [(w * c + h * s) / 2, (w * s + h * c) / 2, d / 2];
+    return { lo: [t.at[0] - half[0], t.at[1] - half[1], t.at[2] - half[2]], hi: [t.at[0] + half[0], t.at[1] + half[1], t.at[2] + half[2]] };
+  };
+  const capBox = (t: Thing, cap: number): Box => {
+    const along = capAlong(t, cap);
+    const spin = t.spin ?? 0;
+    const at: Vec3 = [t.at[0] - Math.sin(spin) * along, t.at[1] + Math.cos(spin) * along, t.at[2]];
+    const half = cap / 2 - 0.03;
+    return { lo: [at[0] - half, at[1] - half, at[2] - half], hi: [at[0] + half, at[1] + half, at[2] + half] };
+  };
+  const hits = (a: Box, b: Box): boolean => a.lo[0] < b.hi[0] && a.hi[0] > b.lo[0] && a.lo[1] < b.hi[1] && a.hi[1] > b.lo[1] && a.lo[2] < b.hi[2] && a.hi[2] > b.lo[2];
+
+  /**
+   * before the numbers are drawn: on each thing the one face its number is read on, as the camera sees it now. the front, when the camera sees it and nothing stands against
+   * it; else the face turned most toward the camera that nothing stands against (the top of a cube in a back row, a side when the camera has gone round). a thing shows its
+   * number once (the owner's orchestrator, 26.12.2026: the same numbers on the front and on the top read as a mess)
+   */
+  const eye = new THREE.Vector3();
+  const chooseFaces = (_renderer: THREE.WebGLRenderer, _scene: THREE.Scene, camera: THREE.Camera) => {
+    if (!faces) return;
+    camera.getWorldPosition(eye);
+    let changed = false;
+    for (const b of bodies) {
+      if (!b.plates || b.plates.length < 2 || b.plateAt === undefined) continue;
+      let best = 0;
+      let most = -Infinity;
+      for (let j = 0; j < b.plates.length; j++) {
+        const i = (b.plateAt + j) * 6;
+        const dx = eye.x - faces[i + 3];
+        const dy = eye.y - faces[i + 4];
+        const dz = eye.z - faces[i + 5];
+        const toward = (faces[i] * dx + faces[i + 1] * dy + faces[i + 2] * dz) / Math.max(1e-6, Math.hypot(dx, dy, dz));
+        const free = !b.blocked?.[j];
+        // a face seen nearly edge on is not read
+        const score = toward < FACE_SEEN ? toward - 100 : free ? (j === 0 ? 10 : toward) : toward - 10;
+        if (score > most) {
+          most = score;
+          best = j;
+        }
+      }
+      if (best !== b.pick) {
+        b.pick = best;
+        changed = true;
+      }
+    }
+    if (changed) dirty = true;
+  };
+
+  /** the plates of the numbers of the bodies there are: one batch, each plate with its number of the picture and the make of its thing */
+  const plates = () => {
+    let count = 0;
+    glowing = false;
+    const capped = new Map<Tone, Body[]>();
+    let marked = 0;
+    for (const b of bodies) {
+      b.label = null;
+      b.plates = undefined;
+      // a cell pressed into the ground leaves its number to what took it
+      b.cap = undefined;
+      b.markAt = undefined;
+      b.capTone = undefined;
+      b.blocked = undefined;
+      if (b.thing.num === undefined || b.leave === "flatten") continue;
+      // the total of a column stands on a cap on the head of its bar; where the bars stand side by side there is room only for a cap as large as a cell's place
+      if (b.thing.look === "ten" && b.thing.tone !== "ghost") {
+        const tight = bodies.some((o) => o !== b && o.leave === null && hits(boxOf(o.thing), capBox(b.thing, CAP)));
+        const tone = b.thing.cells ? b.thing.cells[headOf(b.thing) === 1 ? TEN - 1 : 0] : b.thing.tone;
+        // (the cap of a rounded beam is no wider than the beam: a larger one stood out of its head as a knob)
+        b.cap = tight ? CAP_SMALL : stuffOf("cube", tone)?.round ? CAP_SNUG : CAP;
+        const list = capped.get(tone) ?? [];
+        b.capAt = list.length;
+        b.capTone = tone;
+        list.push(b);
+        capped.set(tone, list);
+      }
+      b.plates = platesOf(b.thing, b.cap);
+      b.pick = b.pick !== undefined && b.pick < b.plates.length ? b.pick : 0;
+      if (onMarker(b.thing)) b.markAt = marked++;
+      // a face another thing stands against is not where the number is read (the camera then chooses among the others: one number is seen on a thing)
+      if (b.plates.length > 1 && !b.plates[0].upright) {
+        const k = b.thing.scale ?? 1;
+        euler.set(0, b.thing.turn ?? 0, b.thing.spin ?? 0, "YXZ");
+        quat.setFromEuler(euler);
+        b.blocked = b.plates.map((p) => {
+          const e = p.local.elements;
+          vec.set(e[12] * k + e[8] * 0.5, e[13] * k + e[9] * 0.5, e[14] * k + e[10] * 0.5).applyQuaternion(quat);
+          const probe: Vec3 = [b.thing.at[0] + vec.x, b.thing.at[1] + vec.y, b.thing.at[2] + vec.z];
+          return bodies.some((o) => o !== b && o.leave === null && o.thing.tone !== "ghost" && o.thing.look !== "ghost" && hits(boxOf(o.thing), { lo: probe, hi: probe }));
+        });
+      }
+      b.plateAt = count;
+      b.style = digitStyle(b.thing, b.capTone ?? b.thing.tone, faceColour(b.thing.look, b.capTone ?? b.thing.tone));
+      count += b.plates.length;
+      if (b.style.pulse) glowing = true;
+      const anchor = new THREE.Object3D();
+      anchor.visible = false;
+      anchor.userData.num = b.thing.num;
+      signs.add(anchor);
+      b.label = anchor;
+    }
+    // the caps: one batch for each stuff, the stuff of a cube of it
+    for (const [tone, list] of capped) {
+      const stuff = materialOf("cube", tone);
+      // (a cap of a rounded stuff is a rounded cube: the stuff tells the side of a point by the shape)
+      const capOf = stuffOf("cube", tone)?.round ? geometryOf("cube", tone) : capShape;
+      const told = toldOf(stuff, capOf, list.length);
+      const mesh = new THREE.InstancedMesh(told?.shape ?? capOf, stuff, list.length);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.raycast = () => {};
+      caps.add(mesh);
+      capMeshes.set(tone, mesh);
+      if (told) capTold.set(tone, told);
+    }
+    if (marked > 0) {
+      markers = new THREE.InstancedMesh(markShape, materialOf("cube", "wood"), marked);
+      markers.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      markers.raycast = () => {};
+      caps.add(markers);
+    }
+    if (count === 0) return;
+    faces = new Float32Array(count * 6);
+    const shape = plateShape.clone();
+    const data = {
+      cell: new THREE.InstancedBufferAttribute(new Float32Array(count), 1),
+      fill: new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4),
+      edge: new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4),
+      glow: new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4),
+      fx: new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4),
+    };
+    data.fx.setUsage(THREE.DynamicDrawUsage);
+    for (const b of bodies) {
+      if (!b.plates || b.plateAt === undefined || !b.style || b.thing.num === undefined) continue;
+      const cell = atlas.cellOf(b.thing.num);
+      for (let j = 0; j < b.plates.length; j++) {
+        const k = b.plateAt + j;
+        data.cell.setX(k, cell);
+        // each number a little its own: the pattern of its frost, its cracks, its coming is shifted by the name of its thing
+        paint.set(b.style.tint);
+        data.fill.setXYZW(k, paint.r, paint.g, paint.b, TILES.indexOf(b.style.tile));
+        paint.set(b.style.second);
+        data.edge.setXYZW(k, paint.r, paint.g, paint.b, hashOf(b.thing.id));
+        paint.set(b.style.glow);
+        data.glow.setXYZW(k, paint.r, paint.g, paint.b, hashOf(`${b.thing.id}/`));
+      }
+    }
+    shape.setAttribute("aCell", data.cell);
+    shape.setAttribute("aFill", data.fill);
+    shape.setAttribute("aEdge", data.edge);
+    shape.setAttribute("aGlow", data.glow);
+    shape.setAttribute("aFx", data.fx);
+    digits = new THREE.InstancedMesh(shape, digitStuff, count);
+    digits.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    digits.name = "example-digits";
+    digits.renderOrder = DIGIT_ORDER;
+    digits.raycast = () => {};
+    digits.onBeforeRender = chooseFaces;
+    digitData = data;
+    group.add(digits);
   };
 
   /** the pools of instances made again for the bodies there are: one for each look and colour */
@@ -836,21 +1271,36 @@ export function createExampleStage(): ExampleStage {
       const list = byKey.get(key) ?? [];
       list.push(b);
       byKey.set(key, list);
-      b.label = null;
-      // a cell pressed into the ground leaves its number to what took it
-      if (b.thing.num !== undefined && b.leave !== "flatten") {
-        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: signTexture(b.thing.num, b.thing.answer === true && b.thing.look !== "tile"), depthTest: false, transparent: true, fog: false }));
-        sprite.renderOrder = SIGN_ORDER;
-        sprite.onBeforeRender = growSign;
-        sprite.visible = false;
-        signs.add(sprite);
-        b.label = sprite;
-      }
     }
+    plates();
     for (const [key, list] of byKey) {
       const { look, tone, cells } = list[0].thing;
+      // a bar clicked from the cubes of two numbers is two beams end to end, each of the stuff of its number
+      const runs = cells && look === "ten" ? runsOf(cells) : null;
+      if (runs) {
+        runs.forEach((run, n) => {
+          const whole = materialOf("ten", run.tone);
+          const stuffRun = key.endsWith(":fade") ? fadeOf(whole) : whole;
+          const toldRun = toldOf(stuffRun, beamOf(run.tone, run.from, run.count), list.length);
+          const beam = new THREE.InstancedMesh(toldRun?.shape ?? beamOf(run.tone, run.from, run.count), stuffRun, list.length);
+          beam.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+          beam.raycast = () => {};
+          shapes.add(beam);
+          pools.push({ mesh: beam, bodies: list, told: toldRun, part: n > 0 });
+          if (n === 0) return;
+          // where two beams meet they are soldered with gold: a thin gold band round the joint
+          const band = new THREE.InstancedMesh(solderOf(run.from), solder, list.length);
+          band.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+          band.raycast = () => {};
+          shapes.add(band);
+          pools.push({ mesh: band, bodies: list, part: true });
+        });
+        continue;
+      }
       const base = materialOf(look, tone, cells);
-      const mesh = new THREE.InstancedMesh(geometryOf(look, tone, cells), key.endsWith(":fade") ? fadeOf(base) : base, list.length);
+      const stuff = key.endsWith(":fade") ? fadeOf(base) : base;
+      const told = toldOf(stuff, geometryOf(look, tone, cells), list.length);
+      const mesh = new THREE.InstancedMesh(told?.shape ?? geometryOf(look, tone, cells), stuff, list.length);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       // a cell of snow takes the colour of the grass as it is pressed down: its batch has a colour for each cell
       if (look === "snow") for (let i = 0; i < list.length; i++) mesh.setColorAt(i, white);
@@ -858,8 +1308,104 @@ export function createExampleStage(): ExampleStage {
       // a ghost is drawn after the solid things, so they are seen through it
       if (look === "ghost" || tone === "ghost") mesh.renderOrder = 1;
       shapes.add(mesh);
-      pools.push({ mesh, bodies: list });
+      pools.push({ mesh, bodies: list, told });
     }
+    // the blocks of ice and of heat that stand, side by side as one group: what lives round them (flame, mist, light) belongs to the group (world/blockFx.ts)
+    const groupsOf = (tone: Tone): Body[][] => {
+      const list = bodies.filter((b) => b.thing.tone === tone && b.leave === null && b.thing.look !== "ghost").sort((a, b) => a.thing.at[0] - b.thing.at[0]);
+      const groups: Body[][] = [];
+      for (const b of list) {
+        const last = groups[groups.length - 1];
+        if (last && b.thing.at[0] - last[last.length - 1].thing.at[0] <= FIRE_APART) last.push(b);
+        else groups.push([b]);
+      }
+      while (groups.length > FIRES) {
+        // more groups than there is light for: the two nearest are one
+        let k = 0;
+        for (let i = 1; i < groups.length - 1; i++) if (groups[i + 1][0].thing.at[0] - groups[i][0].thing.at[0] < groups[k + 1][0].thing.at[0] - groups[k][0].thing.at[0]) k = i;
+        groups.splice(k, 2, [...groups[k], ...groups[k + 1]]);
+      }
+      return groups;
+    };
+    const standing = bodies.filter((b) => b.leave === null && b.thing.look !== "ghost" && b.thing.tone !== "ghost");
+    const taken = (p: Vec3, but?: Body): boolean => standing.some((o) => o !== but && (hits(boxOf(o.thing), { lo: p, hi: p }) || (o.cap !== undefined && hits(capBox(o.thing, o.cap), { lo: p, hi: p }))));
+    // a block another stands against (over it, beside it) has no chipped corner: a chip is of a corner that stands free
+    for (const b of standing) {
+      const [x, y, z] = b.thing.at;
+      b.joined = b.thing.look !== "cube" || [[0, 0.8, 0], [0.8, 0, 0], [-0.8, 0, 0], [0, 0, 0.8], [0, 0, -0.8]].some(([dx, dy, dz]) => taken([x + dx, y + dy, z + dz], b));
+    }
+    const boxAll = (list: Body[]): { lo: Vec3; hi: Vec3 } => {
+      const lo: [number, number, number] = [Infinity, Infinity, Infinity];
+      const hi: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+      for (const b of list) {
+        const box = boxOf(b.thing);
+        for (let k = 0; k < 3; k++) {
+          lo[k] = Math.min(lo[k], box.lo[k]);
+          hi[k] = Math.max(hi[k], box.hi[k]);
+        }
+      }
+      return { lo, hi };
+    };
+    const hot = groupsOf("fire");
+    // ice with heat within a block and a half of it is wet already: it shines, and drops run down it
+    const heat = standing.filter((b) => b.thing.tone === "fire").map((b) => boxOf(b.thing));
+    for (const b of standing) {
+      if (b.thing.tone !== "ice") continue;
+      const box = boxOf(b.thing);
+      b.wet = heat.some((h) => hits({ lo: [box.lo[0] - 1.5, box.lo[1] - 0.5, box.lo[2] - 1.5], hi: [box.hi[0] + 1.5, box.hi[1] + 0.5, box.hi[2] + 1.5] }, h));
+    }
+    flameHomes = [];
+    const flamesOf = (list: Body[]): FxGroup["flames"] => {
+      const out: Flame[] = [];
+      // each tongue is its block's: where it stands on the block is kept, and it goes with the block frame by frame (advance), so it neither waits for the block where the block is
+      // going nor is left where the block was
+      const add = (b: Body, at: Vec3, size: number, tall: number) => {
+        const flame: Flame = { at, size, tall, seed: hashOf(`${b.thing.id}/${out.length}`), seen: true };
+        out.push(flame);
+        flameHomes.push({ flame, body: b, off: [at[0] - b.thing.at[0], at[1] - b.thing.at[1], at[2] - b.thing.at[2]] });
+      };
+      for (const b of list) {
+        const t = b.thing;
+        const spin = t.spin ?? 0;
+        // the cells of the thing, and the cap on the head of a bar
+        const cells: { at: Vec3; half: number }[] = t.look === "ten" ? Array.from({ length: TEN }, (_, r) => ({ at: [t.at[0] - Math.sin(spin) * (r - (TEN - 1) / 2), t.at[1] + Math.cos(spin) * (r - (TEN - 1) / 2), t.at[2]] as Vec3, half: 0.45 })) : [{ at: t.at, half: 0.485 }];
+        if (b.cap !== undefined) {
+          const along = capAlong(t, b.cap);
+          cells.push({ at: [t.at[0] - Math.sin(spin) * along, t.at[1] + Math.cos(spin) * along, t.at[2]], half: b.cap / 2 });
+        }
+        cells.forEach(({ at, half }, k) => {
+          const seed = hashOf(`${t.id}/${k}`);
+          if (!taken([at[0], at[1] + half + 0.3, at[2]])) {
+            // nothing over it: three high tongues on its top
+            // (small and low when a block stands right behind it, or behind and one higher: its number is not to be hidden by this flame)
+            const hides = taken([at[0], at[1], at[2] - half * 2]) || taken([at[0], at[1] + half * 2, at[2] - half * 2]);
+            FLAME_TOPS.forEach(([x, z, size, tall], n) => add(b, [at[0] + x * half * 2, at[1] + half - 0.04, at[2] + z * half * 2], size * (0.85 + 0.3 * ((seed * (n + 3)) % 1)) * (hides ? 0.45 : 1), hides ? 1 : tall));
+          } else {
+            // under another block: a small tongue at each free side, low, so the number of the block above is not hidden
+            for (const side of [-1, 1]) if (!taken([at[0] + side * (half + 0.3), at[1], at[2]])) add(b, [at[0] + side * (half + 0.02), at[1] - 0.1 + 0.3 * seed, at[2] + 0.2], FLAME_SIDE, 1.4);
+          }
+        });
+      }
+      return out;
+    };
+    const groups: FxGroup[] = [...hot.map((list) => ({ kind: "heat" as const, ...boxAll(list), flames: flamesOf(list) })), ...groupsOf("ice").map((list) => ({ kind: "ice" as const, ...boxAll(list), flames: [] }))];
+    // the stones that heat and ice are taking away burn until they are gone
+    const going = bodies.filter((b) => b.leave === "steam" && b.thing.tone === "fire");
+    if (going.length > 0) groups.push({ kind: "heat", ...boxAll(going), flames: flamesOf(going), bare: true });
+    // the treasure lights the ground under it: the amber warm, the moonstone blue
+    const blocky = (list: Body[]) => list.filter((b) => !b.thing.cells && (b.thing.look === "cube" || b.thing.look === "ten" || b.thing.look === "hundred"));
+    for (const tone of new Set(bodies.map((b) => b.thing.tone))) {
+      const kind = stuffOfWay(theme, tone)?.kind;
+      // (a floe that is ice by the stuff of its number, not by its tone, has the same frost and mist round it)
+      if (kind !== "amber" && kind !== "moon" && kind !== "ice") continue;
+      for (const list of groupsOf(tone).map(blocky)) if (list.length > 0) groups.push({ kind, ...boxAll(list), flames: [] });
+    }
+    fx.set(groups, GROUND + PLATFORM_HIGH);
+    fires = hot.map((list) => {
+      const box = boxAll(list);
+      const cells = list.reduce((n, b) => n + (b.thing.look === "ten" ? TEN : 1), 0);
+      return { at: [(box.lo[0] + box.hi[0]) / 2, (box.lo[1] + box.hi[1]) / 2, box.hi[2] + 0.3] as Vec3, bright: Math.min(FIRE_MOST, FIRE_LEAST + cells * FIRE_EACH) };
+    });
   };
 
   const later = (at: number, run: () => void) => events.push({ at, run });
@@ -935,7 +1481,7 @@ export function createExampleStage(): ExampleStage {
       b.leaveStart = start;
       b.moveTime = 0;
       next.push(b);
-      next.push({ thing: t, key: keyOf(t), from: t.at, via: [], moveStart: start, moveTime: 0, turnFrom: t.turn ?? 0, spinFrom: t.spin ?? 0, popStart: start, rise: true, leave: null, leaveStart: 0, label: null, ...marksOf(t, t0) });
+      next.push({ thing: t, key: keyOf(t), from: t.at, via: [], moveStart: start, moveTime: 0, turnFrom: t.turn ?? 0, spinFrom: t.spin ?? 0, popStart: start, rise: true, leave: null, leaveStart: 0, label: null, litFrom: start, ...marksOf(t, t0) });
       return start + Math.max(FLATTEN_TIME, POP_TIME);
     }
     const moves = !same(b.thing.at, t.at) || (t.via?.length ?? 0) > 0;
@@ -957,6 +1503,8 @@ export function createExampleStage(): ExampleStage {
       leave: null,
       leaveStart: 0,
       label: null,
+      // a number that changed comes anew once the thing has come to its place
+      litFrom: b.thing.num !== t.num ? start + time : b.litFrom,
       scaleFrom: pose.size,
       scaleStart: start,
       roll,
@@ -1010,6 +1558,7 @@ export function createExampleStage(): ExampleStage {
       leave: null,
       leaveStart: 0,
       label: null,
+      litFrom: start,
       roll,
       fall: t.fall === true,
       squashes: [...pats, ...landing],
@@ -1087,12 +1636,21 @@ export function createExampleStage(): ExampleStage {
         b.moveTime = 0;
         if (leave === "steam") {
           const at = b.thing.at;
-          later(b.leaveStart, () => debris.steam(at));
-          if (going.findIndex((o) => (o.thing.order ?? 0) === (b.thing.order ?? 0)) === i) cue(b.leaveStart, "steam");
+          const first = going.findIndex((o) => (o.thing.order ?? 0) === (b.thing.order ?? 0)) === i;
+          if (b.thing.tone === "ice") {
+            // it hisses and sinks; a column of white steam stands over it; a puddle is left on the ground, and dries
+            later(b.leaveStart, () => fx.steam([at[0], at[1] + 0.3, at[2]]));
+            later(b.leaveStart + MELT_TIME, () => fx.puddle([at[0], GROUND, at[2]]));
+            if (first) cue(b.leaveStart, "iceMelt");
+          } else {
+            // the stone has gone out: grey ash that falls apart
+            later(b.leaveStart + MELT_TIME, () => debris.burst(at, C.ASH, true));
+          }
+          if (first) cue(b.leaveStart + MELT_TIME * 0.3, "steam");
         }
         if (leave === "burst" || leave === "crumble") {
           const at = b.thing.at;
-          const colour = C.TONE_COLOUR[b.thing.tone];
+          const colour = colourOfTone(theme, b.thing.tone);
           later(b.leaveStart, () => {
             // a bar or a plate bursts all along its length
             const half = (sizeOf(b.thing)[1] - 1) / 2;
@@ -1102,7 +1660,7 @@ export function createExampleStage(): ExampleStage {
         }
         next.push(b);
       });
-    const leftAt = going.length === 0 ? t0 : leave === "burst" ? t0 + (going.length - 1) * burstGap + POP_TIME / 2 : leave === "steam" ? t0 + (pairs.length - 1) * burstGap + POP_TIME / 2 : t0 + leaveTime;
+    const leftAt = going.length === 0 ? t0 : leave === "burst" ? t0 + (going.length - 1) * burstGap + POP_TIME / 2 : leave === "steam" ? t0 + (pairs.length - 1) * burstGap + MELT_TIME + 0.05 : t0 + leaveTime;
     if (going.length > 0 && leave === "crumble") cue(t0, "crumble");
     // what stays and has another place goes there, all together or one after another by its order
     const moveFrom = leave === "merge" || leave === "crumble" ? t0 : leftAt;
@@ -1126,7 +1684,7 @@ export function createExampleStage(): ExampleStage {
       const start = moveFrom + (moves ? (t.order ?? 0) * moveGap : 0);
       const legs = legsOf(t.via);
       const time = moves ? (t.via?.length || t.hop ? HOP_TIME * legs : MOVE_TIME) : 0;
-      next.push({ ...b, thing: t, key: keyOf(t), from: pose.at, via: t.via ?? [], moveStart: start, moveTime: time, turnFrom: pose.turn, spinFrom: pose.spin, popStart: b.popStart !== null && now - b.popStart < POP_TIME ? b.popStart : null, leave: null, leaveStart: 0, label: null });
+      next.push({ ...b, thing: t, key: keyOf(t), from: pose.at, via: t.via ?? [], moveStart: start, moveTime: time, turnFrom: pose.turn, spinFrom: pose.spin, popStart: b.popStart !== null && now - b.popStart < POP_TIME ? b.popStart : null, leave: null, leaveStart: 0, label: null, litFrom: b.thing.num !== t.num ? start + time : b.litFrom });
       if (moves) {
         movesEnd = Math.max(movesEnd, start + time);
         if (t.via?.length || t.hop) {
@@ -1141,6 +1699,7 @@ export function createExampleStage(): ExampleStage {
     const popGap = clamp(POP_SPAN / Math.max(1, fresh.length), POP_GAP);
     const popFrom = leave === "merge" && going.length > 0 ? t0 + MERGE_TIME : leave === "crumble" ? t0 : moving.length > 0 ? movesEnd : leftAt;
     let popsEnd = popFrom;
+    let landed = 0;
     fresh.forEach((t, i) => {
       if (t.delay !== undefined) {
         timedEnd = Math.max(timedEnd, timedFresh(t, t0, next, keyOf));
@@ -1151,13 +1710,38 @@ export function createExampleStage(): ExampleStage {
       const goes = t.from !== undefined && !same(t.from, t.at);
       const moveStart = start + POP_TIME * FROM_WAIT;
       const time = goes ? (t.via?.length ? HOP_TIME * legsOf(t.via) : MOVE_TIME) : 0;
-      next.push({ thing: t, key: keyOf(t), from, via: t.via ?? [], moveStart, moveTime: time, turnFrom: t.turn ?? 0, spinFrom: t.spin ?? 0, popStart: start, leave: null, leaveStart: 0, label: null });
+      next.push({ thing: t, key: keyOf(t), from, via: t.via ?? [], moveStart, moveTime: time, turnFrom: t.turn ?? 0, spinFrom: t.spin ?? 0, popStart: start, leave: null, leaveStart: 0, label: null, litFrom: start });
       popsEnd = Math.max(popsEnd, goes ? moveStart + time : start + POP_TIME);
       if (!(leave === "merge" && going.length > 0) && leave !== "crumble") cue(start, popOf(t));
+      // a floe that lands throws a few chips of ice; a stone of heat a sheaf of embers, and the flames are pressed flat and stand higher after
+      if (weighty(t) && !goes && landed++ < LANDS_MOST) {
+        const at = t.at;
+        if (t.tone === "ice") later(start + LAND_TIME, () => debris.burst([at[0], at[1] - 0.3, at[2] + 0.4], C.ICE_CHIP, true));
+        else later(start + LAND_TIME, () => {
+          fx.sparks([at[0], at[1] + 0.4, at[2]]);
+          fx.flare();
+        });
+      }
     });
     if (leave === "merge" && going.length > 0 && fresh.length > 0) cue(popFrom, "click");
     for (const t of things) timedEnd = Math.max(timedEnd, beatsOf(t, t0));
     bodies = next;
+    // the numbers that come in this step: the picture is drawn until the last has cooled, and the first is heard (one sound a step: the things have their own)
+    let firstLit = Infinity;
+    let firstTone: Tone | null = null;
+    litUntil = t0;
+    for (const b of bodies) {
+      if (b.thing.num === undefined || b.leave !== null) continue;
+      const at = b.numFrom ?? b.litFrom;
+      if (at === undefined || at === null || at < t0) continue;
+      if (at < firstLit) {
+        firstLit = at;
+        firstTone = b.thing.tone;
+      }
+      litUntil = Math.max(litUntil, at + DIGIT_COME + DIGIT_COOL);
+    }
+    // frost that grows into a number crunches, a crust that cracks into one snaps
+    if (Number.isFinite(firstLit)) cue(firstLit + (firstTone === "ice" || firstTone === "fire" ? LAND_TIME : 0), firstTone === "ice" ? "iceFrost" : firstTone === "fire" ? "fireCrack" : "number");
     settledAt = Math.max(leftAt, movesEnd, popsEnd, timedEnd);
     settledSent = false;
     pool();
@@ -1182,6 +1766,13 @@ export function createExampleStage(): ExampleStage {
     },
     setListener(next) {
       listener = next;
+    },
+    cheap(on) {
+      cheapNow = on;
+      dirty = true;
+    },
+    theme(next) {
+      theme = next;
     },
     heads(list) {
       // the running count stays: it is the scene's, not a word of the language that changed
@@ -1221,6 +1812,7 @@ export function createExampleStage(): ExampleStage {
         footprints,
         advance(tick: Tick) {
           now = tick.time;
+          digitTime.value = tick.still ? 0 : now;
           fadeNow += Math.max(0, Math.min(0.1, tick.dt));
           const nightWas = nightNow;
           const stillWas = stillNow;
@@ -1243,8 +1835,27 @@ export function createExampleStage(): ExampleStage {
           }
           const flying = debris.advance(now, tick.still);
           // the fire flickers while there is fire in the scene
-          const burning = fire !== null && bodies.some((b) => b.thing.tone === "fire" && b.leave === null);
-          if (burning && fire) fire.emissiveIntensity = tick.still ? FIRE_GLOW_MID : fireGlow(now);
+          const burning = fires.length > 0;
+          const waver = tick.still ? 1 : fireGlow(now) / FIRE_GLOW_MID;
+          // the ice lives too: its glints flash and its drops run
+          const icy = !tick.still && bodies.some((b) => b.thing.tone === "ice" && b.leave === null);
+          blocks.update(
+            tick.still ? 0 : now,
+            nightNow,
+            !cheapNow,
+            fires.map((f) => {
+              // the blocks are lit where they stand in the world
+              vec.set(f.at[0], f.at[1], f.at[2]).applyMatrix4(group.matrixWorld);
+              return { at: [vec.x, vec.y, vec.z], bright: f.bright * waver };
+            }),
+          );
+          // every tongue of flame goes with its block: as the block is stood, moved, or taken away
+          for (const h of flameHomes) {
+            const pose = poseOf(h.body);
+            h.flame.at = [pose.at[0] + h.off[0], pose.at[1] + h.off[1] * pose.height, pose.at[2] + h.off[2]];
+            h.flame.seen = pose.scale > 0.5;
+          }
+          const alive = fx.advance(now, nightNow, tick.still, waver, cheapNow);
           // the snow field lives while it is shown: its flakes fall, its snow twinkles, its snowballs breathe, its snowmen blink and wave (with less motion, none of it)
           const winter = wintry();
           const lively = winter && !tick.still;
@@ -1261,7 +1872,10 @@ export function createExampleStage(): ExampleStage {
             }
           }
           const lit = winter && (Math.abs(nightNow - nightWas) > 1e-3 || stillWas !== stillNow);
-          const moving = now <= settledAt + POP_TIME || dirty || (burning && !tick.still) || lively || fading || lit;
+          // a number that is coming or cooling, the gold of an answer that breathes, and the night that comes (the numbers glow more by night)
+          const numbers = !tick.still && (now <= litUntil || glowing);
+          const dusk = digits !== null && Math.abs(nightNow - nightWas) > 1e-3;
+          const moving = now <= settledAt + POP_TIME || dirty || (burning && !tick.still) || lively || fading || lit || numbers || dusk;
           if (moving) write();
           if (!settledSent && now >= settledAt) {
             settledSent = true;
@@ -1274,17 +1888,26 @@ export function createExampleStage(): ExampleStage {
             listener.settled?.();
           }
           dirty = false;
-          return moving || flying;
+          return moving || flying || icy || alive;
         },
         dispose: () => stage.dispose(),
       };
     },
     dispose() {
       clearPools();
+      blocks.dispose();
+      fx.dispose();
       debris.dispose();
       geometries.forEach((g) => g.dispose());
       materials.forEach((m) => m.dispose());
-      signTextures.forEach((t) => t.dispose());
+      atlas.dispose();
+      digitTiles.dispose();
+      planks.dispose();
+      earth.dispose();
+      capShape.dispose();
+      markShape.dispose();
+      digitStuff.dispose();
+      plateShape.dispose();
       toy.dispose();
       ice.dispose();
       fireMap.dispose();

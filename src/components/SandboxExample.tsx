@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
-import { StageSay, Text } from "@kit/index";
+import { Actions, Button, StageSay, Text } from "@kit/index";
 import { ExampleField, ExampleKey, ExampleKeys } from "@kit/components/example-pad";
 import { DieIcon } from "@kit/components/die-icon";
 import { SbChoice, SbChoices, SbGroup, SbMain, SbOpTab, SbPixels, SbRound, SbRow, SbSettings, SbSheet, SbSwitch, SceneToast, StepButton, StepDots, StepPill } from "@kit/components/sandbox-panel";
@@ -330,14 +330,14 @@ function RangesSheet({ session, moves, onDone }: { session: Session; moves: Exam
  * picture of each, the chosen one lit; what to show it with as four pictures; and one row that opens what the random example is drawn from. the field is typed on a keyboard, or on
  * the pad of figures on a screen that is touched, which opens over the panel and never over the picture
  */
-export function ExamplePanel({ session, moves }: { session: Session; moves: ExampleMoves }) {
+export function ExamplePanel({ session, moves, onPractice }: { session: Session; moves: ExampleMoves; onPractice?: () => void }) {
   const { t } = useTranslation();
   const [sheet, setSheet] = useState<"none" | "pad" | "ranges">("none");
   const ex = session.example;
   const way = session.wayId ? wayById(session.wayId) : undefined;
   const fitting = useMemo(() => (ex ? waysFor(ex) : []), [ex]);
   // the picture of each way: how its last step looks for this example
-  const pictures = useMemo(() => new Map(fitting.map((w) => [w.id, thumbOf(w.steps(ex as NonNullable<typeof ex>, w.things ? session.things : "blocks").at(-1)?.things ?? [])])), [fitting, ex, session.things]);
+  const pictures = useMemo(() => new Map(fitting.map((w) => [w.id, thumbOf(w.steps(ex as NonNullable<typeof ex>, w.things ? session.things : "blocks").at(-1)?.things ?? [], w.id)])), [fitting, ex, session.things]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -436,6 +436,14 @@ export function ExamplePanel({ session, moves }: { session: Session; moves: Exam
         <SbRound icon={<DieIcon />} caption={t("example.dice")} aria-label={t("example.random")} onClick={moves.random} />
       </SbRow>
       {fault}
+      {/* the child solves examples of the same ranges, by the buttons of the houses (the owner, 26.12.2026) */}
+      {onPractice ? (
+        <Actions>
+          <Button data-practice="start" onClick={onPractice}>
+            {t("example.practice.start")}
+          </Button>
+        </Actions>
+      ) : null}
       {ex && way ? (
         <SbGroup name={t("example.waysTitle")}>
           <SbChoices kind="cards">

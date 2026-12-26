@@ -34,6 +34,9 @@ const CASES = [
   { id: "square-sandbox", from: "to-square", to: "to-sandbox" },
   { id: "square-camp", from: "to-square", to: "to-camp" },
   { id: "camp-sandbox", from: "to-camp", to: "to-sandbox" },
+  { id: "square-castle", from: "to-square", to: "to-castle" },
+  { id: "square-room", from: "to-square", to: "room-vestibule" },
+  { id: "room-square", from: "room-bedroom", to: "to-square" },
 ];
 const wanted = process.env.ONLY ? process.env.ONLY.split(",") : null;
 const sizes = [[1280, 800, false], [844, 390, true]].filter(([w]) => !process.env.SIZES || process.env.SIZES.split(",").includes(String(w)));
@@ -45,9 +48,14 @@ const key = async (tab, k, code, vk) => {
 };
 
 async function walk(tab, night) {
-  await tab.goto(`/castle${night ? "?night=1" : ""}`, 3000);
+  // TRAVEL=portal|tornado picks the middle of the passage, CHEAP=1 the cheap way of a weak device
+  const q = [night ? "night=1" : "", process.env.TRAVEL ? `travel=${process.env.TRAVEL}` : "", process.env.CHEAP ? "cheap=1" : "", process.env.MARK ? "mark=1" : ""].filter(Boolean).join("&");
+  const url = `/castle${q ? `?${q}` : ""}`;
+  // STILL=1: the system asks for less motion
+  if (process.env.STILL) await tab.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await tab.goto(url, 3000);
   await tab.evaluate(SEED);
-  await tab.goto(`/castle${night ? "?night=1" : ""}`, 3000);
+  await tab.goto(url, 3000);
   await until(tab, `document.querySelector('[data-slot="game"]') && ${STATE} !== "loading"`);
   for (const type of ["mousePressed", "mouseReleased"]) await tab.send("Input.dispatchMouseEvent", { type, x: 2, y: 2, button: "left", clickCount: 1 });
   for (let n = 0; n < 4 && !String(await tab.evaluate(STATE)).startsWith("walk"); n++) {
@@ -65,10 +73,11 @@ const settled = `(() => { const w = window.__walk?.where?.(); const t = ${travel
 async function atlasReady(tab, beacon) {
   await key(tab, "m", "KeyM", 77);
   await until(tab, `document.querySelector('[data-slot="castle-atlas"] [data-part="layer"]')?.getAttribute("data-phase") === "open"`, 15000);
-  await tab.evaluate(`document.querySelector('[data-slot="castle-atlas"] [data-tab="village"]')?.click(); "ok"`);
-  return until(tab, `!document.querySelector('[data-slot="castle-atlas"] [data-part="pages"][data-turning]') && document.querySelector('[data-slot="castle-atlas"] [data-spread]:not([inert]) [data-page="village"] [data-beacon="${beacon}"]')`, 15000);
+  await tab.evaluate(`document.querySelector('[data-slot="castle-atlas"] [data-tab="${beacon.startsWith("room-") ? "castle" : "village"}"]')?.click(); "ok"`);
+  // (the spread of the village has the village on the left and the castle's rooms on the right: a beacon of either is pressed)
+  return until(tab, `!document.querySelector('[data-slot="castle-atlas"] [data-part="pages"][data-turning]') && document.querySelector('[data-slot="castle-atlas"] [data-spread]:not([inert]) [data-beacon="${beacon}"]')`, 15000);
 }
-const pressOf = (beacon) => `document.querySelector('[data-slot="castle-atlas"] [data-spread]:not([inert]) [data-page="village"] [data-beacon="${beacon}"]')?.dispatchEvent(new MouseEvent("click", { bubbles: true }))`;
+const pressOf = (beacon) => `document.querySelector('[data-slot="castle-atlas"] [data-spread]:not([inert]) [data-beacon="${beacon}"]')?.dispatchEvent(new MouseEvent("click", { bubbles: true }))`;
 
 /** the page keeps the phase of the passage of every frame of its own, by the moment of the page */
 const PHASES = `(() => { window.__ph = []; window.__st = []; let last = ""; const tick = (now) => { const t = ${travelOf}; window.__ph.push([now, t ? t.phase : "none", t ? Math.round(t.g * 1000) : 0]); if (t && t.phase !== last) { last = t.phase; window.__st.push(t); } if (window.__ph.length < 1500) requestAnimationFrame(tick); }; requestAnimationFrame(tick); return "ok"; })()`;
@@ -101,7 +110,7 @@ async function record(tab, c, name) {
   const where1 = await tab.evaluate(`JSON.stringify(window.__walk?.where?.() ?? null)`);
   const phases = JSON.parse(await tab.evaluate(`JSON.stringify(window.__ph)`));
   const stats = JSON.parse(await tab.evaluate(`JSON.stringify(window.__st)`));
-  console.log(`  stats: ${JSON.stringify(stats.map((s) => ({ phase: s.phase, blocks: s.blocks, full: s.full, readMs: s.readMs, stepMs: s.stepMs, layers: s.layers })))}`);
+  console.log(`  stats: ${JSON.stringify(stats.map((s) => ({ phase: s.phase, blocks: s.blocks, heroes: s.heroes, full: s.full, readMs: s.readMs, stepMs: s.stepMs, layers: s.layers })))}`);
   const press = origin + pressAt;
   const dir = `${DIR}${name}/`;
   mkdirSync(dir, { recursive: true });

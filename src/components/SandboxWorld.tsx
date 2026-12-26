@@ -3,14 +3,15 @@ import type { Box3, FreeBlock, Vec3 } from "@/world/vocabulary";
 import type { WorldProps } from "@/world/World";
 import type { Cue, ExampleStage, Tally } from "@/world/example/guest";
 import { MATERIAL_DEBRIS } from "@/world/example/palette";
-import { LABEL_LIFT, LABEL_SIZE, type Leave, type Thing } from "@/world/example/scene";
+import { GROUND, LABEL_LIFT, LABEL_SIZE, type Leave, type Thing } from "@/world/example/scene";
 import { boxOfParts } from "@/lib/example/steps";
 
 // the world and the stage of the examples load on demand, so that three is not in the pack of the first page
 const World = lazy(() => import("@/world/World").then((m) => ({ default: m.World })));
 
 /** one scene of an example: `key` changes when another scene is to be shown */
-export type SandboxScene = { key: string; things: readonly Thing[]; leave: Leave; instant: boolean; heads: readonly { text: string; at: Vec3 }[]; tally?: Tally | null };
+/** `way` is the way of showing the scene is of, by its name: what the blocks of its numbers are made of follows it (world/example/stuff.ts) */
+export type SandboxScene = { key: string; way: string | null; things: readonly Thing[]; leave: Leave; instant: boolean; heads: readonly { text: string; at: Vec3 }[]; tally?: Tally | null };
 
 export type SandboxWorldProps = WorldProps & {
   /** the scene of the tab "Пример", or null in the free building and before an example is shown */
@@ -97,8 +98,46 @@ export function SandboxWorld({ scene, area, focus = null, blocks = NO_BLOCKS, on
       return;
     }
     shown.current = { stage, key: scene.key };
+    stage.theme(scene.way);
     stage.show(scene.things, scene.leave, scene.instant || world.reducedMotion === true || was.stage !== stage, scene.tally ?? null);
   }, [stage, scene, world.reducedMotion]);
+
+  // in development, for the measure of the cost of many blocks (scripts/browser/blocks-cost.mjs, .local/sandbox/blocks-ice-fire.md, section 6б): window.__blocksTest(count, cheap)
+  // stands a wall of so many blocks, half ice and half heat, each with its number, where the example stands, ten wide, ten high and as many rows deep as it takes
+  useEffect(() => {
+    if (!import.meta.env.DEV || !stage) return;
+    const box = JSON.parse(areaKey) as Box3 | null;
+    const w = window as Window & { __blocksTest?: (count: number, cheap?: boolean, gems?: boolean) => number };
+    w.__blocksTest = (count, cheap = true, gems = false) => {
+      stage.theme(gems ? "sample" : null);
+      const x0 = box ? (box.x[0] + box.x[1]) / 2 - 4.5 : 0;
+      const z0 = box ? box.z[1] : 0;
+      const things: Thing[] = Array.from({ length: count }, (_, i) => ({ id: `test-${i}`, look: "cube", tone: gems ? (i % 10 < 5 ? "a" : "b") : i % 10 < 5 ? "ice" : "fire", at: [x0 + (i % 10), GROUND + 0.5 + (Math.floor(i / 10) % 10), z0 - Math.floor(i / 100)], num: (i % 99) + 1 }));
+      // with the gems, twenty beams of ten and five slabs of a hundred beside the wall: the cost of the long shapes is measured with it
+      if (gems) {
+        for (let k = 0; k < 20; k++) things.push({ id: `test-bar-${k}`, look: "ten", tone: k % 2 ? "b" : "a", at: [x0 - 2 - (k % 10) * 1.1, GROUND + 5, z0 - Math.floor(k / 10) * 1.2] });
+        for (let k = 0; k < 5; k++) things.push({ id: `test-plate-${k}`, look: "hundred", tone: "a", at: [x0 + 16, GROUND + 5, z0 - k * 1.2] });
+      }
+      stage.cheap(cheap);
+      stage.show(things, "shrink", true);
+      return things.length;
+    };
+    // window.__blocksLook(): one pair of each stuff side by side, with numbers, for a look at them (scripts/browser/numbers-shots.mjs, the job's `eval`)
+    const look = window as Window & { __blocksLook?: (gems?: boolean) => number };
+    look.__blocksLook = (gems) => {
+      const z0 = box ? (box.z[0] + box.z[1]) / 2 : 0;
+      const tones = gems === true ? (["a", "a", "b", "b", "ice", "c", "take"] as const) : (["ice", "fire", "a", "b", "c", "take", "rest"] as const);
+      const x0 = box ? (box.x[0] + box.x[1]) / 2 - tones.length + 0.5 : 0;
+      const things: Thing[] = tones.flatMap((tone, k) => [0, 1].map((j): Thing => ({ id: `look-${k}-${j}`, look: "cube", tone, at: [x0 + k * 2, GROUND + 0.5 + j, z0], num: tone === "rest" || (gems === true && tone === "ice") ? 3 + j : k * 2 + j + 1 })));
+      stage.theme("sample");
+      stage.show(things, "shrink", true);
+      return things.length;
+    };
+    return () => {
+      delete w.__blocksTest;
+      delete look.__blocksLook;
+    };
+  }, [stage, areaKey]);
 
   // the free building: what is gone bursts, what is new is heard (the view springs it in)
   const before = useRef(blocks);

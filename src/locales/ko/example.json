@@ -63,6 +63,12 @@
   },
   "done": "다 됐다",
   "close": "닫기",
+  "practice": {
+    "start": "직접 풀어 보기",
+    "say": "풀고 답을 고르자",
+    "hint": "그림을 보자. 이 문제를 어떻게 푸는지 보여 준다. 그다음 답을 고르자.",
+    "close": "보이기로 돌아가기"
+  },
   "holdTip": "«다음»을 길게 누르면 바로 답",
   "stepsLabel": "보이는 단계",
   "heads": { "hundreds": "백", "tens": "십", "ones": "일", "first": "{{n}}", "more": "{{n}} 더", "ice": "얼음: {{n}}", "fire": "불: {{n}}", "take": "떠난다: {{n}}", "rows": "줄: {{n}}", "per": "한 줄에: {{n}}", "all": "모두: {{n}}", "parts": "나눌 몫: {{n}}", "snowCells": "눈 칸: {{n}}", "snowPer": "눈덩이 하나에 칸: {{n}}", "snowLeft": "남음: {{n}}", "snowBalls": "눈덩이: {{n}}", "snowRecord": "{{a}} : {{b}} = {{q}}", "snowRecordRest": "{{a}} : {{b}} = {{q}}, 나머지 {{r}}" },
