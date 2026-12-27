@@ -237,6 +237,11 @@ export type CastleState = {
   /** the rooms where the finds are found */
   finds: RoomId[];
   dragonAt: "away" | "nest" | "meadow";
+  /**
+   * the burrow under the old stump: the riddle of the bridge in its hall, as the riddle itself writes it (burrow/hall/bridge.ts, `keep`), with a number of version of its own. it is left
+   * out while the riddle is as one finds it, so a state with no burrow is written as it always was
+   */
+  burrow?: { version: 1; bridge: string };
 };
 
 /** which layers of a room are shown */

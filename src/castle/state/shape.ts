@@ -1,3 +1,4 @@
+import { fresh, keep, kept } from "../burrow/hall/bridge";
 import { ANNEX_IDS, CHEST_ROOMS, DOOR_IDS, LINKS, ROOM_STAGE, STAGE_IDS, type RoomId } from "../ids";
 import type { CastleState } from "../types";
 
@@ -20,9 +21,23 @@ export function emptyCastle(): CastleState {
   return { version: CASTLE_VERSION, built: [], annexes: [], unsealed: [], chests: [], finds: [], dragonAt: "away" };
 }
 
-/** nothing is built, open or found */
+/** nothing is built, open or found, and no board of the burrow's bridge was moved */
 export const isEmptyCastle = (state: CastleState): boolean =>
-  state.built.length === 0 && state.annexes.length === 0 && state.unsealed.length === 0 && state.chests.length === 0 && state.finds.length === 0 && state.dragonAt === "away";
+  state.built.length === 0 && state.annexes.length === 0 && state.unsealed.length === 0 && state.chests.length === 0 && state.finds.length === 0 && state.dragonAt === "away" && !state.burrow;
+
+/** the number of version of the field of the burrow, which is its own: the record of the castle stays of its version, and a record with no such field is read as it always was */
+export const BURROW_VERSION = 1;
+
+/**
+ * the field of the burrow that a record holds, or none: when it is not there, is not a record, is of another number of version, holds no riddle of these boards, or holds the riddle as one
+ * finds it (which is not written). the riddle is read and written again by its own reading (`kept`), so a board that was on the shoulder lies on the ground and the same riddle is the
+ * same text. it never throws.
+ */
+export function burrowOf(raw: unknown): CastleState["burrow"] {
+  if (!isRecord(raw) || raw.version !== BURROW_VERSION || typeof raw.bridge !== "string") return undefined;
+  const bridge = keep(kept(raw.bridge));
+  return bridge === keep(fresh()) ? undefined : { version: BURROW_VERSION, bridge };
+}
 
 /**
  * the state as a child can have made it, which is the only kind of state that is kept: a record that is read, or two that are joined, can say what the game never does, and this puts it right
@@ -48,7 +63,8 @@ const membersOf = <T extends string>(all: readonly T[], raw: unknown): T[] | nul
 
 /**
  * the state a record holds, or null when there is none to read: not a record, of another number of version, or with a list that is not a list. an id that this app does not know is dropped
- * from its list and the rest is read; the dragon that the record puts anywhere but in its three places, or anywhere before its stage is built, is away. it never throws.
+ * from its list and the rest is read; the dragon that the record puts anywhere but in its three places, or anywhere before its stage is built, is away. a record with no field of the
+ * burrow, or with one that cannot be read, is read whole with the riddle of the bridge as one finds it. it never throws.
  */
 export function parseCastle(raw: unknown): CastleState | null {
   if (!isRecord(raw) || raw.version !== CASTLE_VERSION) return null;
@@ -59,7 +75,8 @@ export function parseCastle(raw: unknown): CastleState | null {
   const finds = membersOf(CHEST_ROOMS, raw.finds);
   if (!built || !annexes || !unsealed || !chests || !finds) return null;
   const dragonAt = DRAGON_PLACES.find((place) => place === raw.dragonAt) ?? "away";
-  return settled({ version: CASTLE_VERSION, built, annexes, unsealed, chests, finds, dragonAt });
+  const burrow = burrowOf(raw.burrow);
+  return settled({ version: CASTLE_VERSION, built, annexes, unsealed, chests, finds, dragonAt, ...(burrow ? { burrow } : {}) });
 }
 
 /** the state of a record, or the empty one when there is none to read */

@@ -5,7 +5,6 @@ import { hs } from "../../kit/hash";
 import type { Texel, TextureSpec } from "../../types";
 import { BANK, EDGE, HALL, PLATFORM, RIVER, RIVER_ZONE, SLIT } from "./data";
 import * as P from "./palette";
-import { DROP_END, WALL_HITS, type WallHit } from "./ribs";
 import { VEINS, type Vein, type VeinLink, type VeinWall } from "./veins";
 
 /**
@@ -32,6 +31,8 @@ function noise(x: number, y: number, seed: number): number {
 class Sheet {
   readonly colour: Float32Array;
   readonly relief: Float32Array;
+  /** how much a pixel shines, 0 to 1: dry earth and moss are dull, a stone and what is wet shine */
+  readonly gloss: Float32Array;
   constructor(
     readonly w: number,
     readonly h: number,
@@ -40,6 +41,7 @@ class Sheet {
   ) {
     this.colour = new Float32Array(w * h * 3);
     this.relief = new Float32Array(w * h).fill(0.3);
+    this.gloss = new Float32Array(w * h).fill(GLOSS.earth);
   }
 
   private near: [Float32Array, Int32Array] | null = null;
@@ -55,11 +57,12 @@ class Sheet {
     return px < 0 || py < 0 || px >= this.w || py >= this.h ? -1 : py * this.w + px;
   }
 
-  put(x: number, y: number, c: Rgb, alpha = 1, relief?: number): void {
+  put(x: number, y: number, c: Rgb, alpha = 1, relief?: number, gloss?: number): void {
     const i = this.at(x, y);
     if (i < 0) return;
     for (let k = 0; k < 3; k++) this.colour[i * 3 + k] = this.colour[i * 3 + k] * (1 - alpha) + c[k] * alpha;
     if (relief !== undefined) this.relief[i] = relief;
+    if (gloss !== undefined) this.gloss[i] = gloss;
   }
 
   /** an oval blot: `paint` is given each pixel of it, how far it is from the middle across and down (-1 to 1), and its distance from the middle (0 to 1) */
@@ -73,50 +76,133 @@ class Sheet {
   }
 }
 
-/** a sheet as the kit takes a texture: it is painted when its first pixel is asked for, and let go of when its last one was given */
-function spec(id: string, w: number, h: number, paint: (s: Sheet) => void, o: { strength?: number; wraps?: boolean } = {}): TextureSpec {
-  let sheet: Sheet | null = null;
-  const texel = (x: number, y: number): Texel => {
-    if (!sheet) {
-      sheet = new Sheet(w, h, o.wraps);
-      paint(sheet);
-    }
-    const i = y * w + x;
-    const out: Texel = [sheet.colour[i * 3], sheet.colour[i * 3 + 1], sheet.colour[i * 3 + 2], sheet.relief[i]];
-    if (x === w - 1 && y === h - 1) sheet = null;
-    return out;
+/** how much each stuff shines (the map of gloss of a sheet), and how wide the wet strip at the water is, in pixels (a block and a half) */
+const GLOSS = { earth: 0.05, moss: 0.02, bark: 0.12, ridge: 0.3, worn: 0.36, stone: 0.8, wet: 0.9, side: 0.6, crystal: 1 } as const;
+const WET_WIDE = 1.5 * PX;
+/**
+ * the light painted into a sheet from its relief (the light of the hall is dim and comes from no one side, so the shape of a pixel is painted as well as lit): the upper rim of what
+ * stands out is lighter by `lit` at the most, what lies under a higher pixel or in a crack is darker by `dark` at the most, the under side of what stands out darker by `lee`
+ */
+const BAKED = { lit: 0.24, dark: 0.4, lee: 0.14, rim: [2.4, 0.8], under: [2, 0.5], pit: 3.5, glow: [20, 17, 15] } as const;
+
+/** the painted light: each pixel is made lighter or darker by the relief about it, and a crack does not shine */
+function shade(s: Sheet): void {
+  const { w, h, relief: r } = s;
+  const at = (x: number, y: number): number => {
+    const [px, py] = s.wraps ? [(x + w) % w, (y + h) % h] : [Math.max(0, Math.min(w - 1, x)), Math.max(0, Math.min(h - 1, y))];
+    return r[py * w + px];
   };
-  return { id, width: w, height: h, texel, strength: o.strength ?? 2.6, noise: 2 };
-}
-
-type Tones = { deep: number; dark: number; body: number; light: number; crumb: number; crack: number };
-
-/** the earth: four tones in soft blots of two sizes, crumbs and little holes, and (on a wall) thin darker layers that lie across it */
-function earth(s: Sheet, tones: Tones, seed: number, strata: boolean): void {
-  const tone = [tones.deep, tones.dark, tones.body, tones.light].map(ch);
-  const [crumb, crack] = [ch(tones.crumb), ch(tones.crack)];
-  for (let y = 0; y < s.h; y++) {
-    for (let x = 0; x < s.w; x++) {
-      const n = 0.56 * noise(x / 27, y / 27, seed) + 0.36 * noise(x / 9, y / 9, seed + 7) + 0.08 * noise(x / 3.3, y / 3.3, seed + 13);
-      let k = n < 0.4 ? 0 : n < 0.5 ? 1 : n < 0.6 ? 2 : 3;
-      let relief = 0.18 + n * 0.3;
-      if (strata && (y + 6 * noise(x / 31, 0.5, seed + 3)) % 43 < 1.3 && hs(x + seed, y) < 0.85) {
-        k = Math.max(0, k - 1);
-        relief -= 0.1;
-      }
-      const speck = hs(x * 3 + seed, y * 5);
-      if (speck < 0.006) s.put(x, y, crumb, 1, relief + 0.2);
-      else if (speck < 0.014) s.put(x, y, crack, 1, relief - 0.15);
-      else s.put(x, y, tone[k], 1, relief);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      const [here, up, down, left, right] = [r[i], at(x, y - 1), at(x, y + 1), at(x - 1, y), at(x + 1, y)];
+      const rim = clamp((here - up) * BAKED.rim[0] + (here - left) * BAKED.rim[1]);
+      const under = clamp((up - here) * BAKED.under[0] + (left - here) * BAKED.under[1]);
+      const pit = clamp(((up + down + left + right) / 4 - here) * BAKED.pit);
+      const k = (1 + BAKED.lit * rim) * (1 - BAKED.dark * Math.max(under, pit)) * (1 - BAKED.lee * clamp(here - down));
+      // (dark earth is too dark for a share of it to be seen: its lit rim has a little light of its own too)
+      for (let c = 0; c < 3; c++) s.colour[i * 3 + c] = s.colour[i * 3 + c] * k + BAKED.glow[c] * rim;
+      s.gloss[i] *= 1 - pit;
     }
   }
 }
 
-/** a stone in the earth, or a pebble: light at its upper left, dark at its foot, a shadow under it */
+/** a sheet of the hall: its colour and relief as the kit takes a texture, and the map of how much it shines (grey, as a texture too) */
+export type HallSheet = TextureSpec & { gloss: TextureSpec };
+
+/** a sheet as the kit takes a texture: it is painted when its first pixel is asked for, and let go of when the last pixel of its colour and of its gloss was given */
+function spec(id: string, w: number, h: number, paint: (s: Sheet) => void, o: { strength?: number; wraps?: boolean } = {}): HallSheet {
+  let sheet: Sheet | null = null;
+  let given = 0;
+  const painted = (): Sheet => {
+    if (!sheet) {
+      sheet = new Sheet(w, h, o.wraps);
+      paint(sheet);
+      shade(sheet);
+    }
+    return sheet;
+  };
+  const last = (x: number, y: number): void => {
+    if (x !== w - 1 || y !== h - 1) return;
+    given++;
+    if (given % 2 === 0) sheet = null;
+  };
+  const texel = (x: number, y: number): Texel => {
+    const s = painted();
+    const i = y * w + x;
+    const out: Texel = [s.colour[i * 3], s.colour[i * 3 + 1], s.colour[i * 3 + 2], s.relief[i]];
+    last(x, y);
+    return out;
+  };
+  const gloss = (x: number, y: number): Texel => {
+    const v = painted().gloss[y * w + x] * 255;
+    last(x, y);
+    return [v, v, v, 0];
+  };
+  return { id, width: w, height: h, texel, strength: o.strength ?? 3, noise: 2, gloss: { id: `${id}.gloss`, width: w, height: h, texel: gloss, flat: true, noise: 0 } };
+}
+
+type Tones = { deep: number; dark: number; body: number; light: number; crumb: number; crack: number };
+
+/** the layers of the earth of a wall: how many, the tone of each (a share of the painted colour) and how far each stands out; the seam between two waves by so many pixels */
+const LAYERS = { tone: [0.9, 1.45, 1.1, 1.8], out: [0, 0.12, 0.04, 0.16], wave: 9 } as const;
+
+/**
+ * the earth: four tones in soft blots of two sizes, crumbs and little holes. on a wall (`strata` "wall") it lies in four layers of their own tone, each a step out of the one over it,
+ * with a dark seam between two, and thin darker layers across it; on the vault ("rings") the layers are the rings of a torn ceiling
+ */
+function earth(s: Sheet, tones: Tones, seed: number, strata: "wall" | "rings" | null): void {
+  const tone = [tones.deep, tones.dark, tones.body, tones.light].map(ch);
+  const [crumb, crack] = [ch(tones.crumb), ch(tones.crack)];
+  const count = LAYERS.tone.length;
+  /** the layer a pixel is in, and whether it is the seam under a layer */
+  const layerAt = (x: number, y: number): number => {
+    if (strata === "wall") return Math.max(0, Math.min(count - 1, Math.floor(((y + LAYERS.wave * (noise(x / 37, 0.5, seed + 3) - 0.5) * 2) / s.h) * count)));
+    if (strata === "rings") return Math.min(count - 1, Math.floor(noise(x / 45, y / 45, seed + 21) * count * 1.3)) % count;
+    return -1;
+  };
+  for (let y = 0; y < s.h; y++) {
+    for (let x = 0; x < s.w; x++) {
+      const n = 0.56 * noise(x / 27, y / 27, seed) + 0.36 * noise(x / 9, y / 9, seed + 7) + 0.08 * noise(x / 3.3, y / 3.3, seed + 13);
+      let k = n < 0.4 ? 0 : n < 0.5 ? 1 : n < 0.6 ? 2 : 3;
+      let relief = 0.24 + n * 0.14;
+      const layer = layerAt(x, y);
+      const shareOf = layer < 0 ? 1 : LAYERS.tone[layer];
+      if (layer >= 0) relief += LAYERS.out[layer];
+      // the seam of two layers: a dark crack, broken here and there
+      const seam = layer >= 0 && (layerAt(x, y + 1) !== layer || (strata === "rings" && layerAt(x + 1, y) !== layer)) && hs(x + seed, y * 3) < 0.88;
+      if (strata === "wall" && (y + 6 * noise(x / 31, 0.5, seed + 3)) % 43 < 1.3 && hs(x + seed, y) < 0.85) {
+        k = Math.max(0, k - 1);
+        relief -= 0.1;
+      }
+      const speck = hs(x * 3 + seed, y * 5);
+      const lit = (c: Rgb): Rgb => [c[0] * shareOf, c[1] * shareOf, c[2] * shareOf];
+      if (seam) s.put(x, y, crack, 1, 0);
+      else if (speck < 0.006) s.put(x, y, lit(crumb), 1, relief + 0.2);
+      else if (speck < 0.014) s.put(x, y, crack, 1, relief - 0.2);
+      else s.put(x, y, lit(tone[k]), 1, relief);
+    }
+  }
+}
+
+/**
+ * a stone in the earth, or a pebble: a dome with a bevelled rim (light at its upper left, dark at its foot) that sits in a dark crack, deepest under it; it shines. the map of normals
+ * and the painted light are made from this relief
+ */
 function stone(s: Sheet, cx: number, cy: number, rx: number, ry: number): void {
   const [dark, body, light, under] = [ch(P.STONE.dark), ch(P.STONE.body), ch(P.STONE.light), ch(P.EARTH.crack)];
-  s.blot(cx, cy + 1, rx, ry, (x, y) => s.put(x, y, under, 0.6));
-  s.blot(cx, cy, rx, ry, (x, y, u, v) => s.put(x, y, v - u * 0.4 < -0.3 ? light : v > 0.35 ? dark : body, 1, 0.8 - (u * u + v * v) * 0.3));
+  // (a pebble has the crack under it only, a thin one: a dark ring round a small stone would be a blot)
+  const ring = rx < 2.6 ? 0.5 : 1;
+  s.blot(cx, cy + 0.7, rx + ring * 0.9, ry + ring * 0.8, (x, y) => s.put(x, y, under, 0.3 + ring * 0.4, 0.03, 0));
+  s.blot(cx, cy, rx, ry, (x, y, u, v, d) => s.put(x, y, v - u * 0.4 < -0.3 ? light : v > 0.35 ? dark : body, 1, d > 0.78 ? 0.6 : 0.72 + (1 - d * d) * 0.28, GLOSS.stone));
+}
+
+/** so many stones in a wall, of sizes from 3 pixels across to 14 (few are large) */
+function stones(s: Sheet, rng: () => number, count: number, most = 7): void {
+  for (let n = 0; n < count; n++) {
+    const rx = 1.5 + rng() ** 1.4 * (most - 1.5);
+    stone(s, rng() * s.w, rng() * s.h, rx, Math.max(1.2, rx * (0.6 + rng() * 0.3)));
+  }
 }
 
 type Knot = { x: number; y: number; r: number };
@@ -202,7 +288,7 @@ function vein(s: Sheet, v: Vein, column: (along: number) => number): void {
         const edge = k === -half - 1 || k === half;
         const c = edge ? rim : half > 1 && (k === -half || k === half - 1) ? body : (Math.floor(i / 3) + k) % 2 === 0 ? facet : core;
         const [px, py] = steep ? [x + k, y] : [x, y + k];
-        s.put(px, py, c, edge ? 0.8 : 1, edge ? 0.25 : 0.95);
+        s.put(px, py, c, edge ? 0.8 : 1, edge ? 0.05 : 0.95, edge ? 0 : GLOSS.crystal);
       }
     }
   };
@@ -233,7 +319,8 @@ function mossBlot(s: Sheet, rng: () => number, cx: number, cy: number, rx: numbe
   s.blot(cx, cy, rx, ry, (x, y, u, v, d) => {
     if (d > 0.72 && rng() < (d - 0.72) * 3.2) return;
     const c = v > 0.55 ? deep : rng() < 0.07 ? tip : v - u * 0.3 < -0.2 && rng() < 0.6 ? light : body;
-    s.put(x, y, c, 0.94, 0.55 + (1 - d) * 0.35 + rng() * 0.1);
+    // (soft heaps: the cushion is a dome, and small humps lie on it)
+    s.put(x, y, c, 0.94, 0.5 + (1 - d * d) * 0.3 + noise(x / 2.6, y / 2.6, 41) * 0.16 + rng() * 0.04, GLOSS.moss);
   });
 }
 
@@ -248,34 +335,40 @@ type WallPlan = {
   /** how long the wall is, in blocks, and the height of the floor at a column of its sheet */
   long: number;
   floor: (column: number) => number;
-  /** the columns the big roots of the vault come down the wall at, and the height they end at: a painted root goes on from each */
-  drops: readonly number[];
-  dropEnd: number;
   /** the name of the wall for the veins of crystal (none: it has no vein), and the place on its sheet, in blocks, of a place along the wall */
   vein: VeinWall | null;
   along: (at: number) => number;
 };
 
-/** a wall: the earth in layers, stones, roots that come down from the vault and weave across, the veins of crystal, the bloom at its foot */
-function wall(plan: WallPlan): TextureSpec {
+/** a wall: the earth in layers, stones, the veins of crystal, the bloom at its foot */
+function wall(plan: WallPlan): HallSheet {
   const [w, h] = [plan.long * PX, Math.round(WALL_HIGH * PX)];
   return spec(`burrow.sheet.${plan.id}`, w, h, (s) => {
     const rng = makeRng(plan.seed);
-    earth(s, P.EARTH, plan.seed, true);
-    for (let n = 0; n < plan.long * 0.4; n++) stone(s, rng() * w, rng() * h, 2 + rng() * 4, 1.5 + rng() * 2.5);
-    // (the water lights a wall from below: the under side of a root is its light one)
-    const lit: [number, number] = [-0.25, 0.97];
-    // thin roots that weave across, under the others
-    // (few, so the earth between the big roots is calm)
-    for (let n = 0; n < 3; n++) rootTree(s, rng, rng() * w, rowOf(13 - rng() * 8), (rng() < 0.5 ? 0 : Math.PI) + (rng() - 0.5) * 0.9, 70 + rng() * 110, 1.2 + rng() * 1, lit, 0);
-    // the roots that come down from the vault
-    for (let n = 0; n < plan.long / 9; n++) rootTree(s, rng, rng() * w, -2, Math.PI / 2 + (rng() - 0.5) * 0.7, 90 + rng() * 120, 3 + rng() * 2.5, lit, 1);
-    // the big roots of the vault go on down the wall, painted, from where their bodies end
-    for (const column of plan.drops) rootTree(s, rng, column * PX, rowOf(plan.dropEnd) - 3, Math.PI / 2 + (rng() - 0.5) * 0.3, 110 + rng() * 60, 6.5 + rng() * 1.5, lit, 1);
+    earth(s, P.EARTH, plan.seed, "wall");
+    stones(s, rng, Math.round((WALL_STONES[0] + rng() * (WALL_STONES[1] - WALL_STONES[0])) * (plan.long / (HALL.w + 2))));
+    // (no great root is painted on a wall: the roots of the walls have bodies, tubes.ts. only hair roots are painted, each with its relief: they hang out of a seam, lit from above)
+    for (let n = 0; n < HAIR_ROOTS; n++) rootTree(s, rng, rng() * w, rng() * h * 0.8, Math.PI / 2 + (rng() - 0.5) * 1.1, 12 + rng() * 26, 0.8 + rng() * 0.5, [-0.3, -0.95], 0);
     for (const v of VEINS) if (v.wall === plan.vein) vein(s, v, plan.along);
     bloom(s, rng, (c) => rowOf(plan.floor(c)), 16, plan.seed);
+    // where the water stands at the wall, the earth is wet a block and a half up from it: darker, and it shines
+    const wet = ch(P.WET.deep);
+    for (let x = 0; x < w; x++) {
+      if (plan.floor(x) !== RIVER.top) continue;
+      const line = rowOf(RIVER.top);
+      for (let k = 0; k < WET_WIDE; k++) {
+        const i = s.at(x, line - k);
+        if (i < 0) continue;
+        const share = 1 - k / WET_WIDE;
+        s.put(x, line - k, wet, 0.45 * share);
+        s.gloss[i] = Math.max(s.gloss[i], GLOSS.wet * share);
+      }
+    }
   });
 }
+/** how many stones a wall has in its earth (from, to), and how many hair roots are painted on it */
+const WALL_STONES = [34, 40] as const;
+const HAIR_ROOTS = 7;
 
 /** the place along the south wall of a place along x, and along the west wall of a place along z: the face of each is seen from the other side, so its sheet runs the other way */
 const fromEast = (x: number): number => EDGE.east + 1 - x;
@@ -283,16 +376,11 @@ const fromSouth = (z: number): number => EDGE.south - z;
 const fromNorth = (z: number): number => z - EDGE.north;
 const fromWest = (x: number): number => x - (EDGE.west - 1);
 
-/** the places along a wall where a rib of the vault comes down it (ribs.ts), as places on the wall's sheet */
-const dropsOf = (wall: WallHit["wall"], along: (at: number) => number): number[] => WALL_HITS.filter((h) => h.wall === wall).map((h) => along(h.at));
-
 export const NORTH_WALL = wall({
   id: "north",
   seed: 311,
   long: HALL.w + 2,
   floor: () => 0,
-  drops: dropsOf("n", fromWest),
-  dropEnd: DROP_END,
   vein: "n",
   along: fromWest,
 });
@@ -301,8 +389,6 @@ export const SOUTH_WALL = wall({
   seed: 523,
   long: HALL.w + 2,
   floor: () => BANK.top,
-  drops: dropsOf("s", fromEast),
-  dropEnd: DROP_END,
   vein: null,
   along: fromEast,
 });
@@ -311,8 +397,6 @@ export const WEST_WALL = wall({
   seed: 733,
   long: HALL.h,
   floor: (c) => floorAtZ(EDGE.south - c / PX),
-  drops: dropsOf("w", fromSouth),
-  dropEnd: DROP_END,
   vein: "w",
   along: fromSouth,
 });
@@ -321,25 +405,38 @@ export const EAST_WALL = wall({
   seed: 947,
   long: HALL.h,
   floor: (c) => floorAtZ(EDGE.north + c / PX),
-  drops: dropsOf("e", fromNorth),
-  dropEnd: DROP_END,
   vein: "e",
   along: fromNorth,
 });
 
-/** the vault: darker earth, roots that run over it every way and weave, and the ragged dark rim of the slit the beam comes in by. a column is x from the west, a row z from the south */
+/** how long each wall with a vein is, and the place on its sheet of a place along it */
+const VEIN_WALLS: Readonly<Record<VeinWall, readonly [number, (at: number) => number]>> = { n: [HALL.w + 2, fromWest], w: [HALL.h, fromSouth], e: [HALL.h, fromNorth] };
+/**
+ * the veins of crystal of a wall alone, as they are painted on its sheet and where they are on it: the earth of the walls is a soft sheet now (softHall.ts), and its veins are laid
+ * over it. four bytes to a pixel, row 0 the top; the fourth is full where a vein is and nothing elsewhere
+ */
+export function veinPixels(wall: VeinWall): { bytes: Uint8ClampedArray; width: number; height: number } {
+  const [long, along] = VEIN_WALLS[wall];
+  const [width, height] = [long * PX, Math.round(WALL_HIGH * PX)];
+  const s = new Sheet(width, height);
+  const bare = s.relief[0];
+  for (const v of VEINS) if (v.wall === wall) vein(s, v, along);
+  const bytes = new Uint8ClampedArray(width * height * 4);
+  for (let i = 0; i < width * height; i++) {
+    if (s.relief[i] === bare) continue;
+    bytes.set([s.colour[i * 3], s.colour[i * 3 + 1], s.colour[i * 3 + 2], 255], i * 4);
+  }
+  return { bytes, width, height };
+}
+
+/**
+ * the vault: darker earth in torn rings, stones in it, and the ragged dark rim of the slit the beam comes in by. no root is painted on it: the roots under the vault have bodies
+ * (tubes.ts). a column is x from the west, a row z from the south
+ */
 export const VAULT = spec("burrow.sheet.vault", (HALL.w + 2) * PX, (HALL.h + 2) * PX, (s) => {
   const rng = makeRng(159);
-  earth(s, P.VAULT, 159, false);
-  for (let n = 0; n < 10; n++) stone(s, rng() * s.w, rng() * s.h, 2 + rng() * 4, 2 + rng() * 3);
-  // (the river lies under the middle of the vault: a root's side toward it is its light one. the light is taken as coming from the north-east of the sheet for all)
-  const lit: [number, number] = [0.5, -0.86];
-  for (let n = 0; n < 4; n++) rootTree(s, rng, rng() * s.w, rng() * s.h, rng() * Math.PI * 2, 90 + rng() * 150, 1.2 + rng() * 1, lit, 0);
-  for (let n = 0; n < 7; n++) {
-    const side = Math.floor(rng() * 4);
-    const [x, y, a] = side === 0 ? [0, rng() * s.h, 0] : side === 1 ? [s.w, rng() * s.h, Math.PI] : side === 2 ? [rng() * s.w, 0, Math.PI / 2] : [rng() * s.w, s.h, -Math.PI / 2];
-    rootTree(s, rng, x, y, a + (rng() - 0.5) * 0.9, 140 + rng() * 220, 3 + rng() * 3, lit, 1);
-  }
+  earth(s, P.VAULT, 159, "rings");
+  stones(s, rng, WALL_STONES[0] + 5, 6);
   // the slit: the earth round it is torn and dark
   const crack = ch(P.EARTH.crack);
   const [x0, x1] = [fromWest(SLIT.x0) * PX, fromWest(SLIT.x1) * PX];
@@ -350,16 +447,18 @@ export const VAULT = spec("burrow.sheet.vault", (HALL.w + 2) * PX, (HALL.h + 2) 
 type BankPlan = { id: string; seed: number; deep: number; moss: number; pebbles: number; edge: "first" | "last"; trails: readonly (readonly [number, number, number, number])[] };
 
 /** the top of a bank: trodden earth, a darker wet strip and moss at the water, moss in patches, pebbles, and (on the near bank) the marks of feet along the ways one walks */
-function bank(plan: BankPlan): TextureSpec {
+function bank(plan: BankPlan): HallSheet {
   const [w, h] = [HALL.w * PX, plan.deep * PX];
   return spec(`burrow.sheet.${plan.id}`, w, h, (s) => {
     const rng = makeRng(plan.seed);
-    earth(s, P.TRODDEN, plan.seed, false);
+    earth(s, P.TRODDEN, plan.seed, null);
     const [wet, print] = [ch(P.WET.dark), ch(P.TRODDEN.crack)];
     const edgeRow = (k: number): number => (plan.edge === "first" ? k : h - 1 - k);
     for (let x = 0; x < w; x++) {
       const deep = 4 + noise(x / 17, 0.5, plan.seed) * 9;
       for (let k = 0; k < deep; k++) s.put(x, edgeRow(k), wet, 0.75 - (k / deep) * 0.6);
+      // the wet strip at the water shines, a block and a half wide: most at the water
+      for (let k = 0; k < WET_WIDE; k++) s.gloss[edgeRow(k) * w + x] = GLOSS.wet * (1 - k / WET_WIDE) ** 0.7;
     }
     for (let n = 0; n < plan.pebbles; n++) stone(s, rng() * w, rng() * h, 1.2 + rng() * 2.6, 1 + rng() * 1.8);
     // the marks of feet: two rows of small dark ovals, left and right in turn, along each way
@@ -397,10 +496,11 @@ export const NEAR_BANK = bank({
 export const FAR_BANK = bank({ id: "bank.far", seed: 613, deep: RIVER_ZONE.z0 - EDGE.north, moss: 5, pebbles: 60, edge: "last", trails: [] });
 
 /** the side of a bank over the water (`high` blocks of it, of which `wet` are under the top of the water): wet dark earth, moss that hangs over its edge and climbs from the water, thin roots that hang */
-export function bankSide(id: string, seed: number, high: number, wet: number): TextureSpec {
+export function bankSide(id: string, seed: number, high: number, wet: number): HallSheet {
   return spec(`burrow.sheet.${id}`, HALL.w * PX, Math.round(high * PX), (s) => {
     const rng = makeRng(seed);
-    earth(s, P.WET, seed, true);
+    earth(s, P.WET, seed, null);
+    s.gloss.fill(GLOSS.side);
     for (let n = 0; n < 10; n++) stone(s, rng() * s.w, rng() * s.h, 2 + rng() * 3, 1.5 + rng() * 2);
     for (let n = 0; n < 9; n++) rootTree(s, rng, rng() * s.w, -1, Math.PI / 2 + (rng() - 0.5) * 0.8, 10 + rng() * 26, 0.8 + rng() * 1.2, [-0.25, 0.97], 0);
     const line = s.h - Math.round(wet * PX);
@@ -417,7 +517,7 @@ function barkOn(s: Sheet, rng: () => number, g: Grain, tones: { body: number; fu
   for (let y = 0; y < s.h; y++) {
     for (let x = 0; x < s.w; x++) {
       const d = (rng() - 0.5) * 18;
-      s.put(x, y, [body[0] + d, body[1] + d, body[2] + d], 1, 0.5 + d / 90);
+      s.put(x, y, [body[0] + d, body[1] + d, body[2] + d], 1, 0.5 + d / 180, GLOSS.bark);
     }
   }
   for (let n = 0; n < g.bloom; n++) {
@@ -428,8 +528,9 @@ function barkOn(s: Sheet, rng: () => number, g: Grain, tones: { body: number; fu
     let y = Math.floor((row + 0.5) * (s.h / g.furrows) + (rng() - 0.5) * 3);
     for (let x = 0; x < s.w; ) {
       const run = 5 + Math.floor(rng() * 12);
-      for (let k = 0; k < run && x < s.w; k++, x++) s.put(x, y, furrow, 0.85, 0.12);
-      if (rng() < 0.55) for (let k = 0; k < 3 + Math.floor(rng() * 5); k++) s.put(x - Math.floor(run / 2) + k, y + 1, ridge, 0.8, 0.85);
+      // (a furrow is cut to the full depth, and a ridge of bark beside it stands out and shines a little)
+      for (let k = 0; k < run && x < s.w; k++, x++) s.put(x, y, furrow, 0.85, 0.02, 0);
+      if (rng() < 0.55) for (let k = 0; k < 3 + Math.floor(rng() * 5); k++) s.put(x - Math.floor(run / 2) + k, y + 1, ridge, 0.8, 0.85, GLOSS.ridge);
       x += rng() < 0.5 ? 1 + Math.floor(rng() * 2) : 0;
       y += rng() < 0.35 ? (rng() < 0.5 ? -1 : 1) : 0;
     }
@@ -443,8 +544,8 @@ function barkOn(s: Sheet, rng: () => number, g: Grain, tones: { body: number; fu
 /** how many blocks the sheet of bark of the big roots is across; it repeats */
 export const BARK_BLOCKS = 4;
 /** the earth of the ledge on the far bank, its sides and its top: sheets that repeat, 4 blocks each way, laid by the place of a face in the hall as the bark is */
-export const EARTH_TILE = spec("burrow.sheet.earth-tile", BARK_BLOCKS * PX, BARK_BLOCKS * PX, (s) => earth(s, P.EARTH, 271, true), { wraps: true });
-export const TRODDEN_TILE = spec("burrow.sheet.trodden-tile", BARK_BLOCKS * PX, BARK_BLOCKS * PX, (s) => earth(s, P.TRODDEN, 389, false), { wraps: true });
+export const EARTH_TILE = spec("burrow.sheet.earth-tile", BARK_BLOCKS * PX, BARK_BLOCKS * PX, (s) => earth(s, P.EARTH, 271, "wall"), { wraps: true });
+export const TRODDEN_TILE = spec("burrow.sheet.trodden-tile", BARK_BLOCKS * PX, BARK_BLOCKS * PX, (s) => earth(s, P.TRODDEN, 389, null), { wraps: true });
 /** the bark of the big roots, its furrows along the sheet (the bodies lay it along themselves, build.ts) */
 export const BARK = spec("burrow.sheet.bark", BARK_BLOCKS * PX, BARK_BLOCKS * PX, (s) => barkOn(s, makeRng(77), { furrows: BARK_BLOCKS * 3, knots: 0, bloom: 8 }), { wraps: true, strength: 3 });
 
@@ -465,7 +566,7 @@ export const PLATFORM_TOP_SHEET = spec("burrow.sheet.platform", PLATFORM.wide * 
   const rng = makeRng(401);
   barkOn(s, rng, { furrows: PLATFORM.deep * 3, knots: 0, bloom: 5 });
   const [worn, ring] = [ch(P.BARK.worn), ch(P.BARK.ring)];
-  for (let n = 0; n < 30; n++) s.blot(s.w * (0.3 + rng() * 0.6), s.h * (0.1 + rng() * 0.6), 4 + rng() * 7, 1 + rng() * 1.5, (x, y) => rng() < 0.7 && s.put(x, y, worn, 0.5, 0.7));
+  for (let n = 0; n < 30; n++) s.blot(s.w * (0.3 + rng() * 0.6), s.h * (0.1 + rng() * 0.6), 4 + rng() * 7, 1 + rng() * 1.5, (x, y) => rng() < 0.7 && s.put(x, y, worn, 0.5, 0.7, GLOSS.worn));
   for (let n = 0; n < 6; n++) mossBlot(s, rng, n % 2 ? rng() * 5 : rng() * s.w * 0.6, n % 2 ? rng() * s.h : s.h - rng() * 5, 6 + rng() * 7, 4 + rng() * 4);
   for (let x = 0; x < s.w; x++) for (let k = 0; k < 2; k++) s.put(x, k, ring, 0.7 - k * 0.3, 0.2);
   for (let y = 0; y < s.h; y++) for (let k = 0; k < 2; k++) s.put(s.w - 1 - k, y, ring, 0.7 - k * 0.3, 0.2);
@@ -478,9 +579,9 @@ export const TREAD = spec("burrow.sheet.tread", PX, 2 * PX, (s) => {
   const [worn, ring] = [ch(P.BARK.worn), ch(P.BARK.ring)];
   for (let y = 0; y < s.h; y++) {
     const middle = 1 - Math.abs(y / s.h - 0.5) * 2;
-    for (let x = 4; x < s.w; x++) if (rng() < middle * 0.75) s.put(x, y, worn, 0.45, 0.7);
-    s.put(s.w - 1, y, worn, 0.9, 0.9);
-    s.put(s.w - 2, y, worn, 0.5, 0.8);
+    for (let x = 4; x < s.w; x++) if (rng() < middle * 0.75) s.put(x, y, worn, 0.45, 0.7, GLOSS.worn);
+    s.put(s.w - 1, y, worn, 0.9, 0.9, GLOSS.worn);
+    s.put(s.w - 2, y, worn, 0.5, 0.8, GLOSS.worn);
     s.put(0, y, ring, 0.85, 0.1);
     s.put(1, y, ring, 0.45, 0.2);
   }

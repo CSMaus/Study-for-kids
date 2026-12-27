@@ -3,14 +3,14 @@ import { WHITE } from "@/world/palette";
 import { pixelTexture } from "@/world/shared";
 import { GROUND_TOP } from "@/world/vocabulary";
 import { FENCE } from "./data";
-import { treeFaces, type Fence, type Piece } from "./fence";
+import { treeFaces, type Fence } from "./fence";
 import { SHEET, STAKE_CUT, STAKE_HIGH, STAKE_WIDE, sheetPixels, stakePixels } from "./fencePaint";
 
 /**
- * the wattle fence of the world's edge drawn (fence.ts), in four calls to the screen and two more for its wood: the stakes and posts are one batch of a stake's shape with the painted
- * wood on it (each has its tone); the woven sheets between the posts and the ivy are one flat shape, seen through where nothing is painted; every box (the caps, the jars, the birds'
- * houses, the stones and roots of the arches, the flowers) is one batch of the site's tinted material; what shines (the fireflies, the water under an arch) is one batch laid by
- * addition, faint by day and warm by night. the trees before and behind the fence are two shapes of the world's own log and leaves, only the faces that are seen.
+ * the wattle fence of the world's edge drawn (fence.ts), in three calls to the screen and two more for its wood: everything solid is one shape with the colour of each thing on its
+ * corners (the stakes and posts with the painted wood on them, each of its tone; every box: the caps, the jars, the birds' houses, the stones and roots of the arches, the flowers,
+ * painted with the white of the same picture); the woven sheets between the posts and the ivy are one flat shape, seen through where nothing is painted; what shines (the fireflies,
+ * the water under an arch) is one batch laid by addition, faint by day and warm by night. the trees before and behind the fence are two shapes of the world's own log and leaves, only the faces that are seen.
  */
 
 export type FenceView = { object: THREE.Object3D; /** the night, 0 to 1: the fireflies and the water under the arches shine by it */ shine(night: number): void; dispose(): void };
@@ -46,10 +46,10 @@ function stakeGeometry(): THREE.BufferGeometry {
   ];
   sides.forEach(([a, b, n], f) => {
     const [u0, u1] = [f * strip, (f + 1) * strip];
-    quad([[a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], top(b[0]), b[1]], [a[0], top(a[0]), a[1]]], n, [[u0, 0], [u1, 0], [u1, sideTop * top(b[0])], [u0, sideTop * top(a[0])]]);
+    quad([[a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], top(b[0]), b[1]], [a[0], top(a[0]), a[1]]], n, [[u0, 0], [u1, 0], [u1, sideTop * top(b[0]) * WOOD_PART], [u0, sideTop * top(a[0]) * WOOD_PART]]);
   });
   const lift = Math.hypot(1, CUT);
-  quad([[-0.5, top(-1), 0.5], [0.5, top(1), 0.5], [0.5, top(1), -0.5], [-0.5, top(-1), -0.5]], [-CUT / lift, 1 / lift, 0], [[0, 1 - strip / 3], [strip, 1 - strip / 3], [strip, 1], [0, 1]]);
+  quad([[-0.5, top(-1), 0.5], [0.5, top(1), 0.5], [0.5, top(1), -0.5], [-0.5, top(-1), -0.5]], [-CUT / lift, 1 / lift, 0], [[0, (1 - strip / 3) * WOOD_PART], [strip, (1 - strip / 3) * WOOD_PART], [strip, WOOD_PART], [0, WOOD_PART]]);
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(position, CORNERS));
   g.setAttribute("normal", new THREE.Float32BufferAttribute(normal, CORNERS));
@@ -85,7 +85,69 @@ class Flats {
   }
 }
 
-export function createFenceView(fence: Fence, tinted: THREE.Material, wood: { log: THREE.Material; leaves: THREE.Material }): FenceView {
+/** the rows of the picture of everything solid: the stake's wood below, over it a band of the cut's light wood again (so a stake's top has its own kind beside it) and a band of white for the boxes */
+const GUARD = 8;
+const BLANK = 8;
+const SOLID_HIGH = STAKE_HIGH + GUARD + BLANK;
+const CHANNELS = 4;
+const FULL = 255;
+/** where of the picture the wood of a stake ends (from its foot), and the point of the white band a box is painted with: its colour alone is seen */
+const WOOD_PART = STAKE_HIGH / SOLID_HIGH;
+const BLANK_AT: readonly [number, number] = [0.5, 1 - BLANK / 2 / SOLID_HIGH];
+
+function solidPixels(): Uint8Array {
+  const row = STAKE_WIDE * CHANNELS;
+  const px = new Uint8Array(row * SOLID_HIGH).fill(FULL);
+  const stake = stakePixels();
+  px.set(stake.subarray(0, GUARD * row), BLANK * row);
+  px.set(stake, (BLANK + GUARD) * row);
+  return px;
+}
+
+/** a box whose every corner is the white point of the solid picture */
+function blankBox(): THREE.BufferGeometry {
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const uv = box.getAttribute("uv");
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, BLANK_AT[0], BLANK_AT[1]);
+  return box;
+}
+
+/** many shapes as one, each put by its own matrix and painted with its own colour (the colour of every corner of it) */
+class Solids {
+  private position: number[] = [];
+  private normal: number[] = [];
+  private uv: number[] = [];
+  private colour: number[] = [];
+  private index: number[] = [];
+  private point = new THREE.Vector3();
+  private turn = new THREE.Matrix3();
+  add(shape: THREE.BufferGeometry, matrix: THREE.Matrix4, colour: THREE.Color): void {
+    const first = this.position.length / CORNERS;
+    const [position, normal, uv] = [shape.getAttribute("position"), shape.getAttribute("normal"), shape.getAttribute("uv")];
+    this.turn.getNormalMatrix(matrix);
+    for (let i = 0; i < position.count; i++) {
+      this.point.fromBufferAttribute(position, i).applyMatrix4(matrix);
+      this.position.push(this.point.x, this.point.y, this.point.z);
+      this.point.fromBufferAttribute(normal, i).applyMatrix3(this.turn).normalize();
+      this.normal.push(this.point.x, this.point.y, this.point.z);
+      this.uv.push(uv.getX(i), uv.getY(i));
+      this.colour.push(colour.r, colour.g, colour.b);
+    }
+    const index = shape.getIndex() as THREE.BufferAttribute;
+    for (let i = 0; i < index.count; i++) this.index.push(first + index.getX(i));
+  }
+  geometry(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(this.position, CORNERS));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(this.normal, CORNERS));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(this.colour, CORNERS));
+    g.setIndex(this.index);
+    return g;
+  }
+}
+
+export function createFenceView(fence: Fence, wood: { log: THREE.Material; leaves: THREE.Material }): FenceView {
   const root = new THREE.Group();
   root.name = "fence";
   root.position.y = GROUND_TOP;
@@ -97,20 +159,31 @@ export function createFenceView(fence: Fence, tinted: THREE.Material, wood: { lo
   const dummy = new THREE.Object3D();
   const colour = new THREE.Color();
 
-  /* ---------- the stakes and the posts ---------- */
-  const stakeMap = keep(pixelTexture(stakePixels(), STAKE_WIDE, STAKE_HIGH, { srgb: true, anisotropy: 4 }));
-  const stakes = new THREE.InstancedMesh(keep(stakeGeometry()), keep(new THREE.MeshLambertMaterial({ map: stakeMap })), Math.max(1, fence.stakes.length));
-  stakes.name = "fence.stakes";
-  fence.stakes.forEach((s, i) => {
+  /* ---------- everything solid: the stakes and the posts, and every box (the caps, the jars, the birds' houses, the stones and roots of the arches, the flowers) ---------- */
+  const solidMap = keep(pixelTexture(solidPixels(), STAKE_WIDE, SOLID_HIGH, { srgb: true, anisotropy: 4, clamp: true }));
+  const stake = stakeGeometry();
+  const BOX = keep(new THREE.BoxGeometry(1, 1, 1));
+  const blank = blankBox();
+  const solids = new Solids();
+  for (const s of fence.stakes) {
     dummy.position.set(s.at[0], 0, s.at[1]);
     dummy.rotation.set(s.lean[0], s.yaw, s.lean[1], "YXZ");
     dummy.scale.set(s.wide, s.high, s.wide);
     dummy.updateMatrix();
-    stakes.setMatrixAt(i, dummy.matrix);
-    stakes.setColorAt(i, colour.set(s.tone));
-  });
-  stakes.count = fence.stakes.length;
-  root.add(stakes);
+    solids.add(stake, dummy.matrix, colour.set(s.tone));
+  }
+  for (const p of fence.pieces) {
+    dummy.position.set(...p.at);
+    dummy.rotation.set(0, p.yaw, p.roll, "YXZ");
+    dummy.scale.set(...p.size);
+    dummy.updateMatrix();
+    solids.add(blank, dummy.matrix, colour.set(p.colour));
+  }
+  stake.dispose();
+  blank.dispose();
+  const solid = new THREE.Mesh(keep(solids.geometry()), keep(new THREE.MeshLambertMaterial({ map: solidMap, vertexColors: true })));
+  solid.name = "fence.solid";
+  root.add(solid);
 
   /* ---------- the woven sheets and the ivy ---------- */
   const half = 0.5;
@@ -132,26 +205,20 @@ export function createFenceView(fence: Fence, tinted: THREE.Material, wood: { lo
   sheets.name = "fence.sheets";
   root.add(sheets);
 
-  /* ---------- the boxes, and what shines ---------- */
-  const BOX = keep(new THREE.BoxGeometry(1, 1, 1));
-  const batch = (name: string, material: THREE.Material, list: readonly Piece[]): THREE.InstancedMesh => {
-    const mesh = new THREE.InstancedMesh(BOX, material, Math.max(1, list.length));
-    mesh.name = name;
-    list.forEach((p, i) => {
-      dummy.position.set(...p.at);
-      dummy.rotation.set(0, p.yaw, p.roll, "YXZ");
-      dummy.scale.set(...p.size);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(i, dummy.matrix);
-      mesh.setColorAt(i, colour.set(p.colour));
-    });
-    mesh.count = list.length;
-    root.add(mesh);
-    return mesh;
-  };
-  batch("fence.boxes", tinted, fence.pieces);
+  /* ---------- what shines ---------- */
   const glowMaterial = keep(new THREE.MeshBasicMaterial({ color: new THREE.Color(WHITE), transparent: true, opacity: FENCE.shine.day, blending: THREE.AdditiveBlending, depthWrite: false }));
-  const glows = batch("fence.glows", glowMaterial, fence.glows);
+  const glows = new THREE.InstancedMesh(BOX, glowMaterial, Math.max(1, fence.glows.length));
+  glows.name = "fence.glows";
+  fence.glows.forEach((p, i) => {
+    dummy.position.set(...p.at);
+    dummy.rotation.set(0, p.yaw, p.roll, "YXZ");
+    dummy.scale.set(...p.size);
+    dummy.updateMatrix();
+    glows.setMatrixAt(i, dummy.matrix);
+    glows.setColorAt(i, colour.set(p.colour));
+  });
+  glows.count = fence.glows.length;
+  root.add(glows);
   glows.renderOrder = 2;
 
   /* ---------- the wood of the edge ---------- */

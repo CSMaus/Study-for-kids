@@ -2,7 +2,10 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { cellsOf, isFree, floorAt } from "../../kit/reach";
 import { heightsOf } from "../../walk/place";
-import { PERCH_MOST, RADIUS } from "../../walk/tuning";
+import { RADIUS } from "../../walk/tuning";
+
+/** the highest a jump from the ground brings the feet to a top: the lift of the jump and the step the walker takes up */
+const JUMP_REACH = 1.2 + 0.5;
 import type { Solid } from "../../types";
 import { BANK, GAPS, REACH, RIVER, STUMP, STUMP_MOUTH, STUMP_STAGE, STUMP_VIEW, WOOD_SOWN } from "./data";
 import { gapBetween } from "./route";
@@ -209,8 +212,8 @@ describe("The stump by the river", () => {
       expect(isFree(cells, x, -19.7)).toBe(true);
     }
     const heights = heightsOf(cells, solids, RADIUS, () => true);
-    // the only thing a jump lands on is the highest step of a root, a block high; nothing of the trunk
-    expect(Math.max(...heights.perch)).toBeLessThanOrEqual(PERCH_MOST);
-    expect(Math.max(...heights.perch)).toBeLessThan(STUMP.height - 1);
+    // the top of every thing that is seen is stood on by one who comes to it (the owner's rule of 27.12.2026: no top that is seen is fallen through), the trunk's as well; a jump
+    // from the ground lifts the feet 1.2, so the trunk's top is come to only from something as high
+    expect(Math.max(...heights.perch)).toBeGreaterThan(JUMP_REACH);
   });
 });

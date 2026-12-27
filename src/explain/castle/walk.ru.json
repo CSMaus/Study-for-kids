@@ -14,6 +14,13 @@
     "walk.stump.soon": "Там темно и глубоко. Скоро.",
     "walk.stump.down": "Спуститься",
     "walk.burrow.up": "Подняться",
+    "walk.burrow.take1": "Взять доску 1",
+    "walk.burrow.take2": "Взять доску 2",
+    "walk.burrow.take3": "Взять доску 3",
+    "walk.burrow.take4": "Взять доску 4",
+    "walk.burrow.put": "Положить доску",
+    "walk.burrow.lay": "Положить в мост",
+    "walk.burrow.takeoff": "Снять доску",
     "walk.ground.burrow": "Нора",
     "sign.lesson": "Тренировка «{{name}}»",
     "sign.sandbox": "Строить в песочнице"

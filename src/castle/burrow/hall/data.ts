@@ -28,9 +28,12 @@ export const PLATFORM_TOP = BANK.top + PLATFORM.rise;
 /** the stair: how many rises it has from the platform down to the bank, the height of one, the width of the flight and the depth of a tread */
 export const STAIR = { rises: 16, rise: 0.5, wide: 2, tread: 1 } as const;
 /** the shoal at the east wall: its size along the river and across it, the height of its floor (one wades on it) and of the rim one comes onto it by from the deep, and the width of the rim */
-export const SHOAL = { long: 6, across: 4, top: -2.5, rim: -2.9, rimWide: 0.5 } as const;
+export const SHOAL = { long: 6, across: 4, top: -2.44, rim: -2.9, rimWide: 0.5 } as const;
 /** the steps from the shoal up to the near bank, at the east wall: how wide they are, how many, the height and depth of one */
-export const OUT = { wide: 3, steps: 6, rise: 0.5, tread: 0.5 } as const;
+/** (a rise is 0.49, counted down from the bank, so no step has its top at the top of the water: the lowest stands 0.06 out of it, and two faces at one height flicker) */
+export const OUT = { wide: 3, steps: 6, rise: 0.49, tread: 0.5 } as const;
+/** the side of a bank over the water has a sheet of its own, which goes this far under the top of the water; under that the bank is the bed */
+export const SIDE_WET = 0.5;
 
 /** a piece of the floor of the hall that is no flat far floor: a box of ground with its top at a height */
 export type Level = { name: string; x0: number; x1: number; z0: number; z1: number; top: number };
@@ -58,7 +61,7 @@ const OUT_STEPS: readonly Level[] = Array.from({ length: OUT.steps }, (_, k) => 
   x1: EDGE.east,
   z0: outZ0 + k * OUT.tread,
   z1: outZ0 + (k + 1) * OUT.tread,
-  top: SHOAL.top + (k + 1) * OUT.rise,
+  top: BANK.top - (OUT.steps - k) * OUT.rise,
 }));
 
 /** every piece of the floor that is not the far floor at 0: where two lie over one another the higher is the floor */

@@ -73,6 +73,12 @@ export type GameEvent =
    * a molehill was stepped on (`molehill`). `near` is how near the hero is, 0 far to 1 at the stump
    */
   | { type: "stump"; what: string; n?: number; near?: number }
+  /**
+   * a board of the bridge in the hall of the burrow did something that is heard (castle/burrow/hall/thingsLife.ts; the same table, 39 to 53): it was lifted onto the shoulder (`lift`),
+   * put on the ground (`ground`), seated in the poles (`slot`, `n` 0 its near end and 1 its far end), was too long (`over`) and slid back (`slide`); the bridge was built (`done`) and
+   * a sign of what it was built of was burnt into the rail (`burn`, `n` which)
+   */
+  | { type: "plank"; what: string; n?: number }
   /** a setting was changed */
   | { type: "setting"; id: string; value: string | number | boolean }
   /** how the hero looks was changed (the editor of the hero) */

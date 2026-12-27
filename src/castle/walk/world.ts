@@ -6,7 +6,8 @@ import { YARD_MARGIN } from "@/world/wander";
 import { BURROW_WAY } from "../burrow/ids";
 import { castleOf } from "../outer/castle/assemble";
 import { TY, type PartId } from "../outer/castle/data";
-import { BANK, BENCH, CAMP_GROUND, FOOTPRINT, LANTERN, RIVER, WORLD_SEED } from "../outer/site/data";
+import { BANK, BENCH, CAMP_GROUND, FOOTPRINT, LANTERN, RIVER, RIVER_BEYOND, WORLD_SEED } from "../outer/site/data";
+import { fenceLine, fenceOf } from "../outer/site/fence";
 import { riverGround } from "../outer/site/river";
 import { lifted, standing } from "../outer/site/marks";
 import { sitePlan } from "../outer/site/scatter";
@@ -30,6 +31,56 @@ import { RADIUS, SWIM_SINK } from "./tuning";
 
 /** the ground the child may walk on: the south edge of the village's wood to the back of the castle's site, and the width of the site with the annexes and of the village with its wood */
 export const BOUNDS: Zone = { x0: -60, x1: 42, z0: -86, z1: 62 };
+
+/**
+ * where the walk ends: at the wattle fence of the world's edge, which is seen (outer/site/fence.ts), and nowhere before it (the owner, 27.12.2026: no unseen wall). the ground walked is
+ * all that is inside the line of the fence, less `FENCE_CLEAR` round the line (the wattle and the half of the hero that would stand in it). it is drawn once into a grid of the walk's
+ * own cells: each row is filled between the crossings of the line, then the cells round each point of the line are taken out
+ */
+const FENCE_CLEAR = 0.5;
+const EDGE_MARGIN = 1;
+type Walked = { x0: number; z0: number; w: number; h: number; inside: Uint8Array };
+function walkedOf(): Walked {
+  const line = fenceLine();
+  const xs = line.map((p) => p[0]);
+  const zs = line.map((p) => p[1]);
+  const [x0, z0] = [Math.min(...xs) - EDGE_MARGIN, Math.min(...zs) - EDGE_MARGIN];
+  const [w, h] = [Math.ceil((Math.max(...xs) + EDGE_MARGIN - x0) / CELL), Math.ceil((Math.max(...zs) + EDGE_MARGIN - z0) / CELL)];
+  const inside = new Uint8Array(w * h);
+  for (let j = 0; j < h; j++) {
+    const z = z0 + (j + 1 / 2) * CELL;
+    const cuts: number[] = [];
+    for (let i = 0, k = line.length - 1; i < line.length; k = i++) {
+      const [a, b] = [line[i], line[k]];
+      if (a[1] > z !== b[1] > z) cuts.push(a[0] + ((z - a[1]) / (b[1] - a[1])) * (b[0] - a[0]));
+    }
+    cuts.sort((a, b) => a - b);
+    for (let c = 0; c + 1 < cuts.length; c += 2) {
+      const i0 = Math.max(0, Math.ceil((cuts[c] - x0) / CELL - 1 / 2));
+      const i1 = Math.min(w - 1, Math.floor((cuts[c + 1] - x0) / CELL - 1 / 2));
+      for (let i = i0; i <= i1; i++) inside[j * w + i] = 1;
+    }
+  }
+  const span = Math.ceil(FENCE_CLEAR / CELL);
+  for (const [px, pz] of line) {
+    const [pi, pj] = [Math.floor((px - x0) / CELL), Math.floor((pz - z0) / CELL)];
+    for (let i = Math.max(0, pi - span); i <= Math.min(w - 1, pi + span); i++) {
+      for (let j = Math.max(0, pj - span); j <= Math.min(h - 1, pj + span); j++) {
+        if (Math.hypot(x0 + (i + 1 / 2) * CELL - px, z0 + (j + 1 / 2) * CELL - pz) < FENCE_CLEAR) inside[j * w + i] = 0;
+      }
+    }
+  }
+  return { x0, z0, w, h, inside };
+}
+/** (the line of the fence is the same for ever: its ground is drawn once, when the walk is loaded) */
+const WALKED: Walked = walkedOf();
+const walked = (): Walked => WALKED;
+/** whether a point is on the ground that is walked: inside the fence */
+export function insideFence(x: number, z: number): boolean {
+  const g = walked();
+  const [i, j] = [Math.floor((x - g.x0) / CELL), Math.floor((z - g.z0) / CELL)];
+  return i >= 0 && j >= 0 && i < g.w && j < g.h && g.inside[j * g.w + i] === 1;
+}
 
 /** the point of the village the child begins at when the walk is entered, and the point of the court one comes out at when one leaves the vestibule (the castle's blocks) */
 const VILLAGE_FROM = { x: -2, z: -9 } as const;
@@ -105,6 +156,8 @@ function siteSolids(built: readonly PartId[]): Solid[] {
   const plan = sitePlan();
   const out: Solid[] = [];
   for (const t of plan.trees) for (const b of treeBlocks(t)) out.push(boxAt(b.at[0], b.at[1] - 1, b.at[2], 1, 1, 1, "site.tree"));
+  // the trees that stand before the fence are trees as the others are: their trunks stop the hero (the owner's rule of 27.12.2026: what is seen is a body)
+  for (const t of fenceOf(plan.trees).trees.inner) for (const b of treeBlocks(t)) out.push(boxAt(b.at[0], b.at[1] - 1, b.at[2], 1, 1, 1, "site.tree.edge"));
   for (const bench of plan.benches) for (const p of bench.pieces) out.push(boxAt(p.at[0], p.at[1], p.at[2], p.size[0], p.size[1], p.size[2], `site.bench`));
   for (const l of plan.lanterns) out.push(boxAt(l.at[0], 0, l.at[1], LANTERN.post[0], LANTERN.post[1], LANTERN.post[2], "site.lantern"));
   // a bridge over the river: its deck is a floor a step above the ground, from bank to bank, and its rails stop the walker over the water
@@ -141,12 +194,17 @@ function kindOf(p: { mat: string; at: readonly [number, number, number]; size: r
   return p.size[1] <= STEP_BLOCK + NEAR_FLOOR && onFloor ? "step" : "thing";
 }
 
+/** the name the court gives each of its flowers (outer/castle/build-court.ts, `plan.as`) */
+const BLOOM_NAME = "bloom.";
+
 /** the solids of the castle for the parts that stand, in the blocks of the world, and the rectangles of the moat's water */
 function castleSolids(built: readonly PartId[]): { solids: Solid[]; water: Zone[] } {
   const solids: Solid[] = [];
   const water: Zone[] = [];
   for (const p of castleOf().plan.pieces) {
     if (!built.includes(p.part)) continue;
+    // a flower of the court stops no one (the owner, 26.12.2026: the court could not be walked for the bodies of everything in it): it is walked through as the grass is
+    if (p.name.startsWith(BLOOM_NAME)) continue;
     const [x, z] = world(p.at[0], p.at[2]);
     // the leaf of the vestibule's door is a body for the walk only: the castle is gone into with the key at its door, so the walker stands before the leaf and does not walk through
     // it (owner, 22.12.2026). the plan keeps it a picture, so the view of the castle frames it as before
@@ -266,12 +324,15 @@ export function* worldPlaceSteps(input: WorldInput, radius: number = RADIUS): St
   yield;
   const solids = [...village, ...siteSolids(built), ...castle.solids];
   yield;
-  const half: readonly [number, number] = [(BOUNDS.x1 - BOUNDS.x0) / 2, (BOUNDS.z1 - BOUNDS.z0) / 2];
-  const middle: readonly [number, number] = [(BOUNDS.x1 + BOUNDS.x0) / 2, (BOUNDS.z1 + BOUNDS.z0) / 2];
-  const inBounds = (x: number, z: number): boolean => x > BOUNDS.x0 && x < BOUNDS.x1 && z > BOUNDS.z0 && z < BOUNDS.z1;
+  // the grid is the box round the fence, and its floor is what is inside the fence: the hero is stopped by the wattle that is seen, and by nothing before it
+  const edge = walked();
+  const half: readonly [number, number] = [(edge.w * CELL) / 2, (edge.h * CELL) / 2];
+  const middle: readonly [number, number] = [edge.x0 + half[0], edge.z0 + half[1]];
+  const inBounds = insideFence;
   const cells = yield* cellsSteps(half, solids, radius, inBounds, middle);
   yield* closeLowSteps(cells, solids, radius);
-  const wet = openWater(cells, [...castle.water, ...RIVER]);
+  // (the river runs on west under the arch of the fence: its water past the old edge is water as well)
+  const wet = openWater(cells, [...castle.water, ...RIVER, ...RIVER_BEYOND]);
   // the doors of the houses: the cells of each shut leaf are taken (and freed again when it is opened)
   const gates = placeGates(cells, input.gates ?? [], radius, input.open ?? NONE_OPEN);
   const doors: DoorSpot[] = DOORS.map((d) => {

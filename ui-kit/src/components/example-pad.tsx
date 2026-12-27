@@ -19,12 +19,40 @@ export function ExampleField({
   wrongAt,
   wrongLength = 0,
   onPlace,
+  roomy,
   className,
   onClick,
   ...props
-}: Omit<React.ComponentProps<"div">, "children"> & { text: string; cursor: number; placeholder: string; wrongAt?: number; wrongLength?: number; onPlace?: (at: number) => void }) {
+}: Omit<React.ComponentProps<"div">, "children" | "ref"> & {
+  text: string;
+  cursor: number;
+  placeholder: string;
+  wrongAt?: number;
+  wrongLength?: number;
+  onPlace?: (at: number) => void;
+  /** each sign in a box wide enough for a finger, while the field is being edited (the pad is open); a record too long for the field scrolls, the caret kept in sight */
+  roomy?: boolean;
+}) {
   const wrong = wrongAt !== undefined;
-  const caret = <span key="caret" data-part="caret" aria-hidden="true" />;
+  const box = React.useRef<HTMLDivElement>(null);
+  // the caret kept in sight in a record wider than its field; a field that is not roomy shows its record from the start
+  React.useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    if (!roomy) {
+      if (el.scrollLeft !== 0) el.scrollLeft = 0;
+      return;
+    }
+    const mark = el.querySelector<HTMLElement>('[data-part="caret"]');
+    if (!mark || el.scrollWidth <= el.clientWidth) return;
+    const b = el.getBoundingClientRect();
+    const c = mark.getBoundingClientRect();
+    const room = 20;
+    if (c.left < b.left + room) el.scrollLeft -= b.left + room - c.left;
+    else if (c.right > b.right - room) el.scrollLeft += c.right - (b.right - room);
+  }, [text, cursor, roomy]);
+  // a caret put anew is a new element, so its blinking starts again from "lit" each time it is put
+  const caret = <span key={`caret-${cursor}`} data-part="caret" aria-hidden="true" />;
   const parts: React.ReactNode[] = [];
   for (let i = 0; i <= text.length; i++) {
     if (i === cursor) parts.push(caret);
@@ -73,12 +101,14 @@ export function ExampleField({
       aria-invalid={wrong || undefined}
       // how long the record is, so a long one ("1+2+3+4") is written smaller and stays whole in its field (the owner, 23.12.2026: texts out of their frames)
       data-length={text.length > 9 ? "longer" : text.length > 5 ? "long" : undefined}
+      data-roomy={roomy ? "" : undefined}
       className={className}
       onClick={(e) => {
         placeAt(e);
         onClick?.(e);
       }}
       {...props}
+      ref={box}
     >
       {text === "" ? (
         <>

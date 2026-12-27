@@ -1,3 +1,4 @@
+import { built, kept } from "../burrow/hall/bridge";
 import { ANNEX_IDS, CHEST_ROOMS, DOOR_IDS, STAGE_IDS } from "../ids";
 import type { CastleState } from "../types";
 import { CASTLE_VERSION, DRAGON_PLACES, isNewerRecord, parseCastle, settled } from "./shape";
@@ -5,14 +6,28 @@ import { CASTLE_VERSION, DRAGON_PLACES, isNewerRecord, parseCastle, settled } fr
 /**
  * how two states of the castle become one: the two tabs of a device, a save put with the device, a save put in place of it. what is built, open or found only grows, so a join keeps every
  * member of either; it is the union of the sets, which does not depend on the order of the two or on how many times it is done. the dragon is where the further of the two has it (it goes
- * from away to the nest and from the nest to the meadow and not back), and is away if the dragon is not built.
+ * from away to the nest and from the nest to the meadow and not back), and is away if the dragon is not built. the riddle of the burrow's bridge is the one thing that is not a set
+ * (`laterBurrow`): until its bridge is built the second of the two stands, so there the order matters.
  */
 
 const either = <T extends string>(all: readonly T[], a: readonly T[], b: readonly T[]): T[] => all.filter((id) => a.includes(id) || b.includes(id));
 
 const further = (a: CastleState["dragonAt"], b: CastleState["dragonAt"]): CastleState["dragonAt"] => (DRAGON_PLACES.indexOf(a) >= DRAGON_PLACES.indexOf(b) ? a : b);
 
+/**
+ * the riddle of the burrow's bridge of two states. it is no set and does not only grow (a board laid is taken off again), so it is not a union. a side that has none says nothing, and the
+ * other's stands. a bridge that is built stays built: it is pegged, so the built one of the two stands (of two that are built, the one whose text is the greater, whatever the order).
+ * of two that are not built the second stands: it is the one of this tab, which the child has just moved, or the one of the save that is put with the device.
+ */
+function laterBurrow(a: CastleState["burrow"], b: CastleState["burrow"]): CastleState["burrow"] {
+  if (!a || !b) return b ?? a;
+  const [doneA, doneB] = [built(kept(a.bridge)), built(kept(b.bridge))];
+  if (doneA && doneB) return a.bridge > b.bridge ? a : b;
+  return doneA ? a : b;
+}
+
 export function joinCastle(a: CastleState, b: CastleState): CastleState {
+  const burrow = laterBurrow(a.burrow, b.burrow);
   return settled({
     version: CASTLE_VERSION,
     built: either(STAGE_IDS, a.built, b.built),
@@ -21,6 +36,7 @@ export function joinCastle(a: CastleState, b: CastleState): CastleState {
     chests: either(CHEST_ROOMS, a.chests, b.chests),
     finds: either(CHEST_ROOMS, a.finds, b.finds),
     dragonAt: further(a.dragonAt, b.dragonAt),
+    ...(burrow ? { burrow } : {}),
   });
 }
 

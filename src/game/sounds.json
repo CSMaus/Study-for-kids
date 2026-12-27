@@ -74,6 +74,13 @@
     { "on": "stump", "when": { "what": "peek" }, "sound": "stump.peek", "mix": "world" },
     { "on": "stump", "when": { "what": "close" }, "sound": "stump.close", "mix": "world" },
     { "on": "stump", "when": { "what": "molehill" }, "sound": "molehill.puff", "mix": "world" },
+    { "on": "plank", "when": { "what": "lift" }, "sound": "plank.lift", "mix": "world" },
+    { "on": "plank", "when": { "what": "ground" }, "sound": "plank.ground", "mix": "world" },
+    { "on": "plank", "when": { "what": "slot" }, "sound": "plank.slot", "mix": "world" },
+    { "on": "plank", "when": { "what": "over" }, "sound": "plank.over", "mix": "world" },
+    { "on": "plank", "when": { "what": "slide" }, "sound": "plank.slide", "mix": "world" },
+    { "on": "plank", "when": { "what": "done" }, "sound": "bridge.done", "mix": "world" },
+    { "on": "plank", "when": { "what": "burn" }, "sound": "bridge.burn", "mix": "world" },
     { "on": "block", "when": { "what": "hop" }, "sound": "block.hop", "mix": "world" },
     { "on": "block", "when": { "what": "move" }, "sound": "block.move", "mix": "world" },
     { "on": "block", "when": { "what": "answer" }, "sound": "block.answer", "mix": "world" },
@@ -693,6 +700,71 @@
         { "wave": "sawtooth", "freq": 96, "to": 60, "attack": 0.12, "decay": 0.8, "gain": 0.1, "filter": { "type": "lowpass", "freq": 520, "q": 3, "to": 280 } },
         { "wave": "noise", "attack": 0.1, "decay": 0.7, "gain": 0.05, "filter": { "type": "bandpass", "freq": 640, "q": 5, "to": 360 }, "grains": { "count": 6, "within": 0.8, "spread": 0.2 } }
       ]
+    },
+    "plank.lift": {
+      "folder": "labyrinth/plank-lift",
+      "gain": 0.26,
+      "spread": 0.05,
+      "gapMs": 120,
+      "layers": [
+        { "wave": "noise", "attack": 0.02, "decay": 0.22, "gain": 0.1, "filter": { "type": "bandpass", "freq": 900, "q": 2, "to": 1500 } },
+        { "wave": "sine", "freq": 140, "to": 190, "at": 0.1, "attack": 0.01, "decay": 0.2, "gain": 0.22 }
+      ]
+    },
+    "plank.ground": {
+      "folder": "labyrinth/plank-ground",
+      "gain": 0.32,
+      "spread": 0.05,
+      "gapMs": 120,
+      "layers": [
+        { "wave": "sine", "freq": 150, "to": 85, "attack": 0.004, "decay": 0.2, "gain": 0.36 },
+        { "wave": "noise", "attack": 0.004, "decay": 0.16, "gain": 0.12, "filter": { "type": "lowpass", "freq": 900 } }
+      ]
+    },
+    "plank.slot": {
+      "folder": "labyrinth/plank-slot",
+      "gain": 0.34,
+      "spread": 0.08,
+      "gapMs": 60,
+      "layers": [
+        { "wave": "triangle", "freq": 330, "to": 250, "attack": 0.004, "decay": 0.11, "gain": 0.3 },
+        { "wave": "sine", "freq": 165, "to": 120, "attack": 0.004, "decay": 0.16, "gain": 0.26 },
+        { "wave": "noise", "attack": 0.004, "decay": 0.03, "gain": 0.1, "filter": { "type": "bandpass", "freq": 1800, "q": 2 } }
+      ]
+    },
+    "plank.over": {
+      "folder": "labyrinth/plank-over",
+      "gain": 0.24,
+      "spread": 0.03,
+      "gapMs": 300,
+      "layers": [{ "wave": "sawtooth", "freq": 210, "to": 330, "attack": 0.03, "decay": 0.34, "gain": 0.12, "filter": { "type": "bandpass", "freq": 700, "q": 4, "to": 1200 } }]
+    },
+    "plank.slide": {
+      "folder": "labyrinth/plank-slide",
+      "gain": 0.2,
+      "spread": 0.05,
+      "gapMs": 200,
+      "layers": [{ "wave": "noise", "attack": 0.02, "decay": 0.26, "gain": 0.12, "filter": { "type": "bandpass", "freq": 1400, "q": 2, "to": 700 } }]
+    },
+    "bridge.done": {
+      "folder": "labyrinth/bridge-done",
+      "gain": 0.4,
+      "spread": 0.02,
+      "gapMs": 2000,
+      "layers": [
+        { "wave": "sine", "freq": 98, "to": 92, "attack": 0.006, "decay": 2.2, "gain": 0.4, "verb": 0.6 },
+        { "wave": "triangle", "freq": 196, "attack": 0.006, "decay": 1.2, "gain": 0.14, "verb": 0.6 },
+        { "wave": "sine", "freq": 1568, "at": 0.12, "attack": 0.01, "decay": 1.4, "gain": 0.07, "verb": 0.8 },
+        { "wave": "sine", "freq": 1976, "at": 0.3, "attack": 0.01, "decay": 1.5, "gain": 0.06, "verb": 0.8 },
+        { "wave": "sine", "freq": 2349, "at": 0.5, "attack": 0.01, "decay": 1.6, "gain": 0.05, "verb": 0.8 }
+      ]
+    },
+    "bridge.burn": {
+      "folder": "labyrinth/bridge-burn",
+      "gain": 0.18,
+      "spread": 0.1,
+      "gapMs": 100,
+      "layers": [{ "wave": "noise", "attack": 0.01, "decay": 0.2, "gain": 0.12, "filter": { "type": "highpass", "freq": 3200, "q": 1 }, "grains": { "count": 5, "within": 0.22, "spread": 0.3 } }]
     },
     "molehill.puff": {
       "folder": "labyrinth/molehill",

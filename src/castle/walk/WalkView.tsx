@@ -28,6 +28,11 @@ import { createSurround, type Surround } from "../surround/surround";
 import { nestDragon } from "../rooms/nest/build-live";
 import { arrive, createSession, doorAt, goBy, goTo, landOn, retarget, sitOn, type Session } from "./session";
 import { burrowPlace } from "./burrow";
+import { keep, lengthOf, type Bridge } from "../burrow/hall/bridge";
+import { bridgeOf } from "../state/rules";
+import { move, settle, stage as riddle } from "../burrow/hall/bridgeStage";
+import type { BurrowModule } from "../burrow/types";
+import { doPlank, plankAct, plankLine, type PlankAct } from "./planks";
 import { shutWays } from "./access";
 import type { Blocker } from "./camera";
 import { controlsOf, createWalkDriver, liftOf, newControl, type Control, type Controls, type WalkDriver } from "./driver";
@@ -66,7 +71,8 @@ export type WalkPose = { place: PlaceId; by: string; x: number; z: number; floor
 /** `go` is going by a door that is gone through with the key (the castle's entrance) or by a sign (the statuette of the dragon): the line of the key says where to */
 /** `gate` opens or shuts the door of a house of the village (gates.ts) */
 /** in the mouth of the open slit of the old stump (outer/site/stumpView.ts) `go` is the way down into the burrow, and at the root of the burrow the way up */
-export type WalkAct = "sit" | "stand" | "open" | "go" | "gate";
+/** (in the hall of the burrow a board of the bridge is taken, put down, laid into the bridge, taken off it: walk/planks.ts) */
+export type WalkAct = "sit" | "stand" | "open" | "go" | "gate" | PlankAct["kind"];
 
 /** what the walk gives the controls that lie over its picture (the castle may not import the app's components, so the page gives the walk the function that makes them) */
 export type WalkOverlay = {
@@ -131,6 +137,11 @@ export type WalkViewProps = {
   onReady?: () => void;
   /** a chest touched in a room */
   onChest?: (room: RoomId) => void;
+  /**
+   * a board of the bridge in the hall of the burrow was moved: the riddle as it is now, for the page to keep in the state (state/rules.ts, `withBridge`). with a page that keeps it, the
+   * riddle one comes down to is the one of the state; with a page that does not, it is the one of the page while it is open
+   */
+  onBurrow?: (bridge: Bridge) => void;
   /** told where the child is, when it goes into another place and when the walk ends */
   onWhere?: (where: WalkWhere) => void;
   /** told what the hero did that others hear: a step (with the place, the point and whether it runs), a jump, a landing */
@@ -241,7 +252,25 @@ type Runtime = {
   /** where the hero was when it was last said for the sound, and the frames since; the sealed door it was last told of */
   ear: { place: PlaceId; x: number; z: number; yaw: number; frames: number } | null;
   sealedSaid: string | null;
+  /** the place of the burrow the hero is in, to make its walking place again when a board of its bridge is moved */
+  under: BurrowModule | null;
+  /** the sheets of the hall under the old stump were asked to be counted ahead */
+  ahead: boolean;
 };
+
+/** how near the old stump the hero is, in blocks, when the soft sheets of the hall under it begin to be counted ahead */
+const BURROW_AHEAD = 14;
+/**
+ * the hall of the burrow is made when it is gone down into, and its soft sheets take a second to count: they are counted ahead, one in a free moment of the page, from when the hero
+ * comes near the old stump (burrow/hall/softHall.ts, `softAhead`; what is not counted by then is counted when the hall is made)
+ */
+function burrowAhead(made: Runtime, x: number, z: number): void {
+  if (made.ahead) return;
+  const way = made.world.place.spawns[BURROW_WAY];
+  if (!way || Math.hypot(way.x - x, way.z - z) > BURROW_AHEAD) return;
+  made.ahead = true;
+  void import("../burrow/hall/softHall").then((m) => m.softAhead());
+}
 
 /** where the hero's body is in the world shown, when it is seen (the view behind it); null when the eye is in its head */
 function heroBody(made: Runtime): HeroSpot | null {
@@ -398,7 +427,7 @@ function keepOutOfDragon(made: Runtime, s: Session): void {
 /** a way on that the key of action takes: the door or the link it goes by, and the id of the line of the key */
 /** (`to` is the place of a way that is no door of the grid: the slit of the old stump, which leads down into the burrow) */
 type GoBy = { door: string; say: string; to?: PlaceId };
-type Act = { kind: WalkAct; seat?: Place["seats"][number]; go?: GoBy; gate?: { id: string; say: string } };
+type Act = { kind: WalkAct; seat?: Place["seats"][number]; go?: GoBy; gate?: { id: string; say: string }; plank?: PlankAct; say?: string };
 
 /**
  * what the key of action does now: stand up; else go in by the door that is gone through with the key, when the hero stands in its doorway (the castle's entrance); else the sign, the seat
@@ -409,10 +438,17 @@ function actOf(made: Runtime, s: Session, opened: boolean): Act | null {
   const w = s.walker;
   if (w.sitting) return { kind: "stand" };
   const door = doorAt(s.place, w);
-  if (door?.key && door.state === "open") return { kind: "go", go: { door: door.id, say: door.say ?? ENTER_LINE } };
+  // (with a board of the hall's bridge on the shoulder one does not go up: the board stays in the hall)
+  const hall = s.place.id === BURROW_FIRST;
+  if (door?.key && door.state === "open" && !(hall && riddle.bridge.held !== null)) return { kind: "go", go: { door: door.id, say: door.say ?? ENTER_LINE } };
   // at the door of a house of the village the key opens it, or shuts it
   const gate = gateNear(s.place.gates, w.x, w.z, w.floor);
   if (gate) return { kind: "gate", gate: { id: gate.gate.id, say: gate.open ? GATE_SHUT_LINE : GATE_OPEN_LINE } };
+  // in the hall of the burrow the key takes a board, puts it down, lays it into the bridge or takes the last one off
+  if (hall) {
+    const plank = plankAct(s.place, riddle.bridge, w);
+    return plank ? { kind: plank.kind, plank, say: plankLine(plank) } : null;
+  }
   const inRoom = s.place.id !== "world";
   // in the mouth of the old stump's open slit the key takes the hero down into the burrow
   if (!inRoom && made.site.stump.mouth()) return { kind: "go", go: { door: BURROW_WAY, say: DOWN_LINE, to: BURROW_FIRST } };
@@ -493,6 +529,8 @@ function watch(made: Runtime, s: Session, bring: (made: Runtime, to: PlaceId, by
   hearWhere(made, s, page.heard);
   // what the old stump did that is heard (its breath, its rootlets, its mushrooms): said as the doors of the houses are
   for (const e of made.site.stump.heard()) page.heard({ type: "stump", ...e });
+  // what the boards of the hall's bridge did that is heard (lifted, put down, seated in the poles, too long, the bridge built): the drawing of the hall leaves it in the riddle
+  for (const e of riddle.heard.splice(0)) page.heard({ type: "plank", ...e });
   // a door gone into (a room's, the hall's, the castle's gate): a short warm light, no blocks (the owner, 25.12.2026: from room to room there is no sense in putting it all together from
   // cubes); the next place is brought in the light
   if (s.phase === "in" && s.going && !made.loading && !made.travelling) {
@@ -526,7 +564,7 @@ function watch(made: Runtime, s: Session, bring: (made: Runtime, to: PlaceId, by
   const going = made.travelling || page.busy();
   // (before the old stump's slit the button of the seat is away too, with the key's)
   const atStump = s.place.id === "world" && s.walker.sitting === null && made.site.stump.front();
-  const next: Ui = { sitting: s.walker.sitting !== null, canSit: near.seat && !going && !atStump, canOpen: near.chest && !going, said: going ? null : (s.said?.id ?? null), go: going ? null : (what?.go?.say ?? what?.gate?.say ?? null), thick: !going && (s.phase === "in" || s.phase === "wait"), cover: s.cover && !going, mark: going ? null : mark, act: going ? null : act, travel: going };
+  const next: Ui = { sitting: s.walker.sitting !== null, canSit: near.seat && !going && !atStump, canOpen: near.chest && !going, said: going ? null : (s.said?.id ?? null), go: going ? null : (what?.go?.say ?? what?.gate?.say ?? what?.say ?? null), thick: !going && (s.phase === "in" || s.phase === "wait"), cover: s.cover && !going, mark: going ? null : mark, act: going ? null : act, travel: going };
   setUi((was) => (was.sitting === next.sitting && was.canSit === next.canSit && was.canOpen === next.canOpen && was.said === next.said && was.go === next.go && was.thick === next.thick && was.cover === next.cover && was.act === next.act && was.travel === next.travel && sameMark(was.mark, next.mark) ? was : next));
 }
 
@@ -560,7 +598,7 @@ function useSteady<T>(value: T): T {
   return useMemo(() => value, [said]);
 }
 
-export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, state: stateNow, night, reducedMotion, start = { place: "world", by: NEAREST_FIRST }, travel = 0, paused = false, onReady, onChest, onWhere, onEvent, onHeard, label, look, gates = NO_GATES, seats = NO_SEATS, cubes = true, onTravel }: WalkViewProps) {
+export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, state: stateNow, night, reducedMotion, start = { place: "world", by: NEAREST_FIRST }, travel = 0, paused = false, onReady, onChest, onBurrow, onWhere, onEvent, onHeard, label, look, gates = NO_GATES, seats = NO_SEATS, cubes = true, onTravel }: WalkViewProps) {
   const picture = useSteady(pictureNow);
   const state = useSteady(stateNow);
   /** the passage of cubes is asked of the world through this link (world/travel/link.ts) */
@@ -580,7 +618,7 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
   }, [rt, look]);
   const [current, setCurrent] = useState<PlaceId>("world");
   const [ui, setUi] = useState<Ui>(NOTHING);
-  const live = useRef({ state, picture, reducedMotion, onChest, onWhere, onReady, onEvent, onHeard });
+  const live = useRef({ state, picture, reducedMotion, onChest, onBurrow, onWhere, onReady, onEvent, onHeard });
   const held = useRef<Runtime | null>(null);
   /** where the walk begins, read once */
   const begin = useRef(start);
@@ -593,7 +631,7 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
   const readyNow = useRef<(made: Runtime) => void>(() => {});
 
   useEffect(() => {
-    live.current = { state, picture, reducedMotion, onChest, onWhere, onReady, onEvent, onHeard };
+    live.current = { state, picture, reducedMotion, onChest, onBurrow, onWhere, onReady, onEvent, onHeard };
   });
 
   /* the pause: the driver stops moving the child (the world is told to stand by its own prop, below) */
@@ -660,7 +698,7 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
         },
         dispose: () => splash.dispose(),
       };
-      const made: Runtime = { site, castle, keep: keepAnimalsOff(), control, controls: controlsOf(control), session, driver: null as never, surround, lib, stage, dragon, loading: false, arrival: null, libs: new Map(), pointer: null, by: from.by, began: here, told: false, drawn: false, hero, heroGuest, bodies: [], stood: null, map, worldGrowing: false, shot: null, marks: NO_MARKS, goal: null, mapAge: MAP_LATEST, watchers: new Set(), preparing: null, world: { place: first, picture: now.picture, state: now.state }, doors: gatesGuest(doorsOf.gates), ...doorsOf, travelling: false, ear: null, sealedSaid: null };
+      const made: Runtime = { site, castle, keep: keepAnimalsOff(), control, controls: controlsOf(control), session, driver: null as never, surround, lib, stage, dragon, loading: false, arrival: null, libs: new Map(), pointer: null, by: from.by, began: here, told: false, drawn: false, hero, heroGuest, bodies: [], stood: null, map, worldGrowing: false, shot: null, marks: NO_MARKS, goal: null, mapAge: MAP_LATEST, watchers: new Set(), preparing: null, world: { place: first, picture: now.picture, state: now.state }, doors: gatesGuest(doorsOf.gates), ...doorsOf, travelling: false, ear: null, sealedSaid: null, under: null, ahead: false };
       const splashed = (e: WalkEvent): void => {
         const water = session.place.water;
         if (water && e.surface === "water" && e.type !== "step") splash.burst(e.x, water.top + liftOf(session), e.z, live.current.reducedMotion);
@@ -688,7 +726,12 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
           const lift = liftOf(s);
           // the old stump is told where the hero is while it walks the world (its feet above the ground: a jump is over the mushrooms)
           site.stump.lead(s.place.id === "world" && s.phase === "walk" ? { x: w.x, z: w.z, y: w.floor + w.lift } : null);
+          if (s.place.id === "world" && s.phase === "walk") burrowAhead(made, w.x, w.z);
           hero.update({ at: [body.at[0], body.at[1] + lift, body.at[2]], ground: (w.sitting ? body.at[1] : w.eye - EYE) + lift, facing: w.facing, gait: w.gait, air: w.lift > 0, sits: w.sitting !== null, shown: view.mode === "third" }, dt, still);
+          // the hall of the burrow is told where the hero is (the board on its shoulder is drawn there), and the hero how long a board it carries
+          const inHall = s.place.id === BURROW_FIRST && s.phase === "walk";
+          riddle.hero = inHall ? { x: body.at[0], y: body.at[1] + lift, z: body.at[2], facing: w.facing, walks: w.gait !== "stand" } : null;
+          w.carry = inHall && riddle.bridge.held !== null ? lengthOf(riddle.bridge.held) : 0;
           splash.update(dt);
           mapTick(made, s, dt, live.current.state, night);
           prepareInside(made, s);
@@ -755,10 +798,15 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
         made.libs.set(to, own);
       }
       made.preparing = null;
+      // the riddle of the hall's bridge is the one the state keeps, before the hall is drawn from it (a bridge that was built stands, with its record, and the hall is lighter at once)
+      if (live.current.onBurrow && keep(riddle.bridge) !== keep(bridgeOf(live.current.state))) move(bridgeOf(live.current.state), null);
       made.stage.show(asRoom(under), own);
       made.stage.room?.setLayers(ALL_LAYERS, false);
       made.stage.lead(made.driver);
-      place = burrowPlace(under);
+      // the boards of the hall's bridge are where the riddle has them (one left on the shoulder lies where it lay at first)
+      made.under = under;
+      settle();
+      place = burrowPlace(under, RADIUS, to === BURROW_FIRST ? riddle.bridge : null);
     } else {
       const module: RoomModule = await loadRoom(to);
       // each room is made with a library of its own, which is kept while the child is within two doors of it
@@ -960,6 +1008,16 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
     if (what?.kind === "stand") standUp(s.walker);
     else if (what?.kind === "sit" && what.seat) sitOn(s, what.seat);
     else if (what?.kind === "open") live.current.onChest?.(s.place.id as RoomId);
+    else if (what?.plank) {
+      // a board of the hall's bridge is moved: the riddle becomes another, and the walking place is made again from it (the hero stays where it stands)
+      const done = doPlank(riddle.bridge, what.plank);
+      if (!done || !made.under) return;
+      move(done.next, done.event);
+      if (done.event !== "over") {
+        retarget(s, burrowPlace(made.under, RADIUS, riddle.bridge), made.by);
+        live.current.onBurrow?.(riddle.bridge);
+      }
+    }
     // the way down into the burrow is no door of the grid: sparks fly out of the slit of the old stump, and the hero goes down by it
     else if (what?.kind === "go" && what.go?.to) {
       if (goTo(s, what.go.to, what.go.door, live.current.reducedMotion)) made.site.stump.peek();

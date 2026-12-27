@@ -44,8 +44,29 @@
   background: color-mix(in oklab, var(--g-glow, #f6c1dc) 45%, transparent);
   box-shadow: inset 0 -3px 0 var(--g-glow, #f6c1dc);
 }
-[data-slot="example-pad"][data-part="field"] [data-part="caret"] { display: inline-block; flex: none; width: 3px; height: 1.15em; margin: 0 1px; border-radius: 2px; background: var(--g-glow, currentColor); animation: example-caret 1s steps(1) infinite; }
-@keyframes example-caret { 50% { opacity: 0; } }
+/* the caret: 3px wide, as tall as a sign, the accent of the theme with a glow of it, its neighbours moved 3px away on each side. lit and still for 1.5s after it is put, then it
+   breathes softly and never goes out (it was thin, pale and out for half of each second: the owner did not see where it stood, 27.12.2026) */
+[data-slot="example-pad"][data-part="field"] [data-part="caret"] {
+  display: inline-block;
+  flex: none;
+  width: 3px;
+  height: 1.15em;
+  margin: 0 3px;
+  border-radius: 2px;
+  background: var(--g-glow, var(--c-primary));
+  box-shadow: 0 0 6px color-mix(in oklab, var(--g-glow, var(--c-primary)) 80%, transparent);
+  animation: example-caret 1.4s ease-in-out 1.5s infinite;
+}
+@keyframes example-caret { 50% { opacity: 0.35; } }
+/* the field while it is edited (its pad is open): each sign in a box a finger can hit, 32px wide, 28px on a phone held across; the boxes touch, so the gap between two signs is
+   shared in halves. a record wider than the field scrolls, with no bar shown */
+[data-slot="example-pad"][data-part="field"] [data-part="text"] { flex: none; }
+[data-slot="example-pad"][data-part="field"][data-roomy] { overflow-x: auto; scrollbar-width: none; }
+[data-slot="example-pad"][data-part="field"][data-roomy]::-webkit-scrollbar { display: none; }
+[data-slot="example-pad"][data-part="field"][data-roomy] [data-part="char"] { box-sizing: border-box; min-width: 32px; letter-spacing: 0; text-align: center; }
+@media (max-height: 520px) and (orientation: landscape) {
+  [data-slot="example-pad"][data-part="field"][data-roomy] [data-part="char"] { min-width: 28px; }
+}
 @media (prefers-reduced-motion: reduce) {
   [data-slot="example-pad"][data-part="field"] [data-part="caret"] { animation: none; }
 }

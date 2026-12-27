@@ -21,6 +21,13 @@ export const ROOTS = { shade: 0x3a281e, body: 0x533a29, ridge: 0x664a33, glint: 
 export const BARK = { body: 0x5e4230, furrow: 0x2e2018, ridge: 0x7a5c40, bloom: 0x665d54, worn: 0x96784f, ring: 0x1f1510 } as const;
 /** stones in the earth and pebbles on the banks */
 export const STONE = { dark: 0x4c4a48, body: 0x77736c, light: 0xa39e92 } as const;
+/** a stone in the soft earth of a wall and of the vault (softHall.ts): hardly lighter than the earth it lies in, so it is read by its relief and the glint of its rim, not as a light spot */
+export const WALL_STONE = { dark: 0x262329, body: 0x2d2a30, light: 0x35323a } as const;
+export const VAULT_STONE = { dark: 0x1b181f, body: 0x211d25, light: 0x28242d } as const;
+/** the moss of the soft sheet: a third less bright and less green than the painted moss was, its gaps not far from its body */
+export const MOSS_SOFT = { deep: 0x2a4226, body: 0x34522e, light: 0x4f703a, tip: 0x708c4c } as const;
+/** the bark of the soft sheet: warm dark brown, its furrows dark brown and not black */
+export const BARK_SOFT = { body: 0x4e3524, furrow: 0x38261a, ridge: 0x644630, bloom: 0x55483c, worn: 0x7a5c3c, ring: 0x2e1e14 } as const;
 /** the green bloom of the walls by the water, and the moss of the banks */
 export const MOSS = { deep: 0x23401f, body: 0x3d6b33, light: 0x64993f, tip: 0x9cc75a } as const;
 /** a vein of crystal: its rim, its body, its facets, its core */
@@ -36,6 +43,8 @@ export const BOARD = { light: 0xe8cf9c, body: 0xd4b278, grain: 0x99703a, end: 0x
 /** the poles of the bridge and the post by the first notch: old wood, paler than the water is bright; the dark ties between two notches; the planed face of the post and the cut of its 7; the light of a free notch (the water's, weaker) */
 export const POLE = { cut: 0x1c120c, worn: 0xb89766, tie: 0x2b1d14, face: 0xdcc394, faceEdge: 0xa88c5e } as const;
 export const NOTCH_GLOW = 0x148f96;
+/** the riddle of the bridge: the ginger a board too long flashes with over the far bank, the ember of what is burnt into the rail, the dust a board put down raises */
+export const BRIDGE = { over: 0xff6a1a, ember: 0xff7a22, dust: 0xcdb48a } as const;
 /** the mushroom lantern: its stem, its cap from the rim to the top, the light under the cap; the little mushrooms of the walls */
 export const MUSHROOM = { stem: 0xe8d9b8, stemShade: 0xb59f7c, rim: 0xffc24a, cap: 0xf59a1e, top: 0xd9690f, light: 0xffb640, small: 0x2fc9c0 } as const;
 /** the dark of the way under the arch */
@@ -45,8 +54,8 @@ export const ARCH_DEEP = { floor: 0x1c1612, wall: 0x0c0d16, light: 0x3a5e8c } as
 /** the chest on the ledge: its wood, its gold bands, its lock, the glint of the lock, its own dim warm light */
 export const CHEST = { wood: 0x7a4c28, woodDark: 0x5a3519, band: 0xd9a938, bandLight: 0xf3cf6a, lock: 0xffe08a, glint: 0xfff4c8, warm: 0xffb85a } as const;
 
-/** the water: at the banks, in the middle, its brightest, the threads of its current */
-export const WATER = { edge: 0x06303f, bank: 0x0a6a80, middle: 0x1bb6bd, bright: 0x6fe9de, thread: 0xc9fff6 } as const;
+/** the water: at the banks, in the middle, its brightest, the threads of its current; its foam; the bed seen through it where it is shallow, and a pebble of the bed */
+export const WATER = { edge: 0x06303f, bank: 0x0a6a80, middle: 0x1bb6bd, bright: 0x6fe9de, thread: 0xc9fff6, foam: 0xe4fff8, bed: 0x1d5560, pebble: 0x9fd2c4 } as const;
 /** the light of the water on the walls and the vault: the even glow near it, and the net of glints, turquoise as the water is */
 export const GLINT = { glow: 0x145f68, net: 0x2fc9c0 } as const;
 

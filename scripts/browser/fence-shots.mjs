@@ -135,7 +135,7 @@ try {
         }
         for (const [x, z, turned] of tries) {
           if (turned !== undefined) yaw = turned;
-          put = await tab.evaluate(`window.__walk.put(${x}, ${z}, ${yaw}, ${v.pitch}, 0)`);
+          put = await tab.evaluate(`window.__walk.put(${x}, ${z}, ${yaw}, ${v.pitch}, ${v.floor ?? 0})`);
           if (put === true) break;
         }
         await tab.evaluate(`window.__game?.set("camera", ${JSON.stringify(v.first ? "first" : "third")}); "ok"`);

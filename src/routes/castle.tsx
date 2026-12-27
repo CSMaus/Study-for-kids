@@ -29,7 +29,8 @@ import { travelHeroOf } from "@/lib/travelHero";
 import { heroLookOf } from "@/lib/heroLook";
 import type { PlaceId } from "@/castle/walk/place";
 import type { WalkWhere } from "@/castle/walk/WalkView";
-import { doorInto, open as openIn } from "@/castle/state/rules";
+import { doorInto, open as openIn, withBridge } from "@/castle/state/rules";
+import type { Bridge } from "@/castle/burrow/hall/bridge";
 import { CastleAtlas } from "@/components/CastleAtlas";
 import { usePrepareAtlas } from "@/lib/usePrepareAtlas";
 import { isHard } from "@/lib/castleRooms";
@@ -335,6 +336,8 @@ export function Castle() {
     },
     [store, bus],
   );
+  /* a board of the bridge in the hall of the burrow was moved: the riddle is kept with the castle, so the bridge stands when the game is opened again */
+  const onBurrow = useCallback((bridge: Bridge) => store.set(withBridge(store.get(), bridge)), [store]);
   const onWhere = useCallback(
     (where: WalkWhere) => {
       setHere(where.place);
@@ -465,7 +468,7 @@ export function Castle() {
           <StageTitle>{t("nav.castle")}</StageTitle>
           {walking ? (
             <WorldFrame>
-              <WalkScreen travel={arrival} picture={walkPicture} gates={walkGates} seats={VILLAGE_SEATS} state={state} night={dark} reducedMotion={still} start={start} paused={!isPlaying(game)} onReady={onReady} onChest={onChest} onWhere={onWhere} label={text} />
+              <WalkScreen travel={arrival} picture={walkPicture} gates={walkGates} seats={VILLAGE_SEATS} state={state} night={dark} reducedMotion={still} start={start} paused={!isPlaying(game)} onReady={onReady} onChest={onChest} onBurrow={onBurrow} onWhere={onWhere} label={text} />
             </WorldFrame>
           ) : null}
           {walking ? <CastleOpened state={state} game={castle.hold.game} /> : null}

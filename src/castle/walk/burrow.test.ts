@@ -3,14 +3,20 @@ import { textsOf } from "@/explain/texts";
 import { BURROW_IDS, BURROW_WAY } from "../burrow/ids";
 import { BANK, EDGE, HALL, PLATFORM, PLATFORM_TOP, RIVER, RIVER_ZONE, SHOAL, STAIR, data, groundAt } from "../burrow/hall/data";
 import { place as hall } from "../burrow/hall";
+import { BOARD, NOTCHES, POLES, TIES, boardBodies } from "../burrow/hall/things";
 import { ROOM_IDS } from "../ids";
 import { STEP_MOST } from "../kit/reach";
 import { ROOM_DATA, builtRooms } from "../rooms/registry";
+import { built, fresh, lay, take, type Bridge } from "../burrow/hall/bridge";
+import { bridgeOf, withBridge } from "../state/rules";
+import { emptyCastle, parseCastle } from "../state/shape";
+import { BOARD_GAP, DECK, isFree, laidPoses, tiesHidden } from "../burrow/hall/bridgeStage";
 import { UP_LINE, burrowPlace } from "./burrow";
+import { PLANK_LINES, doPlank, plankAct, plankLine } from "./planks";
 import { canStand, cellOf, centreX, centreZ, reach, cellOfNode } from "./grid";
 import { doorsBetween } from "./memory";
 import { inZone, type Place } from "./place";
-import { advance, createSession, doorAt, goBy, goTo } from "./session";
+import { advance, createSession, doorAt, goBy, goTo, retarget } from "./session";
 import { SWIM_SINK } from "./tuning";
 import { NO_INTENT, inWater, swims, type Intent, type WalkEvent } from "./walker";
 
@@ -21,7 +27,7 @@ import { NO_INTENT, inWater, swims, type Intent, type WalkEvent } from "./walker
  */
 
 const STEP = 1 / 60;
-const [SOUTH, EAST, NORTH] = [0, Math.PI / 2, Math.PI];
+const [SOUTH, EAST, NORTH, WEST] = [0, Math.PI / 2, Math.PI, (Math.PI * 3) / 2];
 const place = burrowPlace(hall);
 const c = place.cells;
 const spawn = place.spawns[BURROW_WAY];
@@ -54,7 +60,7 @@ describe("The names of the burrow", () => {
   it("is one way from the world for the memory of the walk, and has the lines of its keys and its name in four languages, with no long dash", () => {
     expect(doorsBetween("world", "hall")).toBe(1);
     for (const lang of ["ru", "en", "fr", "ko"] as const) {
-      for (const id of ["walk.stump.down", UP_LINE, "walk.ground.burrow"]) {
+      for (const id of ["walk.stump.down", UP_LINE, "walk.ground.burrow", ...PLANK_LINES]) {
         const line = textsOf("castle/walk", lang)?.lines[id]?.trim();
         expect(line, `${lang} ${id}`).toBeTruthy();
         expect(/[–—]/.test(line ?? ""), `${lang} ${id}`).toBe(false);
@@ -87,7 +93,9 @@ describe("The hall of the burrow as a place of the walk", () => {
   it("has the floor its numbers say in every cell: the ground where it is dry, the depth one swims at in the river, and the water exactly where the floor is under its top", () => {
     let wet = 0;
     for (let n = 0; n < c.floor.length; n++) {
-      const ground = groundAt(centreX(c, n), centreZ(c, n));
+      const [x, z] = [centreX(c, n), centreZ(c, n)];
+      // (a board that lies on the bank is a low step: its top is the floor of the cells it covers)
+      const ground = boardBodies().reduce((top, b) => (b.shape === "box" && x >= b.min[0] && x <= b.max[0] && z >= b.min[2] && z <= b.max[2] ? Math.max(top, b.max[1]) : top), groundAt(x, z));
       const want = Math.max(ground, SWIM);
       expect(Math.abs(c.floor[n] - (ground < 0 ? want : ground)), `cell ${centreX(c, n)}; ${centreZ(c, n)}`).toBeLessThan(1e-5);
       expect(place.water?.cells[n], `cell ${centreX(c, n)}; ${centreZ(c, n)}`).toBe(c.floor[n] < RIVER.top ? 1 : 0);
@@ -150,7 +158,9 @@ describe("The hall of the burrow as a place of the walk", () => {
     const s = createSession(place, BURROW_WAY);
     putAt(s, EDGE.west + 3.5, EDGE.south - 1, PLATFORM_TOP);
     go(s, EAST, 6);
-    expect(s.walker.floor).toBe(BANK.top);
+    // (on the bank, or on a board that lies on it past the foot of the stair)
+    expect(s.walker.floor).toBeGreaterThanOrEqual(BANK.top);
+    expect(s.walker.floor).toBeLessThanOrEqual(BANK.top + BOARD.thick * 2 + 0.15);
     expect(s.walker.x).toBeGreaterThan(EDGE.west + PLATFORM.wide + STAIR.rises - 1);
     expect(s.rescued).toBe(0);
   });
@@ -182,8 +192,8 @@ describe("The hall of the burrow as a place of the walk", () => {
     go(s, NORTH, 1.5, {});
     expect(inWater(place, s.walker)).toBe(true);
     expect(s.rescued).toBe(0);
-    // without `drop` the edge is a wall
-    const walled: Place = { ...place, drop: undefined };
+    // a place that says `drop: false` holds the hero at its edges
+    const walled: Place = { ...place, drop: false };
     const held = createSession(walled, BURROW_WAY);
     putAt(held, EDGE.west + 10.5, EDGE.south - 1.5, 6.5);
     go(held, NORTH, 1);
@@ -197,8 +207,9 @@ describe("The hall of the burrow as a place of the walk", () => {
     go(s, NORTH, 1.2);
     go(s, NORTH, 0.8, {});
     expect(inWater(place, s.walker)).toBe(true);
-    expect(swims(place, s.walker)).toBe(true);
-    expect(s.walker.floor).toBeCloseTo(SWIM, 5);
+    // (the river of the hall is a block deep: one wades in it on its bed and does not swim)
+    expect(swims(place, s.walker)).toBe(false);
+    expect(s.walker.floor).toBeCloseTo(Math.max(RIVER.bed, SWIM), 5);
     // the banks are too high to be jumped onto out of the deep: the far bank is not come to yet (the bridge is a later piece)
     go(s, NORTH, 8, { forward: 1, jump: true });
     expect(inWater(place, s.walker) || s.walker.lift > 0).toBe(true);
@@ -208,9 +219,103 @@ describe("The hall of the burrow as a place of the walk", () => {
     go(s, SOUTH, 9);
     go(s, EAST, 3);
     go(s, SOUTH, 4);
-    expect(s.walker.floor).toBe(BANK.top);
+    // (on the bank, or on a board that lies on it)
+    expect(s.walker.floor).toBeGreaterThanOrEqual(BANK.top);
+    expect(s.walker.floor).toBeLessThanOrEqual(BANK.top + BOARD.thick * 2 + 0.15);
     expect(s.walker.z).toBeGreaterThan(RIVER_ZONE.z1);
     expect(s.rescued).toBe(0);
+  });
+
+  it("holds the hero on no wood of the bridge but a board that is laid: the poles are thin and the vines thinner, one who goes off the bank along a pole falls into the water and does not come to the far bank, and nothing of them is a roof; with the 3 and the 4 laid one walks over", () => {
+    const deck = POLES.top + 0.02;
+    expect(POLES.thick).toBeLessThanOrEqual(0.2);
+    // no pole and no vine is a floor over the river
+    for (const x of [POLES.west, POLES.east]) for (const z of NOTCHES) expect(canStand(c, x, z, deck), `pole at ${x}, ${z}`).toBe(false);
+    for (const z of TIES) expect(canStand(c, (POLES.west + POLES.east) / 2, z, deck), `vine at ${z}`).toBe(false);
+    // off the bank along each pole, and between them: into the water, and by walking on one does not come out on the far bank
+    for (const x of [POLES.west, POLES.east, (POLES.west + POLES.east) / 2]) {
+      const s = createSession(place, BURROW_WAY);
+      putAt(s, x, RIVER_ZONE.z1 + 0.6, BANK.top);
+      go(s, NORTH, 1);
+      expect(inWater(place, s.walker), `off the bank at x ${x}`).toBe(true);
+      go(s, NORTH, 6);
+      expect(s.walker.z, `along x ${x}`).toBeGreaterThan(RIVER_ZONE.z0);
+      expect(s.walker.floor + s.walker.lift).toBeLessThan(-1);
+      expect(s.rescued).toBe(0);
+    }
+    // a pole is no roof: a jump out of the water under it rises as high as one in the open
+    const s = createSession(place, BURROW_WAY);
+    const most = (x: number): number => {
+      putAt(s, x, NOTCHES[3], c.floor[cellOf(c, x, NOTCHES[3])]);
+      let top = -Infinity;
+      for (let t = 0; t < 1.5; t += STEP) {
+        advance(s, { ...NO_INTENT, jump: true }, STEP, false);
+        top = Math.max(top, s.walker.floor + s.walker.lift + 1.8);
+      }
+      return top;
+    };
+    expect(most(POLES.east)).toBeCloseTo(most(POLES.east + 1.5), 5);
+    // the same way with the bridge of the 3 and the 4: dry to the far bank
+    const whole = burrowPlace(hall, undefined, (lay(take((lay(take(fresh(), 1) as Bridge) as { next: Bridge }).next, 2) as Bridge) as { next: Bridge }).next);
+    const over = createSession(whole, BURROW_WAY);
+    putAt(over, (POLES.west + POLES.east) / 2, RIVER_ZONE.z1 + 0.6, BANK.top);
+    const heard = go(over, NORTH, 4);
+    expect(heard.some((e) => "surface" in e && e.surface === "water")).toBe(false);
+    expect(over.walker.z).toBeLessThan(RIVER_ZONE.z0);
+    expect(over.walker.floor).toBeCloseTo(0, 1);
+  });
+
+  it("lets the hero jump onto every thing whose top is no more than a jump over the floor beside it, from each side that floor is on: no top that is seen is fallen through or walled off", () => {
+    const WEST = (3 * Math.PI) / 2;
+    const missed: string[] = [];
+    let tried = 0;
+    for (const solid of place.solids) {
+      const b = solid.body;
+      if (b.shape !== "box" || b.step) continue;
+      const [x0, x1, z0, z1, top] = [b.min[0], b.max[0], b.min[2], b.max[2], b.max[1]];
+      if (x1 - x0 < 0.25 || z1 - z0 < 0.25) continue;
+      const [mx, mz] = [(x0 + x1) / 2, (z0 + z1) / 2];
+      for (const [x, z, yaw, side] of [[x0 - 0.7, mz, EAST, "west"], [x1 + 0.7, mz, WEST, "east"], [mx, z0 - 0.7, SOUTH, "north"], [mx, z1 + 0.7, NORTH, "south"]] as const) {
+        const n = cellOf(c, x, z);
+        if (n < 0 || c.taken[n] === 1) continue;
+        const floor = c.floor[n];
+        // (something higher stands over this thing, or its top is over the reach of a jump from here, or it is no more than a step: not this test's)
+        if (top - floor > 1.15 || top - floor <= 0.3 || Math.abs((place.heights?.perch[cellOf(c, mx, mz)] ?? 0) - top) > 1e-4) continue;
+        const s = createSession(place, BURROW_WAY);
+        Object.assign(s.walker, { x, z, floor, eye: floor + 1.8, lift: 0, rise: 0, perched: false });
+        tried++;
+        go(s, yaw, 0.5, { forward: 1, jump: true });
+        go(s, yaw, 0.6, {});
+        if (s.walker.floor < top - 1e-3) missed.push(`thing top ${top} at ${mx.toFixed(2)}; ${mz.toFixed(2)} from the ${side}: stands on ${s.walker.floor.toFixed(2)}`);
+      }
+    }
+    // and every rise of the floor itself that is over a step and under a jump: from the low side, a block back from the edge, a run and a jump land on the high side
+    const ways = [[1, 0, EAST], [-1, 0, WEST], [0, 1, SOUTH], [0, -1, NORTH]] as const;
+    for (let n = 0; n < c.floor.length; n++) {
+      if (c.taken[n] === 1) continue;
+      const [i, j] = [n % c.w, Math.floor(n / c.w)];
+      for (const [di, dj, yaw] of ways) {
+        const [a, b2] = [i + di, j + dj];
+        if (a < 0 || b2 < 0 || a >= c.w || b2 >= c.h) continue;
+        const m = b2 * c.w + a;
+        const rise = c.floor[m] - c.floor[n];
+        if (c.taken[m] === 1 || rise <= STEP_MOST + 1e-6 || rise > 1.15) continue;
+        // (one in four of the edges, and only where the hero has a block of the low floor to run on, and the high floor goes on a block past the edge)
+        if ((i + j) % 4 !== 0) continue;
+        const back = cellOf(c, centreX(c, n) - di * 1, centreZ(c, n) - dj * 1);
+        const on = cellOf(c, centreX(c, m) + di * 0.75, centreZ(c, m) + dj * 0.75);
+        if (back < 0 || on < 0 || c.taken[back] === 1 || c.taken[on] === 1 || Math.abs(c.floor[back] - c.floor[n]) > 1e-6 || Math.abs(c.floor[on] - c.floor[m]) > 1e-6) continue;
+        const s = createSession(place, BURROW_WAY);
+        Object.assign(s.walker, { x: centreX(c, back), z: centreZ(c, back), floor: c.floor[n], eye: c.floor[n] + 1.8, lift: 0, rise: 0, perched: false });
+        tried++;
+        go(s, yaw, 0.12);
+        go(s, yaw, 0.5, { forward: 1, jump: true });
+        go(s, yaw, 0.5, {});
+        if (s.walker.floor < c.floor[m] - 1e-3) missed.push(`floor ${c.floor[n].toFixed(2)} to ${c.floor[m].toFixed(2)} at ${centreX(c, m).toFixed(2)}; ${centreZ(c, m).toFixed(2)}: stands on ${s.walker.floor.toFixed(2)} at ${s.walker.x.toFixed(2)}; ${s.walker.z.toFixed(2)}`);
+      }
+    }
+    expect(missed.slice(0, 12)).toEqual([]);
+    expect(tried).toBeGreaterThan(0);
   });
 
   it("has no trap: from every cell one can come to (walking, stepping up half a block, falling off an edge), there is a way back to where one comes in", () => {
@@ -245,5 +350,156 @@ describe("The hall of the burrow as a place of the walk", () => {
     expect(come.has(cellOf(c, EDGE.east - 1, RIVER_ZONE.z1 - 1))).toBe(true);
     expect(come.has(cellOf(c, 0, EDGE.north + 4))).toBe(false);
     expect(come.size).toBeGreaterThan(HALL.w * (BANK.depth + RIVER.width) * 16 * 0.85);
+  });
+});
+
+describe("The boards of the bridge in the hall of the burrow", () => {
+  const placeOf = (b: Bridge): Place => burrowPlace(hall, undefined, b);
+  const laidOn = (b: Bridge, board: number): Bridge => (lay(take(b, board) as Bridge) as { next: Bridge }).next;
+  /** off the near bank between the two poles, where only a board holds one */
+  const ontoBridge = (s: ReturnType<typeof createSession>): void => {
+    putAt(s, -1, RIVER_ZONE.z1 + 0.5, BANK.top);
+    go(s, NORTH, 0.3);
+    go(s, NORTH, 0.7, {});
+  };
+
+  it("have their bodies where the riddle has them: a board taken leaves bare ground, the 3 laid in the bridge is walked 6 blocks over the water dry between the poles, and past its end one falls in", () => {
+    // the 1 is taken: the ground it lay on is the bank again
+    const [x, z] = [5.1, 9.96];
+    expect(c.floor[cellOf(c, x, z)]).toBeCloseTo(BANK.top + BOARD.thick, 5);
+    const bare = placeOf(take(fresh(), 0) as Bridge);
+    expect(bare.cells.floor[cellOf(bare.cells, x, z)]).toBeCloseTo(BANK.top, 5);
+    // a board of the bridge is drawn from the bank on, a gap from the board before it, and up to the tie at the edge of what is laid: in no tie that is still drawn
+    for (const b of [laidOn(fresh(), 1), laidOn(laidOn(fresh(), 0), 3), laidOn(laidOn(fresh(), 1), 2)]) {
+      const ends = laidPoses(b).map(({ pose }) => [pose.at[2] - pose.long / 2, pose.at[2] + pose.long / 2]);
+      expect(ends[0][1]).toBe(RIVER_ZONE.z1);
+      ends.forEach(([far, near], k) => {
+        for (const tie of TIES.slice(tiesHidden(b))) expect(far >= tie + POLES.tie / 2 - 1e-9 || near <= tie - POLES.tie / 2 + 1e-9, `board ${k} and the tie at ${tie}`).toBe(true);
+        if (k > 0) expect(ends[k - 1][0] - near).toBeCloseTo(BOARD_GAP, 9);
+      });
+    }
+    // the 3 in the bridge
+    const s = createSession(placeOf(laidOn(fresh(), 1)), BURROW_WAY);
+    ontoBridge(s);
+    expect(s.walker.z).toBeLessThan(RIVER_ZONE.z1);
+    expect([s.walker.floor, s.walker.lift]).toEqual([expect.closeTo(DECK, 5), 0]);
+    const far = RIVER_ZONE.z1 - 6;
+    const heard: WalkEvent[] = [];
+    for (let n = 0; n < 200 && s.walker.z > far + 0.5; n++) heard.push(...go(s, NORTH, STEP));
+    expect(s.walker.z).toBeLessThan(far + 0.5);
+    expect(s.walker.floor).toBeCloseTo(DECK, 5);
+    expect(heard.some((e) => "surface" in e && e.surface === "water")).toBe(false);
+    go(s, NORTH, 0.5);
+    go(s, NORTH, 1, {});
+    expect(s.walker.z).toBeLessThan(far);
+    expect(inWater(s.place, s.walker)).toBe(true);
+  });
+
+  it("are a bridge when 3 and 4 are laid: one walks between the poles from the near bank to the far one, dry", () => {
+    const b = laidOn(laidOn(fresh(), 1), 2);
+    expect(built(b)).toBe(true);
+    const s = createSession(placeOf(b), BURROW_WAY);
+    ontoBridge(s);
+    const heard = go(s, NORTH, 3.2);
+    expect(heard.some((e) => "surface" in e && e.surface === "water")).toBe(false);
+    expect(s.walker.z).toBeLessThan(RIVER_ZONE.z0);
+    expect(s.walker.floor).toBeCloseTo(0, 1);
+    expect(s.rescued).toBe(0);
+  });
+
+  it("are a bridge again after the game was shut: the place made of the built bridge that the state of the castle kept and gave back is walked dry to the far bank", () => {
+    const b = laidOn(laidOn(laidOn(fresh(), 0), 4), 2);
+    expect(built(b)).toBe(true);
+    // (the state as the browser holds it: text, and read again)
+    const again = bridgeOf(parseCastle(JSON.parse(JSON.stringify(withBridge(emptyCastle(), b)))) ?? emptyCastle());
+    expect(again).toEqual(b);
+    const s = createSession(placeOf(again), BURROW_WAY);
+    ontoBridge(s);
+    const heard = go(s, NORTH, 3.2);
+    expect(heard.some((e) => "surface" in e && e.surface === "water")).toBe(false);
+    expect(s.walker.z).toBeLessThan(RIVER_ZONE.z0);
+    expect(s.walker.floor).toBeCloseTo(0, 1);
+    expect(s.rescued).toBe(0);
+  });
+
+  it("are taken, put down, laid and taken off with the key of action, each where the hero stands for it, and the place is made again after each", () => {
+    const s = createSession(place, BURROW_WAY);
+    let b = fresh();
+    const press = (kind: string): void => {
+      const act = plankAct(s.place, b, s.walker);
+      expect(act?.kind, `the key at ${s.walker.x}; ${s.walker.z}`).toBe(kind);
+      const done = doPlank(b, act as NonNullable<typeof act>);
+      expect(done).not.toBeNull();
+      b = (done as NonNullable<typeof done>).next;
+      retarget(s, placeOf(b), BURROW_WAY);
+    };
+    // only a board that no board lies on is taken: the 1 and the first 2
+    expect([0, 1, 2, 3, 4].map((k) => isFree(b, k))).toEqual([true, false, false, false, true]);
+    // 1. by the 1, the shoulder free: it is taken
+    putAt(s, 3.6, 10, BANK.top);
+    s.walker.facing = EAST;
+    expect(plankLine(plankAct(s.place, b, s.walker) as NonNullable<ReturnType<typeof plankAct>>)).toBe("walk.burrow.take1");
+    press("take");
+    expect(b.held).toBe(0);
+    expect(s.place.cells.floor[cellOf(s.place.cells, 5.1, 9.96)]).toBeCloseTo(BANK.top, 5);
+    // 2. on the bank away from the bridge: it is put down before the hero, straight, and is a step there
+    press("put");
+    expect(b.held).toBeNull();
+    expect(b.lying[0].yaw % 90).toBe(0);
+    expect(s.place.cells.floor[cellOf(s.place.cells, b.lying[0].x, b.lying[0].z)]).toBeCloseTo(BANK.top + BOARD.thick, 5);
+    expect(Math.hypot(b.lying[0].x - s.walker.x, b.lying[0].z - s.walker.z)).toBeGreaterThan(1.5);
+    // (it is taken again from where it was put)
+    press("take");
+    // 3. on the bank by the poles with a board: it is laid into the bridge
+    putAt(s, -1, RIVER_ZONE.z1 + 0.6, BANK.top);
+    s.walker.facing = NORTH;
+    press("lay");
+    expect([b.held, b.laid]).toEqual([null, [0]]);
+    expect(canStand(s.place.cells, -1, RIVER_ZONE.z1 - 1, DECK)).toBe(true);
+    // 4. there with a free shoulder: the last board is taken off
+    press("takeoff");
+    expect([b.held, b.laid]).toEqual([0, []]);
+    expect(canStand(s.place.cells, -1, RIVER_ZONE.z1 - 1, DECK)).toBe(false);
+    press("lay");
+    // on the end of the board the next one is laid from there
+    putAt(s, -1, RIVER_ZONE.z1 - 1.5, DECK);
+    expect(plankAct(s.place, b, s.walker)).toBeNull();
+    expect(plankAct(s.place, { ...b, held: 4, lying: { 1: b.lying[1], 2: b.lying[2], 3: b.lying[3] } }, s.walker)?.kind).toBe("lay");
+    // 5. on the platform nothing is done with a board, on the shoulder or not; nor in the air
+    putAt(s, EDGE.west + 2, EDGE.south - 2, PLATFORM_TOP);
+    expect(plankAct(s.place, b, s.walker)).toBeNull();
+    expect(plankAct(s.place, take(b, 4) as Bridge, s.walker)).toBeNull();
+    putAt(s, 3.6, 10, BANK.top);
+    expect(plankAct(s.place, b, { ...s.walker, lift: 0.4 })).toBeNull();
+    // a board longer than what is left stays on the shoulder
+    const six = laidOn(laidOn(fresh(), 2), 3);
+    const over = doPlank(take(six, 4) as Bridge, { kind: "lay" });
+    expect(over?.event).toBe("over");
+    expect(over?.next.held).toBe(4);
+    expect(doPlank(take(laidOn(fresh(), 2), 1) as Bridge, { kind: "lay" })?.event).toBe("built");
+  });
+
+  it("weigh on the shoulder: with the 4 the hero goes 3 blocks a second, does not run, and its jump is the usual one, 1.2 blocks", () => {
+    const s = createSession(placeOf(laidOn(laidOn(fresh(), 1), 2)), BURROW_WAY);
+    const walked = (carry: number, run: boolean): number => {
+      putAt(s, 6, -8, 0);
+      s.walker.carry = carry;
+      go(s, WEST, 1, { forward: 1, run });
+      return 6 - s.walker.x;
+    };
+    expect(walked(0, false)).toBeCloseTo(5, 0);
+    expect(walked(4, false)).toBeCloseTo(3, 1);
+    expect(walked(4, true)).toBeCloseTo(3, 1);
+    expect(walked(3, false)).toBeCloseTo(3.5, 1);
+    expect(walked(1, false)).toBeCloseTo(4, 1);
+    let top = 0;
+    putAt(s, 6, -8, 0);
+    s.walker.carry = 4;
+    for (let t = 0; t < 1; t += STEP) {
+      advance(s, { ...NO_INTENT, jump: t === 0 }, STEP, false);
+      top = Math.max(top, s.walker.lift);
+    }
+    expect(top).toBeGreaterThan(1.1);
+    expect(top).toBeLessThan(1.3);
   });
 });

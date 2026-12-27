@@ -78,6 +78,20 @@ export const TEX = {
   log: wood("log", P.LOG, 14, [[3, 0, 1, 16], [7, 0, 1, 16], [11, 0, 1, 16]], 0.5),
   leaf: layered("leaf", P.LEAF.base, 16, [{ color: P.LEAF.high, alpha: 0.9, rects: SPECKS }], 0.35, { flat: true }),
   leafPink: layered("leafPink", P.LEAF_PINK.base, 14, [{ color: P.LEAF_PINK.high, alpha: 0.95, rects: SPECKS }], 0.3, { flat: true }),
+  // the lawn has no edge round a block (a lawn is one ground, not tiles): darker tufts lie low, lighter blades stand up, three leaves of clover and one daisy
+  lawn: layered(
+    "lawn",
+    P.LAWN_SHEET.base,
+    20,
+    [
+      { color: P.LAWN_SHEET.tuft, alpha: 0.75, relief: 0.35, rects: [[1, 2, 1, 2], [4, 9, 1, 3], [7, 4, 2, 1], [10, 12, 1, 2], [13, 6, 1, 3], [14, 1, 1, 2], [6, 14, 2, 1], [2, 12, 1, 2], [11, 2, 1, 2]] },
+      { color: P.LAWN_SHEET.blade, alpha: 0.8, relief: 1.6, rects: [[2, 5, 1, 2], [5, 1, 1, 3], [8, 8, 1, 3], [12, 9, 1, 2], [15, 12, 1, 3], [9, 14, 1, 2], [3, 15, 1, 1], [13, 3, 1, 2], [0, 9, 1, 2], [6, 11, 1, 2]] },
+      { color: P.LAWN_SHEET.clover, alpha: 0.85, relief: 0.7, rects: [[10, 5, 2, 1], [10, 6, 1, 1], [3, 8, 1, 1]] },
+      { color: P.LAWN_SHEET.daisy, alpha: 0.95, relief: 1.8, rects: [[7, 1, 1, 1]] },
+    ],
+    0,
+    { strength: 1.6 },
+  ),
   hedge: layered("hedge", P.HEDGE.base, 14, [{ color: P.HEDGE.high, alpha: 0.8, rects: [[2, 3, 2], [9, 5], [5, 10, 2], [12, 12]] }], 0, { flat: true }),
   glass: layered("glass", P.GLASS.base, 3, [{ color: P.GLASS.line, alpha: 0.95, relief: 0, rects: [[7, 0, 2, 16], [0, 7, 16, 2]] }], 0.85, { flat: true }),
   pane: layered("pane", P.PANE.base, 3, [{ color: P.PANE.line, alpha: 0.95, rects: [[0, 0, 16, 2], [0, 14, 16, 2], [0, 0, 2, 16], [14, 0, 2, 16], [7, 0, 2, 16]] }], 0, { flat: true }),

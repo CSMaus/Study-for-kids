@@ -1,5 +1,5 @@
 import { makeRng } from "@/world/rng";
-import { EDGE, PLATFORM, ROOT, SLIT } from "./data";
+import { EDGE, PILLAR, PILLARS, PLATFORM, ROOT, SLIT } from "./data";
 
 /**
  * the ribs of the vault as numbers: big roots that run under it, and none of them is a straight beam. they come out of three knots (the root one goes up by, in the corner over the
@@ -8,8 +8,10 @@ import { EDGE, PLATFORM, ROOT, SLIT } from "./data";
  * last. the same seed gives the same roots; nothing here draws.
  */
 
-/** a length of a rib under the vault: its two ends on the plan, how far along the rib each end is, its width, and how far it hangs under the vault */
-export type Limb = { from: readonly [number, number]; to: readonly [number, number]; along: number; wide: number; hang: number };
+/** a point of a rib under the vault: where it is on the plan, how far along the rib, the width of the rib there, and how far it hangs under the vault */
+export type RibPoint = { x: number; z: number; along: number; wide: number; hang: number };
+/** a rib: the points it goes by (the last may be past a wall: the rib is cut there), and where it meets a wall, if it comes down one */
+export type Rib = { points: readonly RibPoint[]; hit: WallHit | null };
 /** where a rib meets a wall: the wall, the place along it (x on the north and south walls, z on the west and east ones), and the width of the rib there */
 export type WallHit = { wall: "n" | "s" | "w" | "e"; at: number; wide: number };
 
@@ -20,17 +22,26 @@ export type WallHit = { wall: "n" | "s" | "w" | "e"; at: number; wide: number };
 const KNOTS: readonly { x: number; z: number; clear: number; ways: readonly number[]; seed: number }[] = [
   { x: ROOT.x + 0.3, z: ROOT.z - 0.3, clear: 7.5, ways: [-1.42, -1.02, -0.62, -0.2], seed: 5 },
   { x: (SLIT.x0 + SLIT.x1) / 2, z: (SLIT.z0 + SLIT.z1) / 2, clear: 1.9, ways: [Math.PI + 0.3, -2.25, -1.55, -0.85, -0.12], seed: 19 },
-  { x: EDGE.east - 1.2, z: EDGE.north + 1.2, clear: 0.4, ways: [2.7, 2.25, 1.8], seed: 41 },
+  // (its roots begin past the great root that stands in that corner)
+  { x: EDGE.east - 1.2, z: EDGE.north + 1.2, clear: 2.6, ways: [2.7, 2.25, 1.8], seed: 41 },
 ];
 /** a length of a root, the longest a root is, its width at its knot (least and most), how much thinner it is at its far end, how much it turns at a step (the most), and how far it hangs for its width */
 const ROOT_WAY = { step: 1.3, most: 36, wide: [0.65, 1.05], thin: 0.45, turn: 0.15, hang: 0.8 } as const;
 
-function grow(): { limbs: Limb[]; hits: WallHit[] } {
-  const limbs: Limb[] = [];
-  const hits: WallHit[] = [];
+/** a great root of a far corner stands from the floor to the vault: no rib runs into it, a rib that comes this near its trunk ends there */
+const BY_PILLAR = 0.9;
+const byPillar = (x: number, z: number): boolean => PILLARS.some(([px, pz]) => Math.abs(x - px) < PILLAR.side + BY_PILLAR && Math.abs(z - pz) < PILLAR.side + BY_PILLAR);
+
+function grow(): Rib[] {
+  const ribs: Rib[] = [];
   for (const knot of KNOTS) {
     const rng = makeRng(knot.seed);
     for (const way of knot.ways) {
+      let run: RibPoint[] = [];
+      const close = (hit: WallHit | null): void => {
+        if (run.length > 1) ribs.push({ points: run, hit });
+        run = [];
+      };
       const wide0 = ROOT_WAY.wide[0] + rng() * (ROOT_WAY.wide[1] - ROOT_WAY.wide[0]);
       // each root curls one way all along, and sways besides
       const [curl, sway, beat] = [(rng() - 0.5) * ROOT_WAY.turn, 0.06 + rng() * 0.08, 0.5 + rng() * 0.7];
@@ -42,7 +53,13 @@ function grow(): { limbs: Limb[]; hits: WallHit[] } {
         // (no rib lies over the platform and 3 blocks round it: seen from under, there, a few of them were a frame of beams)
         const [mx, mz] = [(x + nx) / 2, (z + nz) / 2];
         const byPlatform = mx < EDGE.west + PLATFORM.wide + 3 && mz > EDGE.south - PLATFORM.deep - 3;
-        if (!byPlatform) limbs.push({ from: [x, z], to: [nx, nz], along, wide, hang: wide * ROOT_WAY.hang * Math.min(1, 0.25 + along / 6) });
+        const point = (px: number, pz: number, at: number): RibPoint => ({ x: px, z: pz, along: at, wide, hang: wide * ROOT_WAY.hang * Math.min(1, 0.25 + at / 6) });
+        if (byPillar(nx, nz)) break;
+        if (byPlatform) close(null);
+        else {
+          if (run.length === 0) run.push(point(x, z, along));
+          run.push(point(nx, nz, along + ROOT_WAY.step));
+        }
         [x, z, along] = [nx, nz, along + ROOT_WAY.step];
         const wall = z < EDGE.north ? "n" : z > EDGE.south ? "s" : x < EDGE.west ? "w" : x > EDGE.east ? "e" : null;
         if (!wall) continue;
@@ -50,17 +67,13 @@ function grow(): { limbs: Limb[]; hits: WallHit[] } {
         // (no root comes down a wall over the platform and the head of the stair: one walks there)
         const overPlatform = (wall === "s" && at < EDGE.west + PLATFORM.wide + 2) || (wall === "w" && at > EDGE.south - PLATFORM.deep - 1);
         const edge = wall === "n" || wall === "s" ? EDGE.east : EDGE.south;
-        if (!overPlatform && Math.abs(at) < edge - 1) hits.push({ wall, at, wide });
+        close(!overPlatform && Math.abs(at) < edge - 1 ? { wall, at, wide } : null);
         break;
       }
+      close(null);
     }
   }
-  return { limbs, hits };
+  return ribs;
 }
 
-/** the height the body of a rib that comes down a wall ends at: it goes on painted from there */
-export const DROP_END = 8.5;
-
-const GROWN = grow();
-export const LIMBS: readonly Limb[] = GROWN.limbs;
-export const WALL_HITS: readonly WallHit[] = GROWN.hits;
+export const RIBS: readonly Rib[] = grow();

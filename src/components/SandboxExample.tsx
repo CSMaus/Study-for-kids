@@ -376,6 +376,7 @@ export function ExamplePanel({ session, moves, onPractice }: { session: Session;
     keyRef.current = onKeyDown;
   });
   const ranges = sheet === "ranges";
+  const pad = sheet === "pad";
   useEffect(() => {
     if (ranges) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
@@ -408,6 +409,7 @@ export function ExamplePanel({ session, moves, onPractice }: { session: Session;
       text={session.text}
       cursor={session.cursor}
       placeholder={t("example.fieldShort")}
+      roomy={pad}
       wrongAt={session.fault?.at}
       wrongLength={session.fault?.length}
       aria-label={`${t("example.field")}: ${session.text}`}
@@ -430,21 +432,29 @@ export function ExamplePanel({ session, moves, onPractice }: { session: Session;
 
   return (
     <>
+      {/* one field, the same with the pad open and shut: it stays where it was pressed, and only what stands beside and under it changes (with a second field in a sheet the
+          first press moved the field from under the finger, 27.12.2026). the pad has its own "Показать", so the leaf and the die give the field their room while it is open */}
       <SbRow>
         {field}
-        <SbMain onClick={moves.submit}>{t("example.show")}</SbMain>
-        <SbRound icon={<DieIcon />} caption={t("example.dice")} aria-label={t("example.random")} onClick={moves.random} />
+        {pad ? (
+          <SbRound icon={ICON.close} caption={t("example.close")} aria-label={t("example.close")} onClick={() => setSheet("none")} />
+        ) : (
+          <>
+            <SbMain onClick={moves.submit}>{t("example.show")}</SbMain>
+            <SbRound icon={<DieIcon />} caption={t("example.dice")} aria-label={t("example.random")} onClick={moves.random} />
+          </>
+        )}
       </SbRow>
       {fault}
       {/* the child solves examples of the same ranges, by the buttons of the houses (the owner, 26.12.2026) */}
-      {onPractice ? (
+      {pad ? null : onPractice ? (
         <Actions>
           <Button data-practice="start" onClick={onPractice}>
             {t("example.practice.start")}
           </Button>
         </Actions>
       ) : null}
-      {ex && way ? (
+      {!pad && ex && way ? (
         <SbGroup name={t("example.waysTitle")}>
           <SbChoices kind="cards">
             {fitting.map((w) => (
@@ -455,7 +465,7 @@ export function ExamplePanel({ session, moves, onPractice }: { session: Session;
           </SbChoices>
         </SbGroup>
       ) : null}
-      {ex && way?.things ? (
+      {!pad && ex && way?.things ? (
         <SbGroup name={t("example.thingsShort")} inline>
           <SbChoices kind="icons">
             {THINGS.map((id) => (
@@ -466,14 +476,9 @@ export function ExamplePanel({ session, moves, onPractice }: { session: Session;
           </SbChoices>
         </SbGroup>
       ) : null}
-      <SbSettings icon={ICON.gear} title={t("example.settings")} summary={summaryText(t, summaryOf(chosenBlocks(session)))} aria-haspopup="dialog" onClick={() => setSheet("ranges")} />
+      {pad ? null : <SbSettings icon={ICON.gear} title={t("example.settings")} summary={summaryText(t, summaryOf(chosenBlocks(session)))} aria-haspopup="dialog" onClick={() => setSheet("ranges")} />}
       {sheet === "ranges" ? <RangesSheet session={session} moves={moves} onDone={() => setSheet("none")} /> : null}
-      <SbSheet open={sheet === "pad"} label={t("example.pad.label")} data-sheet="pad">
-        <SbRow>
-          {field}
-          <SbRound icon={ICON.close} caption={t("example.close")} aria-label={t("example.close")} onClick={() => setSheet("none")} />
-        </SbRow>
-        {fault}
+      <SbSheet open={pad} label={t("example.pad.label")} data-sheet="pad">
         <ExampleKeys open aria-label={t("example.pad.label")}>
           {PAD.map((p) => (
             <ExampleKey

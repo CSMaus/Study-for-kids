@@ -2,7 +2,7 @@ import { STEP_MOST } from "../kit/reach";
 import type { Seat, Vec3 } from "../types";
 import { cellOf, floorAtPoint, nearestFree, slide, surfaces, type Stand } from "./grid";
 import type { Place, PlaceId, Spawn } from "./place";
-import { STOP_HEIGHT, STEP_MOST_LENGTH, EYE, EYE_FOLLOW, EYE_SNAP, FACE_RATE, GRAVITY, JUMP_SPEED, LOOK_KEY_RATE, LOOK_PER_PIXEL, PITCH_MOST, RUN_FACTOR, SEATED_EYE, SEAT_FOLLOW, SPEED, STAIR_SPEED, STRIDE_RUN, STRIDE_WALK, SWIM_FACTOR, SWIM_SINK, TOUCH, WADE_FACTOR, WATER_JUMP_SPEED } from "./tuning";
+import { CARRY_JUMP_SPEED, CARRY_SPEED, STOP_HEIGHT, STEP_MOST_LENGTH, EYE, EYE_FOLLOW, EYE_SNAP, FACE_RATE, GRAVITY, JUMP_SPEED, LOOK_KEY_RATE, LOOK_PER_PIXEL, PITCH_MOST, RUN_FACTOR, SEATED_EYE, SEAT_FOLLOW, SPEED, STAIR_SPEED, STRIDE_RUN, STRIDE_WALK, SWIM_FACTOR, SWIM_SINK, TOUCH, WADE_FACTOR, WATER_JUMP_SPEED } from "./tuning";
 
 /**
  * the child on foot (40-WALK.md, sections 2 and 4): where it stands, which way it looks, whether it sits, and the one function that moves it. it moves on the grid of a place and nowhere
@@ -31,6 +31,8 @@ export type Walker = Stand & {
   gait: Gait;
   /** the blocks walked since the last step that was said */
   stride: number;
+  /** the length in cells of the board it carries on the shoulder (the hall of the burrow, walk/planks.ts); none when it carries nothing */
+  carry?: number;
 };
 
 /** what the one who walks asks for in a frame: each from -1 to 1, and the look moved by the finger or the mouse in pixels */
@@ -59,7 +61,7 @@ export type WalkEvent = { type: "step"; place: PlaceId; x: number; z: number; fl
  * what the walk says besides the walker's own steps, for the sound (WalkView.tsx): where the hero is and which way it faces (a few times a second while that changes, with the dragon's
  * middle when one is near), a door of a house of the village opened or shut by the key, a door found sealed
  */
-export type WalkHeard = { type: "ear"; place: PlaceId; x: number; z: number; yaw: number; dragon?: { x: number; z: number } } | { type: "door"; id: string; closed?: true; sealed?: true } | { type: "stump"; what: string; n?: number; near?: number };
+export type WalkHeard = { type: "ear"; place: PlaceId; x: number; z: number; yaw: number; dragon?: { x: number; z: number } } | { type: "door"; id: string; closed?: true; sealed?: true } | { type: "stump"; what: string; n?: number; near?: number } | { type: "plank"; what: string; n?: number };
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 /** a seat is reached from a floor no more than this above or below its cushion (a throne on its dais is reached from the dais) */
@@ -125,7 +127,8 @@ export function standUp(w: Walker): void {
 function speedAt(place: Place, w: Walker): number {
   const [ax, az] = aheadOf(w.yaw);
   const probe = floorAtPoint(place.cells, w.x + ax * place.radius, w.z + az * place.radius, w.floor);
-  return Math.abs(probe - w.floor) > 0 ? STAIR_SPEED : SPEED;
+  const most = w.carry ? (CARRY_SPEED[w.carry - 1] ?? SPEED) : SPEED;
+  return Math.abs(probe - w.floor) > 0 ? Math.min(STAIR_SPEED, most) : most;
 }
 
 const NEAR_ENOUGH = 1e-4;
@@ -137,7 +140,9 @@ const WET = { surface: "water" } as const;
 const wetAt = (place: Place, n: number): boolean => n >= 0 && place.water?.cells[n] === 1;
 
 /** whether the hero is in the water: on the floor of a cell of it, not in the air over it */
-export const inWater = (place: Place, w: Stand & { lift?: number; perched?: boolean }): boolean => (w.lift ?? 0) === 0 && w.perched !== true && wetAt(place, cellOf(place.cells, w.x, w.z));
+/** (one who stands on a floor laid over the water, the wood of a bridge, is over it and dry) */
+export const inWater = (place: Place, w: Stand & { lift?: number; perched?: boolean }): boolean =>
+  (w.lift ?? 0) === 0 && w.perched !== true && wetAt(place, cellOf(place.cells, w.x, w.z)) && w.floor < (place.water?.top ?? Infinity);
 
 /** whether the hero swims where it is: in water deeper than it wades in (its feet are `SWIM_SINK` under the top) */
 export const swims = (place: Place, w: Stand & { lift?: number; perched?: boolean }): boolean => inWater(place, w) && (place.water?.top ?? 0) - w.floor >= SWIM_SINK - NEAR_ENOUGH;
@@ -169,7 +174,9 @@ function restIn(place: Place, n: number, feet: number, from: number, mayFall: bo
     perch = true;
   }
   if (best === null || (!mayFall && best < from - STEP_MOST - NEAR_ENOUGH)) return null;
-  if (Math.max(best, feet) + STOP_HEIGHT > (place.heights?.roof[n] ?? Infinity)) return null;
+  // (a roof is over the one who stands under it: the one who comes to rest on a floor laid over it, a deck, is over the roof and is not stopped by it)
+  const roof = place.heights?.roof[n] ?? Infinity;
+  if (best < roof && Math.max(best, feet) + STOP_HEIGHT > roof) return null;
   return { at: best, perch };
 }
 
@@ -181,7 +188,7 @@ function flyTo(place: Place, w: Walker, x: number, z: number): boolean {
   if (there !== here) {
     const feet = w.floor + w.lift;
     // a hero in the air comes down into the water from any height (it jumped off the bank)
-    const rest = restIn(place, there, feet, w.floor, w.perched || wetAt(place, there) || place.drop === true);
+    const rest = restIn(place, there, feet, w.floor, w.perched || wetAt(place, there) || place.drop !== false);
     if (!rest) return false;
     // the eye keeps its height through the change of the floor under it: the lift takes the difference
     w.eye += rest.at - w.floor;
@@ -205,10 +212,50 @@ function fly(place: Place, w: Walker, dx: number, dz: number): number {
   for (let k = 0; k < parts; k++) {
     const x0 = w.x;
     const z0 = w.z;
-    if (!flyTo(place, w, x0 + ax, z0 + az) && !flyTo(place, w, x0 + ax, z0) && !flyTo(place, w, x0, z0 + az)) continue;
+    if (!flyTo(place, w, x0 + ax, z0 + az) && !flyTo(place, w, x0 + ax, z0) && !flyTo(place, w, x0, z0 + az) && !stepOver(place, w, ax / STEP_MOST_LENGTH, az / STEP_MOST_LENGTH)) continue;
     gone += Math.hypot(w.x - x0, w.z - z0);
   }
   return gone;
+}
+
+/** how far ahead a hero that is held on a top looks for a place to come to rest (blocks, in steps of a cell), and how near a thing may be to its way and not be in it */
+const OVER_REACH = [0.25, 0.375, 0.5, 0.625, 0.75] as const;
+const OVER_CLEAR = 0.12;
+const OVER_FEET = 0.05;
+
+/** whether nothing that is drawn stands in the body of a hero whose feet are at a height at a point: no solid from just over its feet to its head within a hair of the point */
+function openAt(place: Place, x: number, z: number, feet: number): boolean {
+  return !place.solids.some(({ body: b }) => {
+    const [lo, hi] = b.shape === "box" ? [b.min[1], b.max[1]] : [b.at[1], b.at[1] + b.height];
+    if (hi <= feet + OVER_FEET || lo >= feet + STOP_HEIGHT) return false;
+    const gap = b.shape === "box" ? Math.hypot(Math.max(b.min[0] - x, 0, x - b.max[0]), Math.max(b.min[2] - z, 0, z - b.max[2])) : Math.hypot(x - b.at[0], z - b.at[2]) - b.radius;
+    return gap < OVER_CLEAR;
+  });
+}
+
+/**
+ * a hero on the top of a thing (or in the air over it) that no step takes on: round a thing lies a ring of cells that are neither its top nor free floor (the grid keeps a walker's
+ * width clear of every body), and beyond the ring the floor is free. the hero goes over the ring to the nearest place ahead it can rest in, when nothing that is drawn stands in its
+ * way at the height of its body: so the rim of a fountain, a bench or a low wall is always stepped and jumped off (the owner's rule of 28.12.2026: nothing unseen holds the hero)
+ */
+function stepOver(place: Place, w: Walker, ux: number, uz: number): boolean {
+  const feet = w.floor + w.lift;
+  for (const far of OVER_REACH) {
+    const [x, z] = [w.x + ux * far, w.z + uz * far];
+    if (!openAt(place, x, z, feet)) return false;
+    const there = cellOf(place.cells, x, z);
+    if (there < 0) return false;
+    const rest = restIn(place, there, feet, w.floor, true);
+    if (!rest) continue;
+    w.eye += rest.at - w.floor;
+    w.lift = Math.max(0, feet - rest.at);
+    w.floor = rest.at;
+    w.perched = rest.perch;
+    w.x = x;
+    w.z = z;
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -217,13 +264,15 @@ function fly(place: Place, w: Walker, dx: number, dz: number): number {
  */
 function stepInto(place: Place, w: Walker, dx: number, dz: number): number {
   const length = Math.hypot(dx, dz);
-  if ((!place.water && !place.drop) || length === 0) return 0;
+  if ((!place.water && place.drop === false) || length === 0) return 0;
   const step = Math.min(length, STEP_MOST_LENGTH);
   const x = w.x + (dx / length) * step;
   const z = w.z + (dz / length) * step;
   const there = cellOf(place.cells, x, z);
   // (in a place whose edges are no walls, `Place.drop`, the hero steps off any edge the same way: off a stair onto the floor under it)
-  if (there === cellOf(place.cells, w.x, w.z) || (!wetAt(place, there) && !place.drop)) return 0;
+  // (the owner's rule of 27.12.2026, for every place of the game: no edge of a floor is an unseen wall. the hero steps and jumps off the rim of a fountain, a porch, a gallery, a
+  // terrace, and falls to the floor under it unharmed; only a place that says `drop: false` holds it at its edges)
+  if (there === cellOf(place.cells, w.x, w.z) || (!wetAt(place, there) && place.drop === false)) return 0;
   const rest = restIn(place, there, w.floor, w.floor, true);
   if (!rest || rest.at >= w.floor - STEP_MOST) return 0;
   w.eye += rest.at - w.floor;
@@ -261,7 +310,7 @@ export function stepWalker(place: Place, w: Walker, intent: Intent, dt: number, 
     w.gait = "stand";
   } else {
     let gone = 0;
-    const run = intent.run === true;
+    const run = intent.run === true && !w.carry;
     if (wants) {
       const [ax, az] = aheadOf(w.yaw);
       const [rx, rz] = rightOf(w.yaw);
@@ -288,7 +337,7 @@ export function stepWalker(place: Place, w: Walker, intent: Intent, dt: number, 
     // out of the water the jump is higher, so a bank over the water is always jumped onto
     if (intent.jump === true && w.lift === 0 && w.rise === 0) {
       const wet = inWater(place, w);
-      w.rise = wet ? WATER_JUMP_SPEED : JUMP_SPEED;
+      w.rise = wet ? WATER_JUMP_SPEED : w.carry ? CARRY_JUMP_SPEED : JUMP_SPEED;
       said?.push({ type: "jump", place: place.id, x: w.x, z: w.z, floor: w.floor, ...(wet ? WET : {}) });
     }
     if (w.rise !== 0 || w.lift > 0) {
@@ -297,7 +346,7 @@ export function stepWalker(place: Place, w: Walker, intent: Intent, dt: number, 
       // what is over the head stops the rise
       const here = cellOf(place.cells, w.x, w.z);
       const roof = here >= 0 ? (place.heights?.roof[here] ?? Infinity) : Infinity;
-      if (w.floor + w.lift + STOP_HEIGHT > roof) {
+      if (w.floor < roof && w.floor + w.lift + STOP_HEIGHT > roof) {
         w.lift = Math.max(0, roof - STOP_HEIGHT - w.floor);
         w.rise = Math.min(w.rise, 0);
       }

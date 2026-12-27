@@ -14,6 +14,13 @@
     "walk.stump.soon": "안은 어둡고 깊어요. 이제 곧.",
     "walk.stump.down": "내려가기",
     "walk.burrow.up": "올라가기",
+    "walk.burrow.take1": "널빤지 1 들기",
+    "walk.burrow.take2": "널빤지 2 들기",
+    "walk.burrow.take3": "널빤지 3 들기",
+    "walk.burrow.take4": "널빤지 4 들기",
+    "walk.burrow.put": "널빤지 내려놓기",
+    "walk.burrow.lay": "다리에 놓기",
+    "walk.burrow.takeoff": "널빤지 빼기",
     "walk.ground.burrow": "굴",
     "sign.lesson": "훈련: {{name}}",
     "sign.sandbox": "모래놀이터에서 짓기"

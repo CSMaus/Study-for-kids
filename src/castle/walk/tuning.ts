@@ -34,6 +34,9 @@ export const STICK_RUN = 0.9;
 export const JUMP_SPEED = 8.4;
 export const GRAVITY = 29;
 export const PERCH_MOST = 1.15;
+/** with a board of the hall's bridge on the shoulder the hero goes slower, by the length of the board in cells (1 to 4), and does not run; its jump is the usual one (from the bridge one comes back onto the near bank, a block up, by a jump, with a board too) */
+export const CARRY_SPEED: readonly number[] = [4, 4, 3.5, 3];
+export const CARRY_JUMP_SPEED = JUMP_SPEED;
 /**
  * the water of the river and of the moat (the owner's word of 23.12.2026): the hero goes into it from the bank, by a step or a jump, and out of it by a jump. in water that is shallower than
  * `SWIM_SINK` it wades on the bed; in deeper water it swims with its feet this far under the top of the water, so its head and shoulders are over it. it goes slower: wading by `WADE_FACTOR`,

@@ -24,6 +24,8 @@ const DRAWN_ALWAYS: Record<string, { count: number; why: string }> = {
   "./world/grassView.ts": { count: 1, why: "the grass: its tiles are one pool of meshes moved under the camera every frame, and the field culls its tiles by the camera itself (a tile out of sight is not drawn)" },
   "./castle/walk/mapshot.ts": { count: 1, why: "the mark of no size by which the walk learns the renderer: it must be met in every drawing" },
   "./castle/walk/splash.ts": { count: 1, why: "the drops of a splash fly free of the hero, every frame anew (and none is drawn when there is no splash)" },
+  "./castle/burrow/hall/thingsLife.ts": { count: 1, why: "the motes of dust in the beam of the burrow's hall: the vertex shader lifts each along the beam, out of the bounds of where its points lie" },
+  "./castle/outer/site/stumpView.ts": { count: 1, why: "the crumbs of bark and the sparks of the old stump: a few small boxes that fly free of where they are kept, there only while they fly (hidden otherwise)" },
   "./world/travel/engine.ts": {
     count: 1,
     why: "the passage of cubes: its one batch of blocks, its sparks, the ground behind the whirl, the rune, the portal's ring, the tornado's column and swarm, the hero's figure and the planes of blur and bloom are placed by the vertex shader in the camera's own space (or cover the whole screen); their geometry has no bounds of where they are, and they are drawn only while a passage goes. one helper marks them all",
@@ -83,7 +85,8 @@ describe("What is behind the camera", () => {
   it("is culled on the site and on the castle seen from outside, and a part that grows keeps bounds that hold all its blocks", () => {
     const site = createSite();
     const castle = createOuterCastle();
-    expect(unculled(site.object)).toEqual([]);
+    // (the crumbs and the sparks of the old stump fly free of where they are kept: named in `DRAWN_ALWAYS`)
+    expect(unculled(site.object, (o) => o.name === "stump.crumbs" || o.name === "stump.sparks")).toEqual([]);
     castle.setBuilt([...PART_IDS], true);
     const tick = { time: 0, dt: 0.1, still: false, night: 0 };
     for (let n = 0; n < 30; n++) {

@@ -92,7 +92,9 @@ describe("The field of the example never calls up the keyboard of the system (th
     await typeKeys("33-29");
     await act(async () => fireEvent.click(field()));
     const keys = document.querySelector('[data-sheet="pad"]') as HTMLElement;
-    const padField = keys.querySelector('[data-part="field"]') as HTMLElement;
+    // one field, the same with the pad open and shut: the pad stands under it and has none of its own
+    expect(keys.querySelector('[data-part="field"]')).toBeNull();
+    const padField = field();
     const key = (name: string) => [...keys.querySelectorAll("button")].find((b) => b.textContent === name || b.getAttribute("aria-label") === name) as HTMLElement;
     // the caret before the first 3 (a press on the left half of it), then over it to the right
     const first = padField.querySelector('[data-part="char"][data-i="0"]') as HTMLElement;

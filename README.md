@@ -16,6 +16,14 @@ A 3D voxel game where a child practises maths. There is a rabbit village, a cast
 ## What is in it
 
 - **A world to walk around:** the rabbit village, a castle with rooms and a red dragon on its tower, and a camp.
+  - what you see holds you: the top of any visible thing can be jumped onto, and nothing invisible stops the hero;
+  - the edge of the world is a wattle fence you can see, not an invisible wall.
+- **A burrow under the old stump by the river.** The action key takes the hero down through the open slit of the stump into a hall with a little river and thick roots.
+  - the bridge riddle: the river is seven cells wide, and five boards (1, 2, 3, 4 and 2 cells long) lie on the bank;
+  - a board is picked up, carried, put down or laid into the bridge; a board that is too long does not fit;
+  - the finished bridge gets its sum burnt into the rail, for example 1 + 2 + 4 = 7, and the hall grows lighter;
+  - the poles are thin: without boards the river cannot be crossed dry;
+  - the bridge is saved with the castle and is still there when the game is opened again.
 - **An atlas book.** Its map takes the hero to any place. The world falls apart into its blocks, and the blocks build the new place. The middle of the trip comes in one of two styles, chosen in the game menu:
   - **Tornado:** the blocks and petals whirl up around the hero;
   - **Portal:** a glowing ring opens a window onto the new place.

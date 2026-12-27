@@ -14,6 +14,13 @@
     "walk.stump.soon": "Il fait sombre et profond là-dedans. Bientôt.",
     "walk.stump.down": "Descendre",
     "walk.burrow.up": "Remonter",
+    "walk.burrow.take1": "Prendre la planche 1",
+    "walk.burrow.take2": "Prendre la planche 2",
+    "walk.burrow.take3": "Prendre la planche 3",
+    "walk.burrow.take4": "Prendre la planche 4",
+    "walk.burrow.put": "Poser la planche",
+    "walk.burrow.lay": "Poser sur le pont",
+    "walk.burrow.takeoff": "Retirer la planche",
     "walk.ground.burrow": "Terrier",
     "sign.lesson": "Entraînement : {{name}}",
     "sign.sandbox": "Construire dans le bac à sable"

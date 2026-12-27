@@ -9,7 +9,8 @@ import type { CastleState, Layer, RoomModule } from "../types";
 import { roomOpen, sealedIn } from "../walk/access";
 import { joinCastle, joinRecords, replaceRecord } from "./join";
 import { MAP_COLUMNS, MAP_LINKS, MAP_PLACES, MAP_ROWS, centreOf, linksOf, mapOf } from "./map";
-import { OPENINGS, SEALED_DOORS, chestShut, doorPassable, doorSealed, findIn, isOpen, layersOf, open, openChest, roomBuilt, unsealDoor } from "./rules";
+import { built, fresh, keep, lay, putDown, record, take, type Bridge } from "../burrow/hall/bridge";
+import { OPENINGS, SEALED_DOORS, bridgeOf, chestShut, doorPassable, doorSealed, findIn, isOpen, layersOf, open, openChest, roomBuilt, unsealDoor, withBridge } from "./rules";
 import { CASTLE_VERSION, DRAGON_PLACES, emptyCastle, isEmptyCastle, isNewerRecord, parseCastle, settled } from "./shape";
 
 /**
@@ -449,5 +450,60 @@ describe("A change of the number of steps", () => {
     expect(current.kind === "step" && current.stages).toContain("hall-walls");
     // read again after being kept: the same six
     expect(parseCastle(JSON.parse(JSON.stringify(six)))?.built).toEqual(six.built);
+  });
+});
+
+describe("The riddle of the burrow's bridge in the record", () => {
+  const laidOn = (b: Bridge, board: number): Bridge => (lay(take(b, board) as Bridge) as { next: Bridge }).next;
+  const BRIDGE = laidOn(laidOn(laidOn(fresh(), 0), 4), 2);
+  const again = (state: CastleState): CastleState => parseCastle(JSON.parse(JSON.stringify(state))) as CastleState;
+
+  it("is the fresh one in a record that was written before the field was: the old record is read whole, and is written as it was", () => {
+    const old = openChest({ ...emptyCastle(), built: ["moat", "vestibule", "library"] }, "library");
+    const read = again(old);
+    expect(read).toEqual(old);
+    expect("burrow" in read).toBe(false);
+    expect(bridgeOf(read)).toEqual(fresh());
+    // the riddle as one finds it is not written: the state is the very same
+    expect(withBridge(old, fresh())).toBe(old);
+    expect(isEmptyCastle(withBridge(emptyCastle(), fresh()))).toBe(true);
+  });
+
+  it("is the fresh one when the field holds what is no riddle, and the rest of the record is read", () => {
+    const base = openChest({ ...emptyCastle(), built: ["moat", "vestibule", "library"] }, "library");
+    const half = keep(laidOn(fresh(), 1));
+    const wrong: unknown[] = [null, 7, "bridge", [], {}, { version: 1 }, { version: 1, bridge: 5 }, { version: 1, bridge: "" }, { version: 1, bridge: "{}" }, { version: 1, bridge: "not json" }, { version: 2, bridge: half }, { version: 1, bridge: JSON.stringify({ held: null, laid: [0, 0, 1, 2, 3, 4], lying: {} }) }, { version: 1, bridge: JSON.stringify({ held: null, laid: [1, 2, 3], lying: { 0: { x: "a", z: 1, yaw: 0 }, 4: null } }) }];
+    for (const burrow of wrong) {
+      const read = parseCastle({ ...base, burrow });
+      expect(read, JSON.stringify(burrow)).toEqual(base);
+      expect(bridgeOf(read as CastleState)).toEqual(fresh());
+    }
+  });
+
+  it("keeps a built bridge through a write and a read, and boards that were only moved too; a board left on the shoulder lies where it lay at first", () => {
+    expect(built(BRIDGE)).toBe(true);
+    const kept = again(withBridge(emptyCastle(), BRIDGE));
+    expect(bridgeOf(kept)).toEqual(BRIDGE);
+    expect(record(bridgeOf(kept))).toBe("1 + 2 + 4 = 7");
+    expect(isEmptyCastle(kept)).toBe(false);
+    // the same riddle is the same text, so a state read again is the state
+    expect(JSON.stringify(again(kept))).toBe(JSON.stringify(kept));
+    const moved = putDown(take(laidOn(fresh(), 1), 0) as Bridge, { x: 1, z: 10, yaw: 90 }) as Bridge;
+    expect(bridgeOf(again(withBridge(emptyCastle(), moved)))).toEqual(moved);
+    const carried = take(moved, 2) as Bridge;
+    expect(bridgeOf(again(withBridge(emptyCastle(), carried)))).toEqual({ ...moved, held: null });
+  });
+
+  it("joins as the last one moved till the bridge is built, and as the built one after: a board taken off stays off, a built bridge is not unbuilt, and a side with no riddle says nothing", () => {
+    const base = { ...emptyCastle(), built: ["moat" as const] };
+    const [two, one, whole] = [withBridge(base, laidOn(laidOn(fresh(), 0), 4)), withBridge(base, laidOn(fresh(), 0)), withBridge(base, BRIDGE)];
+    // the browser holds two boards laid and this tab took one off
+    expect(bridgeOf(joinRecords(two, one) as CastleState).laid).toEqual([0]);
+    expect(bridgeOf(joinRecords(one, two) as CastleState).laid).toEqual([0, 4]);
+    for (const [a, b] of [[whole, one], [one, whole], [whole, base], [base, whole]]) expect(built(bridgeOf(joinCastle(a, b)))).toBe(true);
+    expect(bridgeOf(joinCastle(one, base)).laid).toEqual([0]);
+    // the rest of the join is the union it always was
+    expect(joinCastle(whole, openChest({ ...emptyCastle(), built: ["vestibule", "library"] }, "library")).chests).toEqual(["library"]);
+    expect(replaceRecord(whole, base)).toBe(base);
   });
 });

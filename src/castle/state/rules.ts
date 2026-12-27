@@ -1,5 +1,7 @@
 import { CHEST_ROOMS, DOOR_IDS, LINKS, ROOM_IDS, ROOM_STAGE, type DoorId, type RoomId } from "../ids";
 import type { CastleState, Layers } from "../types";
+import { keep, kept, type Bridge } from "../burrow/hall/bridge";
+import { BURROW_VERSION, burrowOf } from "./shape";
 
 /**
  * what the state of the castle says, and the three openings that a child makes in rooms: a seal taken off a door, a chest opened, the finds found (50-UNLOCK.md, sections 2 and 3). the state is a
@@ -49,6 +51,17 @@ export const unsealDoor = (state: CastleState, door: DoorId): CastleState => (LI
 
 /** the state with the chest of a room open (a room with no chest is left as it is) */
 export const openChest = (state: CastleState, room: RoomId): CastleState => (hasChest(room) ? { ...state, chests: added(CHEST_ROOMS, state.chests, room) } : state);
+
+/** the riddle of the burrow's bridge as a state holds it: the fresh one when the state has none */
+export const bridgeOf = (state: CastleState): Bridge => kept(state.burrow?.bridge ?? null);
+
+/** the state with the riddle of the burrow's bridge as it is now (the riddle as one finds it is not written); the very state when it holds that riddle already */
+export function withBridge(state: CastleState, bridge: Bridge): CastleState {
+  const burrow = burrowOf({ version: BURROW_VERSION, bridge: keep(bridge) });
+  const { burrow: was, ...rest } = state;
+  if (was?.bridge === burrow?.bridge) return state;
+  return burrow ? { ...rest, burrow } : rest;
+}
 
 /** the state with the finds of a room found (a room with no finds is left as it is) */
 export const findIn = (state: CastleState, room: RoomId): CastleState => (hasChest(room) ? { ...state, finds: added(CHEST_ROOMS, state.finds, room) } : state);

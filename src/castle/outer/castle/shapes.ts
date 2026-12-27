@@ -56,21 +56,47 @@ export function tree(put: Put, x: number, z: number, h: number, leaf: MatId, y0:
   put(leaf, x, y0 + h + 2, z);
 }
 
-const BUSH_FLOWERS: readonly (readonly [number, number, number])[] = [[0.66, 0.5, 0.2], [-0.3, 1, 0.5], [0.4, 1.1, -0.4], [-0.66, 0.4, -0.2]];
-
 /** a bush is no solid: the hero walks through it, in the court as in the village (the owner's word of 23.12.2026) */
 const BUSH_BODY = false;
 
-/** a bush of four lumps with four little flowers on it, walked through */
+/**
+ * the layers of a clipped round bush from the ground up: the side of the layer and its height. each layer is a cross of three boxes that lie beside one another (a middle one the whole
+ * side long, and a narrower one at each side of it), so the bush is round from above and no box of it is in another (the owner's word of 27.12.2026: a thing in a thing flickers)
+ */
+const BUSH_LAYERS: readonly (readonly [number, number])[] = [
+  [1.0, 0.25],
+  [1.4, 0.35],
+  [1.6, 0.4],
+  [1.3, 0.3],
+  [0.8, 0.2],
+];
+const BUSH_WING = 0.2;
+/** the blossoms of a bush: where each sits on its side (x, the layer it is on, z, as parts of the layer's half side), and its size */
+const BUSH_BLOSSOMS: readonly (readonly [number, number, number])[] = [[1, 1, 0.3], [-1, 2, -0.4], [0.4, 2, 1], [-0.3, 1, -1], [1, 3, -0.5], [-1, 3, 0.5], [0.2, 4, 1], [-0.5, 2, 1]];
+const BLOSSOM = 0.2;
+
+/** a clipped round bush with blossoms on its sides, walked through (the owner, 26.12.2026: the bushes of four lumps were like old sponges of moss) */
 export function bush(put: Put, x: number, y: number, z: number, leaf: MatId, flower: MatId): void {
-  put(leaf, x, y, z, 1.3, 0.8, 1.3, BUSH_BODY);
-  put(leaf, x + 0.35, y + 0.55, z - 0.15, 0.9, 0.6, 0.9, BUSH_BODY);
-  put(leaf, x - 0.4, y + 0.45, z + 0.3, 0.75, 0.55, 0.75, BUSH_BODY);
-  put(leaf, x + 0.05, y + 0.95, z + 0.05, 0.55, 0.45, 0.55, BUSH_BODY);
-  for (const d of BUSH_FLOWERS) put(flower, x + d[0], y + d[1], z + d[2], 0.16, 0.16, 0.16, BUSH_BODY);
+  let foot = y;
+  const feet: number[] = [];
+  for (const [side, high] of BUSH_LAYERS) {
+    const narrow = side - BUSH_WING * 2;
+    put(leaf, x, foot, z, narrow, high, side, BUSH_BODY);
+    for (const way of [-1, 1]) put(leaf, x + way * (narrow / 2 + BUSH_WING / 2), foot, z, BUSH_WING, high, narrow, BUSH_BODY);
+    feet.push(foot);
+    foot += high;
+  }
+  // a blossom stands on the face of its layer, out of the leaves, and in none of them
+  for (const [bx, layer, bz] of BUSH_BLOSSOMS) {
+    const [side, high] = BUSH_LAYERS[layer];
+    const out = side / 2 + BLOSSOM / 2;
+    const onX = Math.abs(bx) === 1;
+    const narrow = side / 2 - BUSH_WING;
+    put(flower, x + (onX ? bx * out : bx * narrow), feet[layer] + (high - BLOSSOM) / 2, z + (onX ? bz * (narrow - BLOSSOM / 2) : bz * out), BLOSSOM, BLOSSOM, BLOSSOM, BUSH_BODY);
+  }
 }
 
-/** a flower: a thin stem and a head */
+/** a flower: a thin stem and a head. the walk takes it for no solid (walk/world.ts, `castleSolids`): the hero walks through a flower as through grass */
 export function bloom(put: Put, x: number, y: number, z: number, head: MatId): void {
   put("stem", x, y, z, 0.1, 0.4, 0.1);
   put(head, x, y + 0.4, z, 0.34, 0.3, 0.34);

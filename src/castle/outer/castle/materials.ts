@@ -5,6 +5,7 @@ import { dataTexture } from "../../kit/library";
 import type { TextureSpec } from "../../types";
 import * as P from "../palette";
 import type { MatId } from "./plan";
+import { SOFT_RELIEF, softCourtAhead, softCourtLaid, softCourtMaps, softCourtReady, softCourtWhen, type CourtSoft } from "./softCourt";
 import { TEX } from "./textures";
 
 /**
@@ -14,6 +15,16 @@ import { TEX } from "./textures";
  */
 
 const ANISOTROPY = 4;
+/**
+ * the masonry of the walls and the lawn of the court wear their soft sheets (softCourt.ts: smooth, with a relief, laid by the place in the world); with `false` they wear the painted
+ * sheets of 16 pixels to a block, as before
+ */
+export const SOFT_COURT = true;
+/**
+ * the colour a soft sheet is multiplied by, so that the wall and the lawn are as light by day as the painted ones were. (the soft lawn is far darker than its palette: the shade
+ * between its blades is in its colour, its middle green is 87 of 255 where the palette's is 168; 3.2 times its light brings its middle to the painted lawn's)
+ */
+const SOFT_TINT: Readonly<Record<CourtSoft, number>> = { "castle-stone": 1, lawn: 3.2 };
 
 /** how much a lamp shines by day and how much more by night (the prototype: glass .08 + .95 night, a lamp .1 + 1.1 night, a pane .5 night) */
 export const SHINE = {
@@ -38,7 +49,6 @@ export const FLAT: Readonly<Partial<Record<MatId, number>>> = {
   dark: P.DARK,
   stem: P.STEM,
   navy: P.NAVY,
-  lawn: P.LAWN,
 };
 
 export type Shining = { material: THREE.MeshLambertMaterial; day: number; night: number };
@@ -73,6 +83,27 @@ export function createMaterials(water: THREE.MeshLambertMaterial): Materials {
     if (t.normal) owned.push(t.normal);
     return new THREE.MeshLambertMaterial({ map: t.map, ...(t.normal ? { normalMap: t.normal } : {}), ...o });
   };
+  /** the calls that take a material off the list of those that wait for a soft sheet */
+  const waits: (() => void)[] = [];
+  const soften = (m: THREE.MeshLambertMaterial, kind: CourtSoft) => {
+    const s = softCourtMaps(kind);
+    owned.push(s.map, s.normalMap);
+    m.map = s.map;
+    m.normalMap = s.normalMap;
+    m.normalScale.setScalar(SOFT_RELIEF);
+    m.color.setScalar(SOFT_TINT[kind]);
+    softCourtLaid(m, kind);
+    m.needsUpdate = true;
+  };
+  /** a stone that wears a soft sheet: the painted one until the soft one is counted (it is counted ahead, in free moments of the page), the same material all the while */
+  const soft = (spec: TextureSpec, kind: CourtSoft) => {
+    const m = stone(spec);
+    if (!SOFT_COURT) return m;
+    if (softCourtReady(kind)) soften(m, kind);
+    else waits.push(softCourtWhen(kind, () => soften(m, kind)));
+    softCourtAhead();
+    return m;
+  };
   const lamp = (c: { body: number; shine: number }) => {
     const m = plain(c.body, { emissive: new THREE.Color(c.shine), emissiveIntensity: SHINE.glow.day });
     shining.push({ material: m, ...SHINE.glow });
@@ -83,7 +114,7 @@ export function createMaterials(water: THREE.MeshLambertMaterial): Materials {
     return m;
   };
   const table: Record<MatId, () => THREE.MeshLambertMaterial> = {
-    wall: () => stone(TEX.wall),
+    wall: () => soft(TEX.wall, "castle-stone"),
     base: () => stone(TEX.base),
     trim: () => stone(TEX.trim),
     pave: () => stone(TEX.pave),
@@ -110,7 +141,8 @@ export function createMaterials(water: THREE.MeshLambertMaterial): Materials {
     dark: () => plain(P.DARK),
     stem: () => plain(P.STEM),
     navy: () => plain(P.NAVY),
-    lawn: () => plain(P.LAWN),
+    // (the lawn is a sheet of grass, not one flat green: the owner's word of 26.12.2026)
+    lawn: () => soft(TEX.lawn, "lawn"),
     water: () => water,
     glow: () => lamp(P.GLOW),
     glowPink: () => lamp(P.GLOW_PINK),
@@ -129,6 +161,8 @@ export function createMaterials(water: THREE.MeshLambertMaterial): Materials {
     shining,
     transparent: ["water", "pane"],
     dispose() {
+      waits.forEach((off) => off());
+      waits.length = 0;
       owned.forEach((o) => o.dispose());
       made.clear();
       shining.length = 0;

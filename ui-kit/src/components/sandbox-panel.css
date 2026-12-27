@@ -430,6 +430,9 @@ html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] > [data-slot="s
   overflow: hidden;
 }
 html[data-theme="game"] [data-slot="stage"][data-page="sandbox"] > [data-slot="side"]:has([data-part="sheet"]) { overflow: hidden; }
+/* the pad of the keys is no sheet over the panel: it stands in the panel under the field, in place of the rows it hides, so the field stays where the finger pressed it (as a
+   sheet it had a field of its own 105-113px higher, and the first press of the field moved it from under the finger, 27.12.2026) */
+[data-slot="sandbox"][data-part="sheet"][data-sheet="pad"] { position: static; inset: auto; z-index: auto; flex: 1 1 auto; min-height: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
 [data-slot="sandbox"][data-part="sheet"] > [data-part="row"] > [data-part="main"] { margin-left: auto; }
 /* a switch is never narrower than its words and its track; when two switches and "Готово" do not fit one row, "Готово" goes to the next */
 [data-slot="sandbox"][data-part="sheet"] > [data-part="row"] { flex-wrap: wrap; }

@@ -130,31 +130,33 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
   const blocks = plan.trees.flatMap(treeBlocks);
   for (const id of ["log", "leaves", "blossom"] as const) {
     const at = blocks.filter((b) => b.material === id).map((b): Placed => ({ at: b.at, size: [1, 1, 1] }));
-    if (at.length > 0) boxes(root, SIDED, materials.faces(id), at);
+    if (at.length === 0) continue;
+    // a block that has one face on all its sides (the leaves, the blossom) is one call and not three
+    const faces = materials.faces(id);
+    if (faces.every((f) => f === faces[0])) boxes(root, BOX, faces[0], at);
+    else boxes(root, SIDED, faces, at);
   }
   // the bushes of the wood are the world's (world/bushView.ts): clusters of leaves in three shades with flowers or berries, swaying a little in the wind of the grass
   const bushLook = createBushLook();
   owned.push(bushLook);
   for (const mesh of bushMeshes(plan.bushes, bushLook)) root.add(mesh);
   /* a flower is a thin stem and a head: the prototype's bloom */
-  if (plan.blooms.length > 0) {
-    boxes(root, BOX, materials.plain(P.BLOOM.stem), plan.blooms.map((b): Placed => ({ at: [b.at[0], GROUND_TOP + 0.2, b.at[1]], size: [0.1, 0.4, 0.1] })));
-    boxes(root, BOX, materials.tinted(), plan.blooms.map((b): Placed => ({ at: [b.at[0], GROUND_TOP + 0.55, b.at[1]], size: [0.34, 0.3, 0.34], colour: P.BLOOM.heads[b.head] })));
-  }
+  // (the stems and the heads, and the wood of the benches below, are one batch of the tinted material: each box has its plain colour on it, so all of them are one call)
+  const tinted: Placed[] = [
+    ...plan.blooms.map((b): Placed => ({ at: [b.at[0], GROUND_TOP + 0.2, b.at[1]], size: [0.1, 0.4, 0.1], colour: P.BLOOM.stem })),
+    ...plan.blooms.map((b): Placed => ({ at: [b.at[0], GROUND_TOP + 0.55, b.at[1]], size: [0.34, 0.3, 0.34], colour: P.BLOOM.heads[b.head] })),
+  ];
 
   /* ---------- the benches and the lanterns ---------- */
-  const wood: Placed[] = [];
-  const planks: Placed[] = [];
   for (const b of plan.benches) {
-    for (const p of b.pieces) (p.mat === "plank" ? planks : wood).push({ at: [p.at[0], GROUND_TOP + p.at[1] + p.size[1] / 2, p.at[2]], size: p.size });
+    for (const p of b.pieces) tinted.push({ at: [p.at[0], GROUND_TOP + p.at[1] + p.size[1] / 2, p.at[2]], size: p.size, colour: p.mat === "plank" ? W.PLANKS : W.LOG });
   }
-  for (const l of plan.lanterns) wood.push({ at: [l.at[0], GROUND_TOP + LANTERN.post[1] / 2, l.at[1]], size: LANTERN.post });
-  // the bridges over the river are of the benches' wood: their boards and posts go into the same two batches
+  for (const l of plan.lanterns) tinted.push({ at: [l.at[0], GROUND_TOP + LANTERN.post[1] / 2, l.at[1]], size: LANTERN.post, colour: W.LOG });
+  // the bridges over the river are of the benches' wood: their boards and posts go into the same batch
   for (const b of plan.bridges) {
-    for (const p of b.pieces) (p.mat === "plank" ? planks : wood).push({ at: [p.at[0], GROUND_TOP + p.at[1] + p.size[1] / 2, p.at[2]], size: p.size });
+    for (const p of b.pieces) tinted.push({ at: [p.at[0], GROUND_TOP + p.at[1] + p.size[1] / 2, p.at[2]], size: p.size, colour: p.mat === "plank" ? W.PLANKS : W.LOG });
   }
-  if (wood.length > 0) boxes(root, BOX, materials.plain(W.LOG), wood);
-  if (planks.length > 0) boxes(root, BOX, materials.plain(W.PLANKS), planks);
+  if (tinted.length > 0) boxes(root, BOX, materials.tinted(), tinted);
   const bulbs = plan.lanterns.map((l): Placed => ({ at: [l.at[0], GROUND_TOP + LANTERN.post[1] + LANTERN.bulb / 2, l.at[1]], size: [LANTERN.bulb, LANTERN.bulb, LANTERN.bulb] }));
   boxes(root, BOX, materials.bulb, bulbs);
   // the glow round a bulb: a larger block of light added to what is behind it, there by night only
@@ -165,7 +167,7 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
   halo.visible = false;
 
   /* ---------- the wattle fence of the world's edge, with its wood before and behind it (fence.ts, fenceView.ts) ---------- */
-  const fence = createFenceView(fenceOf(plan.trees), materials.tinted(), { log: materials.faces("log")[0], leaves: materials.faces("leaves")[0] });
+  const fence = createFenceView(fenceOf(plan.trees), { log: materials.faces("log")[0], leaves: materials.faces("leaves")[0] });
 
   /* ---------- the old stump by the river, with the light in its slit (stump.ts, stumpView.ts) ---------- */
   const stumpPlan = stumpOf();

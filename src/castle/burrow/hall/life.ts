@@ -2,14 +2,22 @@ import type * as THREE from "three";
 import * as W from "@/world/palette";
 import { pixelTexture } from "@/world/shared";
 import { dataTexture, raw } from "../../kit/library";
-import { paintTexture } from "../../kit/paint";
-import type { Live, TextureSpec } from "../../types";
-import { BANK, BEAM_SPOT, EDGE, HALL, PLATFORM, PLATFORM_TOP, RIVER, RIVER_ZONE, ROOT, SHOAL, SLIT } from "./data";
+import type { Live } from "../../types";
+import { makeRng } from "@/world/rng";
+import { BANK, BEAM_SPOT, CUSHION, EDGE, HALL, OUT, PLATFORM, PLATFORM_TOP, RIVER, RIVER_ZONE, ROOT, SHOAL, SLIT } from "./data";
+import { GROUND_FACES, type Stuff } from "./ground";
 import * as P from "./palette";
-import { LIMBS, type Limb } from "./ribs";
 import { ROOT_BLOCKS, ROOT_UP_BLOCK, type RootBlock } from "./roots";
-import { BARK, BARK_BLOCKS, ROOT_UP, netPixels } from "./sheets";
+import { ROOT_SKIN, rootBodies, type Skin } from "./tubes";
+import { BARK_BLOCKS, netPixels, veinPixels } from "./sheets";
+import { SOFT_BLOCKS, SOFT_RELIEF, SOFT_UNIT, softMaps, type HallSoft, type SoftMaps } from "./softHall";
 import { VEINS, type VeinWall } from "./veins";
+import { BUILT_LIGHT, stage } from "./bridgeStage";
+import { MUSHROOM, POLES } from "./things";
+
+/** where the bridge is along the river, and the wave of light that runs from it when it is built: blocks a second, and how far it runs before it is gone (the far wall is 16 away) */
+const BRIDGE_X = (POLES.west + POLES.east) / 2;
+const WAVE = { speed: 9, reach: 20 } as const;
 
 /**
  * what lives in the hall of the burrow, and its light (.local/labyrinth/v2/pieces/03-hall.md, section 4). the little river is the main light of the hall, and it is no lamp: its water
@@ -35,7 +43,125 @@ const TURN = Math.PI * 2;
 const BREATH = { long: 4, low: 0.55, even: 0.8 } as const;
 /** the lamps: the one with no place, the even one, the one in the beam (by day; by night half), the one at the root */
 const LAMPS = { hall: 2.4, even: 0.8, beam: 20, beamReach: 13, root: 20, rootReach: 11, decay: 1.4 } as const;
-const OFF = 0.02;
+/** how far a sheet of light hangs before the face it lights (it is no paint on the face: nearer than 0.03 it would flicker against it) */
+const OFF = 0.04;
+
+/** the water is drawn in pixels of the world: so many to a block, as the painted sheets have */
+const PIXEL = 16;
+/** the swell: how high a corner of the water's sheet rises and sinks at the most (the lowest step out of the water is 0.06 over it, and there the swell is none) */
+const SWELL = { high: 0.04 } as const;
+/**
+ * the ripple: two layers of one sheet of small waves. a wave of the first is 0.6 of a block and goes east 0.35 of a block a second, of the second 1.4 and 0.22, and the second goes
+ * 35 degrees aside of the first. the sheet is `size` pixels with `cells` waves across it. `bend`: how far (blocks) the ripple takes the glow and the threads aside, `shade` how much
+ * lighter and darker the sides of a wave are, `steep` how steep a wave is to a glint
+ */
+const RIPPLE_TURN = (35 * Math.PI) / 180;
+const RIPPLE = { cell: [0.6, 1.4], speed: [0.35, 0.22], cos: Math.cos(RIPPLE_TURN), sin: Math.sin(RIPPLE_TURN), size: 64, cells: 8, seed: 4107, bend: 0.14, shade: 0.34, steep: 0.85 } as const;
+/** the glint of the beam and of the mushroom lantern on the ripple: how sharp, how strong each, how fast the lantern's fades with the distance; how high over its foot the lantern burns */
+const GLINT = { sharp: 280, beam: 0.8, amber: 1.1, fade: 0.004, lantern: 2 } as const;
+/** the foam of a bank and of what stands in the water: its rim is from `thin` to `wide` blocks and breathes once in `breath` seconds; how white it is */
+const FOAM = { thin: 0.15, wide: 0.35, breath: 3.5, strong: 0.78 } as const;
+/** the water round what stands in it: how many such things the water knows, how far their arcs go, how much they are drawn out to the east (a third as near there), how long a wake is */
+const PROPS = 8;
+const FLOW = { arcs: 1.8, drawn: 0.4, wake: 3 } as const;
+/** the depth: the bed is seen this far from a bank; how much of it is seen at the bank itself; how far under the water the bed and the shoal seem to lie; how thick the water is in the middle and at a bank */
+const DEPTH = { shore: 1.6, seen: 0.8, bed: 0.75, shoal: 0.33, deep: 0.86, clear: 0.6 } as const;
+/** one who wades: a ring every `every` seconds while it goes, each grows to `reach` blocks in `life` seconds, 3 of them live at once; a ring's line is `thick` to each side */
+const RINGS = { count: 3, reach: 1.5, life: 1.2, every: 0.4, thick: 0.06 } as const;
+/** the wake behind one who wades: how long, how fast one must go for it (blocks a second), how fast it comes and goes (a second to the power of minus one) */
+const TRAIL = { long: 2, goes: 0.6, ease: 5 } as const;
+
+/**
+ * the sheet of small waves, painted by the code: a field of heights that repeats (`cells` waves across, and a finer one over it at half the strength). a pixel holds the slope of
+ * the field along the sheet and down it (128 is level) and its height, so the water reads a wave's slope in one look
+ */
+function ripplePixels(size: number, cells: number, seed: number): Uint8Array {
+  const rng = makeRng(seed);
+  const octave = (n: number): ((x: number, y: number) => number) => {
+    const knots = Array.from({ length: n * n }, () => rng());
+    const knot = (i: number, j: number): number => knots[(((j % n) + n) % n) * n + (((i % n) + n) % n)];
+    const ease = (t: number): number => t * t * (3 - 2 * t);
+    return (x, y) => {
+      const [u, v] = [(x / size) * n, (y / size) * n];
+      const [i, j] = [Math.floor(u), Math.floor(v)];
+      const [a, b] = [ease(u - i), ease(v - j)];
+      return (knot(i, j) * (1 - a) + knot(i + 1, j) * a) * (1 - b) + (knot(i, j + 1) * (1 - a) + knot(i + 1, j + 1) * a) * b;
+    };
+  };
+  const [low, high] = [octave(cells), octave(cells * 2)];
+  const height = (x: number, y: number): number => (low(x, y) * 2 + high(x, y)) / 3;
+  const slopes: number[] = [];
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) slopes.push(height(x + 1, y) - height(x - 1, y), height(x, y + 1) - height(x, y - 1), height(x, y));
+  const most = slopes.reduce((m, s, k) => (k % 3 === 2 ? m : Math.max(m, Math.abs(s))), 0) || 1;
+  const bytes = new Uint8Array(size * size * 4);
+  for (let k = 0; k < size * size; k++) {
+    // (the sheet is laid with its first row at the top, so the slope down the sheet is turned over)
+    bytes.set([128 + (slopes[k * 3] / most) * 127, 128 - (slopes[k * 3 + 1] / most) * 127, slopes[k * 3 + 2] * 255, 255], k * 4);
+  }
+  return bytes;
+}
+
+/** what stands in the water and parts it: the roots that go down into the river (tubes.ts gives their bodies), the thickest first; each is the middle of it and half its width */
+function waterProps(): { x: number; z: number; half: number }[] {
+  return rootBodies()
+    .flatMap((b) => (b.shape === "box" && b.min[1] < RIVER.top && b.max[1] > RIVER.top && b.max[2] > RIVER_ZONE.z0 && b.min[2] < RIVER_ZONE.z1 ? [b] : []))
+    .map((b) => ({ x: (b.min[0] + b.max[0]) / 2, z: Math.min(RIVER_ZONE.z1, Math.max(RIVER_ZONE.z0, (b.min[2] + b.max[2]) / 2)), half: Math.max(b.max[0] - b.min[0], b.max[2] - b.min[2]) / 2 }))
+    .sort((a, b) => b.half - a.half)
+    .slice(0, PROPS);
+}
+
+/** how thick the walls and the vault are (build.ts gives the walk their bodies): a sheet of a wall is as long as the wall with its corners */
+export const SHELL = 1;
+/**
+ * the shine of the faces with a soft sheet (their relief is softHall.ts, `SOFT_RELIEF`): how sharp a glint is, how high over the water the light of the river is taken
+ * to be (so the wet rim of a bank catches it), how strong its glint is and how much of it lies on a face turned to it, how fast it fades with the distance
+ */
+const SHINE = { sharp: 20, over: 3, river: 1.6, lit: 0.55, fade: 0.007 } as const;
+/**
+ * a second sheet over the first, where the hall says so. on a bank the wet earth: within `wet` blocks of the water (from all of it to none), its edge wavy, and not higher than
+ * `wetHigh` (the platform is over the water's edge too). on a wall the moss: a band along the floor `moss` blocks high and up to `mossMore` higher in patches, raised by the cushions
+ * of the moss itself; and over the water the earth of a wall is wet `damp` blocks up, darker by `dark` and shining by `gloss`
+ */
+const OVER = { wet: [1, 1.7], wetHigh: 2, moss: 0.2, mossMore: 0.55, cushion: 0.35, damp: 1.5, dark: 0.45, gloss: 0.9 } as const;
+/**
+ * the tones of the soft sheets in the hall (red, green and blue of the colour of the stuff; the lamps are as they were): a soft sheet has no painted shade in it as the old one had.
+ * the bark darker and warmer, so the roots are the brown they were; the earth of the walls darker and colder, the vault darker than the walls: the hall is a dark place under the ground
+ */
+const BARK_TONE = [0.8, 0.7, 0.6] as const;
+const WALL_TONE = [0.8, 0.84, 0.95] as const;
+const VAULT_TONE = [0.62, 0.68, 0.8] as const;
+/** the root one goes up by: under this lightness of the bark is a furrow, which is the light itself; over the second is the amber body */
+const ROOT_FURROW = [0.14, 0.23] as const;
+/** the cushion of moss under the stair: how much of its height its wide low part is, and how far aside (west and south) its heap lies on it */
+const CUSHION_LOW = 0.55;
+const HEAP_ASIDE = 0.2;
+const glsl = (n: number): string => n.toFixed(3);
+const OVER_AT: Readonly<Record<"wet" | "moss", string>> = {
+  wet: /* glsl */ `
+  float hallEdge = min(abs(vHallAt.z - uRiver.x), abs(vHallAt.z - uRiver.y)) + sin(vHallAt.x * 1.9) * 0.18 + sin(vHallAt.x * 5.3 + 1.7) * 0.07;
+  float hallOver = (1.0 - smoothstep(${glsl(OVER.wet[0])}, ${glsl(OVER.wet[1])}, hallEdge)) * step(vHallAt.y, ${glsl(OVER.wetHigh)});
+  float hallDamp = 0.0;`,
+  moss: /* glsl */ `
+  bool hallRiver = vHallAt.z > uRiver.x && vHallAt.z < uRiver.y;
+  float hallFloor = vHallAt.z < uRiver.x ? 0.0 : (hallRiver ? ${glsl(RIVER.top)} : ${glsl(BANK.top)});
+  float hallAlong = vHallAt.x + vHallAt.z;
+  float hallBand = ${glsl(OVER.moss)} + ${glsl(OVER.mossMore)} * max(0.0, sin(hallAlong * 0.9 + 0.6) * sin(hallAlong * 0.31 + 2.0));
+  float hallOver = 1.0 - smoothstep(hallBand * 0.5, hallBand, vHallAt.y - hallFloor - ${glsl(OVER.cushion)} * texture2D(uOverMap, hallOverUv).g);
+  float hallDamp = hallRiver ? 1.0 - clamp((vHallAt.y - hallFloor) / ${glsl(OVER.damp)}, 0.0, 1.0) : 0.0;
+  diffuseColor.rgb *= 1.0 - ${glsl(OVER.dark)} * hallDamp;`,
+};
+/** the shine of the river on a painted face, in the stuff of three.js after its own lamps are counted */
+const RIVER_SHINE = /* glsl */ `
+{
+  vec3 riverAt = vec3(mix(vHallAt.x, cameraPosition.x, 0.5), uRiver.z, clamp(vHallAt.z, uRiver.x + 3.0, uRiver.y - 3.0));
+  vec3 toRiver = riverAt - vHallAt;
+  float riverNear = 1.0 / (1.0 + dot(toRiver, toRiver) * ${SHINE.fade.toFixed(3)});
+  vec3 riverDir = normalize((viewMatrix * vec4(toRiver, 0.0)).xyz);
+  float riverFaces = max(dot(normal, riverDir), 0.0);
+  vec3 riverHalf = normalize(riverDir + normalize(vViewPosition));
+  reflectedLight.directSpecular += uRiverColour * (pow(max(dot(normal, riverHalf), 0.0), shininess) * specularStrength * step(0.0001, riverFaces) * riverNear * uRiver.w);
+  reflectedLight.directDiffuse += uRiverColour * diffuseColor.rgb * (riverFaces * riverNear * ${SHINE.lit.toFixed(2)});
+}`;
 
 type Three = typeof THREE;
 type Quad = { at: readonly (readonly [number, number, number])[]; uv?: readonly (readonly [number, number])[]; kind?: number; tint?: number; warm?: number };
@@ -101,46 +227,14 @@ export function rootGeometry(three: Three, blocks: readonly RootBlock[]): THREE.
   return geometry;
 }
 
-/**
- * the ribs of the vault as one shape (ribs.ts gives their lengths): each length is a bar turned its own way, its under side, its two sides and its ends, a little longer than itself
- * so the root is whole where it bends. the bark lies along the root, a block of the hall a tile of the sheet
- */
-function limbGeometry(three: Three, limbs: readonly Limb[], top: number): THREE.BufferGeometry {
-  const [position, normal, uv, index]: number[][] = [[], [], [], []];
-  type P3 = readonly [number, number, number];
-  const quad = (c: readonly P3[], n: P3, at: readonly (readonly [number, number])[]): void => {
-    // the corners are taken round the way that shows the face from the side its normal points to
-    const [e, f] = [[0, 1, 2].map((k) => c[1][k] - c[0][k]), [0, 1, 2].map((k) => c[3][k] - c[0][k])];
-    const facing = (e[1] * f[2] - e[2] * f[1]) * n[0] + (e[2] * f[0] - e[0] * f[2]) * n[1] + (e[0] * f[1] - e[1] * f[0]) * n[2];
-    const first = position.length / 3;
-    for (const k of facing >= 0 ? [0, 1, 2, 3] : [0, 3, 2, 1]) {
-      position.push(...c[k]);
-      normal.push(...n);
-      uv.push(at[k][0] / BARK_BLOCKS, at[k][1] / BARK_BLOCKS);
-    }
-    index.push(first, first + 1, first + 2, first, first + 2, first + 3);
-  };
-  for (const l of limbs) {
-    const long = Math.hypot(l.to[0] - l.from[0], l.to[1] - l.from[1]);
-    const [dx, dz] = [(l.to[0] - l.from[0]) / long, (l.to[1] - l.from[1]) / long];
-    const [over, half, low] = [l.wide * 0.4, l.wide / 2, top - l.hang];
-    const [ax, az, bx, bz] = [l.from[0] - dx * over, l.from[1] - dz * over, l.to[0] + dx * over, l.to[1] + dz * over];
-    const [sx, sz] = [-dz * half, dx * half];
-    const [u0, u1] = [l.along - over, l.along + long + over];
-    const corner = (x: number, z: number, side: number, y: number): P3 => [x + sx * side, y, z + sz * side];
-    quad([corner(ax, az, -1, low), corner(ax, az, 1, low), corner(bx, bz, 1, low), corner(bx, bz, -1, low)], [0, -1, 0], [[u0, 0], [u0, l.wide], [u1, l.wide], [u1, 0]]);
-    for (const side of [-1, 1]) {
-      quad([corner(ax, az, side, low), corner(bx, bz, side, low), corner(bx, bz, side, top), corner(ax, az, side, top)], [(sx / half) * side, 0, (sz / half) * side], [[u0, 2 + side], [u1, 2 + side], [u1, 2 + side + l.hang], [u0, 2 + side + l.hang]]);
-    }
-    for (const [x, z, way] of [[ax, az, -1], [bx, bz, 1]] as const) {
-      quad([corner(x, z, -1, low), corner(x, z, 1, low), corner(x, z, 1, top), corner(x, z, -1, top)], [dx * way, 0, dz * way], [[u0, 0], [u0, l.wide], [u0 + l.hang, l.wide], [u0 + l.hang, 0]]);
-    }
-  }
+/** the ribs of the vault and the roots of the walls as one shape (tubes.ts counts it): the bark lies along each root, and each corner has its tone */
+function skinGeometry(three: Three, skin: Skin): THREE.BufferGeometry {
   const geometry = new three.BufferGeometry();
-  geometry.setAttribute("position", new three.Float32BufferAttribute(position, 3));
-  geometry.setAttribute("normal", new three.Float32BufferAttribute(normal, 3));
-  geometry.setAttribute("uv", new three.Float32BufferAttribute(uv, 2));
-  geometry.setIndex(index);
+  geometry.setAttribute("position", new three.Float32BufferAttribute(skin.position, 3));
+  geometry.setAttribute("normal", new three.Float32BufferAttribute(skin.normal, 3));
+  geometry.setAttribute("uv", new three.Float32BufferAttribute(skin.uv, 2));
+  geometry.setAttribute("color", new three.Float32BufferAttribute(skin.colour, 3));
+  geometry.setIndex(skin.index);
   return geometry;
 }
 
@@ -154,27 +248,96 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * at;
 }`;
 
-/** the water: lighter in the middle and darker at the banks, the threads of the current over it, lighter over the shoal; its bed is not seen through it */
+/** the swell of the water: its sheet is a net of cells a block wide, and its corners rise and sink by `SWELL.high` at the most; none at a bank (the last block to it) and none over the shoal, whose lowest step out of the water is 0.06 over the water */
+const WATER_VERTEX = /* glsl */ `
+uniform float uTime;
+uniform float uLive;
+uniform vec2 uAcross;
+uniform vec4 uShoal;
+varying vec3 vAt;
+void main() {
+  vec4 at = modelMatrix * vec4(position, 1.0);
+  float open = smoothstep(0.0, 1.0, at.z - uAcross.x) * smoothstep(0.0, 1.0, uAcross.y - at.z);
+  open *= 1.0 - smoothstep(uShoal.x - 2.0, uShoal.x - 1.0, at.x) * smoothstep(uShoal.y - 2.0, uShoal.y - 1.0, at.z);
+  float swell = 0.6 * sin(at.x * 0.55 + at.z * 0.3 - uTime * 0.9) + 0.4 * sin(at.x * 0.23 + at.z * 0.7 + uTime * 0.6);
+  at.y += swell * ${SWELL.high.toFixed(3)} * open * uLive;
+  vAt = at.xyz;
+  gl_Position = projectionMatrix * viewMatrix * at;
+}`;
+
+/**
+ * the water: lighter in the middle and darker at the banks, the threads of the current over it, lighter over the shoal. it ripples (two layers of small waves that go east at an
+ * angle to one another: they shade it, bend its glow and its threads, and break the glint of the beam and of the mushroom lantern); it parts round what stands in it (arcs before a
+ * root, a wake behind it); a thin foam lies at the banks and breathes; near a bank and over the shoal it is clearer and its bed with pebbles is seen; one who wades in it sends rings
+ * and leaves a wake. all of it is drawn in pixels of the world, 16 to a block, as the painted sheets are
+ */
 const WATER = /* glsl */ `
+#define PROPS ${PROPS}
+#define RINGS ${RINGS.count}
 uniform float uTime;
 uniform vec3 uEdge;
 uniform vec3 uBank;
 uniform vec3 uMiddle;
 uniform vec3 uBright;
 uniform vec3 uThread;
+uniform vec3 uFoam;
+uniform vec3 uBed;
+uniform vec3 uPebble;
 uniform vec2 uAcross;
 uniform vec4 uShoal;
+uniform vec4 uWave;
+uniform vec2 uSteps;
+uniform sampler2D uRipple;
+uniform vec4 uProps[PROPS];
+uniform vec4 uRings[RINGS];
+uniform vec4 uHero;
+uniform vec2 uWade;
+uniform vec3 uBeam;
+uniform float uBeamStrength;
+uniform vec3 uBeamAt;
+uniform vec3 uAmber;
+uniform vec3 uAmberAt;
 varying vec3 vAt;
+const float PIXEL = ${PIXEL.toFixed(1)};
+const float TURN = 6.2832;
 void main() {
-  float across = clamp((vAt.z - uAcross.x) / (uAcross.y - uAcross.x), 0.0, 1.0);
+  // the pixel of the world this is: everything below is counted for it, so the water is of the same grain as the sheets
+  vec2 p = (floor(vAt.xz * PIXEL) + 0.5) / PIXEL;
+  // the ripple: two layers of one sheet of small waves, each going east its own way and at its own speed; the sheet holds the slope of a wave (and its height)
+  vec2 q = vec2(${RIPPLE.cos.toFixed(4)} * p.x + ${RIPPLE.sin.toFixed(4)} * p.y, ${RIPPLE.cos.toFixed(4)} * p.y - ${RIPPLE.sin.toFixed(4)} * p.x);
+  vec4 fine = texture2D(uRipple, (p - vec2(uTime * ${RIPPLE.speed[0].toFixed(2)}, 0.0)) / ${(RIPPLE.cell[0] * RIPPLE.cells).toFixed(2)});
+  vec4 broad = texture2D(uRipple, (q - vec2(uTime * ${RIPPLE.speed[1].toFixed(2)}, 0.0)) / ${(RIPPLE.cell[1] * RIPPLE.cells).toFixed(2)});
+  vec2 lean = broad.xy - 0.5;
+  vec2 slope = (fine.xy - 0.5) * 1.1 + vec2(${RIPPLE.cos.toFixed(4)} * lean.x - ${RIPPLE.sin.toFixed(4)} * lean.y, ${RIPPLE.sin.toFixed(4)} * lean.x + ${RIPPLE.cos.toFixed(4)} * lean.y) * 1.5;
+  // (the ripple bends what is seen in the water: its glow and its threads are taken a little aside)
+  vec2 w = p + slope * ${RIPPLE.bend.toFixed(2)};
+  float across = clamp((w.y - uAcross.x) / (uAcross.y - uAcross.x), 0.0, 1.0);
   float middle = 1.0 - abs(across * 2.0 - 1.0);
   float glow = smoothstep(0.0, 0.85, middle);
   // an even deep glow: the bank's colour to the middle's, a little of the brightest along the middle, a dark rim half a block wide at each bank
   vec3 colour = mix(uBank, uMiddle, glow);
   colour = mix(colour, uBright, pow(glow, 5.0) * 0.2);
   colour = mix(uEdge, colour, smoothstep(0.0, 0.09, middle));
-  float shoal = smoothstep(uShoal.x - 0.6, uShoal.x + 0.6, vAt.x) * smoothstep(uShoal.y - 0.6, uShoal.y + 0.6, vAt.z);
+  float shoal = smoothstep(uShoal.x - 0.6, uShoal.x + 0.6, p.x) * smoothstep(uShoal.y - 0.6, uShoal.y + 0.6, p.y);
   colour = mix(colour, uBright, shoal * 0.22);
+  // a side of a small wave that looks up the river is lighter, the other darker
+  colour *= 1.0 + (slope.x * 0.55 + slope.y * 0.85) * ${RIPPLE.shade.toFixed(2)};
+
+  // how far the nearest bank is (the steps out of the water are a bank too); near it and over the shoal the water is clear, and its bed with pebbles is seen through it
+  float shore = max(min(min(p.y - uAcross.x, uAcross.y - p.y), max(uSteps.x - p.x, uSteps.y - p.y)), 0.0);
+  float clear = clamp(max(1.0 - shore / ${DEPTH.shore.toFixed(1)}, shoal), 0.0, 1.0);
+  vec3 eye = cameraPosition - vAt;
+  vec2 slip = -eye.xz / max(eye.y, 0.5) * mix(${DEPTH.bed.toFixed(2)}, ${DEPTH.shoal.toFixed(2)}, shoal);
+  slip *= min(1.0, 1.2 / max(length(slip), 0.001));
+  vec2 under = floor((vAt.xz + slip + slope * 0.08) * PIXEL) / PIXEL;
+  vec2 stone = floor(under * 2.0);
+  float chance = fract(sin(dot(stone, vec2(127.1, 311.7))) * 43758.5453);
+  vec2 off = under * 2.0 - stone - 0.5 - (vec2(chance, fract(chance * 57.3)) - 0.5) * 0.45;
+  float girth = 0.16 + 0.22 * fract(chance * 13.7);
+  float pebble = step(length(off * vec2(1.0, 1.35)), girth) * step(0.3, chance);
+  vec3 bed = mix(uBed, uPebble * (0.62 + 0.38 * step(off.x + off.y, -girth * 0.25)), pebble);
+  colour = mix(colour, bed, clear * clear * ${DEPTH.seen.toFixed(2)});
+
   // eight thin threads of the current: each winds slowly about its own line across the river, and light runs along it to the east
   float wide = uAcross.y - uAcross.x;
   float threads = 0.0;
@@ -182,21 +345,77 @@ void main() {
     float k = float(i);
     float home = uAcross.x + wide * (k + 0.5 + 0.35 * sin(k * 2.1)) / 8.0;
     // it winds: a long slow wave and a shorter one along it, each thread its own
-    float line = home + sin(vAt.x * (0.36 + 0.05 * k) + uTime * 0.21 + k * 1.7) * 0.75 + sin(vAt.x * 0.93 - uTime * 0.17 + k * 3.3) * 0.28;
+    float line = home + sin(w.x * (0.36 + 0.05 * k) + uTime * 0.21 + k * 1.7) * 0.75 + sin(w.x * 0.93 - uTime * 0.17 + k * 3.3) * 0.28;
     // the threads part round what stands in the water: the root of the platform at the near bank's west end pushes them toward the middle, the shoal at its east end too
     float near = smoothstep(wide * 0.45, wide, line - uAcross.x);
-    line -= near * (exp(-pow((vAt.x - uShoal.z) / 3.5, 2.0)) * 1.6 + smoothstep(uShoal.x - 5.0, uShoal.x + 1.0, vAt.x) * 2.6);
+    line -= near * (exp(-pow((w.x - uShoal.z) / 3.5, 2.0)) * 1.6 + smoothstep(uShoal.x - 5.0, uShoal.x + 1.0, w.x) * 2.6);
     line = clamp(line, uAcross.x + 0.7, uAcross.y - 0.7);
-    float thin = 1.0 - smoothstep(0.02, 0.07 + 0.03 * sin(k * 5.1), abs(vAt.z - line));
+    float thin = 1.0 - smoothstep(0.02, 0.07 + 0.03 * sin(k * 5.1), abs(w.y - line));
     // it is lit in lengths that go east, some long and some short, some bright and some faint
-    float runs = smoothstep(0.25 + 0.2 * sin(k * 3.1), 0.9, 0.5 + 0.5 * sin((vAt.x - uTime * ${CURRENT.toFixed(2)}) * (0.4 + 0.11 * k) + k * 2.4));
+    float runs = smoothstep(0.25 + 0.2 * sin(k * 3.1), 0.9, 0.5 + 0.5 * sin((w.x - uTime * ${CURRENT.toFixed(2)}) * (0.4 + 0.11 * k) + k * 2.4));
     threads += thin * runs * (0.55 + 0.45 * sin(k * 4.3 + 1.0));
   }
   colour += uThread * threads * 0.42 * (0.35 + 0.65 * glow);
   // rare sparkles toward the banks
-  float spark = pow(max(0.0, sin(vAt.x * 5.3 + uTime * 0.9) * sin(vAt.z * 7.1 - uTime * 0.6) * sin((vAt.x + vAt.z) * 2.9 + uTime * 0.5)), 14.0);
+  float spark = pow(max(0.0, sin(p.x * 5.3 + uTime * 0.9) * sin(p.y * 7.1 - uTime * 0.6) * sin((p.x + p.y) * 2.9 + uTime * 0.5)), 14.0);
   colour += uBright * spark * (1.0 - glow) * 0.8;
-  gl_FragColor = vec4(colour, 0.86);
+
+  // the glint of the beam and of the mushroom lantern, broken by the ripple into a path of sparks (in two steps of brightness, no soft blot)
+  vec3 up = normalize(vec3(-slope.x * ${RIPPLE.steep.toFixed(2)}, 1.0, -slope.y * ${RIPPLE.steep.toFixed(2)}));
+  vec3 toEye = normalize(eye);
+  vec3 here = vec3(p.x, vAt.y, p.y);
+  float warm = pow(max(dot(up, normalize(normalize(uBeamAt - here) + toEye)), 0.0), ${GLINT.sharp.toFixed(1)});
+  vec3 toAmber = uAmberAt - here;
+  float amber = pow(max(dot(up, normalize(normalize(toAmber) + toEye)), 0.0), ${GLINT.sharp.toFixed(1)}) / (1.0 + dot(toAmber, toAmber) * ${GLINT.fade.toFixed(3)});
+  colour += uBeam * (0.5 * step(0.3, warm) + 0.5 * step(0.65, warm)) * uBeamStrength * ${GLINT.beam.toFixed(2)} + uAmber * (0.5 * step(0.3, amber) + 0.5 * step(0.65, amber)) * ${GLINT.amber.toFixed(2)};
+
+  // the foam of a bank: a thin rim that breathes, wider and narrower, each length of the bank at its own time, its edge ragged; and a broken line of it a little off the rim
+  float rag = texture2D(uRipple, p / 3.1 + vec2(uTime * 0.02, 0.0)).z;
+  float breath = 0.5 + 0.5 * sin(uTime * TURN / ${FOAM.breath.toFixed(1)} + p.x * 0.8);
+  float rim = mix(${FOAM.thin.toFixed(2)}, ${FOAM.wide.toFixed(2)}, breath) * (0.55 + 0.9 * rag);
+  float foam = step(shore, rim) + 0.6 * step(abs(shore - rim - 0.2), 0.035) * step(0.56, rag);
+  // what goes by on the water, drawn out along the current: the wakes are made of it
+  float streak = texture2D(uRipple, vec2(p.x - uTime * ${CURRENT.toFixed(2)}, p.y * 3.0) / 4.0).z;
+  // the water parts round what stands in it: arcs go out from it, drawn out to the east as the current takes them, a rim of foam breathes at it, and a wake 3 blocks long lies behind it
+  for (int i = 0; i < PROPS; i++) {
+    vec4 prop = uProps[i];
+    if (prop.w > 0.0) {
+      vec2 d = p - prop.xy;
+      float away = length(vec2(d.x > 0.0 ? d.x * ${FLOW.drawn.toFixed(2)} : d.x, d.y)) - prop.z;
+      float beyond = max(away, 0.0);
+      float arcs = step(0.6, sin(beyond * 9.0 - uTime * 2.2 + float(i))) * step(0.001, away) * pow(max(1.0 - beyond / ${FLOW.arcs.toFixed(1)}, 0.0), 2.0);
+      float at = mix(${FOAM.thin.toFixed(2)}, ${FOAM.wide.toFixed(2)}, 0.5 + 0.5 * sin(uTime * TURN / ${FOAM.breath.toFixed(1)} + float(i) * 1.9)) * (0.6 + 0.8 * rag);
+      float behind = d.x - prop.z * 0.5;
+      float left = 1.0 - behind / ${FLOW.wake.toFixed(1)};
+      float sway = sin(behind * 2.2 - uTime * 1.8 + float(i) * 2.3) * 0.14 * (1.0 - left);
+      float wake = step(0.0, behind) * step(0.0, left) * step(abs(d.y - sway), prop.z * (0.35 + 0.65 * left) + 0.06) * step(0.5 + 0.3 * (1.0 - left), streak) * left;
+      foam += step(away, at) + arcs * 0.7 + wake * 0.8;
+    }
+  }
+  // one who wades: rings go out from where it stepped and fade, a rim of foam is at its legs, and behind it a wake opens as a wedge
+  for (int i = 0; i < RINGS; i++) {
+    vec4 ring = uRings[i];
+    if (ring.z >= 0.0) {
+      float grown = ring.z / ${RINGS.life.toFixed(1)};
+      foam += step(abs(length(p - ring.xy) - ${RINGS.reach.toFixed(1)} * grown), ${RINGS.thick.toFixed(3)}) * floor((1.0 - grown) * 4.0 + 0.999) / 4.0;
+    }
+  }
+  vec2 fromHero = p - uHero.xy;
+  float back = -dot(fromHero, uHero.zw);
+  float aside = abs(fromHero.x * uHero.w - fromHero.y * uHero.z);
+  float open = 0.14 + back * 0.3;
+  float fades = clamp(1.0 - back / ${TRAIL.long.toFixed(1)}, 0.0, 1.0);
+  float trail = (step(abs(aside - open), ${RINGS.thick.toFixed(3)}) + 0.7 * step(aside, open * 0.75) * step(0.55, streak)) * step(0.3, back) * fades * uWade.x;
+  foam += trail + step(abs(length(fromHero) - 0.4), ${RINGS.thick.toFixed(3)}) * uWade.y * (0.45 + 0.4 * uWade.x);
+  float white = clamp(foam, 0.0, 1.0);
+  colour = mix(colour, uFoam, white * ${FOAM.strong.toFixed(2)});
+
+  // the bridge is built: a wave of light runs along the river from the bridge to both walls, a bright front with a fading wake, and the water stays a little lighter
+  float gone = abs(p.x - uWave.z);
+  float front = exp(-pow((gone - uWave.x) / 1.3, 2.0)) + 0.35 * smoothstep(uWave.x - 7.0, uWave.x, gone) * step(gone, uWave.x);
+  colour += (uBright * 0.75 + uThread * 0.35) * front * uWave.y * (0.45 + 0.55 * glow);
+  colour *= 1.0 + uWave.w;
+  gl_FragColor = vec4(colour, max(mix(${DEPTH.deep.toFixed(2)}, ${DEPTH.clear.toFixed(2)}, clear * clear), white * 0.95));
 }`;
 
 /** what the water throws on what is round it: an even glow that is gone a few blocks from the water, and the net of glints, two layers of one picture that drift west */
@@ -269,11 +488,11 @@ function glintQuads(): Quad[] {
     // the west and the east walls
     { at: [[w + OFF, low, s], [w + OFF, low, n], [w + OFF, top, n], [w + OFF, top, s]], uv: [[w - up(low), s], [w - up(low), n], [w, n], [w, s]] },
     { at: [[e - OFF, low, n], [e - OFF, low, s], [e - OFF, top, s], [e - OFF, top, n]], uv: [[e + up(low), n], [e + up(low), s], [e, s], [e, n]] },
-    // the sides of the banks over the water (they stand off their facings), and the side of the platform
-    { at: [[e, low, z1 - 0.08], [w, low, z1 - 0.08], [w, BANK.top, z1 - 0.08], [e, BANK.top, z1 - 0.08]], uv: [[e, z1 + 3], [w, z1 + 3], [w, z1], [e, z1]] },
-    { at: [[w, low, z0 + 0.08], [e, low, z0 + 0.08], [e, 0, z0 + 0.08], [w, 0, z0 + 0.08]], uv: [[w, z0 - 2], [e, z0 - 2], [e, z0], [w, z0]] },
+    // the sides of the banks over the water, and the side of the platform
+    { at: [[e, low, z1 - OFF], [w, low, z1 - OFF], [w, BANK.top, z1 - OFF], [e, BANK.top, z1 - OFF]], uv: [[e, z1 + 3], [w, z1 + 3], [w, z1], [e, z1]] },
+    { at: [[w, low, z0 + OFF], [e, low, z0 + OFF], [e, 0, z0 + OFF], [w, 0, z0 + OFF]], uv: [[w, z0 - 2], [e, z0 - 2], [e, z0], [w, z0]] },
     {
-      at: [[w + PLATFORM.wide, low, s - PLATFORM.deep - 0.03], [w, low, s - PLATFORM.deep - 0.03], [w, PLATFORM_TOP, s - PLATFORM.deep - 0.03], [w + PLATFORM.wide, PLATFORM_TOP, s - PLATFORM.deep - 0.03]],
+      at: [[w + PLATFORM.wide, low, s - PLATFORM.deep - OFF], [w, low, s - PLATFORM.deep - OFF], [w, PLATFORM_TOP, s - PLATFORM.deep - OFF], [w + PLATFORM.wide, PLATFORM_TOP, s - PLATFORM.deep - OFF]],
       uv: [[w + PLATFORM.wide, 20], [w, 20], [w, 31], [w + PLATFORM.wide, 31]],
     },
   ];
@@ -324,7 +543,7 @@ const onWall = (wall: VeinWall, along: number, high: number, off: number): reado
 const CRYSTALS: readonly (readonly [number, number, number, number, number])[] = [
   [0.3, 0.52, 0.34, 0, 0],
   [0.2, 0.34, 0.24, 0.27, -0.06],
-  [0.16, 0.24, 0.2, -0.22, 0.1],
+  [0.16, 0.24, 0.2, -0.24, 0.1],
 ];
 function druseBlocks(): RootBlock[] {
   return VEINS.flatMap((v) =>
@@ -346,53 +565,217 @@ export function hallLife(three: Three): Live {
     made.push(thing);
     return thing;
   };
-  const sheet = (spec: TextureSpec): { map: THREE.DataTexture; normalMap: THREE.DataTexture | null } => {
-    const painted = paintTexture(spec);
-    // (sharp when seen along a face: a side of the stair is looked along from the bank)
-    const sharp = { anisotropy: 4 };
-    return { map: keep(dataTexture(painted.color, painted.width, painted.height, sharp)), normalMap: painted.normal ? keep(dataTexture(painted.normal, painted.width, painted.height, sharp)) : null };
+  /** the textures of a soft sheet (softHall.ts): its colour, its map of normals, its map of gloss */
+  const soft = (kind: HallSoft): SoftMaps => softMaps(three, kind, keep);
+  const river = { value: new three.Vector4(RIVER_ZONE.z0, RIVER_ZONE.z1, RIVER.top + SHINE.over, SHINE.river) };
+  const riverColour = { value: raw(P.WATER.bright) };
+  /**
+   * the stuff of a face of the hall: its soft sheet with its relief and its gloss, and the shine of the river on it. the river is no lamp of three.js: its shine is counted in the
+   * stuff itself, from a point of the river across from the face and half way along to the eye, so a glint on a stone goes along with the one who walks. `over`: a second sheet lies
+   * over the first where the hall says so (`OVER_AT`), with its own relief and gloss; `veins`: the veins of crystal of a wall, laid over all by the place `veinUv` of each corner
+   */
+  const shiny = (kind: HallSoft, o: { vertexColors?: boolean; over?: readonly ["wet" | "moss", HallSoft]; veins?: THREE.Texture; tone?: readonly [number, number, number] } = {}): THREE.MeshPhongMaterial => {
+    const maps = soft(kind);
+    const material = keep(new three.MeshPhongMaterial({ ...maps, normalScale: new three.Vector2(SOFT_RELIEF, SOFT_RELIEF), vertexColors: o.vertexColors ?? false, shininess: SHINE.sharp, specular: raw(P.STONE.dark) }));
+    if (o.tone) material.color.setRGB(o.tone[0], o.tone[1], o.tone[2]);
+    const over = o.over ? { at: OVER_AT[o.over[0]], maps: soft(o.over[1]), scale: SOFT_BLOCKS[kind] / SOFT_BLOCKS[o.over[1]] } : null;
+    const veins = o.veins;
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.uRiver = river;
+      shader.uniforms.uRiverColour = riverColour;
+      if (over) Object.assign(shader.uniforms, { uOverMap: { value: over.maps.map }, uOverNormal: { value: over.maps.normalMap }, uOverGloss: { value: over.maps.specularMap } });
+      if (veins) shader.uniforms.uVeins = { value: veins };
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", `#include <common>\nvarying vec3 vHallAt;${veins ? "\nattribute vec2 veinUv;\nvarying vec2 vVeinUv;" : ""}`)
+        .replace("#include <begin_vertex>", `#include <begin_vertex>\nvHallAt = (modelMatrix * vec4(transformed, 1.0)).xyz;${veins ? "\nvVeinUv = veinUv;" : ""}`);
+      const laid = over ? `\n  vec2 hallOverUv = vMapUv * ${glsl(over.scale)};${over.at}\n  diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * texture2D(uOverMap, hallOverUv).rgb, hallOver);` : "";
+      // (a vein has nothing where it is not, so what is taken between its pixels is its colour times how much of it is there)
+      const veined = veins ? `\n  vec4 hallVein = texture2D(uVeins, vVeinUv);\n  diffuseColor.rgb = diffuseColor.rgb * (1.0 - hallVein.a) + hallVein.rgb;` : "";
+      const gloss = `${over ? "\n  specularStrength = max(mix(specularStrength, texture2D(uOverGloss, hallOverUv).r, hallOver), hallDamp * " + glsl(OVER.gloss) + ");" : ""}${veins ? "\n  specularStrength = max(specularStrength, hallVein.a);" : ""}`;
+      const relief = over ? `\n  vec3 hallOverNormal = texture2D(uOverNormal, hallOverUv).xyz * 2.0 - 1.0;\n  hallOverNormal.xy *= normalScale;\n  normal = normalize(mix(normal, normalize(tbn * hallOverNormal), hallOver));` : "";
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "#include <common>",
+          `#include <common>\nvarying vec3 vHallAt;\nuniform vec4 uRiver;\nuniform vec3 uRiverColour;${over ? "\nuniform sampler2D uOverMap;\nuniform sampler2D uOverNormal;\nuniform sampler2D uOverGloss;" : ""}${veins ? "\nuniform sampler2D uVeins;\nvarying vec2 vVeinUv;" : ""}`,
+        )
+        .replace("#include <map_fragment>", `#include <map_fragment>${laid}${veined}`)
+        .replace("#include <specularmap_fragment>", `#include <specularmap_fragment>${gloss}`)
+        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>${relief}`)
+        .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>\n${RIVER_SHINE}`);
+    };
+    // (three.js takes two stuffs with one text of `onBeforeCompile` for one program: each kind of this stuff says which it is)
+    material.customProgramCacheKey = () => `hall-${o.over?.[0] ?? "plain"}-${veins ? "veins" : "bare"}`;
+    return material;
   };
   const smooth = (bytes: Uint8Array, w: number, h: number): THREE.DataTexture => keep(pixelTexture(bytes, w, h, { smooth: true, mipmaps: false }));
   const time = { value: 0 };
 
+  /* ---------- the shell: the four walls and the vault, each one face with its sheet laid whole over it (the walk has their bodies from build.ts) ---------- */
+  const [wW, wE, wN, wS, wTop, wFoot] = [EDGE.west, EDGE.east, EDGE.north, EDGE.south, HALL.vault, RIVER.bed - SHELL];
+  const long = HALL.w + SHELL * 2;
+  /**
+   * a face of the shell with the soft earth on it. the earth goes round the hall as one band: a wall has it by how far along the walls its corner is (from the north-west corner
+   * east, then south, west and north again: the way round is a whole number of sheets, so no corner of the hall has a seam) and by its height; the vault by its place over the floor.
+   * `vein`: the wall has veins of crystal, laid over the earth by `veinAt`, the places of its corners on the old painted sheet of the wall
+   */
+  const face = (name: string, kind: HallSoft, at: Quad["at"], uv: NonNullable<Quad["uv"]>, n: readonly [number, number, number], vein?: VeinWall, veinAt?: NonNullable<Quad["uv"]>): THREE.Mesh => {
+    const geometry = keep(new three.BufferGeometry());
+    geometry.setAttribute("position", new three.Float32BufferAttribute(at.flat(), 3));
+    geometry.setAttribute("normal", new three.Float32BufferAttribute(at.flatMap(() => [...n]), 3));
+    geometry.setAttribute("uv", new three.Float32BufferAttribute(uv.flat(), 2));
+    if (veinAt) geometry.setAttribute("veinUv", new three.Float32BufferAttribute(veinAt.flat(), 2));
+    geometry.setIndex([0, 1, 2, 0, 2, 3]);
+    let veins: THREE.Texture | undefined;
+    if (vein) {
+      const painted = veinPixels(vein);
+      veins = keep(dataTexture(painted.bytes, painted.width, painted.height, { clamp: true, anisotropy: 4 }));
+    }
+    const mesh = new three.Mesh(geometry, shiny(kind, kind === "earth-wall" ? { over: ["moss", "moss"], veins, tone: WALL_TONE } : { tone: VAULT_TONE }));
+    mesh.name = name;
+    return mesh;
+  };
+  // (the old sheet of the north wall is a block longer at each end than the hall is wide, as the wall is: a vein is laid by it)
+  const [u0, u1] = [SHELL / long, 1 - SHELL / long];
+  const whole: NonNullable<Quad["uv"]> = [[0, 0], [1, 0], [1, 1], [0, 1]];
+  const [yFoot, yTop] = [wFoot / SOFT_UNIT, wTop / SOFT_UNIT];
+  /** a wall from `from` to `to` blocks of the way round the hall */
+  const round = (from: number, to: number): NonNullable<Quad["uv"]> => [[from / SOFT_UNIT, yFoot], [to / SOFT_UNIT, yFoot], [to / SOFT_UNIT, yTop], [from / SOFT_UNIT, yTop]];
+  const [we, ns] = [HALL.w, HALL.h];
+  const shell = [
+    face("hall-wall-north", "earth-wall", [[wW, wFoot, wN], [wE, wFoot, wN], [wE, wTop, wN], [wW, wTop, wN]], round(0, we), [0, 0, 1], "n", [[u0, 0], [u1, 0], [u1, 1], [u0, 1]]),
+    face("hall-wall-south", "earth-wall", [[wE, wFoot, wS], [wW, wFoot, wS], [wW, wTop, wS], [wE, wTop, wS]], round(we + ns, we * 2 + ns), [0, 0, -1]),
+    face("hall-wall-west", "earth-wall", [[wW, wFoot, wS], [wW, wFoot, wN], [wW, wTop, wN], [wW, wTop, wS]], round(we * 2 + ns, (we + ns) * 2), [1, 0, 0], "w", whole),
+    face("hall-wall-east", "earth-wall", [[wE, wFoot, wN], [wE, wFoot, wS], [wE, wTop, wS], [wE, wTop, wN]], round(we, we + ns), [-1, 0, 0], "e", whole),
+    face("hall-vault", "earth-vault", [[wW, wTop, wN], [wE, wTop, wN], [wE, wTop, wS], [wW, wTop, wS]], [[wW / SOFT_UNIT, wN / SOFT_UNIT], [wE / SOFT_UNIT, wN / SOFT_UNIT], [wE / SOFT_UNIT, wS / SOFT_UNIT], [wW / SOFT_UNIT, wS / SOFT_UNIT]], [0, -1, 0]),
+  ];
+
   /* ---------- the big roots, and the root one goes up by ---------- */
-  const bark = sheet(BARK);
-  const roots = new three.Mesh(keep(rootGeometry(three, ROOT_BLOCKS)), keep(new three.MeshPhongMaterial({ map: bark.map, normalMap: bark.normalMap, shininess: 4, specular: raw(P.EARTH_SPECULAR) })));
+  const barkStuff = shiny("bark", { tone: BARK_TONE });
+  const roots = new three.Mesh(keep(rootGeometry(three, ROOT_BLOCKS)), barkStuff);
   roots.name = "hall-roots";
-  const ribs = new three.Mesh(keep(limbGeometry(three, LIMBS, HALL.vault)), roots.material);
+  // (the same bark, with a tone to a corner: lighter on the back of a root, darker on its sides and where it bends, green by the water)
+  const ribs = new three.Mesh(keep(skinGeometry(three, ROOT_SKIN)), shiny("bark", { vertexColors: true, tone: BARK_TONE }));
   ribs.name = "hall-ribs";
-  const rootUp = keep(new three.MeshBasicMaterial({ map: sheet(ROOT_UP).map }));
+  // (the root one goes up by is the same bark with the light inside it: amber, and it breathes)
+  const rootUp = keep(new three.MeshBasicMaterial({ map: soft("bark").map }));
+  // (its furrows are the light itself and its body is deep amber, the amber of the old stump above: the sheet of bark says only where a furrow is)
+  rootUp.onBeforeCompile = (shader) => {
+    shader.uniforms.uFurrow = { value: raw(W.BLOCK_AMBER_GLOW) };
+    shader.uniforms.uBody = { value: raw(W.BLOCK_AMBER) };
+    shader.uniforms.uRidge = { value: raw(W.BLOCK_AMBER_LIGHT) };
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform vec3 uFurrow;\nuniform vec3 uBody;\nuniform vec3 uRidge;")
+      .replace(
+        "#include <map_fragment>",
+        `#include <map_fragment>\n  float hallBark = dot(sampledDiffuseColor.rgb, vec3(1.0 / 3.0));\n  diffuseColor.rgb = diffuse * mix(mix(uFurrow, uBody, smoothstep(${glsl(ROOT_FURROW[0])}, ${glsl(ROOT_FURROW[1])}, hallBark)), uRidge, smoothstep(${glsl(ROOT_FURROW[1])}, ${glsl(ROOT_FURROW[1] * 2)}, hallBark) * 0.5);`,
+      );
+  };
   const up = new three.Mesh(keep(rootGeometry(three, [ROOT_UP_BLOCK])), rootUp);
   up.name = "hall-root-up";
   // the druses of the veins: little crystals with a body, that shine a little by themselves
   const druseBoxes = druseBlocks();
-  const druses = new three.Mesh(keep(rootGeometry(three, druseBoxes)), keep(new three.MeshPhongMaterial({ color: raw(P.DRUSE.body), shininess: 70, specular: raw(P.DRUSE.edge), flatShading: true })));
-  druses.name = "hall-druses";
-  // one face of each crystal shines: the one that looks along the wall
-  const lit = new three.Mesh(
-    keep(
-      rootGeometry(
-        three,
-        druseBoxes.map((b): RootBlock => {
-          const thin = b.max[0] - b.min[0] < b.max[2] - b.min[2] ? 2 : 0;
-          const max: [number, number, number] = [b.max[0], b.max[1], b.max[2]];
-          max[thin] += 0.004;
-          return { min: b.min, max, grain: 1, only: [[thin, 1]] };
-        }),
-      ),
-    ),
-    keep(new three.MeshBasicMaterial({ color: raw(P.DRUSE.lit) })),
+  // one face of each crystal shines: the one that looks along the wall. it is that face itself, of another stuff, and no sheet laid over it
+  const shines = (b: RootBlock): 0 | 2 => (b.max[0] - b.min[0] < b.max[2] - b.min[2] ? 2 : 0);
+  const sides: readonly (readonly [0 | 1 | 2, 1 | -1])[] = [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1], [2, -1]];
+  const druses = new three.Mesh(
+    keep(rootGeometry(three, druseBoxes.map((b): RootBlock => ({ ...b, only: sides.filter(([axis, side]) => !(axis === shines(b) && side === 1)) })))),
+    keep(new three.MeshPhongMaterial({ color: raw(P.DRUSE.body), shininess: 70, specular: raw(P.DRUSE.edge), flatShading: true })),
   );
+  druses.name = "hall-druses";
+  const lit = new three.Mesh(keep(rootGeometry(three, druseBoxes.map((b): RootBlock => ({ ...b, only: [[shines(b), 1]] })))), keep(new three.MeshBasicMaterial({ color: raw(P.DRUSE.lit) })));
   lit.name = "hall-druses-lit";
+
+  /* ---------- the ground: one skin, each face of the stuff of its piece (ground.ts) ---------- */
+  // the trodden earth of the two banks and of the top of the platform, wet at the water; the wet earth of the sides of the banks and of the steps out of the water; the treads of the
+  // stair are the bark of the root the stair is. every one lies by the place of its face in the hall (a top by x and z, a side by its way along and its height), so one piece of the
+  // floor goes into the next with no seam; the sides of bark have their places from ground.ts, as the roots have
+  const banks = shiny("bank", { over: ["wet", "mud-wet"] });
+  const mud = shiny("mud-wet");
+  const stuffs: Record<Stuff, () => THREE.Material> = {
+    far: () => banks,
+    near: () => banks,
+    platform: () => banks,
+    tread: () => barkStuff,
+    out: () => mud,
+    bed: () => keep(new three.MeshPhongMaterial({ color: raw(P.BED), shininess: 4, specular: raw(P.EARTH_SPECULAR) })),
+    bark: () => barkStuff,
+    "side.near": () => mud,
+    "side.far": () => mud,
+  };
+  const laidAt = (p: readonly [number, number, number], n: readonly [number, number, number]): readonly [number, number] =>
+    n[1] !== 0 ? [p[0] / SOFT_UNIT, p[2] / SOFT_UNIT] : n[0] !== 0 ? [p[2] / SOFT_UNIT, p[1] / SOFT_UNIT] : [p[0] / SOFT_UNIT, p[1] / SOFT_UNIT];
+  const ground = (Object.keys(stuffs) as Stuff[]).map((stuff) => {
+    const [position, normal, uv, index]: number[][] = [[], [], [], []];
+    for (const f of GROUND_FACES) {
+      if (f.stuff !== stuff) continue;
+      const first = position.length / 3;
+      f.at.forEach((p, k) => {
+        position.push(...p);
+        normal.push(...f.n);
+        uv.push(...(stuff === "bark" ? f.uv[k] : laidAt(p, f.n)));
+      });
+      index.push(first, first + 1, first + 2, first, first + 2, first + 3);
+    }
+    const geometry = keep(new three.BufferGeometry());
+    geometry.setAttribute("position", new three.Float32BufferAttribute(position, 3));
+    geometry.setAttribute("normal", new three.Float32BufferAttribute(normal, 3));
+    geometry.setAttribute("uv", new three.Float32BufferAttribute(uv, 2));
+    geometry.setIndex(index);
+    const mesh = new three.Mesh(geometry, stuffs[stuff]());
+    mesh.name = `hall-ground-${stuff}`;
+    return mesh;
+  });
+
+  /* ---------- the cushion of moss under the stair: it lies on the bank, and its heap lies on it (the heap is 2 blocks by 1). neither is a solid, and neither has an under side ---------- */
+  const seen: RootBlock["only"] = [[0, 1], [0, -1], [2, 1], [2, -1], [1, 1]];
+  const [cx, cz, cw, cd] = [(CUSHION.x0 + CUSHION.x1) / 2, (CUSHION.z0 + CUSHION.z1) / 2, CUSHION.x1 - CUSHION.x0, CUSHION.z1 - CUSHION.z0];
+  const [low, heap] = [BANK.top + CUSHION.high * CUSHION_LOW, BANK.top + CUSHION.high];
+  const cushion = new three.Mesh(
+    keep(
+      rootGeometry(three, [
+        { min: [CUSHION.x0, BANK.top, CUSHION.z0], max: [CUSHION.x1, low, CUSHION.z1], grain: 0, only: seen },
+        { min: [cx - HEAP_ASIDE - (cw - 1) / 2, low, cz + HEAP_ASIDE - (cd - 1) / 2], max: [cx - HEAP_ASIDE + (cw - 1) / 2, heap, cz + HEAP_ASIDE + (cd - 1) / 2], grain: 0, only: seen },
+      ]),
+    ),
+    shiny("moss"),
+  );
+  cushion.name = "hall-cushion";
 
   /* ---------- the water ---------- */
   const [wide, across] = [EDGE.east - EDGE.west, RIVER_ZONE.z1 - RIVER_ZONE.z0];
+  const wave = { value: new three.Vector4(0, 0, BRIDGE_X, 0) };
+  // (the beam's colour and strength are made below, with the beam; the water has the same two for its glint)
+  const beam = { value: raw(P.BEAM.day) };
+  const beamStrength = { value: 1 };
+  const beamAt = new three.Vector3((BEAM_SPOT.x0 + BEAM_SPOT.x1) / 2, BANK.top + 5, (BEAM_SPOT.z0 + BEAM_SPOT.z1) / 2);
+  const stands = waterProps();
+  /** whether the water moves (0 with less motion: its swell is flat); the rings of one who wades (where, and how old: under 0 there is none); where the wader is and which way it goes; how strong its wake is, and whether it is in the water */
+  const live = { value: 1 };
+  const rings = Array.from({ length: RINGS.count }, () => new three.Vector4(0, 0, -1, 0));
+  const wader = new three.Vector4(0, 0, 1, 0);
+  const wade = new three.Vector2(0, 0);
   const waterMaterial = keep(
     new three.ShaderMaterial({
-      vertexShader: WORLD,
+      vertexShader: WATER_VERTEX,
       fragmentShader: WATER,
       transparent: true,
       uniforms: {
+        uLive: live,
+        uFoam: { value: raw(P.WATER.foam) },
+        uBed: { value: raw(P.WATER.bed) },
+        uPebble: { value: raw(P.WATER.pebble) },
+        // (the west and the north edge of the steps out of the water: they are a bank to the water)
+        uSteps: { value: new three.Vector2(EDGE.east - OUT.wide, RIVER_ZONE.z1 - OUT.steps * OUT.tread) },
+        uRipple: { value: smooth(ripplePixels(RIPPLE.size, RIPPLE.cells, RIPPLE.seed), RIPPLE.size, RIPPLE.size) },
+        uProps: { value: Array.from({ length: PROPS }, (_, k) => (stands[k] ? new three.Vector4(stands[k].x, stands[k].z, stands[k].half, 1) : new three.Vector4(0, 0, 0, 0))) },
+        uRings: { value: rings },
+        uHero: { value: wader },
+        uWade: { value: wade },
+        uBeam: beam,
+        uBeamStrength: beamStrength,
+        uBeamAt: { value: beamAt },
+        uAmber: { value: raw(P.MUSHROOM.light) },
+        uAmberAt: { value: new three.Vector3(MUSHROOM.x, GLINT.lantern, MUSHROOM.z) },
         uTime: time,
         uEdge: { value: raw(P.WATER.edge) },
         uBank: { value: raw(P.WATER.bank) },
@@ -402,10 +785,13 @@ export function hallLife(three: Three): Live {
         uAcross: { value: new three.Vector2(RIVER_ZONE.z0, RIVER_ZONE.z1) },
         // (the shoal's west and north edges; the middle of the platform's root along the river)
         uShoal: { value: new three.Vector4(EDGE.east - SHOAL.long, RIVER_ZONE.z1 - SHOAL.across, EDGE.west + PLATFORM.wide / 2, 0) },
+        // (how far the wave of the built bridge has run and how strong it is, where the bridge is along the river, how much lighter the water is for good)
+        uWave: wave,
       },
     }),
   );
-  const water = new three.Mesh(keep(new three.PlaneGeometry(wide, across)), waterMaterial);
+  // (a net of cells a block wide, so the swell has corners to lift)
+  const water = new three.Mesh(keep(new three.PlaneGeometry(wide, across, wide, across)), waterMaterial);
   water.name = "hall-water";
   water.rotation.x = -Math.PI / 2;
   water.position.set(0, RIVER.top, (RIVER_ZONE.z0 + RIVER_ZONE.z1) / 2);
@@ -432,8 +818,6 @@ export function hallLife(three: Three): Live {
     ),
   );
   glints.name = "hall-glints";
-  const beam = { value: raw(P.BEAM.day) };
-  const beamStrength = { value: 1 };
   const glow = new three.Mesh(
     keep(quads(three, glowQuads())),
     keep(new three.ShaderMaterial({ ...added, side: three.DoubleSide, vertexShader: GLOW_VERTEX, fragmentShader: GLOW, uniforms: { uTime: time, uBeam: beam, uBeamStrength: beamStrength } })),
@@ -446,10 +830,10 @@ export function hallLife(three: Three): Live {
   const hall = new three.HemisphereLight(raw(P.LIGHT.above), raw(P.LIGHT.below), LAMPS.hall);
   const even = new three.AmbientLight(raw(P.LIGHT.even), LAMPS.even);
   const beamLamp = new three.PointLight(raw(P.LIGHT.beamDay), LAMPS.beam, LAMPS.beamReach, LAMPS.decay);
-  beamLamp.position.set((BEAM_SPOT.x0 + BEAM_SPOT.x1) / 2, BANK.top + 5, (BEAM_SPOT.z0 + BEAM_SPOT.z1) / 2);
+  beamLamp.position.copy(beamAt);
   const rootLamp = new three.PointLight(raw(W.BLOCK_AMBER_LIGHT), LAMPS.root, LAMPS.rootReach, LAMPS.decay);
   rootLamp.position.set(ROOT.x + 1.2, PLATFORM_TOP + 2, ROOT.z - 1.2);
-  group.add(roots, ribs, up, druses, lit, water, glints, glow, hall, even, beamLamp, rootLamp);
+  group.add(...shell, ...ground, cushion, roots, ribs, up, druses, lit, water, glints, glow, hall, even, beamLamp, rootLamp);
 
   const [day, night] = [raw(P.BEAM.day), raw(P.BEAM.night)];
   const [lampDay, lampNight] = [raw(P.LIGHT.beamDay), raw(P.LIGHT.beamNight)];
@@ -458,6 +842,35 @@ export function hallLife(three: Three): Live {
     rootLamp.intensity = LAMPS.root * level;
   };
   breathe(BREATH.even);
+  let lightWas = 1;
+  /** where the wader was a frame ago (`wet`: it was in the water then), which ring is the next, how long ago the last ring went out */
+  const waded: { wet: boolean; x: number; z: number; next: number; since: number } = { wet: false, x: 0, z: 0, next: 0, since: RINGS.every };
+  /** one who wades sends rings and leaves a wake (bridgeStage.ts has where the hero is): only with its feet under the top of the water, and only while it goes */
+  const wadeOn = (dt: number): void => {
+    const hero = stage.hero;
+    const wet = hero !== null && hero.y < RIVER.top && hero.z > RIVER_ZONE.z0 && hero.z < RIVER_ZONE.z1;
+    for (const ring of rings) if (ring.z >= 0) ring.z = ring.z + dt > RINGS.life ? -1 : ring.z + dt;
+    let goes = false;
+    if (wet && hero) {
+      const [dx, dz] = [hero.x - waded.x, hero.z - waded.z];
+      const gone = Math.hypot(dx, dz);
+      if (waded.wet && dt > 0 && gone > TRAIL.goes * dt) {
+        goes = true;
+        wader.z = dx / gone;
+        wader.w = dz / gone;
+      }
+      wader.x = waded.x = hero.x;
+      wader.y = waded.z = hero.z;
+      waded.since += dt;
+      if (goes && waded.since >= RINGS.every) {
+        rings[waded.next].set(hero.x, hero.z, 0, 0);
+        waded.next = (waded.next + 1) % RINGS.count;
+        waded.since = 0;
+      }
+    }
+    waded.wet = wet;
+    wade.set(wade.x + ((goes ? 1 : 0) - wade.x) * Math.min(1, dt * TRAIL.ease), wet ? 1 : 0);
+  };
   return {
     object: group,
     frame(tick) {
@@ -466,11 +879,28 @@ export function hallLife(three: Three): Live {
       beamStrength.value = 1 - 0.5 * tick.night;
       beamLamp.color.copy(lampDay).lerp(lampNight, tick.night);
       beamLamp.intensity = LAMPS.beam * beamStrength.value;
+      // the bridge is built (bridgeStage.ts counts it): the hall is a quarter lighter for good, and while the wave runs it goes along the river from the bridge
+      const lighter = 1 + BUILT_LIGHT * stage.bright;
+      const changed = lighter !== lightWas || stage.wave >= 0;
+      lightWas = lighter;
+      hall.intensity = LAMPS.hall * lighter;
+      even.intensity = LAMPS.even * lighter;
+      const run = stage.wave * WAVE.speed;
+      wave.value.set(run, stage.wave < 0 ? 0 : Math.max(0, 1 - run / WAVE.reach), BRIDGE_X, BUILT_LIGHT * stage.bright);
       if (tick.still) {
         breathe(BREATH.even);
-        return false;
+        // the water stands: its swell is flat, and one who wades sends no rings and leaves no wake
+        const moved = live.value !== 0;
+        live.value = 0;
+        for (const ring of rings) ring.z = -1;
+        wade.set(0, 0);
+        waded.wet = false;
+        return changed || moved;
       }
-      time.value += tick.dt;
+      live.value = 1;
+      wadeOn(tick.dt);
+      // (the clock of the hall goes as the riddle's does: only the one who shoots it for a sheet slows it)
+      time.value += tick.dt * stage.pace;
       breathe(BREATH.low + (1 - BREATH.low) * (0.5 + 0.5 * Math.sin((time.value * Math.PI * 2) / BREATH.long)));
       return true;
     },

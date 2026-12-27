@@ -8,7 +8,7 @@ import { settingOf } from "../plan/setting";
 import { doorState, shutWays, signLeadsTo, type DoorState } from "./access";
 import type { PlaceGate } from "./gates";
 import { cellOf, centreX, centreZ, settle, surfaceFrom, type Stand } from "./grid";
-import { STOP_HEIGHT, CAMERA_UNDER_TOP, EJECT_REACH, OPEN_BELOW, PERCH_MOST, RADIUS } from "./tuning";
+import { STOP_HEIGHT, CAMERA_UNDER_TOP, EJECT_REACH, OPEN_BELOW, RADIUS } from "./tuning";
 
 /**
  * a place the child walks in: the grid of a room in a state of its layers, or of the world outside. it holds what the walk needs of it: where one comes in by each door, the doors as places
@@ -70,7 +70,8 @@ export type Place = {
   /** the water one goes into (the river, the moat): 1 for each cell of it, whose floor is the bed or the depth one swims at, and the height of the top of the water. a place that has none leaves this out */
   water?: Water;
   /** the edge of a floor is no wall here: the one who walks off it falls to the floor under it, unharmed (the burrow, whose stair has no rail). a place that leaves this out holds the walker at every edge but the bank of the water */
-  drop?: true;
+  /** (since 28.12.2026 this is so in every place, by the owner's rule that nothing unseen stops the hero: a place that leaves `drop` out lets the hero off its edges; `false` holds it) */
+  drop?: boolean;
 };
 
 export type Water = { cells: Uint8Array; top: number };
@@ -202,9 +203,11 @@ export function* closeLowSteps(cells: Cells, solids: readonly Solid[], radius: n
 }
 
 const EDGE = 0.02;
+/** how far outside a thing the middle of a cell may be for the cell to be of the thing's top: half a cell, so a thing a cell wide always has a row of cells */
+const COVER = CELL / 2 + 1e-6;
 
 /**
- * what the walk knows of the heights of a place beside its floors, for the jump: `perch` is the top of a low thing (no higher than `PERCH_MOST` above the floor, with room for the hero
+ * what the walk knows of the heights of a place beside its floors, for the jump: `perch` is the top of a thing (with room for the hero
  * over it) in the cells the thing takes, 0 where there is none: a hero in the air whose feet are above it goes over it and stands on it. `roof` is the height of the lowest thing over the
  * floor of a cell above the hero's head, Infinity where there is none: a jump is stopped under it.
  */
@@ -219,9 +222,8 @@ export function* heightsSteps(cells: Cells, solids: readonly Solid[], radius: nu
   const size = cells.w * cells.h;
   const perch = new Float32Array(size);
   const roof = new Float32Array(size).fill(Infinity);
-  const barred = new Uint8Array(size);
   /** each cell within the radius of a solid is told to `each`; the answer is how many cells were looked at */
-  const over = (s: Solid, each: (n: number, lo: number, hi: number) => void): number => {
+  const over = (s: Solid, each: (n: number, lo: number, hi: number) => void, reach: number): number => {
     const b = s.body;
     if (b.shape === "box" && b.step) return 0;
     const [lo, hi, x0, x1, z0, z1] = b.shape === "box" ? [b.min[1], b.max[1], b.min[0], b.max[0], b.min[2], b.max[2]] : [b.at[1], b.at[1] + b.height, b.at[0] - b.radius, b.at[0] + b.radius, b.at[2] - b.radius, b.at[2] + b.radius];
@@ -234,34 +236,74 @@ export function* heightsSteps(cells: Cells, solids: readonly Solid[], radius: nu
         const x = cells.x0 + (i + 1 / 2) * CELL;
         const z = cells.z0 + (j + 1 / 2) * CELL;
         const d = b.shape === "box" ? gapOf(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1)) : Math.max(0, Math.hypot(x - b.at[0], z - b.at[2]) - b.radius);
-        if (d < radius) each(j * cells.w + i, lo, hi);
+        if (d < reach) each(j * cells.w + i, lo, hi);
       }
     }
     return Math.max(0, (i1 - i0 + 1) * (j1 - j0 + 1));
   };
-  const first = (n: number, lo: number, hi: number): void => {
-    const ground = cells.floor[n];
-    if (hi > ground + LOW && hi <= ground + PERCH_MOST) perch[n] = Math.max(perch[n], hi);
-    else if (hi > ground + PERCH_MOST && lo < ground + PERCH_MOST) barred[n] = 1;
-    if (lo >= ground + STOP_HEIGHT) roof[n] = Math.min(roof[n], lo);
+  // (the owner's rule of 27.12.2026: what is seen is stood on, and nothing unseen stops the hero. the top of every thing is a perch in the cells the thing itself covers, however high it
+  // is: the jump decides whether it is come to (walker.ts, `restIn`). a taller thing beside it takes only its own cells, so a ledge that stands out of a wall or of a trunk is jumped onto)
+  // (round a thing, as far as the hero is wide, its top goes on: the hero stands on the edge of a rim with half of itself over the air, and from there steps off onto the free floor
+  // beyond. without that ring the cells round a thing were neither its top nor free floor, and one who stood on a rim could not leave it. where a cell is covered by one thing and only
+  // near another, it is of the top of the one that covers it)
+  // (things stand over things: the crown of a tower hangs high over a hedge, a wall is a pile of blocks. the top of a cell is therefore not the highest thing over it but the lowest
+  // top one can stand on: the things over a cell are joined into piles that touch, and the top of the lowest pile with the hero's height free over it is the cell's)
+  const covers = new Map<number, number[]>();
+  const nears = new Map<number, number[]>();
+  const keep = (into: Map<number, number[]>, n: number, lo: number, hi: number): void => {
+    const list = into.get(n);
+    if (list) list.push(lo, hi);
+    else into.set(n, [lo, hi]);
   };
-  // a perch needs room for the hero over it, and floor under the thing (nothing is stood on outside the place)
-  const second = (n: number, lo: number, hi: number): void => {
-    if (perch[n] > 0 && hi > perch[n] + EDGE && lo < perch[n] + STOP_HEIGHT) barred[n] = 1;
+  const first = (n: number, lo: number, hi: number): void => keep(covers, n, lo, hi);
+  const round = (n: number, lo: number, hi: number): void => {
+    keep(nears, n, lo, hi);
+    if (lo >= cells.floor[n] + STOP_HEIGHT) roof[n] = Math.min(roof[n], lo);
+  };
+  /** the tops of the piles of a list of things (pairs of a low and a high), from the lowest */
+  const tops = (list: readonly number[]): number[] => {
+    const spans: [number, number][] = [];
+    for (let k = 0; k < list.length; k += 2) spans.push([list[k], list[k + 1]]);
+    spans.sort((a, b) => a[0] - b[0]);
+    const out: number[] = [];
+    let high = -Infinity;
+    for (const [lo, hi] of spans) {
+      if (lo > high + EDGE && high > -Infinity) out.push(high);
+      high = lo > high + EDGE ? hi : Math.max(high, hi);
+    }
+    if (high > -Infinity) out.push(high);
+    return out;
+  };
+  /** the lowest top of a list that is over the floor of a cell and has the hero's height free over it, among all that is near the cell; 0 when there is none */
+  const lowest = (list: readonly number[] | undefined, all: readonly number[], ground: number): number => {
+    if (!list) return 0;
+    for (const top of tops(list)) {
+      if (top <= ground + LOW) continue;
+      let free = true;
+      for (let k = 0; k < all.length && free; k += 2) if (all[k] > top + EDGE && all[k] < top + STOP_HEIGHT) free = false;
+      if (free) return top;
+    }
+    return 0;
   };
   let done = 0;
-  for (const each of [first, second]) {
+  for (const [each, reach] of [[first, COVER], [round, radius]] as const) {
     for (const s of solids) {
       // a cell here is told through a call, some twice as long as a cell of the grid's own making: it counts twice
-      done += over(s, each) * 2;
+      done += over(s, each, reach) * 2;
       if (done >= SLICE_CELLS) {
         done = 0;
         yield;
       }
     }
   }
-  for (let n = 0; n < size; n++) {
-    if (perch[n] > 0 && (barred[n] === 1 || !onFloor(centreX(cells, n), centreZ(cells, n)))) perch[n] = 0;
+  // a perch needs room for the hero over it, and floor under the thing (nothing is stood on outside the place)
+  for (const [n, all] of nears) {
+    if (!onFloor(centreX(cells, n), centreZ(cells, n))) continue;
+    perch[n] = lowest(covers.get(n), all, cells.floor[n]) || lowest(all, all, cells.floor[n]);
+    if (++done >= SLICE_CELLS) {
+      done = 0;
+      yield;
+    }
   }
   return { perch, roof };
 }

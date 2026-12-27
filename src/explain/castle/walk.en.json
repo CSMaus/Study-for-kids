@@ -14,6 +14,13 @@
     "walk.stump.soon": "It is dark and deep in there. Soon.",
     "walk.stump.down": "Go down",
     "walk.burrow.up": "Climb up",
+    "walk.burrow.take1": "Take board 1",
+    "walk.burrow.take2": "Take board 2",
+    "walk.burrow.take3": "Take board 3",
+    "walk.burrow.take4": "Take board 4",
+    "walk.burrow.put": "Put the board down",
+    "walk.burrow.lay": "Lay it in the bridge",
+    "walk.burrow.takeoff": "Take the board off",
     "walk.ground.burrow": "Burrow",
     "sign.lesson": "Training: {{name}}",
     "sign.sandbox": "Build in the sandbox"

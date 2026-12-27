@@ -1,4 +1,6 @@
-import { BURROW_WAY } from "../burrow/ids";
+import { fresh, type Bridge } from "../burrow/hall/bridge";
+import { plankBodies } from "../burrow/hall/bridgeStage";
+import { BURROW_FIRST, BURROW_WAY } from "../burrow/ids";
 import { asRoom, type BurrowModule } from "../burrow/types";
 import { recordRoom, solidsShown } from "../kit/builder";
 import { onFloorOf } from "../kit/check";
@@ -21,10 +23,15 @@ export const UP_LINE = "walk.burrow.up";
 /** how far down (or up) the eye of one who stands at a point looks to see another, held to the most the look may be */
 const pitchTo = (at: Vec3, look: Vec3): number => Math.max(-PITCH_MOST, Math.min(PITCH_MOST, Math.atan2(look[1] - (at[1] + EYE), Math.hypot(look[0] - at[0], look[2] - at[2]))));
 
-export function burrowPlace(module: BurrowModule, radius: number = RADIUS): Place {
+/**
+ * (`bridge`: the riddle of the hall's bridge as it stands. its boards are taken and carried, so they are no bodies of the drawing: they are made here from where the riddle has them, and
+ * the place is made again after every move, hall/bridgeStage.ts. without it the hall has its boards as one finds them)
+ */
+export function burrowPlace(module: BurrowModule, radius: number = RADIUS, bridge: Bridge | null = module.data.id === BURROW_FIRST ? fresh() : null): Place {
   const data = module.data;
   const room = asRoom(module);
   const solids: Solid[] = solidsShown(recordRoom(room).items, LAYERS);
+  if (bridge && solids.length > 0) solids.push(...plankBodies(bridge).map((body): Solid => ({ body, layer: solids[0].layer, part: "boards" })));
   const onFloor = onFloorOf(room.data);
   const cells = cellsOf([data.grid.w / 2, data.grid.h / 2], solids, radius, onFloor);
   closeLow(cells, solids, radius);
@@ -38,6 +45,16 @@ export function burrowPlace(module: BurrowModule, radius: number = RADIUS): Plac
     cells.floor[n] = water ? Math.max(ground, swim) : ground;
     if (water && cells.floor[n] < water.top) wet[n] = 1;
   }
+  // a floor laid over the water (the wood of a bridge) is a roof for the one under it: a jump out of the water is stopped by its under side, and does not go through what is drawn
+  const heights = heightsOf(cells, solids, radius, onFloor);
+  for (const s of solids) {
+    const b = s.body;
+    if (b.shape !== "box" || !b.deck) continue;
+    for (let n = 0; n < wet.length; n++) {
+      const [x, z] = [centreX(cells, n), centreZ(cells, n)];
+      if (x >= b.min[0] && x <= b.max[0] && z >= b.min[2] && z <= b.max[2]) heights.roof[n] = Math.min(heights.roof[n], b.min[1]);
+    }
+  }
   const up = data.up;
   const doors: DoorSpot[] = [{ id: BURROW_WAY, to: "world", at: up.at, zone: up.zone, floor: up.at[1], state: "open", key: true, say: UP_LINE }];
   return {
@@ -46,7 +63,7 @@ export function burrowPlace(module: BurrowModule, radius: number = RADIUS): Plac
     radius,
     // the camera stays over the water (and over the far floor at 0 where the place has no water)
     shell: { inside: onFloor, top: data.grid.wallHeight - CAMERA_UNDER_TOP, ...(water ? { low: water.top + CAMERA_LOW } : {}) },
-    heights: heightsOf(cells, solids, radius, onFloor),
+    heights,
     // one who comes in looks at the point the place names, down as well as round: the first view is made by where one stands and looks (the camera is the child's)
     spawns: Object.fromEntries(Object.entries(data.spawn).map(([by, s]) => [by, { ...outOfDoorways(cells, doors, spawnOn(cells, s.at, s.look)), pitch: pitchTo(s.at, s.look) }])),
     doors,

@@ -46,6 +46,8 @@ export const DARK = 0x3a3344;
 export const STEM = 0x4f9a3f;
 export const NAVY = 0x3b4a9a;
 export const LAWN = 0x86cf68;
+/** the lawn of the court as it is painted (the owner, 26.12.2026: no smooth green): mown grass with darker tufts, lighter blades, a little clover and a daisy here and there */
+export const LAWN_SHEET = { base: c(98, 168, 82), tuft: c(66, 132, 62), blade: c(146, 208, 106), clover: c(52, 118, 70), daisy: c(250, 246, 226) } as const;
 export const WATER = 0x4aa6e0;
 /**
  * the water of the world outside (the river, the moat, the fountain): whole blocks of blue, painted in points sixteen to a block, from the deep of a wave to its glint, and how much of what
