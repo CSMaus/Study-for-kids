@@ -10,6 +10,11 @@
     "walk.to.castle": "성에 들어가기",
     "walk.door.open": "문 열기",
     "walk.door.close": "문 닫기",
+    "walk.stump.peek": "들여다보기",
+    "walk.stump.soon": "안은 어둡고 깊어요. 이제 곧.",
+    "walk.stump.down": "내려가기",
+    "walk.burrow.up": "올라가기",
+    "walk.ground.burrow": "굴",
     "sign.lesson": "훈련: {{name}}",
     "sign.sandbox": "모래놀이터에서 짓기"
   }

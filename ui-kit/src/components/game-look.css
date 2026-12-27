@@ -7,7 +7,12 @@
 /* the sheet of the editor is wider than a sheet of the menu, and still clear of the column of the menu at the left of a wide window */
 [data-slot="game-menu"][data-part="book"][data-kind="sheet"]:has(> [data-part="page"][data-page="hero"]) { width: min(800px, calc(100% - 470px)); height: min(640px, 92%); }
 @media (max-width: 980px), (max-height: 560px) {
-  [data-slot="game-menu"][data-part="book"][data-kind="sheet"]:has(> [data-part="page"][data-page="hero"]) { width: calc(100% - 24px); max-width: 940px; height: calc(100% - 24px); }
+  [data-slot="game-menu"][data-part="book"][data-kind="sheet"]:has(> [data-part="page"][data-page="hero"]) {
+    width: calc(100% - 24px); max-width: 940px; height: calc(100% - 24px);
+    /* clear of a cut-out of the screen on either side, as every sheet is (game-menu.css) */
+    width: calc(100% - 24px - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right)));
+    height: calc(100% - 24px - 2 * max(env(safe-area-inset-top), env(safe-area-inset-bottom)));
+  }
 }
 /* the layout follows the width of the sheet, not of the window */
 [data-slot="game-menu"][data-part="page"][data-page="hero"] { container: look / inline-size; }
@@ -209,6 +214,17 @@
   [data-slot="game-menu"][data-part="row"][data-row="print"] > [data-part="cards"][data-small] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   [data-slot="game-menu"][data-part="look-choices"] > [data-part="item"][data-main] { grid-area: done; align-self: end; min-width: 0; width: 100%; }
   [data-slot="game-menu"][data-part="field"] { max-width: none; }
+}
+/* a low sheet too narrow for the three columns (a small phone on its side: 667 by 375, 640 by 360, 568 by 320): the hero stands at the left, a narrow window no wider than three tenths
+   of the sheet that stays in sight while the choices are scrolled beside it. over the choices, as on a phone held upright, it took most of the height, and a button scrolled to the
+   middle of the sheet lay under it: the finger pressed the picture (27.12.2026) */
+@media (max-height: 560px) and (orientation: landscape) {
+  @container look (max-width: 639px) {
+    [data-slot="game-menu"][data-part="look"] { grid-template-columns: minmax(96px, 28%) minmax(0, 1fr); align-items: start; gap: 8px 12px; }
+    [data-slot="game-menu"][data-part="look-preview"] { align-self: start; height: calc(100vh - 104px); height: calc(100dvh - 104px); min-height: 140px; max-height: 300px; }
+    [data-slot="game-menu"][data-part="look-preview"] > [data-part="look-hello"] { left: 4px; right: 4px; bottom: 6px; font-size: 15px; line-height: 1.15; }
+    [data-slot="game-menu"][data-part="look-choices"] > [data-part="item"][data-main] { align-self: stretch; min-width: 0; }
+  }
 }
 /* a phone on its side: the colours three across, and the title and the gaps take less room; the buttons and cards keep their size */
 @media (max-height: 460px) and (orientation: landscape) {

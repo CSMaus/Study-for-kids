@@ -6,7 +6,7 @@ import { isPlaying } from "@/game/machine";
 import { soundRowOf } from "@/game/sounds";
 import { stingOf } from "@/game/soundscape";
 import { useGameSnapshot } from "@/lib/castleGame";
-import { createSoundEngine, type SoundCounts, type SoundEngine } from "@/lib/castleSound";
+import { createSoundEngine, warmSound, type SoundCounts, type SoundEngine } from "@/lib/castleSound";
 import type { PlaceSurfaces } from "@/lib/castleSurface";
 import { useReducedMotion } from "@/lib/motion";
 import type { PlaceSources } from "@/lib/soundPlaces";
@@ -48,8 +48,27 @@ export function travelTune(e: Extract<GameEvent, { type: "travel" }>): [number, 
   return [1, { pan }];
 }
 const SEMITONES = 12;
+/** the notes of the old stump's three mushrooms (the tallest the lowest: do, mi, sol) and the step its five rootlets rise by as they crack one after another, in semitones */
+const MUSHROOM_NOTES: readonly number[] = [0, 4, 7];
+const CREAK_STEP = 2;
+/** the breath of the stump is this loud far from it, and full at it */
+const BREATH_LEAST = 0.3;
+/**
+ * how a sound of the old stump is played (.local/sound/labyrinth-sounds.md): its breath louder the nearer the hero is, a mushroom's note and its squash at the mushroom's own pitch, a
+ * crack of a rootlet higher for each next rootlet
+ */
+export function stumpTune(e: Extract<GameEvent, { type: "stump" }>): [number, { rate?: number; pan?: number }] {
+  const n = e.n ?? 0;
+  if (e.what === "breath") return [BREATH_LEAST + (1 - BREATH_LEAST) * Math.max(0, Math.min(1, e.near ?? 1)), {}];
+  if (e.what === "note" || e.what === "squash") return [1, { rate: Math.pow(2, (MUSHROOM_NOTES[n] ?? 0) / SEMITONES) }];
+  if (e.what === "creak") return [1, { rate: Math.pow(2, (n * CREAK_STEP) / SEMITONES) }];
+  return [1, {}];
+}
 /** how often the clock is looked at to see whether the day has become the night, in milliseconds */
 const WATCH_EVERY = 1000;
+/** the browser's sound is made ahead of the first press in a free moment of the page: no later than this, and after this where the browser tells of no free moment; in milliseconds */
+const WARM_WITHIN = 3000;
+const WARM_AFTER = 1200;
 /** how often the sound picture of the place goes on (the beds, the accents, the sources, the music), in milliseconds */
 const SCAPE_EVERY = 250;
 /** how far ahead of the hero the part of the world it walks into is looked for, so its bed is loaded before it gets there, in blocks */
@@ -225,6 +244,7 @@ function createAmbience(game: Game): Ambience {
     }
     const row = soundRowOf(said);
     if (row && e.type === "travel") engine.play(row.sound, row.mix, ...travelTune(e));
+    else if (row && e.type === "stump") engine.play(row.sound, row.mix, ...stumpTune(e));
     else if (row) engine.play(row.sound, row.mix);
   };
 
@@ -248,6 +268,9 @@ function createAmbience(game: Game): Ambience {
       setNightSource(night);
       setCreatureEar((seen) => picture.creature(seen));
       const off = game.bus.on("*", hear);
+      // the browser's sound is made ahead, in a free moment of the page, so the first press does not wait for it (castleSound.ts, warmSound)
+      const idle = (window as unknown as { requestIdleCallback?: (run: () => void, options?: { timeout: number }) => number }).requestIdleCallback;
+      const warm = idle ? idle(() => warmSound(), { timeout: WARM_WITHIN }) : window.setTimeout(warmSound, WARM_AFTER);
       const timer = window.setInterval(watch, WATCH_EVERY);
       const scapeTimer = window.setInterval(scapeTick, SCAPE_EVERY);
       document.addEventListener("visibilitychange", sync);
@@ -265,6 +288,8 @@ function createAmbience(game: Game): Ambience {
       }
       return () => {
         off();
+        if (idle) (window as unknown as { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback?.(warm);
+        else window.clearTimeout(warm);
         window.clearInterval(timer);
         window.clearInterval(scapeTimer);
         document.removeEventListener("visibilitychange", sync);

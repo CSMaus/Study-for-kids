@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { faceCode } from "../blocks";
+import { faceCode, type BlockKind } from "../blocks";
+import * as P from "../palette";
 import type { Vec3 } from "../vocabulary";
 import * as C from "./palette";
 import { MARKER, SNOW_LOOKS, TEN, capAlong, headOf, markerAt, onMarker, sizeOf, type Thing, type Tone } from "./scene";
@@ -212,7 +213,7 @@ export function createDigitTiles(given: Partial<Record<Tile, THREE.DataTexture>>
 }
 
 /** how a number is made in its block: cut into it (a toy block, a stone, the sand, snow, wood), frost in ice, a crack of lava in a crust, gold from inside (the answer) */
-export const KIND = { cut: 0, frost: 1, lava: 2, gold: 3 } as const;
+export const KIND = { cut: 0, frost: 1, lava: 2, gold: 3, carve: 4, answer: 5 } as const;
 
 /**
  * the stuff the plates are drawn with, lit as the blocks are. each plate says: aCell, its number of the picture; aFill, the colour of its block (its texture is multiplied by
@@ -303,7 +304,16 @@ export function digitMaterial(atlas: DigitAtlas, tiles: THREE.DataTexture): THRE
         vec3 dCol = dBase;
         float dAlpha = 0.0;
         float dShine = 0.0;
-        if (vFx.w > 1.5 && vFx.w < 2.5) {
+        if (vFx.w > 3.5) {
+          // carved into the thing itself: the figure alone is the cut, of the colour told (burnt wood, the lit inside of an amber, the blue of a moonstone, the dark of
+          // a stone); nothing is laid on the face round it. a shallow cut (burnt, or lit from inside) has a rim of its own colour all round it, one step wide
+          float dRound = (1.0 - dIn) * step(0.5, abs(dTo.x) + abs(dTo.y)) * step(-0.9, vFx.z) * step(0.001, dCome);
+          dCol = dIn > 0.5 ? vEdge.rgb * (1.0 - 0.25 * dShade) : vGlow.rgb;
+          dAlpha = max(dIn, dRound);
+          // (the figure gives the light of its stuff; in the number of an answer the rim gives the light and the figure is dark)
+          dShine = vFx.w > 4.5 ? dRound : dIn;
+          if (vFx.z > -0.9) dWall = 0.0;
+        } else if (vFx.w > 1.5 && vFx.w < 2.5) {
           // lava: the crust round the figure has cooled (the same texture, dark), the figure is a crack where the same lava moves, brighter
           // the crust is of whole texels of the block, ragged, and grows with the figure
           float dFar = digitDeep(dCell, (floor(vDigitUv * ${TEXELS}.0) + 0.5) / ${TEXELS}.0);
@@ -389,16 +399,23 @@ function faceOf(thing: Thing, tone: Tone, colour?: number): { tile: Tile; tint: 
 }
 
 /** the make of the number of a thing, by the stuff the thing is made of (`tone`: the stuff of the face, when it is not the thing's own: the cap of a bar of many colours) */
-export function digitStyle(thing: Thing, tone: Tone = thing.tone, colour?: number): DigitStyle {
+export function digitStyle(thing: Thing, tone: Tone = thing.tone, colour?: number, stuff?: BlockKind): DigitStyle {
   const face = faceOf(thing, tone, colour);
-  // the answer: the same cut in the same block, with a gold light in its depth, on its walls (a tile of a number line is lit by its colour, as before)
-  if (thing.answer === true && thing.look !== "tile" && face.tile !== "ice" && face.tile !== "fire") return { ...face, second: C.DIGIT_FLOOR, glow: C.DIGIT_GOLD, bright: 0.5, night: 0.3, relief: 1, kind: KIND.gold, pulse: true };
+  // the answer: the figure itself gives a warm white light, the same on every stuff (as the number of an answer in a block of the world's stuff does, world/blocks.ts)
+  // (carved into a thing it is the rim of the figure that gives the light, and the figure stays dark: a white figure on a light stone was not read, the coordinator, 27.12.2026)
+  if (thing.answer === true && face.tile !== "ice" && face.tile !== "fire") return { ...face, second: mix(face.tint, C.DIGIT_DARK, 0.8), glow: C.DIGIT_WARM, bright: 0.75, night: 0.25, relief: -0.8, kind: KIND.answer, pulse: true };
   if (face.tile === "ice") return { ...face, second: C.DIGIT_ICE_DEEP, glow: C.DIGIT_ICE_LIGHT, bright: 0.3, night: 0.4, relief: 0.8, kind: KIND.frost };
   if (face.tile === "fire") return { ...face, second: C.DIGIT_CRUST, glow: C.FIRE_HOT, bright: 0.8, night: 0.2, relief: -0.8, kind: KIND.lava, flicker: true };
   if (face.tile === "snow") return { ...face, second: C.DIGIT_SNOW, glow: C.MOON_LIGHT, bright: 0, night: 0.25, relief: -1, kind: KIND.cut };
-  if (face.tile === "planks" || face.tile === "earth") return { ...face, second: C.DIGIT_BURNT, glow: C.DIGIT_EMBER, bright: 0, night: 0.3, relief: -0.8, kind: KIND.cut };
-  // a toy block, a stone, a tile: cut into it; at night a soft light of its own colour lies in the cut
-  return { ...face, second: C.DIGIT_FLOOR, glow: mix(face.tint, C.DIGIT_LIGHT, 0.4), bright: 0, night: 0.45, relief: -1, kind: KIND.cut };
+  // the number is carved into the thing itself, the figure alone, with no niche round it (the coordinator, 27.12.2026: the niche was a dark square laid on a slab).
+  // in wood it is burnt, with a scorched ginger rim all round it
+  if (face.tile === "planks" || face.tile === "earth") return { ...face, second: C.DIGIT_BURNT, glow: P.BLOCK_CRATE_SCORCH, bright: 0, night: 0, relief: -0.8, kind: KIND.carve };
+  // in amber the light of the stone burns in the cut, with a rim of deep honey; in a moonstone the cut is full deep blue
+  // (its rim is dark, burnt: a pale yellow figure on yellow was read worse than a dark one on grey)
+  if (stuff === "amber") return { ...face, second: P.BLOCK_AMBER_GLOW, glow: mix(P.BLOCK_AMBER_DEEP, C.DIGIT_DARK, 0.6), bright: 0.5, night: 0.4, relief: -0.8, kind: KIND.carve };
+  if (stuff === "moon") return { ...face, second: P.BLOCK_MOON_INK, glow: P.BLOCK_MOON_NIGHT, bright: 0, night: 0.5, relief: -1, kind: KIND.carve };
+  // in a stone (and in a plain coloured block) the cut is dark, and its rim on the side of the sun catches the light
+  return { ...face, second: mix(face.tint, C.DIGIT_DARK, 0.72), glow: mix(face.tint, C.DIGIT_LIGHT, 0.4), bright: 0, night: 0.1, relief: -1, kind: KIND.carve };
 }
 
 /** a plate of a number on a thing: its place in the thing (a unit plate set on a face), and how large it is, in blocks */
@@ -421,6 +438,19 @@ const OUT = 0.006;
 /** the board of a post (a little sign of the world) */
 export const BOARD: Vec3 = [0.84, 0.84, 0.16];
 export const BOARD_Y = 0.23;
+/** the face the number of a slab of a hundred is carved in: half the slab across, so its three figures are a third of the slab high */
+const HUNDRED_FACE = 4.9;
+/**
+ * the tray of a crate (a low wide board of wood with a number, lib/example/crates.ts): a low rim of boards stands round it, so high and so thick, and a light tag hangs on
+ * its front (how wide, how high, how far out), where its number is burnt. they are part of the look of the tray, not things of the scene
+ */
+export const TRAY_RIM = 0.3;
+export const TRAY_WALL = 0.1;
+export const TRAY_TAG: Vec3 = [0.8, 0.58, 0.05];
+/** the middle of the tag over the middle of the board: it hangs from the top of the rim down to the ground */
+export const TRAY_TAG_Y = 0.19;
+export const isTray = (thing: Pick<Thing, "look" | "tone" | "num" | "size" | "spin">): boolean =>
+  thing.look === "plank" && thing.tone === "wood" && thing.num !== undefined && !thing.spin && thing.size !== undefined && thing.size[1] <= 0.25 && thing.size[0] >= 1 && thing.size[2] >= 1;
 const X = new THREE.Vector3(1, 0, 0);
 const Y = new THREE.Vector3(0, 1, 0);
 const Z = new THREE.Vector3(0, 0, 1);
@@ -469,12 +499,15 @@ export function platesOf(thing: Thing, cap?: number): Plate[] {
       return boxPlates([0, (end * (TEN - 1)) / 2, 0], CELL_HALF, 2 * CELL_HALF[1], spin, (n) => n.y === -end);
     }
     case "hundred":
-      return boxPlates([0, TEN / 2 - 1, 0], [TEN / 2, 1, 0.49], 1.9, spin, (n) => n.z === 0);
+      // in the middle of the slab, large: the figures a third of the slab high (on a strip at its head it was read as the number of one row)
+      return boxPlates([0, 0, 0], [TEN / 2, TEN / 2, 0.49], HUNDRED_FACE, spin, (n) => n.z === 0);
     case "tile":
       return [plate([0, 0, 0], Y, BACK, Math.min(w, d) * 0.98, h / 2 + OUT)];
     case "post":
       return boxPlates([0, BOARD_Y, 0], [BOARD[0] / 2, BOARD[1] / 2, BOARD[2] / 2], BOARD[0], 0, (n) => n.z === 0);
     case "plank": {
+      // the tray of a crate: its number is burnt into the light tag on its front
+      if (isTray(thing)) return [plate([0, TRAY_TAG_Y, 0], Z, Y, TRAY_TAG[1], d / 2 + TRAY_TAG[2] + OUT)];
       const front = Math.min(w, h, 1.6);
       const top = Math.min(w, d, 1.6);
       const faces = boxPlates([0, 0, 0], [w / 2, h / 2, d / 2], front, spin, (n) => n.z === 0);

@@ -1,3 +1,4 @@
+import { BURROW_FIRST, type BurrowId } from "../burrow/ids";
 import { LINKS, type RoomId } from "../ids";
 import type { PlaceId } from "./place";
 
@@ -19,6 +20,8 @@ export function doorsBetween(from: PlaceId, to: PlaceId): number {
     near.set(b, [...(near.get(b) ?? []), a]);
   };
   for (const link of Object.values(LINKS)) join(link.from === "outside" ? "world" : link.from, link.to);
+  // the burrow is one way from the world (the slit of the old stump)
+  join("world", BURROW_FIRST);
   const seen = new Map<PlaceId, number>([[from, 0]]);
   const queue: PlaceId[] = [from];
   while (queue.length > 0) {
@@ -34,6 +37,6 @@ export function doorsBetween(from: PlaceId, to: PlaceId): number {
 }
 
 /** the rooms, of those held, that are farther than `KEEP_DOORS` doors from the place the child is in: their libraries are to be let go of */
-export function farRooms(held: Iterable<RoomId>, here: PlaceId): RoomId[] {
+export function farRooms<T extends RoomId | BurrowId>(held: Iterable<T>, here: PlaceId): T[] {
   return [...held].filter((room) => doorsBetween(here, room) > KEEP_DOORS);
 }

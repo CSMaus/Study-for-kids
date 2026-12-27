@@ -6,8 +6,9 @@
   --mm-rim: var(--g-rim, #1d1a48);
   position: absolute;
   z-index: 3;
-  left: calc(var(--hud-x, 18px) + var(--hud-button-w, 82px) + var(--hud-map-gap, 10px));
-  top: var(--hud-y, 16px);
+  /* beside the button of the menu, which keeps clear of a cut-out of the screen (game-menu.css): the map keeps clear with it */
+  left: calc(max(var(--hud-x, 18px), env(safe-area-inset-left)) + var(--hud-button-w, 82px) + var(--hud-map-gap, 10px));
+  top: max(var(--hud-y, 16px), env(safe-area-inset-top));
   width: var(--mm);
   pointer-events: none;
   font-family: var(--g-font, "Cormorant Garamond", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif);

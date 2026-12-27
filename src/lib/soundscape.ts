@@ -184,7 +184,8 @@ export function createSoundscape(engine: SoundEngine, o: SoundscapeOptions = {})
       }
       if (!best) continue;
       if (least <= def.radius * WANT_BEYOND) want.push(def.folder);
-      const level = falloff(least, def.near, def.radius) * def.gain * sink;
+      // a source of the night (the fireflies at the old stump) is as loud as the night is
+      const level = falloff(least, def.near, def.radius) * def.gain * sink * (def.time === "night" ? Math.max(0, Math.min(1, scene.night)) : 1);
       const pan = panOf(l, best[0], best[1]);
       if (level > 0) {
         live.add(id);

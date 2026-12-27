@@ -39,6 +39,8 @@ export type HookApi = {
   bodies(): readonly { a: readonly [number, number, number]; b: readonly [number, number, number]; radius: number; part: string }[];
   /** the renderer of the page and the scene it drew last with the hero in it (mapshot.ts learns them), or nulls before the first drawing */
   seen(): { renderer: THREE.WebGLRenderer | null; scene: THREE.Scene | null };
+  /** what the old stump does now (its light, how far its slit is open, its mushrooms): scripts/browser/stump-life.mjs reads it beside its frames */
+  stump?(): unknown;
 };
 
 /** the bytes of a point of a picture, and the share the smaller copies of a picture add to it */
@@ -221,6 +223,7 @@ export function installHook(api: HookApi): () => void {
     cameraInside: () => api.camera().inside && sightIn(api, liftOf(s())).clear,
     /** the bodies of the dragon where the hero is (none when there is no dragon there) */
     dragon: () => api.bodies().map((c) => ({ a: c.a, b: c.b, radius: c.radius, part: c.part })),
+    stump: () => api.stump?.() ?? null,
     spawns: () => Object.fromEntries(Object.entries(s().place.spawns).map(([name, p]) => [name, [p.x, p.z, p.floor, p.yaw]])),
     doors: () => s().place.doors.map((d) => ({ id: d.id, to: d.to, state: d.state, at: d.at, zone: d.zone, floor: d.floor, key: d.key === true })),
     /** the signs of the place that take one on with the key of action (the statuette of the dragon): where each is and where it leads */

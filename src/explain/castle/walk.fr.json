@@ -10,6 +10,11 @@
     "walk.to.castle": "Entrer dans le château",
     "walk.door.open": "Ouvrir la porte",
     "walk.door.close": "Fermer la porte",
+    "walk.stump.peek": "Regarder dedans",
+    "walk.stump.soon": "Il fait sombre et profond là-dedans. Bientôt.",
+    "walk.stump.down": "Descendre",
+    "walk.burrow.up": "Remonter",
+    "walk.ground.burrow": "Terrier",
     "sign.lesson": "Entraînement : {{name}}",
     "sign.sandbox": "Construire dans le bac à sable"
   }

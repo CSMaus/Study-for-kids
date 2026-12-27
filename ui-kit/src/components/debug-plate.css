@@ -1,0 +1,70 @@
+/* the plate of diagnostics (DebugPlate in debug-plate.tsx): a page of service over the game, asked for by the address. shut, it is one small button at the top of the window, in the
+   middle, clear of the buttons of the corners and of the cross of a sheet; open, a dark sheet of small lines of one width at the left, which scrolls inside and whose text can be
+   selected. it stands over everything the game shows and takes no press that is not on it */
+[data-slot="debug-plate"] {
+  position: fixed;
+  z-index: 100;
+  top: max(2px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: calc(100% - 16px);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.3;
+  color: #f3dfc0;
+  pointer-events: none;
+}
+[data-slot="debug-plate"][data-open] {
+  left: max(6px, env(safe-area-inset-left));
+  transform: none;
+  box-sizing: border-box;
+  width: min(620px, calc(100% - 12px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  max-height: calc(100% - 4px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding: 6px;
+  border: 1px solid #ecd3b0;
+  border-radius: 8px;
+  background: rgba(14, 10, 40, 0.94);
+  pointer-events: auto;
+}
+[data-slot="debug-plate"] > [data-part="bar"] { display: flex; gap: 6px; justify-content: center; }
+[data-slot="debug-plate"][data-open] > [data-part="bar"] { justify-content: flex-start; }
+[data-slot="debug-plate"] > [data-part="bar"] > button {
+  min-width: 56px;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid #ecd3b0;
+  border-radius: 13px;
+  background: rgba(14, 10, 40, 0.86);
+  color: inherit;
+  font: inherit;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  cursor: pointer;
+  pointer-events: auto;
+}
+[data-slot="debug-plate"][data-open] > [data-part="bar"] > button { height: 34px; }
+[data-slot="debug-plate"] > [data-part="text"] {
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+/* the room the screen keeps free of its cut-outs, read by the plate from the padding of this point */
+[data-slot="debug-plate"] > [data-part="probe"] {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  visibility: hidden;
+  pointer-events: none;
+}

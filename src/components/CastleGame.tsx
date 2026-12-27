@@ -3,7 +3,7 @@ import { Suspense, lazy, useEffect, useId, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { GameWheel, type GameIconName } from "@kit/components/game-menu";
-import { GameAim, GameBook, GameChoice, GameClose, GameCover, GameHelp, GameHud, GameIcon, GameItem, GameKey, GameKeys, GameOption, GameMain, GamePage, GameRound, GameRow, GameScrim, GameSlider, GameSwitch, GameText, GameTitle, GameToast, GameTouch, GameTurn } from "@kit/components/game-menu";
+import { GameAim, GameBook, GameChoice, GameClose, GameCover, GameHelp, GameHint, GameHud, GameIcon, GameItem, GameKey, GameKeys, GameOption, GameMain, GamePage, GameRound, GameRow, GameScrim, GameSlider, GameSwitch, GameText, GameTitle, GameToast, GameTouch, GameTurn } from "@kit/components/game-menu";
 import { noticeOf } from "@/castle/state/notice";
 import type { CastleState } from "@/castle/types";
 import { lineText } from "@/explain/texts";
@@ -12,7 +12,7 @@ import type { Game } from "@/game/game";
 import { PAUSE_HOME, TASK, WHEEL, isPlaying, type GameInput } from "@/game/machine";
 import { PAUSE_MENU, START_MENU, WHEEL_MENU, type MenuItem } from "@/game/menu";
 import { optionTitle, shownSettings, titleOf, type SettingDef, type SettingValues } from "@/game/settings";
-import { canFullscreen, changeSetting, holdLandscape, isPhone, isTouch, needsTurn } from "@/lib/castleGame";
+import { canFullscreen, changeSetting, holdLandscape, homeScreenHint, isPhone, isStandalone, isTouch, needsTurn } from "@/lib/castleGame";
 import { useUpright } from "@/components/TurnHint";
 import { startOver, type StartOver } from "@/lib/gameReset";
 import { LANGUAGES } from "@/lib/site";
@@ -100,7 +100,10 @@ function SettingsPage({ game, settings }: { game: Game; settings: SettingValues 
   const base = useId();
   const [helped, setHelped] = useState<string | null>(null);
   const touch = isTouch();
-  const shown = shownSettings({ touch, fullscreen: canFullscreen(), phone: isPhone() });
+  const full = canFullscreen();
+  // the list as a device that can fill its screen has it: where the browser cannot (Safari on the iPhone), the setting of the full screen is not shown, and one line stands in its place
+  const shown = shownSettings({ touch, fullscreen: true, phone: isPhone() });
+  const hint = homeScreenHint(touch, full, isStandalone());
   const change = (def: SettingDef, value: string | number | boolean) => {
     game.bus.emit({ type: "menu.press", id: `settings.${def.id}` });
     changeSetting(game, def.id, value);
@@ -113,6 +116,14 @@ function SettingsPage({ game, settings }: { game: Game; settings: SettingValues 
         const labelId = `${base}-${def.id}`;
         const title = say(titleOf(def, touch));
         const value = settings[def.id];
+        if (def.needs === "fullscreen" && !full) {
+          // no setting that does nothing: the way to the full screen there is, said in one line, or nothing at all
+          return hint ? (
+            <GameHint key={def.id} icon="home" data-setting-note={def.id}>
+              {say(`settings.${def.id}.home`)}
+            </GameHint>
+          ) : null;
+        }
         if (def.kind === "choice") {
           return (
             <GameRow key={def.id} label={title} labelId={labelId} stacked>

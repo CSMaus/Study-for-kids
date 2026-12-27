@@ -1,3 +1,4 @@
+import type { BurrowId } from "../burrow/ids";
 import type { DoorId, PictureId, RoomId } from "../ids";
 import { recordRoom, solidsShown } from "../kit/builder";
 import { onFloorOf } from "../kit/check";
@@ -14,12 +15,13 @@ import { STOP_HEIGHT, CAMERA_UNDER_TOP, EJECT_REACH, OPEN_BELOW, PERCH_MOST, RAD
  * to walk into, the seats, the chests, the finds. the checks of the walk and the walk itself read this and nothing else, so what is checked is what is walked.
  */
 
-export type PlaceId = RoomId | "world";
+/** a room of the castle, a place of the burrow under the old stump (burrow/ids.ts: no room of the castle), or the world outside */
+export type PlaceId = RoomId | BurrowId | "world";
 
 /** the ground a walker's middle must be in to go through a door */
 export type Zone = { x0: number; x1: number; z0: number; z1: number };
 
-export type Spawn = Stand & { yaw: number };
+export type Spawn = Stand & { yaw: number; /** how far up or down one looks when one comes in, when it is not level (down from the platform of the burrow, over its whole hall) */ pitch?: number };
 
 export type DoorSpot = {
   id: string;
@@ -33,13 +35,15 @@ export type DoorSpot = {
   picture?: PictureId;
   /** the door is gone through with the key of action, not by walking into its doorway (the castle's entrance from the court): in the doorway the line of the key says so */
   key?: true;
+  /** the id of the line of the key at a door gone through with the key, when it is not the castle's (the root one goes up by in the burrow) */
+  say?: string;
 };
 
 /** a sign as the walk has it: the thing to touch, and the place its link leads to */
 export type PlaceSign = SignSpot & { to: PlaceId };
 
 /** the space of a place, for the camera that follows the hero: the ground a camera may be over, and the height it stays under (Infinity where the place is open to the sky) */
-export type Shell = { inside(x: number, z: number): boolean; top: number };
+export type Shell = { inside(x: number, z: number): boolean; top: number; /** the height the camera stays above, when it is not a little over 0 (a place whose ground goes under 0: the river of the burrow) */ low?: number };
 
 export type Place = {
   id: PlaceId;
@@ -65,6 +69,8 @@ export type Place = {
   gates?: readonly PlaceGate[];
   /** the water one goes into (the river, the moat): 1 for each cell of it, whose floor is the bed or the depth one swims at, and the height of the top of the water. a place that has none leaves this out */
   water?: Water;
+  /** the edge of a floor is no wall here: the one who walks off it falls to the floor under it, unharmed (the burrow, whose stair has no rail). a place that leaves this out holds the walker at every edge but the bank of the water */
+  drop?: true;
 };
 
 export type Water = { cells: Uint8Array; top: number };

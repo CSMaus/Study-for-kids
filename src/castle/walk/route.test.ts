@@ -19,7 +19,7 @@ const modules = new Map<RoomId, RoomModule>(await Promise.all(builtRooms().map(a
 
 const placeOf = (id: PlaceId, state: CastleState): Place => {
   if (id === "world") return worldPlace({ picture: [], state });
-  const module = modules.get(id) as RoomModule;
+  const module = modules.get(id as RoomId) as RoomModule;
   return roomPlace(module, layersFor(module.data, state), state);
 };
 

@@ -17,8 +17,9 @@
   display: none;
   position: absolute;
   z-index: 3;
-  left: 16px;
-  bottom: 16px;
+  /* clear of a cut-out of the screen and of the bar of the system at the foot (a page opened from the home screen of a phone fills the whole screen) */
+  left: max(16px, env(safe-area-inset-left));
+  bottom: max(16px, env(safe-area-inset-bottom));
   width: 132px;
   height: 132px;
   touch-action: none;
@@ -48,8 +49,8 @@
   display: none;
   position: absolute;
   z-index: 3;
-  right: 24px;
-  bottom: 24px;
+  right: max(24px, env(safe-area-inset-right));
+  bottom: max(24px, env(safe-area-inset-bottom));
   width: 76px;
   height: 76px;
   align-items: center;
@@ -121,7 +122,7 @@
 /* a narrow screen (390; the same width the camera's tools change their place at): the circle is in the left corner and the camera's tools are a column down the right edge, so the row of buttons
    goes to the right edge above that column (not between, under the thumb, and not over the tools), the hint goes up under the line that is said, and the buttons keep a finger's width */
 @media (max-width: 899px) {
-  [data-slot="stage-world"] > [data-slot="walk-pad"][data-part="pad"] { left: auto; right: 12px; transform: none; bottom: 128px; max-width: calc(100% - 132px - 16px - 12px - 12px); }
+  [data-slot="stage-world"] > [data-slot="walk-pad"][data-part="pad"] { left: auto; right: max(12px, env(safe-area-inset-right)); transform: none; bottom: 128px; max-width: calc(100% - 132px - 16px - 12px - 12px - env(safe-area-inset-left) - env(safe-area-inset-right)); }
   [data-slot="walk-pad"][data-part="pad"] > [data-slot="button"] { min-width: 44px; min-height: 44px; padding-inline: 8px; }
   [data-slot="walk-pad"][data-part="hint"] { bottom: auto; top: 64px; }
 }

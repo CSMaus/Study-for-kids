@@ -128,6 +128,11 @@ const ICONS = {
     path: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16z M12 6.5a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11z M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z",
     rows: ["..WWW..", ".W...W.", "W..P..W", "W.PPP.W", "W..P..W", ".W...W.", "..WWW.."],
   },
+  /* a small house: the home screen of a phone (the hint of the settings about the full screen) */
+  home: {
+    path: "M12 2.5l10 9h-3v9.500h-5v-6h-4v6H5v-9.500H2z",
+    rows: ["...W...", "..WWW..", ".WWWWW.", "WWWWWWW", ".WWWWW.", ".WW.WW.", ".WW.WW."],
+  },
 } as const;
 export type GameIconName = keyof typeof ICONS;
 
@@ -442,6 +447,16 @@ export function GameTitle({ level = 2, size, className, ...props }: React.Compon
 
 export function GameText({ className, ...props }: React.ComponentProps<"p">) {
   return <p data-slot="game-menu" data-part="text" data-ui="label" className={className} {...props} />;
+}
+
+/** a hint among the rows of a sheet (the settings): an icon at the left and one or two soft lines beside it, in a thin dashed frame, so it is read as a piece of advice and not as the name of a row */
+export function GameHint({ icon, className, children, ...props }: Div & { icon: GameIconName }) {
+  return (
+    <div data-slot="game-menu" data-part="hint" role="note" className={className} {...props}>
+      <GameIcon name={icon} />
+      <span>{children}</span>
+    </div>
+  );
 }
 
 export function GameItem({ main, active, className, ...props }: ButtonProps & { main?: boolean; active?: boolean }) {

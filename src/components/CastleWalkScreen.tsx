@@ -112,6 +112,8 @@ export function CastleWalkScreen(props: Omit<WalkViewProps, "overlay" | "onEvent
     (e: WalkHeard) => {
       if (!hold) return;
       if (e.type === "ear") hold.game.bus.emit(e);
+      // the old stump by the river (its breath, its rootlets, its mushrooms): the sound takes its file by the name of what happened
+      else if (e.type === "stump") hold.game.bus.emit({ type: "stump", what: e.what, ...(e.n === undefined ? {} : { n: e.n }), ...(e.near === undefined ? {} : { near: e.near }) });
       else hold.game.bus.emit({ type: "door", id: e.id, ...(e.closed ? { closed: true } : {}), ...(e.sealed ? { sealed: true } : {}) });
     },
     [hold],

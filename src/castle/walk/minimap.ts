@@ -1,3 +1,4 @@
+import { isBurrow } from "../burrow/ids";
 import { DOOR_IDS, LINKS, type DoorId, type RoomId } from "../ids";
 import { chestShut, doorPassable } from "../state/rules";
 import type { CastleState } from "../types";
@@ -124,6 +125,8 @@ export function marksOf(place: Place, shot: MapShot, opened: boolean): MapMark[]
  */
 export function goalOf(state: CastleState, place: Place): MapGoal | null {
   type Node = RoomId | "outside";
+  // under the ground the child is led nowhere: the burrow is no part of the castle's doors
+  if (isBurrow(place.id)) return null;
   const here: Node = place.id === "world" ? "outside" : place.id;
   /** the first door on the way to each place found, null for the place the child is in */
   const first = new Map<Node, DoorId | null>([[here, null]]);

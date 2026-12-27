@@ -66,6 +66,13 @@ export type GameEvent =
    * is where it is heard, -1 left to 1 right. `away` is said at the press (the buttons step away) and `back` when the hero can be led again
    */
   | { type: "travel"; what: "away" | "breath" | "gust" | "crumble" | "tear" | "whirl" | "click" | "done" | "fade" | "clear" | "back" | "wind" | "petals"; n?: number; step?: number; pan?: number }
+  /**
+   * the old stump by the river did something that is heard (castle/outer/site/stumpView.ts; the table of its sounds is .local/sound/labyrinth-sounds.md): its light breathed in
+   * (`breath`), a mushroom turned to the hero or was stepped on (`note`, `squash`; `n` is which), a rootlet of its slit parted (`creak`, `n` of five), the slit began to open (`open`),
+   * its light sparkled (`sparkle`), the air was drawn in (`draw`), the hero pushed the trunk (`knock`, then `dust`), looked into the slit (`peek`), the slit began to close (`close`),
+   * a molehill was stepped on (`molehill`). `near` is how near the hero is, 0 far to 1 at the stump
+   */
+  | { type: "stump"; what: string; n?: number; near?: number }
   /** a setting was changed */
   | { type: "setting"; id: string; value: string | number | boolean }
   /** how the hero looks was changed (the editor of the hero) */
@@ -83,17 +90,31 @@ export type GameBus = {
   count(type?: GameEventType): number;
   /** how many of each type */
   counts(): Record<string, number>;
+  /** the last failures of listeners (at most 20), each as "event: error": a listener that fails does not stop the others */
+  failures(): readonly string[];
 };
 
 export function createBus(): GameBus {
   const listeners = new Map<string, Set<(event: GameEvent) => void>>();
   const said = new Map<string, number>();
   let total = 0;
+  const failed: string[] = [];
   return {
     emit(event) {
       total++;
       said.set(event.type, (said.get(event.type) ?? 0) + 1);
-      for (const name of [event.type, "*"]) for (const listener of [...(listeners.get(name) ?? [])]) listener(event);
+      // a listener that fails (a sound the device cannot make, a store that refuses) never stops the one who said the event, nor the listeners after it: a setting is still set, the
+      // screen still told. the failure is kept for the page of diagnostics (`failures`) and shown in the console
+      for (const name of [event.type, "*"])
+        for (const listener of [...(listeners.get(name) ?? [])]) {
+          try {
+            listener(event);
+          } catch (error) {
+            failed.push(`${event.type}: ${error instanceof Error ? `${error.name}: ${error.message}` : String(error)}`);
+            if (failed.length > 20) failed.shift();
+            console.error("a listener of the game bus failed on", event.type, error);
+          }
+        }
     },
     on(type: string, listener: (event: never) => void) {
       const set = listeners.get(type) ?? new Set();
@@ -105,6 +126,7 @@ export function createBus(): GameBus {
     },
     count: (type) => (type ? (said.get(type) ?? 0) : total),
     counts: () => Object.fromEntries(said),
+    failures: () => [...failed],
   };
 }
 

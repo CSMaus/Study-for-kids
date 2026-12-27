@@ -26,7 +26,7 @@ export type PlaceSound = {
 };
 
 /** a source in the world: its loop, heard fully nearer than `near` blocks and not at all beyond `radius` */
-export type PointSound = { folder: string; radius: number; near: number; gain: number };
+export type PointSound = { folder: string; radius: number; near: number; gain: number; /** heard only by night, as loud as the night is */ time?: "night" };
 
 export type CreatureSound = { sound?: string; folder?: string; radius: number; near?: number; gain?: number; gap?: number; every?: readonly [number, number]; flying?: number };
 

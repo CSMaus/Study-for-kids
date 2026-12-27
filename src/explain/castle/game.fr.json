@@ -35,6 +35,7 @@
     "settings.quality.low": "Basse",
     "settings.quality.high": "Haute",
     "settings.fullscreen": "Plein écran",
+    "settings.fullscreen.home": "Ajoute le jeu à l'écran d'accueil : il s'ouvrira en plein écran",
     "settings.orientation": "Orientation de l'écran",
     "settings.orientation.landscape": "À l'horizontale",
     "settings.orientation.any": "Comme tu tiens le téléphone",

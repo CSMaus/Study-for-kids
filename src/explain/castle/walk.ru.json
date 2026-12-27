@@ -10,6 +10,11 @@
     "walk.to.castle": "Войти в замок",
     "walk.door.open": "Открыть дверь",
     "walk.door.close": "Закрыть дверь",
+    "walk.stump.peek": "Заглянуть",
+    "walk.stump.soon": "Там темно и глубоко. Скоро.",
+    "walk.stump.down": "Спуститься",
+    "walk.burrow.up": "Подняться",
+    "walk.ground.burrow": "Нора",
     "sign.lesson": "Тренировка «{{name}}»",
     "sign.sandbox": "Строить в песочнице"
   }

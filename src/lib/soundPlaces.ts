@@ -1,6 +1,6 @@
 import { MOAT_WATER } from "@/castle/outer/castle/data";
 import { CASTLE_AT, CASTLE_HALF, toWorld } from "@/castle/outer/place";
-import { CAMP_GROUND, RIVER, WOOD } from "@/castle/outer/site/data";
+import { CAMP_GROUND, RIVER, STUMP, WOOD } from "@/castle/outer/site/data";
 import { recordRoom } from "@/castle/kit/builder";
 import { ROOM_DATA, loadRoom } from "@/castle/rooms/registry";
 import { roomSources, type SourceKind } from "@/castle/sources";
@@ -69,7 +69,7 @@ const moatBuilt = (): boolean => {
   }
 };
 
-export type SourceName = "fountain" | "river" | "moat" | "campfire" | SourceKind;
+export type SourceName = "fountain" | "river" | "moat" | "campfire" | "stumpHum" | "stumpFireflies" | SourceKind;
 
 export type PlaceSources = {
   /** the room's sources are read (its drawing is brought when it is not there yet) */
@@ -97,6 +97,8 @@ export function createPlaceSources(): PlaceSources {
           const p = moatBuilt() ? nearestOn(MOAT_RECTS, x, z) : null;
           return p ? [p] : [];
         }
+        // the hum of the old stump's light and its fireflies of the night sound from the stump
+        if (name === "stumpHum" || name === "stumpFireflies") return [[STUMP.at[0], STUMP.at[1]]];
         return [];
       }
       return rooms.get(place)?.[name as SourceKind] ?? [];

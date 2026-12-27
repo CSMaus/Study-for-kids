@@ -3,8 +3,9 @@ import { mountains } from "@/world/sky";
 import { blocked as castleBlocked } from "../castle/court";
 import { DRAGON_PERCH } from "../castle/data";
 import { CASTLE_AT } from "../place";
-import { CAMP_GROUND, BENCH, BENCHES, BLADES, CROWN, GAPS, LANTERN, LAWN, REACH, RING, RIVER, SEEDS, TREES_APART, WOOD, WOOD_BLOOMS, WOOD_BUSHES, WOOD_TREES, WORLD_SEED, type Kind, type Vec2, type Vec3 } from "./data";
+import { CAMP_GROUND, BENCH, BENCHES, BLADES, CROWN, GAPS, LANTERN, LAWN, REACH, RING, RIVER, SEEDS, STUMP_MOUTH, STUMP_STAGE, STUMP_VIEW, TREES_APART, WOOD, WOOD_BLOOMS, WOOD_SOWN, WOOD_BUSHES, WOOD_TREES, WORLD_SEED, type Kind, type Vec2, type Vec3 } from "./data";
 import { bridgesOf, type Bridge } from "./river";
+import { stumpOf } from "./stump";
 import { gapBetween, pathAt, pathCells, pathLength, type Box, type Cell } from "./route";
 
 /**
@@ -139,7 +140,8 @@ function lanternsOf(ground: Ground): Lantern[] {
     let put = false;
     // the side that is its turn first, and the other if that has no place there
     for (const s of [side, side === 1 ? -1 : 1] as const) {
-      for (let shift = 0; shift < 4 && !put; shift += 0.5) {
+      // (as far as seven blocks on along the path: the ground before the old stump's slit is kept free of lanterns, and the one whose turn falls there stands past it)
+      for (let shift = 0; shift < 7 && !put; shift += 0.5) {
         const p = pathAt(Math.min(1, (along + shift) / length));
         // set off from the middle of the path as far as it takes to keep the gap from its tiles, which follow the cells
         for (let off = LANTERN.off; off < LANTERN.off + 2 && !put; off += 0.25) {
@@ -163,7 +165,7 @@ function woodOf(ground: Ground, rng: () => number): { trees: Tree[]; bushes: Bus
   const bushes: Bush[] = [];
   const blooms: Bloom[] = [];
   for (let n = 0; n < WOOD_TREES.tries && trees.length < WOOD_TREES.target; n++) {
-    const at: Vec2 = [Math.round(between(rng, WOOD.x0 + CROWN, WOOD.x1 - CROWN)), Math.round(between(rng, WOOD.z0 + CROWN, WOOD.z1 - CROWN))];
+    const at: Vec2 = [Math.round(between(rng, WOOD_SOWN.x0 + CROWN, WOOD_SOWN.x1 - CROWN)), Math.round(between(rng, WOOD_SOWN.z0 + CROWN, WOOD_SOWN.z1 - CROWN))];
     const box = boxAt(at, REACH.tree);
     const crown = boxAt(at, CROWN);
     const height = WOOD_TREES.heights[Math.floor(rng() * WOOD_TREES.heights.length)];
@@ -172,7 +174,7 @@ function woodOf(ground: Ground, rng: () => number): { trees: Tree[]; bushes: Bus
     trees.push({ at, height, pink: trees.length % WOOD_TREES.pinkEvery === WOOD_TREES.pinkEvery - 1, ring: false });
   }
   for (let n = 0; n < WOOD_BUSHES.tries && bushes.length < WOOD_BUSHES.target; n++) {
-    const at: Vec2 = [Math.round(between(rng, WOOD.x0 + 1, WOOD.x1 - 1)), Math.round(between(rng, WOOD.z0 + 1, WOOD.z1 - 1))];
+    const at: Vec2 = [Math.round(between(rng, WOOD_SOWN.x0 + 1, WOOD_SOWN.x1 - 1)), Math.round(between(rng, WOOD_SOWN.z0 + 1, WOOD_SOWN.z1 - 1))];
     const box = boxAt(at, REACH.bush);
     const tall = rng() < WOOD_BUSHES.tallChance;
     if (!inWood(box) || !ground.free("bush", box) || trees.some((t) => Math.hypot(t.at[0] - at[0], t.at[1] - at[1]) < WOOD_BUSHES.reach)) continue;
@@ -180,11 +182,24 @@ function woodOf(ground: Ground, rng: () => number): { trees: Tree[]; bushes: Bus
     bushes.push({ at, tall, pink: bushes.length % WOOD_BUSHES.pinkEvery === WOOD_BUSHES.pinkEvery - 2 });
   }
   for (let n = 0; n < WOOD_BLOOMS.tries && blooms.length < WOOD_BLOOMS.target; n++) {
-    const at: Vec2 = [between(rng, WOOD.x0 + 0.5, WOOD.x1 - 0.5), between(rng, WOOD.z0 + 0.5, WOOD.z1 - 0.5)];
+    const at: Vec2 = [between(rng, WOOD_SOWN.x0 + 0.5, WOOD_SOWN.x1 - 0.5), between(rng, WOOD_SOWN.z0 + 0.5, WOOD_SOWN.z1 - 0.5)];
     const box = boxAt(at, REACH.bloom);
     if (!inWood(box) || !ground.free("bloom", box)) continue;
     ground.add("bloom", box);
     blooms.push({ at, head: (blooms.length % 3) as 0 | 1 | 2, ring: false });
+  }
+  // the glade of the old stump took the places of some trees, and the chance above finds no other in the wood as it was (it is full by the gaps of a tree): the trees the wood lacks of
+  // its least are put in its western strip (data.ts, WOOD and WOOD_SOWN), by looking over its whole places from the west, on the lawn, keeping every gap of a tree. they are put last and
+  // no number is drawn for them, so all that was scattered above is where it was
+  for (let x = Math.ceil(WOOD.x0 + CROWN); x <= WOOD_SOWN.x0 && trees.length < WOOD_TREES.least; x++) {
+    for (let z = Math.ceil(WOOD.z0 + CROWN); z <= WOOD.z1 - CROWN && trees.length < WOOD_TREES.least; z++) {
+      const at: Vec2 = [x, z];
+      const box = boxAt(at, REACH.tree);
+      const crown = boxAt(at, CROWN);
+      if (!inWood(crown) || !onGrass(box) || onMountain(crown) || !ground.free("tree", box, crown)) continue;
+      ground.add("tree", box);
+      trees.push({ at, height: WOOD_TREES.heights[trees.length % WOOD_TREES.heights.length], pink: trees.length % WOOD_TREES.pinkEvery === WOOD_TREES.pinkEvery - 1, ring: false });
+    }
   }
   return { trees, bushes, blooms };
 }
@@ -252,10 +267,19 @@ export function sitePlan(seed: number = SEEDS.wood): SitePlan {
   ground.add("camp", CAMP_GROUND);
   const path = pathCells();
   for (const [x, z] of path) ground.add("path", { x0: x - 0.5, x1: x + 0.5, z0: z - 0.5, z1: z + 0.5 });
+  // the old stump stands by the river before anything is scattered: the wood keeps a glade round its trunk, and nothing grows in its roots or on the trodden way from its slit
+  const stump = stumpOf();
+  ground.add("stump", stump.trunk);
+  for (const box of stump.nook) ground.add("nook", box);
+  ground.add("view", STUMP_VIEW);
+  ground.add("mouth", STUMP_MOUTH);
+  ground.add("stage", STUMP_STAGE);
   const cells = path.filter(([x, z]) => !bridges.some((b) => x > b.deck.x0 && x < b.deck.x1 && z > b.deck.z0 && z < b.deck.z1));
   const benches: Bench[] = [];
   for (const b of BENCHES) {
-    const bench = benchAt(b.at, b.side, ground);
+    // a bench whose place is taken (the strip before the old stump's slit is kept free) moves along the path, a little at a time, toward the village first: it does not go
+    let bench: Bench | null = null;
+    for (let step = 0; step <= 12 && !bench; step++) for (const way of step === 0 ? [0] : [-1, 1]) bench = bench ?? benchAt(Math.max(0, Math.min(1, b.at + way * step * 0.01)), b.side, ground);
     if (!bench) continue;
     ground.add("bench", bench.box);
     benches.push(bench);

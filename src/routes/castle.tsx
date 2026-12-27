@@ -6,6 +6,7 @@ import { CastleStage } from "@kit/components/castle-view";
 import { GameScreen } from "@kit/components/game-menu";
 import { atlasPlaces } from "@/lib/atlasPlaces";
 import { worldPlaces } from "@/lib/worldPlaces";
+import { isBurrow } from "@/castle/burrow/ids";
 import type { RoomId } from "@/castle/ids";
 import { CastleGameMenus, CastleOpened } from "@/components/CastleGame";
 // the picture behind the start screen (the castle built whole, with the dragon) is in the pack of the page: it is small, since it shows a kept image, and loads the code of the drawn
@@ -483,7 +484,7 @@ export function Castle() {
             map={
               <CastleAtlas
                 state={state}
-                here={here !== "world" ? here : null}
+                here={here !== "world" && !isBurrow(here) ? here : null}
                 hero={heroOut}
                 night={dark}
                 onGo={goTo}

@@ -236,6 +236,16 @@ export function goBy(s: Session, door: string, still: boolean): boolean {
   return true;
 }
 
+/**
+ * the child pressed the key of action at a way that is no door of the grid (the open slit of the old stump, which leads down into the burrow: the stump itself knows when it is open and
+ * whether the hero stands in its mouth): it goes to the place by the way of that name, as by a door; the answer is whether it went
+ */
+export function goTo(s: Session, to: PlaceId, by: string, still: boolean): boolean {
+  if (s.phase !== "walk" || s.going !== null || s.walker.sitting) return false;
+  begin(s, to, by, still);
+  return true;
+}
+
 /** the next place is brought: the child is put at the door it comes out of there, and the fog clears (at once with less motion) */
 export function arrive(s: Session, place: Place, by: string, still: boolean): void {
   s.place = place;

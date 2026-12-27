@@ -35,6 +35,7 @@
     "settings.quality.low": "Низкое",
     "settings.quality.high": "Высокое",
     "settings.fullscreen": "Полный экран",
+    "settings.fullscreen.home": "Добавь игру на экран «Домой»: она откроется во весь экран",
     "settings.orientation": "Ориентация экрана",
     "settings.orientation.landscape": "Горизонтально",
     "settings.orientation.any": "Как держишь телефон",

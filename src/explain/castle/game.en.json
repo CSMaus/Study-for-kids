@@ -35,6 +35,7 @@
     "settings.quality.low": "Low",
     "settings.quality.high": "High",
     "settings.fullscreen": "Full screen",
+    "settings.fullscreen.home": "Add the game to the Home screen: it will open in full screen",
     "settings.orientation": "Screen orientation",
     "settings.orientation.landscape": "Sideways",
     "settings.orientation.any": "As you hold the phone",

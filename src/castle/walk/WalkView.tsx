@@ -16,6 +16,9 @@ import { forgetPainted } from "../kit/paint";
 import { CELL } from "../kit/reach";
 import { createRoomStage, type RoomStage } from "../kit/roomStage";
 import { createOuterCastle, type OuterCastle } from "../outer/castle/castle";
+import { BURROW_FIRST, BURROW_WAY, isBurrow, type BurrowId } from "../burrow/ids";
+import { loadBurrow } from "../burrow/registry";
+import { asRoom } from "../burrow/types";
 import { createSite, type Site } from "../outer/site/site";
 import { CASTLE_AT } from "../outer/place";
 import { settingOf } from "../plan/setting";
@@ -23,7 +26,8 @@ import { loadRoom } from "../rooms/registry";
 import type { CastleState, RoomModule, Seat } from "../types";
 import { createSurround, type Surround } from "../surround/surround";
 import { nestDragon } from "../rooms/nest/build-live";
-import { arrive, createSession, doorAt, goBy, landOn, retarget, sitOn, type Session } from "./session";
+import { arrive, createSession, doorAt, goBy, goTo, landOn, retarget, sitOn, type Session } from "./session";
+import { burrowPlace } from "./burrow";
 import { shutWays } from "./access";
 import type { Blocker } from "./camera";
 import { controlsOf, createWalkDriver, liftOf, newControl, type Control, type Controls, type WalkDriver } from "./driver";
@@ -61,6 +65,7 @@ export type WalkPose = { place: PlaceId; by: string; x: number; z: number; floor
 /** what the one key of action does now: stand up when sitting, else sit on or open the thing in the middle of the picture, or the nearest within the touch */
 /** `go` is going by a door that is gone through with the key (the castle's entrance) or by a sign (the statuette of the dragon): the line of the key says where to */
 /** `gate` opens or shuts the door of a house of the village (gates.ts) */
+/** in the mouth of the open slit of the old stump (outer/site/stumpView.ts) `go` is the way down into the burrow, and at the root of the burrow the way up */
 export type WalkAct = "sit" | "stand" | "open" | "go" | "gate";
 
 /** what the walk gives the controls that lie over its picture (the castle may not import the app's components, so the page gives the walk the function that makes them) */
@@ -154,7 +159,7 @@ const NOTHING: Ui = { sitting: false, canSit: false, canOpen: false, said: null,
 /** the light of the passage to a place: the village's jade, the castle's royal blue (its rooms, and outside near it, within this many blocks of it) */
 const CASTLE_NEAR = 40;
 const tintOf = (to: PlaceId, at?: { x: number; z: number } | null): TravelTint =>
-  to !== "world" || (at != null && Math.hypot(at.x - CASTLE_AT.x, at.z - CASTLE_AT.z) < CASTLE_NEAR) ? "moon" : "wood";
+  !isBurrow(to) && (to !== "world" || (at != null && Math.hypot(at.x - CASTLE_AT.x, at.z - CASTLE_AT.z) < CASTLE_NEAR)) ? "moon" : "wood";
 /** the body of the hero, a little wider and taller than it, so the blocks of its body and not of the ground under it are the hero's */
 const HERO_WIDE = 0.35;
 const HERO_OVER = 0.5;
@@ -164,6 +169,12 @@ const ENTER_LINE = "walk.to.castle";
 /** the lines of the key of action at the door of a house: open it, shut it */
 const GATE_OPEN_LINE = "walk.door.open";
 const GATE_SHUT_LINE = "walk.door.close";
+/** the line of the key of action in the mouth of the old stump's open slit: the way down into the burrow */
+const DOWN_LINE = "walk.stump.down";
+/** the place one comes out at in a place one goes to by a way: the world is come out into at the castle's entrance, but from the burrow, where one comes up at the stump */
+const comeBy = (to: PlaceId, way: string): string => (to === "world" && way !== BURROW_WAY ? "entry" : way);
+/** a place of the burrow shows all it has at once */
+const ALL_LAYERS = { always: true, set: true, finds: true } as const;
 const NO_GATES: readonly Gate[] = [];
 const NO_SEATS: readonly Seat[] = [];
 const NO_GUESTS: readonly Guest[] = [];
@@ -188,7 +199,7 @@ type Runtime = {
   /** what is done when the world has switched to the place that was brought */
   arrival: (() => void) | null;
   /** the library of each room that was entered, kept while it is within two doors (memory.ts) */
-  libs: Map<RoomId, Library>;
+  libs: Map<RoomId | BurrowId, Library>;
   /** where the pointer is on the picture, for the light frame */
   pointer: { nx: number; ny: number } | null;
   /** the door the child last came in by */
@@ -385,7 +396,8 @@ function keepOutOfDragon(made: Runtime, s: Session): void {
 }
 
 /** a way on that the key of action takes: the door or the link it goes by, and the id of the line of the key */
-type GoBy = { door: string; say: string };
+/** (`to` is the place of a way that is no door of the grid: the slit of the old stump, which leads down into the burrow) */
+type GoBy = { door: string; say: string; to?: PlaceId };
 type Act = { kind: WalkAct; seat?: Place["seats"][number]; go?: GoBy; gate?: { id: string; say: string } };
 
 /**
@@ -397,11 +409,15 @@ function actOf(made: Runtime, s: Session, opened: boolean): Act | null {
   const w = s.walker;
   if (w.sitting) return { kind: "stand" };
   const door = doorAt(s.place, w);
-  if (door?.key && door.state === "open") return { kind: "go", go: { door: door.id, say: ENTER_LINE } };
+  if (door?.key && door.state === "open") return { kind: "go", go: { door: door.id, say: door.say ?? ENTER_LINE } };
   // at the door of a house of the village the key opens it, or shuts it
   const gate = gateNear(s.place.gates, w.x, w.z, w.floor);
   if (gate) return { kind: "gate", gate: { id: gate.gate.id, say: gate.open ? GATE_SHUT_LINE : GATE_OPEN_LINE } };
   const inRoom = s.place.id !== "world";
+  // in the mouth of the old stump's open slit the key takes the hero down into the burrow
+  if (!inRoom && made.site.stump.mouth()) return { kind: "go", go: { door: BURROW_WAY, say: DOWN_LINE, to: BURROW_FIRST } };
+  // before the slit, where it opens for the hero, what the stump does comes before the bench that is near: until the hero stands in the mouth the key does nothing there
+  if (!inRoom && made.site.stump.front()) return null;
   const view = made.driver.pose();
   const hit = pick(s.place, w, rayThrough(view.eye, view.yaw, view.pitch, view.fov, view.aspect, 0, 0));
   if (hit?.kind === "sign") {
@@ -475,13 +491,15 @@ function watch(made: Runtime, s: Session, bring: (made: Runtime, to: PlaceId, by
   keepOutOfDragon(made, s);
   for (const e of s.events.splice(0)) page.event(e);
   hearWhere(made, s, page.heard);
+  // what the old stump did that is heard (its breath, its rootlets, its mushrooms): said as the doors of the houses are
+  for (const e of made.site.stump.heard()) page.heard({ type: "stump", ...e });
   // a door gone into (a room's, the hall's, the castle's gate): a short warm light, no blocks (the owner, 25.12.2026: from room to room there is no sense in putting it all together from
   // cubes); the next place is brought in the light
   if (s.phase === "in" && s.going && !made.loading && !made.travelling) {
     const { to, door } = s.going;
     made.loading = true;
     const went = page.depart("soft", `door:${s.place.id}:${door}`, tintOf(to), () => {
-      bring(made, to, to === "world" ? "entry" : door).finally(() => {
+      bring(made, to, comeBy(to, door)).finally(() => {
         made.loading = false;
       });
     });
@@ -490,7 +508,7 @@ function watch(made: Runtime, s: Session, bring: (made: Runtime, to: PlaceId, by
   if (s.phase === "wait" && s.going && !made.loading && !made.travelling) {
     made.loading = true;
     const { to, door } = s.going;
-    bring(made, to, to === "world" ? "entry" : door).finally(() => {
+    bring(made, to, comeBy(to, door)).finally(() => {
       made.loading = false;
     });
   }
@@ -506,7 +524,9 @@ function watch(made: Runtime, s: Session, bring: (made: Runtime, to: PlaceId, by
   // while the key of action would take the child on (the castle's entrance, the statuette of the dragon), the line of the key says where to
   // while the passage of cubes goes there is no fog of the door and no line of the key: the passage is the screen
   const going = made.travelling || page.busy();
-  const next: Ui = { sitting: s.walker.sitting !== null, canSit: near.seat && !going, canOpen: near.chest && !going, said: going ? null : (s.said?.id ?? null), go: going ? null : (what?.go?.say ?? what?.gate?.say ?? null), thick: !going && (s.phase === "in" || s.phase === "wait"), cover: s.cover && !going, mark: going ? null : mark, act: going ? null : act, travel: going };
+  // (before the old stump's slit the button of the seat is away too, with the key's)
+  const atStump = s.place.id === "world" && s.walker.sitting === null && made.site.stump.front();
+  const next: Ui = { sitting: s.walker.sitting !== null, canSit: near.seat && !going && !atStump, canOpen: near.chest && !going, said: going ? null : (s.said?.id ?? null), go: going ? null : (what?.go?.say ?? what?.gate?.say ?? null), thick: !going && (s.phase === "in" || s.phase === "wait"), cover: s.cover && !going, mark: going ? null : mark, act: going ? null : act, travel: going };
   setUi((was) => (was.sitting === next.sitting && was.canSit === next.canSit && was.canOpen === next.canOpen && was.said === next.said && was.go === next.go && was.thick === next.thick && was.cover === next.cover && was.act === next.act && was.travel === next.travel && sameMark(was.mark, next.mark) ? was : next));
 }
 
@@ -666,6 +686,8 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
           const w = s.walker;
           const body = bodyOf(w);
           const lift = liftOf(s);
+          // the old stump is told where the hero is while it walks the world (its feet above the ground: a jump is over the mushrooms)
+          site.stump.lead(s.place.id === "world" && s.phase === "walk" ? { x: w.x, z: w.z, y: w.floor + w.lift } : null);
           hero.update({ at: [body.at[0], body.at[1] + lift, body.at[2]], ground: (w.sitting ? body.at[1] : w.eye - EYE) + lift, facing: w.facing, gait: w.gait, air: w.lift > 0, sits: w.sitting !== null, shown: view.mode === "third" }, dt, still);
           splash.update(dt);
           mapTick(made, s, dt, live.current.state, night);
@@ -724,6 +746,19 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
     if (to === "world") {
       made.stage.lead(null);
       place = worldFor(made, now.picture, now.state);
+    } else if (isBurrow(to)) {
+      // a place of the burrow: drawn by the room's stage as a room is, with a library of its own; nothing of the castle's state is told it (it has no layers to wait for, no seals)
+      const under = await loadBurrow(to);
+      let own = made.libs.get(to);
+      if (!own) {
+        own = new Library(ANISOTROPY);
+        made.libs.set(to, own);
+      }
+      made.preparing = null;
+      made.stage.show(asRoom(under), own);
+      made.stage.room?.setLayers(ALL_LAYERS, false);
+      made.stage.lead(made.driver);
+      place = burrowPlace(under);
     } else {
       const module: RoomModule = await loadRoom(to);
       // each room is made with a library of its own, which is kept while the child is within two doors of it
@@ -860,6 +895,8 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
       retarget(s, worldFor(rt, picture, state), NEAREST_FIRST);
       return;
     }
+    // a place of the burrow is no part of the castle: its state changes nothing there
+    if (isBurrow(s.place.id)) return;
     const module = rt.stage.room;
     if (!module) return;
     const setting = settingOf(state, module.data);
@@ -923,7 +960,10 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
     if (what?.kind === "stand") standUp(s.walker);
     else if (what?.kind === "sit" && what.seat) sitOn(s, what.seat);
     else if (what?.kind === "open") live.current.onChest?.(s.place.id as RoomId);
-    else if (what?.kind === "go" && what.go) goBy(s, what.go.door, live.current.reducedMotion);
+    // the way down into the burrow is no door of the grid: sparks fly out of the slit of the old stump, and the hero goes down by it
+    else if (what?.kind === "go" && what.go?.to) {
+      if (goTo(s, what.go.to, what.go.door, live.current.reducedMotion)) made.site.stump.peek();
+    } else if (what?.kind === "go" && what.go) goBy(s, what.go.door, live.current.reducedMotion);
     else if (what?.kind === "gate" && what.gate) {
       // the door is opened or shut: the grid under its leaf, the leaf that turns, and the doors that stay open when the world's place is made again
       const gate = s.place.gates?.find((g) => g.gate.id === what.gate?.id);
@@ -940,13 +980,16 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
     if (!made || !made.began) return null;
     const w = made.session.walker;
     const stood = w.sitting?.from ?? w;
+    // the burrow keeps no place yet: the one who was under the ground when the walk was kept begins again above, where one comes up at the old stump
+    const up = isBurrow(made.session.place.id) ? made.world.place.spawns[BURROW_WAY] : undefined;
+    if (up) return { place: "world", by: BURROW_WAY, x: up.x, z: up.z, floor: up.floor, yaw: up.yaw, pitch: 0 };
     return { place: made.session.place.id, by: made.by, x: stood.x, z: stood.z, floor: stood.floor, yaw: w.yaw, pitch: w.pitch };
   }, []);
 
   /* development only: where the child is and the way to a point, for the bot and the sheets (hook.ts) */
   useEffect(() => {
     if (!rt || !import.meta.env.DEV) return;
-    return installHook({ session: rt.session, busy: () => ({ travelling: rt.travelling, loading: rt.loading }), open: () => open(), libs: () => [...rt.libs.keys()], draws: () => rt.stage.room?.draws() ?? 0, camera: () => rt.driver.camera(), hero: () => rt.hero.object, look: (l) => rt.hero.setLook(l), bodies: () => rt.bodies, seen: () => rt.map.seen() });
+    return installHook({ session: rt.session, busy: () => ({ travelling: rt.travelling, loading: rt.loading }), open: () => open(), libs: () => [...rt.libs.keys()], draws: () => rt.stage.room?.draws() ?? 0, camera: () => rt.driver.camera(), hero: () => rt.hero.object, look: (l) => rt.hero.setLook(l), bodies: () => rt.bodies, seen: () => rt.map.seen(), stump: () => rt.site.stump.state() });
   }, [rt, open]);
 
   const map = useMemo<WalkMap>(

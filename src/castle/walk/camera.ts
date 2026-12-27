@@ -100,8 +100,9 @@ const gapTo = (c: Blocker, p: Vec3): number => {
 
 /** whether a point is in the open space of a place: over its floor, above the ground, under its top, and `clear` away from every moving body */
 function open(place: Place, p: Vec3, blockers: readonly Blocker[], clear: number): boolean {
-  if (p[1] < CAMERA_LOW) return false;
   const shell = place.shell;
+  // (a place whose ground goes under 0, the river of the burrow, says how low the camera may go: `Shell.low`)
+  if (p[1] < (shell?.low ?? CAMERA_LOW)) return false;
   if (shell && (p[1] > shell.top || !shell.inside(p[0], p[2]))) return false;
   return !blockers.some((c) => gapTo(c, p) < c.radius + clear);
 }

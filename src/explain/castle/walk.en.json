@@ -10,6 +10,11 @@
     "walk.to.castle": "Enter the castle",
     "walk.door.open": "Open the door",
     "walk.door.close": "Close the door",
+    "walk.stump.peek": "Peek inside",
+    "walk.stump.soon": "It is dark and deep in there. Soon.",
+    "walk.stump.down": "Go down",
+    "walk.burrow.up": "Climb up",
+    "walk.ground.burrow": "Burrow",
     "sign.lesson": "Training: {{name}}",
     "sign.sandbox": "Build in the sandbox"
   }

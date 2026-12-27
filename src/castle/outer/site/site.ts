@@ -11,12 +11,16 @@ import * as C from "../../palette";
 import type { PartId } from "../castle/data";
 import { CASTLE_AT } from "../place";
 import { createWater } from "../water";
-import { FOOTPRINT, GRASS_LAWN, LANTERN, LAWN, LEAVE_SECONDS, LIFTED_BY, LOZENGE, RIVER, SHINE, SIGN, SIGN_GOES, TERRACE_TOP, type Vec3 } from "./data";
+import { FOOTPRINT, GRASS_LAWN, LANTERN, LAWN, LEAVE_SECONDS, LIFTED_BY, LOZENGE, RIVER, RIVER_BEYOND, SHINE, SIGN, SIGN_GOES, TERRACE_TOP, type Vec3 } from "./data";
+import { fenceOf } from "./fence";
+import { createFenceView } from "./fenceView";
 import { cut, moatInWorld, riverGround } from "./river";
 import { createMaterials, sidedBox, type SiteMaterials } from "./materials";
 import { diamondAt, marksOf, type Mark, type MarkMat } from "./marks";
 import * as P from "./palette";
 import { sitePlan, type SitePlan } from "./scatter";
+import { stumpOf } from "./stump";
+import { createStumpView, type StumpEvent, type StumpHero, type StumpState } from "./stumpView";
 
 /**
  * the place the castle will stand on, as a guest of the world (src/world/guest.ts): the lawn laid beyond the village's platform, the path of tiles, the little wood with its benches and
@@ -33,6 +37,11 @@ export type Site = Guest & {
   /** how many calls to the screen and how many triangles the site asks for now */
   stats(): { draws: number; triangles: number };
   readonly plan: SitePlan;
+  /**
+   * the old stump by the river: the walk tells it where the hero is each frame (`lead`; null when the hero is not in the world), takes what is heard of it, asks whether the hero stands in
+   * the mouth of its open slit, and looks into it (`peek`: sparks fly out; false when the hero does not stand there)
+   */
+  readonly stump: { lead(at: StumpHero | null): void; heard(): StumpEvent[]; mouth(): boolean; front(): boolean; peek(): boolean; state(): StumpState };
 };
 
 const TRIANGLES_OF_A_BOX = 12;
@@ -110,7 +119,7 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
   owned.push(lawns.dry, lawns.moated);
   /* the river: the one water of the world outside (outer/water.ts), in its channel */
   const water = createWater();
-  const river = water.channel(RIVER);
+  const river = water.channel([...RIVER, ...RIVER_BEYOND]);
   river.object.position.y = GROUND_TOP;
   root.add(river.object);
   const plate = sidedBox(...PLATE_SIZE);
@@ -155,13 +164,22 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
   halo.renderOrder = 2;
   halo.visible = false;
 
-  /* ---------- the grass of the lawn: the world's blades (world/grass.ts) grow on it, but not on the path, the river, the bridges and the benches ---------- */
+  /* ---------- the wattle fence of the world's edge, with its wood before and behind it (fence.ts, fenceView.ts) ---------- */
+  const fence = createFenceView(fenceOf(plan.trees), materials.tinted(), { log: materials.faces("log")[0], leaves: materials.faces("leaves")[0] });
+
+  /* ---------- the old stump by the river, with the light in its slit (stump.ts, stumpView.ts) ---------- */
+  const stumpPlan = stumpOf();
+  const stump = createStumpView(materials.tinted(), library.picture(SOFT.id, SOFT.width, SOFT.height, SOFT.paint, { clamp: true, smooth: true }), stumpPlan);
+
+  /* ---------- the grass of the lawn: the world's blades (world/grass.ts) grow on it, but not on the path, the river, the bridges, the benches and the stump ---------- */
   const grown = (r: Rect): Rect => ({ x0: r.x0 - GRASS.margin, x1: r.x1 + GRASS.margin, z0: r.z0 - GRASS.margin, z1: r.z1 + GRASS.margin });
   const fixedBare: Rect[] = [
     ...RIVER,
+    ...RIVER_BEYOND,
     ...plan.cells.map(([x, z]): Rect => ({ x0: x - HALF_A_BLOCK, x1: x + HALF_A_BLOCK, z0: z - HALF_A_BLOCK, z1: z + HALF_A_BLOCK })),
     ...plan.bridges.map((b) => b.deck),
     ...plan.benches.flatMap((b) => b.pieces.map((p): Rect => ({ x0: p.at[0] - p.size[0] / 2, x1: p.at[0] + p.size[0] / 2, z0: p.at[2] - p.size[2] / 2, z1: p.at[2] + p.size[2] / 2 }))),
+    ...stumpPlan.bare,
   ].map(grown);
   const grassDry: GrassGround = { lawns: [GRASS_LAWN], bare: fixedBare };
   const grassMoated: GrassGround = { lawns: [GRASS_LAWN], bare: [...fixedBare, ...moatInWorld().map(grown)] };
@@ -219,6 +237,9 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
   glow.scale.set(LOZENGE.glowSize, LOZENGE.glowSize, 1);
   diamond.add(glow);
   markRoot.add(diamond);
+  // the stump is added after the marks, so the first soft light of the site is still the diamond's
+  root.add(stump.object);
+  root.add(fence.object);
 
   /* ---------- what is built, what is going, the night ---------- */
   let built: readonly PartId[] = [];
@@ -253,7 +274,10 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
     materials.bulb.emissiveIntensity = SHINE.day + SHINE.night * night;
     halo.visible = night > 0.02;
     haloMaterial.opacity = SHINE.halo * night;
+    fence.shine(night);
   };
+  /** where the hero of the walk is, told by the walk each frame (null: no hero walks here) */
+  let hero: StumpHero | null = null;
   const sway = () => {
     const t = still ? 0 : clock;
     lozenge.rotation.y = t * LOZENGE.turn;
@@ -270,6 +294,14 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
     footprints: [FOOTPRINT, ...riverGround()] as readonly Rect[],
     grass: () => (built.includes(LIFTED_BY) ? grassMoated : grassDry),
     plan,
+    stump: {
+      lead: (at) => void (hero = at),
+      heard: () => stump.heard(),
+      mouth: () => stump.mouth(),
+      front: () => stump.front(),
+      peek: () => stump.peek(),
+      state: () => stump.state(),
+    },
     setBuilt(list, animate = false) {
       built = list;
       for (const part of standingBy.keys()) {
@@ -319,9 +351,13 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
       sway();
       // the water shimmers by the time of the loop, and stands when nothing is to move
       const flowed = water.advance(tick);
-      return moving || flowed || (!tick.still && diamond.visible);
+      // the old stump lives by the same frames: its light breathes, and it answers the hero
+      const stirred = stump.advance(tick, hero);
+      return moving || flowed || stirred || (!tick.still && diamond.visible);
     },
     dispose() {
+      stump.dispose();
+      fence.dispose();
       root.removeFromParent();
       root.traverse((o) => {
         const mesh = o as THREE.InstancedMesh;

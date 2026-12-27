@@ -19,9 +19,10 @@ const onDisk = (): string[] =>
 describe("The folders of sound files", () => {
   // 145 since the chip, the fire and the mend of the dragon by the field of a house (25.12.2026, work A subtask 4); 142 since its four touches (poke, bite, shift, back); 138 before
   // 152 since the number that comes in its block and the six sounds of the floe and of the stone of heat (26.12.2026, .local/sound/ice-fire-sounds.md)
-  it("has on the disk exactly the folders of the table, 152 of them", () => {
+  // 166 since the fourteen sounds of the old stump by the river (27.12.2026, .local/sound/labyrinth-sounds.md, numbers 1 to 13 and 15)
+  it("has on the disk exactly the folders of the table, 166 of them", () => {
     const ids = SOUND_FOLDERS.map((f) => f.id).sort();
-    expect(ids).toHaveLength(152);
+    expect(ids).toHaveLength(166);
     expect(new Set(ids).size).toBe(ids.length);
     expect(onDisk()).toEqual(ids);
   });

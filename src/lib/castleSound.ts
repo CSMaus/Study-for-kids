@@ -194,6 +194,35 @@ function contextClass(): typeof AudioContext | null {
   return w.AudioContext ?? w.webkitAudioContext ?? null;
 }
 
+/** the contexts of sound the engines of this page have made, for the page of diagnostics (`soundStates`) */
+const contextsMade: AudioContext[] = [];
+
+/** what the sound of the page is in now, for the page of diagnostics: "none" (the browser has no sound), "waits for a press" (no engine has been let in yet), else the state of each context */
+export function soundStates(): string {
+  if (!contextClass()) return "none";
+  return contextsMade.length ? contextsMade.map((ctx) => ctx.state).join(", ") : "waits for a press";
+}
+
+/**
+ * a context of sound made ahead of the first press (`warmSound`), which the first engine to be let in takes. the browser makes its first context slowly (it opens the sound of the
+ * device: 96 ms of a 124 ms press were measured, 27.12.2026), and the first press of a page paid for it before the page could answer. made ahead it stands suspended, as a browser
+ * keeps any sound before a press, and the press only wakes it
+ */
+let spare: AudioContext | null = null;
+
+/** makes the browser's sound ahead of the first press, once for a page, when the page has a free moment; the press then only wakes it. nothing is heard and nothing is loaded by this */
+export function warmSound(): void {
+  if (spare || contextsMade.length > 0) return;
+  const Ctx = contextClass();
+  if (!Ctx) return;
+  try {
+    spare = new Ctx();
+    contextsMade.push(spare);
+  } catch {
+    // no sound ahead: the first press makes it, as before
+  }
+}
+
 const defaultClock = (): number => (typeof performance !== "undefined" ? performance.now() / 1000 : 0);
 /** the milliseconds of the page, for the measure of the engine's own work */
 const stamp = (): number => (typeof performance !== "undefined" ? performance.now() : 0);
@@ -260,7 +289,12 @@ export function createSoundEngine(first: SoundEngineOptions): SoundEngine {
     const Ctx = contextClass();
     if (!Ctx) return null;
     try {
-      const ctx = new Ctx();
+      // the context made ahead of the press is taken, when there is one that was not shut meanwhile
+      const ahead = spare && spare.state !== "closed" ? spare : null;
+      spare = null;
+      const ctx = ahead ?? new Ctx();
+      if (!ahead) contextsMade.push(ctx);
+      if (contextsMade.length > 4) contextsMade.shift();
       const master = ctx.createGain();
       master.gain.value = effectsGain(volume);
       master.connect(ctx.destination);

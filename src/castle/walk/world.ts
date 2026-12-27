@@ -3,12 +3,14 @@ import { PLATFORM_HALF, plantFootprints, plants, treeBlocks, visiblePlants } fro
 import { boxesOf } from "@/world/solids";
 import { GROUND_TOP, describe, yardOf, type Picture } from "@/world/vocabulary";
 import { YARD_MARGIN } from "@/world/wander";
+import { BURROW_WAY } from "../burrow/ids";
 import { castleOf } from "../outer/castle/assemble";
 import { TY, type PartId } from "../outer/castle/data";
 import { BANK, BENCH, CAMP_GROUND, FOOTPRINT, LANTERN, RIVER, WORLD_SEED } from "../outer/site/data";
 import { riverGround } from "../outer/site/river";
 import { lifted, standing } from "../outer/site/marks";
 import { sitePlan } from "../outer/site/scatter";
+import { stumpOf } from "../outer/site/stump";
 import { CASTLE_AT, WATER_DEPTH, WATER_DROP } from "../outer/place";
 import { cellsSteps, drain, takenNear, CELL, type Cells, type Steps } from "../kit/reach";
 import type { CastleState, Seat, Solid } from "../types";
@@ -34,6 +36,8 @@ const VILLAGE_FROM = { x: -2, z: -9 } as const;
 const COURT_FROM = { x: 0, z: 6.6 } as const;
 /** how far from these a free place is looked for, how far from the court's point a clear place may be, and how much clear ground a place where one comes in has round it */
 const SETTLE_REACH = 8;
+/** how far before the slit of the old stump one stands when one comes up out of the burrow: a step out of its mouth, so the camera has room behind the hero and the slit is seen open behind it */
+const BURROW_OUT = 2.6;
 const COURT_REACH = 6;
 const SPAWN_CLEAR = 0.6;
 
@@ -108,6 +112,8 @@ function siteSolids(built: readonly PartId[]): Solid[] {
     out.push(solid([b.deck.x0, 0, b.deck.z0], [b.deck.x1, b.top, b.deck.z1], `site.bridge.${b.name}`, true));
     for (const r of b.rails) out.push(solid([r.box.x0, r.foot, r.box.z0], [r.box.x1, r.top, r.box.z1], `site.bridge.${b.name}.rail`));
   }
+  // the old stump by the river: its trunk stops the hero (the slit is not gone into, the top is over a jump), the low steps of its roots are stood on
+  for (const b of stumpOf().bodies) out.push(solid(b.min, b.max, `site.stump.${b.name}`, b.step));
   const lift = lifted(built) ? TY : 0;
   for (const m of standing(built)) {
     if (!m.body) continue;
@@ -283,6 +289,10 @@ export function* worldPlaceSteps(input: WorldInput, radius: number = RADIUS): St
   yield;
   const heights = yield* heightsSteps(cells, solids, radius, inBounds);
   yield;
+  // one comes up out of the burrow before the slit of the old stump, looking the way the slit looks (east, to the path)
+  const slit = stumpOf().slit;
+  const [ux, uz] = [slit.at[0] + slit.facing[0] * BURROW_OUT, slit.at[1] + slit.facing[1] * BURROW_OUT];
+  const up = settle(cells, ux, uz, 0, SETTLE_REACH) ?? { x: ux, z: uz, floor: 0 };
   return {
     id: "world",
     cells,
@@ -290,7 +300,7 @@ export function* worldPlaceSteps(input: WorldInput, radius: number = RADIUS): St
     shell: { inside: inBounds, top: Infinity },
     heights,
     // one comes in from the village (facing north, to the path) or out of the vestibule (facing south, away from the door)
-    spawns: { village: outOfDoorways(cells, doors, { ...home, yaw: Math.PI }), entry: outOfDoorways(cells, doors, { ...court, yaw: 0 }) },
+    spawns: { village: outOfDoorways(cells, doors, { ...home, yaw: Math.PI }), entry: outOfDoorways(cells, doors, { ...court, yaw: 0 }), [BURROW_WAY]: { ...up, yaw: Math.atan2(slit.facing[0], slit.facing[1]) } },
     doors,
     seats: [...benchSeats(), ...(input.seats ?? [])],
     chests: [],

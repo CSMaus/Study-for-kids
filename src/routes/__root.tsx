@@ -1,5 +1,5 @@
 import { Outlet, createRootRoute, useBlocker, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useCallback, useEffect } from "react";
+import { Suspense, lazy, useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { SkipLink } from "@kit/index";
 import { GameHud, GameRound } from "@kit/components/game-menu";
@@ -9,6 +9,11 @@ import { ErrorNotice, NotFoundNotice } from "@/components/Notices";
 import { PageTurnHint } from "@/components/TurnHint";
 import { useMotionAttribute, useReducedMotion } from "@/lib/motion";
 import { arriveBack, backToGame, takeBack, type BackTo } from "@/lib/walkReturn";
+import { debugAsked } from "@/lib/debugAsked";
+
+/** the plate of diagnostics, brought only when the address asked for it (`?debug=1`): a page that did not ask pays nothing for it */
+const DEBUG = debugAsked();
+const DebugPlate = lazy(() => import("@/components/DebugPlate").then((m) => ({ default: m.DebugPlate })));
 
 export const Route = createRootRoute({
   component: Shell,
@@ -85,6 +90,11 @@ function Shell() {
       </div>
       {/* the game is played across: a phone held upright is asked to turn, over whatever page is open */}
       <PageTurnHint />
+      {DEBUG ? (
+        <Suspense fallback={null}>
+          <DebugPlate />
+        </Suspense>
+      ) : null}
     </>
   );
 }

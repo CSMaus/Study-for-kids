@@ -104,6 +104,9 @@ export const INK = P.INK;
  * figure and its thin edge; the cut in ice; the coal in fire; the snow pressed down; the wood burnt; the dark grains on the sand; the gold of the answer and its dark edge
  */
 export const DIGIT_LIGHT = 0xffffff;
+/** the warm white light of the number of an answer, the same on every stuff; and the dark a carved number is mixed toward */
+export const DIGIT_WARM = 0xfff2cc;
+export const DIGIT_DARK = 0x1c1612;
 /** what the texture of a block is multiplied by on the floor of a cut (a toy block, a stone); round frost in ice; in the cooled crust round lava; in pressed snow, burnt wood, cut sand */
 export const DIGIT_FLOOR = 0x6e6a78;
 export const DIGIT_ICE_DEEP = 0x5f9fd8;

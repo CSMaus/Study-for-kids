@@ -12,7 +12,7 @@ import * as P from "../palette";
 import { FLAGSTONE, colourOfStuff, colourOfTone, stuffOfWay } from "./stuff";
 import { createBlockFx, type Flame, type FxGroup } from "../blockFx";
 import { createDebris } from "./debris";
-import { BOARD, BOARD_Y, DIGIT_SHARE, TILES, createDigitAtlas, createDigitTiles, digitMaterial, digitStyle, platesOf, type DigitStyle, type Plate } from "./digits";
+import { BOARD, BOARD_Y, DIGIT_SHARE, TILES, TRAY_RIM, TRAY_TAG, TRAY_TAG_Y, TRAY_WALL, isTray, createDigitAtlas, createDigitTiles, digitMaterial, digitStyle, platesOf, type DigitStyle, type Plate } from "./digits";
 import { modelParts, modelScale } from "./models";
 import { JUMP_TIME, PAT_DEPTH, PAT_FIRST, PAT_GAP, POP_TIME, SQUASH_TIME, ease, fallAt, goesAfter, growAt, jumpAt, legsOf, pointOnWay, popScale, rollAt, squashAt, widthFor } from "./motion";
 import * as C from "./palette";
@@ -99,6 +99,8 @@ const STONE_ROUND = 0.06;
 const SOLDER: readonly [number, number] = [0.99, 0.09];
 /** the cap of a rounded beam with room round it: hardly wider than the beam (the larger cap of a notched bar stood out of a beam's head as a knob) */
 const CAP_SNUG = 1.08;
+/** what the wood of the tag of a tray is multiplied by: a light planed board */
+const TRAY_TAG_LIGHT = [3.2, 3.0, 2.5] as const;
 /** a bar is ten cubes on a core a little thinner: the gaps between them are the notches */
 const NOTCH_CUBE: Vec3 = [0.98, 0.9, 0.98];
 const CORE = 0.82;
@@ -666,6 +668,46 @@ export function createExampleStage(): ExampleStage {
     return g;
   };
 
+  /**
+   * the tray of a crate of this size, in the measure of a plank (a box of one by one by one, which is stretched to the size): the board, a low rim of boards round it and
+   * a light tag on its front. each corner has a colour the wood is multiplied by: the tag is lighter than the wood (digits.ts TRAY_RIM, TRAY_TAG)
+   */
+  const trayOf = ([w, h, d]: Vec3): THREE.BufferGeometry => {
+    const key = `tray:${w}:${h}:${d}`;
+    let g = geometries.get(key);
+    if (g) return g;
+    const piece = (size: Vec3, at: Vec3, light: readonly [number, number, number]) => {
+      const p = new THREE.BoxGeometry(size[0] / w, size[1] / h, size[2] / d);
+      p.translate(at[0] / w, at[1] / h, at[2] / d);
+      const colours = new Float32Array(p.getAttribute("position").count * 3);
+      for (let i = 0; i < colours.length; i += 3) colours.set(light, i);
+      p.setAttribute("color", new THREE.BufferAttribute(colours, 3));
+      return p;
+    };
+    const wood = [1, 1, 1] as const;
+    const up = h / 2 + TRAY_RIM / 2;
+    const pieces = [
+      piece([w, h, d], [0, 0, 0], wood),
+      piece([w, TRAY_RIM, TRAY_WALL], [0, up, d / 2 - TRAY_WALL / 2], wood),
+      piece([w, TRAY_RIM, TRAY_WALL], [0, up, -d / 2 + TRAY_WALL / 2], wood),
+      piece([TRAY_WALL, TRAY_RIM, d - 2 * TRAY_WALL], [w / 2 - TRAY_WALL / 2, up, 0], wood),
+      piece([TRAY_WALL, TRAY_RIM, d - 2 * TRAY_WALL], [-w / 2 + TRAY_WALL / 2, up, 0], wood),
+      piece([TRAY_TAG[0], TRAY_TAG[1], TRAY_TAG[2]], [0, TRAY_TAG_Y, d / 2 + TRAY_TAG[2] / 2], TRAY_TAG_LIGHT),
+    ];
+    g = mergeGeometries(pieces, false);
+    pieces.forEach((p) => p.dispose());
+    geometries.set(key, g);
+    return g;
+  };
+  const trayStuff = (): THREE.Material => {
+    let m = materials.get("tray");
+    if (!m) {
+      m = new THREE.MeshLambertMaterial({ map: textureOf("planks"), vertexColors: true });
+      materials.set("tray", m);
+    }
+    return m;
+  };
+
   const geometryOf = (look: Look, tone: Tone, cells?: readonly Tone[]): THREE.BufferGeometry => {
     const parts = modelParts(look, tone);
     const round = stuffOf(look, tone, cells)?.round ?? 0;
@@ -1191,7 +1233,7 @@ export function createExampleStage(): ExampleStage {
         });
       }
       b.plateAt = count;
-      b.style = digitStyle(b.thing, b.capTone ?? b.thing.tone, faceColour(b.thing.look, b.capTone ?? b.thing.tone));
+      b.style = digitStyle(b.thing, b.capTone ?? b.thing.tone, isTray(b.thing) ? undefined : faceColour(b.thing.look, b.capTone ?? b.thing.tone), stuffOf(b.thing.look, b.capTone ?? b.thing.tone)?.kind);
       count += b.plates.length;
       if (b.style.pulse) glowing = true;
       const anchor = new THREE.Object3D();
@@ -1297,10 +1339,12 @@ export function createExampleStage(): ExampleStage {
         });
         continue;
       }
-      const base = materialOf(look, tone, cells);
+      // the tray of a crate has a shape of its own (a rim of boards, a tag on its front), by its size
+      const tray = isTray(list[0].thing) ? trayOf(list[0].thing.size as Vec3) : null;
+      const base = tray ? trayStuff() : materialOf(look, tone, cells);
       const stuff = key.endsWith(":fade") ? fadeOf(base) : base;
-      const told = toldOf(stuff, geometryOf(look, tone, cells), list.length);
-      const mesh = new THREE.InstancedMesh(told?.shape ?? geometryOf(look, tone, cells), stuff, list.length);
+      const told = toldOf(stuff, tray ?? geometryOf(look, tone, cells), list.length);
+      const mesh = new THREE.InstancedMesh(told?.shape ?? tray ?? geometryOf(look, tone, cells), stuff, list.length);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       // a cell of snow takes the colour of the grass as it is pressed down: its batch has a colour for each cell
       if (look === "snow") for (let i = 0; i < list.length; i++) mesh.setColorAt(i, white);
@@ -1578,7 +1622,7 @@ export function createExampleStage(): ExampleStage {
     const t0 = now;
     events = [];
     const before = new Map(bodies.filter((b) => b.leave === null).map((b) => [b.thing.id, b]));
-    const keyOf = (t: Thing) => `${t.look}:${t.tone}${t.cells ? `:${t.cells.join(",")}` : ""}`;
+    const keyOf = (t: Thing) => `${t.look}:${t.tone}${t.cells ? `:${t.cells.join(",")}` : ""}${isTray(t) ? `:tray:${(t.size ?? []).join("x")}` : ""}`;
     const next: Body[] = [];
     // a thing is the same thing by its name: when its colour or its look changes, it changes in its place
     const names = new Set(things.map((t) => t.id));

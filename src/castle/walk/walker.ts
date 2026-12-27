@@ -59,7 +59,7 @@ export type WalkEvent = { type: "step"; place: PlaceId; x: number; z: number; fl
  * what the walk says besides the walker's own steps, for the sound (WalkView.tsx): where the hero is and which way it faces (a few times a second while that changes, with the dragon's
  * middle when one is near), a door of a house of the village opened or shut by the key, a door found sealed
  */
-export type WalkHeard = { type: "ear"; place: PlaceId; x: number; z: number; yaw: number; dragon?: { x: number; z: number } } | { type: "door"; id: string; closed?: true; sealed?: true };
+export type WalkHeard = { type: "ear"; place: PlaceId; x: number; z: number; yaw: number; dragon?: { x: number; z: number } } | { type: "door"; id: string; closed?: true; sealed?: true } | { type: "stump"; what: string; n?: number; near?: number };
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 /** a seat is reached from a floor no more than this above or below its cushion (a throne on its dais is reached from the dais) */
@@ -72,7 +72,7 @@ const seatEye = (s: Seat): number => s.at[1] + s.height + SEATED_EYE;
 
 /** a walker put at a place where one comes in */
 export function walkerAt(spawn: Spawn): Walker {
-  return { x: spawn.x, z: spawn.z, floor: spawn.floor, yaw: spawn.yaw, pitch: 0, eye: spawn.floor + EYE, sitting: null, lift: 0, rise: 0, perched: false, facing: spawn.yaw, gait: "stand", stride: 0 };
+  return { x: spawn.x, z: spawn.z, floor: spawn.floor, yaw: spawn.yaw, pitch: spawn.pitch ?? 0, eye: spawn.floor + EYE, sitting: null, lift: 0, rise: 0, perched: false, facing: spawn.yaw, gait: "stand", stride: 0 };
 }
 
 /** the walker put at a new place, as it comes through a door: standing, looking where the place says */
@@ -81,7 +81,7 @@ export function putAt(w: Walker, spawn: Spawn): void {
   w.z = spawn.z;
   w.floor = spawn.floor;
   w.yaw = spawn.yaw;
-  w.pitch = 0;
+  w.pitch = spawn.pitch ?? 0;
   w.eye = spawn.floor + EYE;
   w.sitting = null;
   w.lift = 0;
@@ -181,7 +181,7 @@ function flyTo(place: Place, w: Walker, x: number, z: number): boolean {
   if (there !== here) {
     const feet = w.floor + w.lift;
     // a hero in the air comes down into the water from any height (it jumped off the bank)
-    const rest = restIn(place, there, feet, w.floor, w.perched || wetAt(place, there));
+    const rest = restIn(place, there, feet, w.floor, w.perched || wetAt(place, there) || place.drop === true);
     if (!rest) return false;
     // the eye keeps its height through the change of the floor under it: the lift takes the difference
     w.eye += rest.at - w.floor;
@@ -217,12 +217,13 @@ function fly(place: Place, w: Walker, dx: number, dz: number): number {
  */
 function stepInto(place: Place, w: Walker, dx: number, dz: number): number {
   const length = Math.hypot(dx, dz);
-  if (!place.water || length === 0) return 0;
+  if ((!place.water && !place.drop) || length === 0) return 0;
   const step = Math.min(length, STEP_MOST_LENGTH);
   const x = w.x + (dx / length) * step;
   const z = w.z + (dz / length) * step;
   const there = cellOf(place.cells, x, z);
-  if (there === cellOf(place.cells, w.x, w.z) || !wetAt(place, there)) return 0;
+  // (in a place whose edges are no walls, `Place.drop`, the hero steps off any edge the same way: off a stair onto the floor under it)
+  if (there === cellOf(place.cells, w.x, w.z) || (!wetAt(place, there) && !place.drop)) return 0;
   const rest = restIn(place, there, w.floor, w.floor, true);
   if (!rest || rest.at >= w.floor - STEP_MOST) return 0;
   w.eye += rest.at - w.floor;

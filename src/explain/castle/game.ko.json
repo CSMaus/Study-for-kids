@@ -35,6 +35,7 @@
     "settings.quality.low": "낮음",
     "settings.quality.high": "높음",
     "settings.fullscreen": "전체 화면",
+    "settings.fullscreen.home": "게임을 홈 화면에 추가하면 전체 화면으로 열려요",
     "settings.orientation": "화면 방향",
     "settings.orientation.landscape": "가로",
     "settings.orientation.any": "폰을 든 대로",

@@ -1,0 +1,15 @@
+/**
+ * the names of the places under the ground (.local/labyrinth/v2/pieces/02-descent.md): the burrow under the old stump. they are a list of their own and no rooms of the castle: a place
+ * here has no stage of the building, no place on the plan of the castle, in the atlas or on the map of the rooms, and the state of the castle knows nothing of it. the walk goes into
+ * them as into a room (walk/place.ts, `PlaceId`).
+ */
+
+export const BURROW_IDS = ["hall"] as const;
+export type BurrowId = (typeof BURROW_IDS)[number];
+
+export const isBurrow = (id: string): id is BurrowId => (BURROW_IDS as readonly string[]).includes(id);
+
+/** the one way between the world and the burrow, named the same on both of its sides (as a door of the castle is): down by the slit of the old stump, up by the root of the hall */
+export const BURROW_WAY = "burrow";
+/** the place of the burrow the slit of the stump leads to */
+export const BURROW_FIRST: BurrowId = "hall";

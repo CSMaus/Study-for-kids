@@ -617,7 +617,9 @@ export function createBlocks(): Blocks {
     float gCore = smoothstep(0.5, 0.0, length(vBUv - 0.5 - bOff * 0.18 * uBlockNear));
     float gClear = 1.0 - bHas * step(0.02, max(bAt.a, bAt.r));
     // the belts of a beam of ten and the seams of a slab of a hundred: a thin dark line where two cells of it meet (not on its own rounded rim)
-    float gBelt = mod(bFlags, 2.0) * step(min(bRim.x, bRim.y), 0.035) * (1.0 - gRound);
+    // (thin and shallow: a beam is one ingot with ten marks on it, a slab one slab with a fine grid, not a pile of gems; so a cell of it has no light rim of its own)
+    float gBelt = mod(bFlags, 2.0) * step(min(bRim.x, bRim.y), 0.013) * (1.0 - gRound);
+    gThin = max(gRound, (gThin - gRound) * (1.0 - 0.85 * mod(bFlags, 2.0)));
     // (one step of the figure's own grid, whatever the size of the figures of this number: the rim is then one step wide everywhere, and never ragged)
     float gStepP = (bNumber < 10.5 ? ${SMALLER[0].toFixed(2)} : bNumber < 100.5 ? ${SMALLER[1].toFixed(2)} : ${SMALLER[2].toFixed(2)}) / ${DIGIT_GRID}.0;
     float gRimAt = 0.0;
@@ -644,7 +646,7 @@ export function createBlocks(): Blocks {
       bCol = mix(bCol, uAmberLight, 0.5 * gDay * gCore * gCore);
       bCol = mix(bCol, uAmberLight, (0.8 + 0.15 * gDay) * gThin);
       bCol = mix(bCol, uAmberGlow, (0.55 + 0.25 * gDay) * gRound * gRound + 0.3 * gFres);
-      bCol = mix(bCol, uAmberDeep * 0.75, 0.75 * gBelt);
+      bCol = mix(bCol, uAmberDeep * 0.75, 0.45 * gBelt);
       // far inside it three small bubbles, each a thin ring of light with a point on it; near under the face a dark twig and gold dust at a lower corner; each stone has its own
       for (int k = 0; k < 3; k++) {
         vec2 gHome = vec2(bHash(vec2(bSeed * 91.0 + float(k), bFace + 1.0)), bHash(vec2(bSeed * 37.0 + float(k) * 3.0, bFace + 7.0))) * 0.56 - 0.28;
@@ -685,7 +687,7 @@ export function createBlocks(): Blocks {
       // (the owner, 27.12.2026: a little lighter by day, the middle of a face was greyish; the depth stays)
       float gDay = 1.0 - uBlockNight;
       vec3 bCol = mix(uMoon, uMoonDeep, (0.95 - 0.33 * gDay) * gThick);
-      bCol = mix(bCol, uMoonDeep * 0.8, 0.7 * gBelt);
+      bCol = mix(bCol, uMoonDeep * 0.8, 0.45 * gBelt);
       // three thin threads aslant, side by side, none across them (a grid of them read as a window)
       float gAcross = dot(gFar, vec2(0.52, 0.85)) * 4.5 + (bSeed - 0.5) * 0.6;
       float gThread = smoothstep(0.07, 0.025, abs(fract(gAcross + 0.5) - 0.5)) * step(abs(gAcross), 1.5) * gThick * gClear;
@@ -714,9 +716,11 @@ export function createBlocks(): Blocks {
       } else if (gRimAt > 0.5) {
         // (the coordinator, 27.12.2026: a dark rim round a dark figure closed the openings of 6 and 8 by day. the figure is the floe's own, stroke for stroke; by day its
         // rim, one step outside it, is a light edge of the stone, which makes nothing thicker; at night, round the lit figure, it is the deep blue it was)
-        bCol = mix(mix(bCol, vec3(1.0), 0.55), uMoonShade, uBlockNight);
+        // (round the white light of the number of an answer the rim is deep blue by day too: a white figure on the pearl stone with a light rim was not read)
+        float gDarkRim = max(uBlockNight, step(3.5, bFlags));
+        bCol = mix(mix(bCol, vec3(1.0), 0.55), uMoonShade, gDarkRim);
         bShine = 0.0;
-        gLit = uBlockNight;
+        gLit = gDarkRim;
       }
       ${gemEnd}
       // (by day it has hardly a light of its own: the sun lights it, and a little of that light comes through to its far side, so it has no dark side. at night it is
@@ -731,7 +735,14 @@ export function createBlocks(): Blocks {
       float sBand = bNoise(vec2(vBUv.x * 3.0 + bSeed * 9.0, vBUv.y * 9.0 + bSeed * 31.0 + bFace));
       vec3 bCol = sBase * (0.86 + 0.16 * sGrain + 0.14 * (sBand - 0.5));
       // the joint of mortar round the face lies deeper, and the stone is dressed to a bevel beside it: bright above and at the left, dark below and at the right
-      if (bEdge < 0.5) bCol = uStoneMortar * (0.85 + 0.3 * sGrain);
+      // (a rounded beam or slab of stone is one stone: between its cells there is no mortar, only a thin scored line)
+      #ifdef BLOCK_ROUND
+        float sWhole = mod(bFlags, 2.0);
+      #else
+        float sWhole = 0.0;
+      #endif
+      if (sWhole > 0.5) bCol *= 1.0 - 0.3 * step(min(bRim.x, bRim.y), 0.013);
+      else if (bEdge < 0.5) bCol = uStoneMortar * (0.85 + 0.3 * sGrain);
       else if (bEdge < 1.5) bCol *= (bTexel.y > 13.5 || bTexel.x < 1.5) ? 1.2 : 0.76;
       if (bChip > 0.5) bCol *= 0.8;
       // moss on the foot of some stones

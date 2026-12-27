@@ -3,8 +3,23 @@
   <head>
     <meta charset="UTF-8" />
     <!-- interactive-widget: the screen keyboard shrinks the page instead of covering its lower part, so the question and the answer field stay in view -->
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
+    <!-- viewport-fit=cover: a page opened from the home screen of a phone fills the whole screen, under its cut-outs too; what is pressed keeps clear of them by env(safe-area-inset-*) in the kit's sheets -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>Dragon is watching</title>
+    <!-- the home screen of a phone: the game opens from its icon with no bars of a browser (the iPhone has no other way to fill the screen). %BASE_URL% is the path the site lives under -->
+    <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
+    <meta name="theme-color" content="#282360" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Dragon is watching" />
+    <link rel="apple-touch-icon" href="%BASE_URL%icons/apple-touch-icon.png" />
+    <!-- what the page threw before the app was brought is kept for the page of diagnostics (?debug=1, src/lib/debugProbe.ts) -->
+    <script>
+      window.__kidsErrors = [];
+      window.addEventListener("error", function (e) { if (window.__kidsErrors.length < 20) window.__kidsErrors.push("early error: " + e.message + " (" + String(e.filename).split("/").pop() + ":" + e.lineno + ")"); });
+      window.addEventListener("unhandledrejection", function (e) { if (window.__kidsErrors.length < 20) window.__kidsErrors.push("early rejection: " + String(e.reason && e.reason.message ? e.reason.message : e.reason)); });
+    </script>
     <meta name="description" content="Dragon is watching: a 3D voxel maths game for kids" />
     <meta property="og:title" content="Dragon is watching" />
   </head>

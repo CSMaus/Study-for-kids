@@ -121,6 +121,17 @@ export const needsTurn = (phone: boolean, upright: boolean, orientation: unknown
 /** whether the device can fill its screen with a page (a phone of one maker cannot) */
 export const canFullscreen = (): boolean => typeof document !== "undefined" && document.fullscreenEnabled === true;
 
+/** whether the page was opened from the home screen of the device (it has no bars of a browser then): the iPhone says so by `navigator.standalone`, the others by the way the page is shown */
+export const isStandalone = (): boolean =>
+  typeof window !== "undefined" &&
+  ((navigator as Navigator & { standalone?: boolean }).standalone === true || window.matchMedia?.("(display-mode: standalone)").matches === true || window.matchMedia?.("(display-mode: fullscreen)").matches === true);
+
+/**
+ * whether the settings say, where the setting of the full screen would stand, that the game opens in full screen from the home screen: a screen that is touched, a browser that cannot
+ * fill the screen with a page (Safari on the iPhone has no such thing), and a page not opened from the home screen yet
+ */
+export const homeScreenHint = (touch: boolean, fullscreen: boolean, standalone: boolean): boolean => touch && !fullscreen && !standalone;
+
 export const isFullscreen = (): boolean => typeof document !== "undefined" && document.fullscreenElement !== null && document.fullscreenElement !== undefined;
 
 /** whether the mouse is taken for the look now */

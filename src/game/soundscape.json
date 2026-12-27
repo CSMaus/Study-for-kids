@@ -98,6 +98,20 @@
     { "id": "sandbox/fire-crack", "kind": "thing" },
     { "id": "sandbox/fire-tap", "kind": "thing" },
     { "id": "sandbox/fire-idle", "kind": "thing" },
+    { "id": "labyrinth/stump-breath", "kind": "thing" },
+    { "id": "labyrinth/stump-hum", "kind": "point" },
+    { "id": "labyrinth/mushroom-note", "kind": "cue" },
+    { "id": "labyrinth/mushroom-squash", "kind": "thing" },
+    { "id": "labyrinth/stump-creak", "kind": "thing" },
+    { "id": "labyrinth/stump-open", "kind": "thing" },
+    { "id": "labyrinth/stump-draw", "kind": "thing" },
+    { "id": "labyrinth/stump-sparkle", "kind": "cue" },
+    { "id": "labyrinth/stump-knock", "kind": "thing" },
+    { "id": "labyrinth/stump-dust", "kind": "thing" },
+    { "id": "labyrinth/stump-peek", "kind": "thing" },
+    { "id": "labyrinth/stump-close", "kind": "thing" },
+    { "id": "labyrinth/molehill", "kind": "thing" },
+    { "id": "labyrinth/fireflies", "kind": "point" },
     { "id": "sandbox/hop", "kind": "thing" },
     { "id": "sandbox/move", "kind": "thing" },
     { "id": "sandbox/answer", "kind": "cue" },
@@ -216,7 +230,7 @@
         { "folder": "accent/cricket", "every": [5, 12], "time": "night", "gain": 0.7 },
         { "folder": "accent/magic-twinkle", "every": [14, 30], "time": "night", "gain": 0.6 }
       ],
-      "points": ["river"],
+      "points": ["river", "stumpHum", "stumpFireflies"],
       "music": { "day": "music/village-day", "night": "music/village-night" }
     },
     "castle-outside": {
@@ -339,7 +353,9 @@
     "fireplace": { "folder": "point/fireplace", "radius": 8, "near": 1.8, "gain": 0.9 },
     "pot": { "folder": "point/pot", "radius": 5, "near": 1.2, "gain": 0.7 },
     "clock": { "folder": "point/clock", "radius": 6, "near": 1.5, "gain": 0.6 },
-    "fireflies": { "folder": "point/fireflies", "radius": 7, "near": 2, "gain": 0.6 }
+    "fireflies": { "folder": "point/fireflies", "radius": 7, "near": 2, "gain": 0.6 },
+    "stumpHum": { "folder": "labyrinth/stump-hum", "radius": 5, "near": 1.5, "gain": 0.5 },
+    "stumpFireflies": { "folder": "labyrinth/fireflies", "radius": 6, "near": 2, "gain": 0.5, "time": "night" }
   },
   "creatures": {
     "bunnyHop": { "sound": "bunny.hop", "radius": 9, "gap": 0.45 },
