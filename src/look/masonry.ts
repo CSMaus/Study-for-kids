@@ -164,6 +164,15 @@ export function layTower(faces: Faces, panes: Faces, t: RoundTower): void {
   for (const w of t.windows) layWindow(faces, panes, t, w);
 }
 
+/** a round tower as the sun sees it: a plain cylinder and the cone of its roof, for the map of shadows, where no brick is seen */
+export function towerShade(t: RoundTower): THREE.BufferGeometry[] {
+  const sides = 24;
+  const wall = new THREE.CylinderGeometry(t.radius, t.radius, t.high, sides).translate(t.x, t.y0 + t.high / 2, t.z);
+  if (!t.roof) return [wall];
+  const tall = t.roof.spire + 2;
+  return [wall, new THREE.ConeGeometry(t.radius + EAVE, tall, sides).translate(t.x, t.y0 + t.high + tall / 2, t.z)];
+}
+
 /** a flat ring that looks up (1) or down (-1) */
 function ledge(faces: Faces, t: RoundTower, r0: number, r1: number, y: number, way: 1 | -1): void {
   const n = Math.round((TURN * r1) / BRICK_LONG);

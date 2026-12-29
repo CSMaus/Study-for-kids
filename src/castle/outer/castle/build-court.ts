@@ -1,6 +1,6 @@
 import { GRASS, TY, WX } from "./data";
 import { blocked, inGarden, isLawn, near } from "./court";
-import { bloom, bush, tree } from "./shapes";
+import { BLOOM_SIZE, BUSH_SIZE, bloom, bush, tree, treeSize } from "./shapes";
 import type { MatId, Piece, Plan, Put } from "./plan";
 
 /**
@@ -23,21 +23,23 @@ export function buildYard(plan: Plan, rng: () => number): void {
   plan.into("yard");
   for (const t of TREES) {
     plan.as(`tree.${t[0]}`);
-    tree(put, t[0], t[1], t[2], "leafPink", TY);
+    plan.green("tree", [t[0], TY, t[1]], treeSize(t[2]), true, () => tree(put, t[0], t[1], t[2], "leafPink", TY));
     plan.occupy(t[0], t[1], 0.9);
   }
   BUSHES.forEach((b, i) => {
     if (isLawn(b[0], b[1]) && !inGarden(b[0], b[1], 6.3) && !plan.occupied(b[0], b[1], 1.1) && !near(plan, b[0], b[1])) {
       plan.occupy(b[0], b[1], 1);
       plan.as(`bush.${i}`);
-      bush(put, b[0], TY, b[1], i % 4 > 1 ? "leafPink" : "hedge", i % 4 > 1 ? "white" : "pink");
+      const pink = i % 4 > 1;
+      plan.green("bush", [b[0], TY, b[1]], BUSH_SIZE, pink, () => bush(put, b[0], TY, b[1], pink ? "leafPink" : "hedge", pink ? "white" : "pink"));
     }
   });
   const heads: readonly MatId[] = ["pink", "white"];
   for (const b of bloomPlaces(plan, rng)) {
     plan.occupy(b.x, b.z, BLOOM_TAKES, "bloom");
     plan.as(`bloom.${b.i}`);
-    bloom(put, b.x + b.dx, TY, b.z + b.dz, heads[b.i % 3 ? 0 : 1]);
+    const head = heads[b.i % 3 ? 0 : 1];
+    plan.green("bloom", [b.x + b.dx, TY, b.z + b.dz], BLOOM_SIZE, head === "pink", () => bloom(put, b.x + b.dx, TY, b.z + b.dz, head));
   }
 }
 

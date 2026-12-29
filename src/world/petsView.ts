@@ -218,22 +218,23 @@ export function createPets(seed: number, spots: readonly PetSpot[], free: Free):
 
   const parts = pets.map((p) => partsOf(p.kind, p.coat));
   const first: number[] = [];
-  let total = 0;
+  // (the boxes of the carrot are the first of the mesh, so with the animals of the new look, which have a batch of their own, no more than those is drawn)
+  let total: number = CARROT_BOXES;
   for (const list of parts) {
     first.push(total);
     total += list.length;
   }
   const box = new THREE.BoxGeometry(1, 1, 1);
   const material = new THREE.MeshLambertMaterial({ color: P.WHITE });
-  // (after the boxes of the animals, in the same mesh and the same call: the boxes of the carrot at the mouth of the rabbit that eats. one carrot is carried at a time, so one rabbit eats)
+  // (before the boxes of the animals, in the same mesh and the same call: the boxes of the carrot at the mouth of the rabbit that eats. one carrot is carried at a time, so one rabbit eats)
   // in the new look (src/look) a part of an animal is a box with soft round edges: the same parts, the same colours, the same moves
   const body = lookMode() === "new" ? new RoundedBoxGeometry(1, 1, 1, SOFT_STEPS, SOFT_EDGE) : box;
-  const bodies = new THREE.InstancedMesh(body, material, total + CARROT_BOXES);
+  const bodies = new THREE.InstancedMesh(body, material, total);
   bodies.name = "pets";
   const tint = new THREE.Color();
   parts.forEach((list, k) => list.forEach((q, i) => bodies.setColorAt(first[k] + i, tint.setHex(q.colour))));
-  CARROT_COLOURS.forEach((colour, i) => bodies.setColorAt(total + i, tint.setHex(colour)));
-  const carrot = { setMatrixAt: (i: number, to: THREE.Matrix4): void => void bodies.setMatrixAt(total + i, to) };
+  CARROT_COLOURS.forEach((colour, i) => bodies.setColorAt(i, tint.setHex(colour)));
+  const carrot = { setMatrixAt: (i: number, to: THREE.Matrix4): void => void bodies.setMatrixAt(i, to) };
   const heartMaterial = new THREE.MeshLambertMaterial({ color: P.PET_HEART, emissive: P.PET_HEART, emissiveIntensity: HEART_GLOW });
   const heart = heartDrawing();
   const hearts = new THREE.InstancedMesh(heart.shape, heartMaterial, HEARTS_MOST * heart.cells.length);
@@ -312,7 +313,7 @@ export function createPets(seed: number, spots: readonly PetSpot[], free: Free):
     pets.forEach((p, k) => {
       const list = parts[k];
       if (!p.placed) {
-        list.forEach((_, i) => bodies.setMatrixAt(first[k] + i, gone));
+        if (!soft) list.forEach((_, i) => bodies.setMatrixAt(first[k] + i, gone));
         for (const { id } of soft?.joints[k] ?? []) soft?.mesh.setVisibleAt(id, false);
         return;
       }
@@ -327,7 +328,6 @@ export function createPets(seed: number, spots: readonly PetSpot[], free: Free):
       if (pose.roll !== 0) root.multiply(compose(tmp, 0, ROLL_PIVOT, 0, 0, 0, pose.roll * Math.PI)).multiply(compose(tmp, 0, -ROLL_PIVOT, 0));
       const drawn = soft;
       if (drawn) {
-        list.forEach((_, i) => bodies.setMatrixAt(first[k] + i, gone));
         for (const { name, id } of drawn.joints[k]) {
           const seen = !((name === "open" && pose.eyesShut) || (name === "shut" && !pose.eyesShut));
           drawn.mesh.setVisibleAt(id, seen);
@@ -365,6 +365,11 @@ export function createPets(seed: number, spots: readonly PetSpot[], free: Free):
     hearts.count = heartN * heart.cells.length;
     // (no rabbit eats: the boxes of the carrot are nowhere)
     if (!eats) for (let i = 0; i < CARROT_BOXES; i++) carrot.setMatrixAt(i, gone);
+    // (a box of no size is still counted by the video card: with the animals of the new look only the carrot is asked for, and only while it is eaten)
+    if (soft) {
+      bodies.count = CARROT_BOXES;
+      bodies.visible = eats;
+    }
     bodies.instanceMatrix.needsUpdate = true;
     hearts.instanceMatrix.needsUpdate = true;
     // the animals walk: the ball round all of them, which says whether they are in the picture, is found again

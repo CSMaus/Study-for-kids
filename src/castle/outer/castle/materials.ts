@@ -8,6 +8,7 @@ import type { MatId } from "./plan";
 import { SOFT_RELIEF, softCourtAhead, softCourtLaid, softCourtMaps, softCourtReady, softCourtWhen, type CourtSoft } from "./softCourt";
 import { TEX } from "./textures";
 import { paintedTexture } from "../../../look/faces";
+import { meadowGround } from "../../../look/meadow";
 import { lookMode } from "../../../look/mode";
 
 /** how sharp a painted picture of the new look stays at a slant */
@@ -154,7 +155,8 @@ export function createMaterials(water: THREE.MeshLambertMaterial): Materials {
     stem: () => plain(P.STEM),
     navy: () => plain(P.NAVY),
     // (the lawn is a sheet of grass, not one flat green: the owner's word of 26.12.2026)
-    lawn: () => soft(TEX.lawn, "lawn"),
+    // (in the new look it is the meadow of the village, laid by the place in the world: src/look/meadow.ts)
+    lawn: () => (fresh ? meadowGround() : null) ?? soft(TEX.lawn, "lawn"),
     water: () => water,
     glow: () => lamp(P.GLOW),
     glowPink: () => lamp(P.GLOW_PINK),

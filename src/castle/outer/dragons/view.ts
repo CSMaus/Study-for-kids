@@ -3,6 +3,7 @@ import { blockBeasts, type BlockBeast } from "@/look/blockBeast";
 import { dragonLandGeometry } from "@/look/dragonLand";
 import { warmed, type Fires } from "@/look/firelight";
 import { model, stand, type Model } from "@/look/models";
+import { piecesOf } from "@/look/pieces";
 import { ridgeMaterial } from "@/look/ridge";
 import type { Tick } from "@/world/guest";
 import { GROUND_TOP } from "@/world/vocabulary";
@@ -23,6 +24,9 @@ const SPARKS = { each: 6, from: 1.5, high: 1.9, drift: 0.28, size: 0.09, rate: 0
 const HALF = 1 / 2;
 const LIGHT = { day: 0.12, night: 1.7, flicker: 0.12 } as const;
 const LIVING = { from: 4.2, to: 6.2, x: 0.6, turn: 0.45, rate: 0.35, breath: 0.006 } as const;
+
+/** the ground is drawn by squares this wide */
+const LAND_CELL = 24;
 
 export type DragonsView = { object: THREE.Group; advance(tick: Tick): boolean; dispose(): void };
 
@@ -54,9 +58,12 @@ export function createDragons(): DragonsView {
       GROUND_TOP,
     ),
   );
-  const ground = new THREE.Mesh(land, stone);
-  ground.name = "dragons.ground";
-  object.add(ground);
+  // (by pieces, so what is behind the camera or out of the shadow of the sun is left out)
+  for (const piece of piecesOf(land, LAND_CELL)) {
+    const ground = new THREE.Mesh(own(piece), stone);
+    ground.name = "dragons.ground";
+    object.add(ground);
+  }
 
   const lit = new Map<string, THREE.MeshBasicMaterial>();
   const embers: THREE.MeshLambertMaterial[] = [];

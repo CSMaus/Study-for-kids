@@ -99,6 +99,33 @@ describe("The water of the walk", () => {
     inAndOut(whole, bank, NORTH, SOUTH);
   });
 
+  it("keeps the whole body of the one in it out of the stone of the terrace and of the bank: pressed to the side, and just fallen from it", () => {
+    /** how near the hero is to a cell whose floor is over its feet by more than a step */
+    const gapOf = (s: Session): number => {
+      const c = whole.cells;
+      let least = Infinity;
+      for (let n = 0; n < c.floor.length; n++) {
+        if (c.floor[n] <= s.walker.floor + STEP_MOST) continue;
+        const [dx, dz] = [Math.abs(centreX(c, n) - s.walker.x) - CELL / 2, Math.abs(centreZ(c, n) - s.walker.z) - CELL / 2];
+        least = Math.min(least, Math.hypot(Math.max(dx, 0), Math.max(dz, 0)));
+      }
+      return least;
+    };
+    const bank = settle(whole.cells, -32, -31.4, 0, 0.5) as Stand;
+    const s = standAt(whole, bank, NORTH);
+    play(s, { forward: 1 }, 0.5);
+    play(s, {}, 1);
+    expect(inWater(whole, s.walker)).toBe(true);
+    expect(gapOf(s), "fallen from the bank").toBeGreaterThan(whole.radius - 0.01);
+    for (const yaw of [NORTH, NORTH + 0.6, SOUTH, SOUTH - 0.6]) {
+      s.walker.yaw = yaw;
+      play(s, { forward: 1 }, 4);
+      expect(inWater(whole, s.walker)).toBe(true);
+      expect(gapOf(s), `pressed to the side, looking ${yaw}`).toBeGreaterThan(whole.radius - 0.01);
+      expect(gapOf(s)).toBeLessThan(whole.radius + CELL);
+    }
+  });
+
   it("is jumped into from the bank", () => {
     const x = [-30, -25, -20].find((v) => !onDeck(v, -23)) as number;
     const s = standAt(empty, settle(empty.cells, x, -20.5, 0, 0.5) as Stand, NORTH);

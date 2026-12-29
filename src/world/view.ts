@@ -17,6 +17,7 @@ import { qualityGiven, shareOf, type Quality } from "./quality";
 import { lensAllowed, type Lens } from "./lens";
 import { createLensPass, type LensPass } from "./lensPass";
 import { BADGE, GROW, LEAVE_PAUSE, STAGGER, glowAt, opacityAt, planLabels, shownAt, stillTime, tagsOf, type Planned } from "./labels";
+import { Hidden } from "./hidden";
 import { insideRects, overRects, touchesRects, unionBoxes, type Driver, type Guest, type Rect, type Stage, type Tick } from "./guest";
 import { popScale, popping } from "./example/motion";
 import { PLATFORM, plantFootprints, plants, treeBlocks, visiblePlants, wildflowers, type Bush } from "./layout";
@@ -24,14 +25,14 @@ import { faceMaterial, faceTexture } from "./faces";
 import { crownMaterial, crownsGeometry } from "../look/crown";
 import { fountainStuff } from "../look/water";
 import { lookMode } from "../look/mode";
-import { SHADOW_EVERY, SHADOW_MARGIN, SHADOW_PLACE_STEPS, SHADOW_STEP, SHADOW_TURN_STEPS, SUN_FROM, SUN_SHADOW, lookLightAt, mixHex } from "../look/light";
+import { NO_SHADE, SHADOW_EVERY, SHADOW_MARGIN, SHADOW_PLACE_STEPS, SHADOW_STEP, SHADOW_TURN_STEPS, SUN_FROM, SUN_SHADOW, lookLightAt, mixHex } from "../look/light";
 import { BED_MODELS, bedModel, bedStands, bunchModel, bunchStands, inBed, ofBeds } from "../look/beds";
 import { meadowGround } from "../look/meadow";
 import { fitTo, hasModel, model, stand, type Model, type Stood } from "../look/models";
 import { timberGeometry, timberMaterial } from "../look/timber";
 import { treesOf } from "../look/trees";
 import { postGeometry, wattleGeometry } from "../look/wattle";
-import { FOUNTAIN_MODEL, HOUSE_MODEL, fountainStands, houseStands, houseTurn, ofFountain, ofHouseShell } from "../look/houses";
+import { FOUNTAIN_MODEL, HOUSE_FAR, HOUSE_MODEL, fountainStands, houseStands, houseTurn, ofFountain, ofHouseShell } from "../look/houses";
 
 /** the models of the trees of the new look (src/assets/look), how much of a tree stands over the last block of its trunk, how wide a tree may be, how the trees are turned from one another, and how far under the middle of its first block the foot of a tree is */
 // (the light models: a wood of the full ones, 13 and 47 thousand triangles a tree, is too dear for the screen)
@@ -1025,7 +1026,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       return;
     }
     if (!o.visible) return;
-    const cast = casts && !castless.has(o);
+    const cast = casts && !castless.has(o) && o.userData[NO_SHADE] !== true;
     // the hero takes no shadow on itself: its own lay on its back in stripes (walk/heroBody.ts), and its body goes into the rooms too
     // (nor do the round animals: their own shadow lay in stripes on their fur)
     const take = takes && o.name !== HERO_NAME && o.name !== SOFT_PETS_NAME && o.name !== VILLAGER_NAME;
@@ -1407,12 +1408,26 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     for (const pink of [true, false]) {
       const here = homes.filter((h) => h.pink === pink);
       if (here.length === 0) continue;
-      model(pink ? HOUSE_MODEL.pink : HOUSE_MODEL.blue, (m) => {
-        for (const mesh of stand(m, here.map((h) => ({ at: [h.at[0], 0, h.at[1]] as const, scale: 1, turn: houseTurn(h.door) })))) {
-          layer.disposables.push(mesh);
-          layer.group.add(mesh);
-        }
+      // each house by itself, near as it is and far as its light model: what is behind the camera is left out house by house
+      const lods = here.map((h) => {
+        const lod = new THREE.LOD();
+        lod.position.set(h.at[0], 0, h.at[1]);
+        layer.group.add(lod);
+        return { lod, turn: houseTurn(h.door) };
       });
+      const level = (name: string, from: number) =>
+        model(name, (m) => {
+          for (const { lod, turn } of lods) {
+            const body = new THREE.Group();
+            for (const mesh of stand(m, [{ at: [0, 0, 0], scale: 1, turn }])) {
+              layer.disposables.push(mesh);
+              body.add(mesh);
+            }
+            lod.addLevel(body, from, 0.05);
+          }
+        });
+      level(pink ? HOUSE_MODEL.pink : HOUSE_MODEL.blue, 0);
+      if (hasModel(HOUSE_FAR.pink) && hasModel(HOUSE_FAR.blue)) level(pink ? HOUSE_FAR.pink : HOUSE_FAR.blue, HOUSE_FAR.from);
     }
     if (wood)
       for (const kind of ["leaves", "blossom"] as const) {
@@ -1835,7 +1850,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   /* development only: the camera of this canvas as it is now, for the scripts that measure it (scripts/browser/build-camera.mjs); a built page has no such hook */
   if (import.meta.env.DEV) {
     // what the renderer holds now (geometries, textures, programs) and what the last drawing asked: the scripts that measure the cost of a scene read it (scripts/browser/outside-probe.mjs)
-    (canvas as HTMLCanvasElement & { __info?: unknown }).__info = () => ({ ...renderer.info.memory, programs: renderer.info.programs?.length ?? 0, shaders: () => renderer.info.programs?.map((p) => ({ id: p.id, name: p.name, key: p.cacheKey })) ?? [], warm: warmed.size, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, grass: grass.stats(), shade: shadeDraws });
+    (canvas as HTMLCanvasElement & { __info?: unknown }).__info = () => ({ ...renderer.info.memory, programs: renderer.info.programs?.length ?? 0, shaders: () => renderer.info.programs?.map((p) => ({ id: p.id, name: p.name, key: p.cacheKey })) ?? [], warm: warmed.size, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, grass: grass.stats(), shade: shadeDraws, hidden: hiddenNow });
     (canvas as HTMLCanvasElement & { __scene?: unknown }).__scene = () => stage?.scene ?? scene;
     // the passage of cubes: its phase, its blocks and the time of its readings (scripts/browser/travel-look.mjs)
     (canvas as HTMLCanvasElement & { __travel?: unknown }).__travel = () => travel?.stats() ?? null;
@@ -1866,6 +1881,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     handlers.onAnchors(spots);
   };
 
+  const hidden = new Hidden();
+  let hiddenNow = 0;
   /** the one drawing of a frame; what changed it has been seen to by now, so the picture is clean again after it */
   const draw = () => {
     // the one drawing: the world's own scene, or the scene of the stage a guest gave, with its own camera
@@ -1895,7 +1912,10 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       const lensed = through !== null && through.begin();
       // in a passage the fog closes in to the haze its blocks stand in (the far land goes into it whole), and opens again after
       const unveil = passage?.veil(shown.scene) ?? null;
+      // (what is behind the great walls of a guest is left out of this one drawing, but not near the hero, where the shadow of the sun is drawn)
+      if (stage === null && NEW_LOOK) hidden.hide(scene, camera.position, guestList.flatMap((g) => g.walls?.() ?? []), shadeAt, SUN_SHADOW.reach * Math.SQRT2 + SHADOW_MARGIN);
       renderer.render(shown.scene, shown.camera);
+      hiddenNow = hidden.show();
       unveil?.();
       meter.drawn(renderer.info.render.calls, renderer.info.render.triangles);
       if (lensed && through !== null && lens !== null) through.end(camera, lens);
@@ -1928,18 +1948,52 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   const warmNext = () => {
     const programs = renderer.info.programs;
     if (!programs || compiling.size > 0) return;
+    // the screen answers in turn: while any shader is still being made (the rooms of the castle are made ahead by its door), a question about one that is ready waits for that one too, and
+    // held frames for up to 190 ms. so nothing is asked till all of them are ready
+    const cold = programs.filter((p) => !warmed.has(p.id));
+    if (cold.length === 0) return;
+    // (a shader that says it is ready is still finished by the screen for a while after: the newest are left to rest)
+    if (cold.length !== coldCount || cold.some((p) => !(p as unknown as { isReady(): boolean }).isReady())) {
+      coldCount = cold.length;
+      coldSince = workNow();
+      return;
+    }
+    if (drawnFrames > ARRIVE_AFTER && workNow() - coldSince < WARM_REST) return;
     let left = WARM_EACH;
-    for (const p of programs) {
-      if (warmed.has(p.id)) continue;
-      if (!(p as unknown as { isReady(): boolean }).isReady()) continue;
+    for (const p of cold) {
       p.getUniforms();
       p.getAttributes();
       warmed.add(p.id);
       if (--left === 0) break;
     }
+    coldCount = programs.reduce((n, p) => n + (warmed.has(p.id) ? 0 : 1), 0);
   };
+  /** how many shaders were not asked yet at the last look, and since when that number stands with all of them ready; how long they rest before they are asked, ms */
+  let coldCount = 0;
+  let coldSince = 0;
+  const WARM_REST = 400;
   /** how many are asked after one drawing */
   const WARM_EACH = 4;
+  /**
+   * before the first drawing of a world that has just come: all its shaders were asked for at once in that drawing, and it stood for 60 ms. here they are waited for (the ones made for a
+   * lamp not lit yet too: a question about one waits for all) and asked a few a frame, while the passage turns on. the answer is whether the first drawing is to wait one more frame
+   */
+  let firstHeld = false;
+  let firstSince: number | null = null;
+  const FIRST_WAIT = 300;
+  const warmFirst = (): boolean => {
+    if (drawnFrames > 0) return false;
+    const cold = renderer.info.programs?.filter((p) => !warmed.has(p.id)) ?? [];
+    firstSince ??= workNow();
+    if (cold.length === 0 || workNow() - firstSince > FIRST_WAIT) return false;
+    if (cold.some((p) => !(p as unknown as { isReady(): boolean }).isReady())) return true;
+    for (const p of cold.slice(0, WARM_EACH)) {
+      p.getUniforms();
+      p.getAttributes();
+      warmed.add(p.id);
+    }
+    return true;
+  };
 
   /** the passage alone over the whole canvas, while the world's own shaders are still made (a world that has just come, in a passage handed over to it) */
   const drawPassageAlone = () => {
@@ -2315,12 +2369,13 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     // while the shaders are made ahead nothing moves and nothing is drawn: a drawing would make the rest of them at once. each frame asks which are made (a material let go of meanwhile
     // has none and is no longer waited for)
     followHandoff();
-    if (compiling.size > 0) {
+    if (compiling.size > 0 || firstHeld) {
       compiling.forEach((m) => {
         const program = (renderer.properties.get(m) as { currentProgram?: { isReady(): boolean } }).currentProgram;
         if (!program || program.isReady()) compiling.delete(m);
       });
-      if (compiling.size > 0) {
+      firstHeld = compiling.size === 0 && warmFirst();
+      if (compiling.size > 0 || firstHeld) {
         // a passage handed over turns on meanwhile, alone: the world is not drawn till its shaders are made
         if (travel !== null && travel.active()) {
           travel.advance(dt);

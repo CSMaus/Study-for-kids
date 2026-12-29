@@ -5,7 +5,8 @@
 // every sheet also writes the calls to draw and the triangles of each of its pictures to shots/castle-q1/raw/<place>.json
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { DIR, limit, openTab, pause } from "./castle-cdp.mjs";
+import { browserOnPort, launchBrowser } from "./browser.mjs";
+import { DIR, PORT, limit, openTab, pause } from "./castle-cdp.mjs";
 
 const ROOT = new URL("../../", import.meta.url).pathname;
 const INNER = `file://${ROOT}docs/story-pack-k2-cas/prototypes/castle-inner.html`;
@@ -26,6 +27,8 @@ if (!only.length) { console.error("usage: node castle-sheets.mjs <place...>"); p
 limit(1500000, "castle-sheets");
 mkdirSync(RAW, { recursive: true });
 
+// its own browser with no window by the common rules, when none answers on the port, and only that one is stopped at the end
+const own = (await browserOnPort(PORT)) ? null : await launchBrowser({ port: PORT });
 const tab = await openTab(1200, 800);
 const click = (id) => tab.evaluate(`(() => { const e = document.getElementById(${JSON.stringify(id)}); if (!e) return "missing ${id}"; e.click(); return "ok"; })()`);
 const stats = {};
@@ -50,6 +53,11 @@ async function pair(place, name, mineUrl, protoDo, wait = 6000, label = name) {
   const m = await tab.measure(1500);
   stats[`${place}/${name}`] = { draws: m.draws, tris: m.tris, maxDraws: m.maxDraws, drawn: m.drawn, frames: m.frames };
   await tab.shoot(mine);
+  // MINE=1: the page alone, with no picture of the prototype beside it
+  if (process.env.MINE === "1") {
+    cells.push([`${place}: ${label}`, mine]);
+    return;
+  }
   await protoDo(proto);
   cells.push([`${label} (the page)`, mine], [`${label} (the prototype)`, proto]);
 }
@@ -66,7 +74,8 @@ function sheet(place) {
 
 for (const place of only) {
   if (ROOMS.includes(place) && place !== "nest") {
-    for (const v of SIX) await pair(place, v.name, `/castle-gallery?room=${place}&${v.q}`, (f) => protoInner(place, v.proto, f));
+    // VIEWS=main,door: these pictures only
+    for (const v of SIX.filter((one) => !process.env.VIEWS || process.env.VIEWS.split(",").includes(one.name))) await pair(place, v.name, `/castle-gallery?room=${place}&${v.q}`, (f) => protoInner(place, v.proto, f));
   } else if (place === "nest") {
     for (const v of SIX) await pair(place, v.name, `/castle-gallery?room=nest&${v.q}`, (f) => protoInner("nest", v.proto, f));
   } else if (place === "outer") {
@@ -107,8 +116,11 @@ for (const place of only) {
     continue;
   }
   writeFileSync(`${RAW}${place}.json`, JSON.stringify(stats, null, 1));
-  sheet(place);
+  if (process.env.MINE !== "1") sheet(place);
 }
+// MINE=1: every place asked for on one sheet
+if (process.env.MINE === "1") sheet("mine");
 for (const l of [...new Set(tab.lines)]) console.log(`console ${l}`);
 await tab.close();
+await own?.stop();
 process.exit(0);

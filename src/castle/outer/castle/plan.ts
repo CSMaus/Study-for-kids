@@ -44,6 +44,12 @@ export type TowerPiece = {
   roof: { mat: MatId; spire: number } | null;
 };
 
+/**
+ * a tree, a bush or a flower as a whole, for the new look, which stands a model there (castle.ts): the part it belongs to, the middle of its foot, how high and how wide it may be,
+ * whether it is of the pink kind, and the pieces it is built of in the old look
+ */
+export type GreenPiece = { part: PartId; kind: "tree" | "bush" | "bloom"; at: Vec3; high: number; wide: number; pink: boolean; pieces: readonly Piece[] };
+
 const TOWER_STONE: readonly MatId[] = ["wall", "base", "trim", "pave", "glass", "pink"];
 /** whether a block is one of those the round tower of the new look stands instead of: its wall, its rim, its floor, its slits with their sills, and its roof (its lamps and the gold on its point stay) */
 export const ofTower = (t: TowerPiece, p: Piece): boolean =>
@@ -74,6 +80,7 @@ export class Plan {
   readonly lights: LightPiece[] = [];
   readonly smoke: SmokePiece[] = [];
   readonly towers: TowerPiece[] = [];
+  readonly greens: GreenPiece[] = [];
   /** the places a bush, a flower or a tree is not put at (the prototype's `taken`): x, z, radius, and what stands there */
   readonly taken: { x: number; z: number; radius: number; kind: string }[] = [];
   private part: PartId = "moat";
@@ -189,6 +196,13 @@ export class Plan {
   /** whether a whole block of the castle was placed at this point (the prototype's isSolid) */
   isSolid(x: number, y: number, z: number): boolean {
     return this.solid.has(`${Math.round(x)},${Math.round(y)},${Math.round(z)}`);
+  }
+
+  /** a tree, a bush or a flower with its foot at `at`: `build` places its pieces, and they are remembered as one thing */
+  green(kind: GreenPiece["kind"], at: Vec3, size: { high: number; wide: number }, pink: boolean, build: () => void): void {
+    const first = this.pieces.length;
+    build();
+    this.greens.push({ part: this.part, kind, at, ...size, pink, pieces: this.pieces.slice(first) });
   }
 
   flag(at: Vec3, color: MatId, phase: number): void {

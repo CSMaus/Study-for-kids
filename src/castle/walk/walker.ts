@@ -1,4 +1,4 @@
-import { STEP_MOST } from "../kit/reach";
+import { CELL, STEP_MOST } from "../kit/reach";
 import type { Seat, Vec3 } from "../types";
 import { cellOf, floorAtPoint, nearestFree, slide, surfaces, type Stand } from "./grid";
 import type { Place, PlaceId, Spawn } from "./place";
@@ -295,6 +295,47 @@ function stepInto(place: Place, w: Walker, dx: number, dz: number): number {
   return step;
 }
 
+/** how many edges the body is moved off in one frame (a corner has two), and the part of a stride under which a hero pressed to an edge stands still */
+const OFF_EDGES = 3;
+const HELD_STILL = 0.05;
+
+/**
+ * the body kept off the side of every floor that is higher than a step over its feet: the bank and the terrace over the water, the platform one fell from. the grid asks only what is under the
+ * middle of the hero, so without this half of it went into the stone. it is moved away by what it is too near; a hero that jumps is let over as soon as its feet are high enough. the
+ * answer is whether it was moved
+ */
+function keepOff(place: Place, w: Walker): boolean {
+  if (w.perched && w.lift === 0) return false;
+  const c = place.cells;
+  let moved = false;
+  for (let k = 0; k < OFF_EDGES; k++) {
+    const feet = w.floor + w.lift;
+    let near = place.radius - NEAR_ENOUGH;
+    let ux = 0;
+    let uz = 0;
+    const i1 = Math.min(c.w - 1, Math.floor((w.x + place.radius - c.x0) / CELL));
+    const j1 = Math.min(c.h - 1, Math.floor((w.z + place.radius - c.z0) / CELL));
+    for (let j = Math.max(0, Math.floor((w.z - place.radius - c.z0) / CELL)); j <= j1; j++) {
+      for (let i = Math.max(0, Math.floor((w.x - place.radius - c.x0) / CELL)); i <= i1; i++) {
+        // (under the lowest floor of a cell nothing is walked, so it is stone however high it goes; a gallery with free floor under it is the deck of its cell, and no side)
+        if (c.floor[j * c.w + i] <= feet + STEP_MOST + NEAR_ENOUGH) continue;
+        const dx = w.x - clamp(w.x, c.x0 + i * CELL, c.x0 + (i + 1) * CELL);
+        const dz = w.z - clamp(w.z, c.z0 + j * CELL, c.z0 + (j + 1) * CELL);
+        const gap = Math.hypot(dx, dz);
+        if (gap === 0 || gap >= near) continue;
+        near = gap;
+        ux = dx / gap;
+        uz = dz / gap;
+      }
+    }
+    if (ux === 0 && uz === 0) break;
+    const [x, z] = [ux * (place.radius - near), uz * (place.radius - near)];
+    if ((w.lift > 0 ? fly(place, w, x, z) : slide(c, w, x, z)) === 0) break;
+    moved = true;
+  }
+  return moved;
+}
+
 /** an angle brought toward another by the short way round, no more than `most` */
 function turnTo(from: number, to: number, most: number): number {
   let gap = (to - from) % TURN;
@@ -338,11 +379,15 @@ export function stepWalker(place: Place, w: Walker, intent: Intent, dt: number, 
       const z0 = w.z;
       // on the ground the hero goes by the grid (or steps off the bank into the water); in the air, and on the top of a thing it jumped on, it goes over what its feet are above
       gone = w.lift > 0 || w.perched ? fly(place, w, dx * pace, dz * pace) : stepInto(place, w, dx * pace, dz * pace) || slide(place.cells, w, dx * pace, dz * pace);
+      if (keepOff(place, w)) {
+        gone = Math.hypot(w.x - x0, w.z - z0);
+        if (gone < pace * HELD_STILL) gone = 0;
+      }
       // the body turns to the way it went (to the way it was asked to go when a wall stopped it)
       const fx = gone > 0 ? w.x - x0 : dx;
       const fz = gone > 0 ? w.z - z0 : dz;
       if (fx !== 0 || fz !== 0) w.facing = turnTo(w.facing, Math.atan2(fx, fz), still ? TURN : FACE_RATE * dt);
-    }
+    } else keepOff(place, w);
     w.gait = gone > 0 ? (run ? "run" : "walk") : "stand";
     // the jump: up from the ground it stands on, and down again by its weight
     // out of the water the jump is higher, so a bank over the water is always jumped onto

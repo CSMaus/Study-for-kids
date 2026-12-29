@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { farShape } from "./farShape";
 import { MODELS_AHEAD, lookMode } from "./mode";
 
 /**
@@ -17,6 +18,26 @@ export type ModelPart = { geometry: THREE.BufferGeometry; material: THREE.MeshLa
 export type Model = { parts: ModelPart[]; min: THREE.Vector3; max: THREE.Vector3 };
 /** where an instance of a model stands: its foot, how big it is against the model, how it is turned */
 export type Stood = { at: readonly [number, number, number]; scale: number; turn: number };
+
+/** the models that have a shape for afar (farShape.ts), the shape of each part, and how far a piece of the ground is from the camera when it takes it, and when it takes the full one again */
+const PLANTS = /^(tree|bush)-.*leafy$|^bush-leafy$|^(bed|bunch)-/;
+const FAR = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+const FAR_FROM = 55;
+const NEAR_FROM = 51;
+
+/** a batch whose copies are far takes the far shape of its part, by the nearest edge of its bounds. told while it is drawn, so the next frame has it (one frame late is not seen) */
+function farther(mesh: THREE.InstancedMesh): void {
+  const near = mesh.geometry;
+  const far = FAR.get(near);
+  if (!far) return;
+  const middle = new THREE.Vector3();
+  mesh.onBeforeRender = (_renderer, _scene, camera) => {
+    if (!mesh.boundingSphere) return;
+    middle.copy(mesh.boundingSphere.center).applyMatrix4(mesh.matrixWorld);
+    const away = middle.distanceTo(camera.position) - mesh.boundingSphere.radius;
+    if (mesh.geometry === near ? away > FAR_FROM : away < NEAR_FROM) mesh.geometry = mesh.geometry === near ? far : near;
+  };
+}
 
 const loaded = new Map<string, Model>();
 const waiting = new Map<string, ((m: Model) => void)[]>();
@@ -75,6 +96,11 @@ export function model(name: string, then: (m: Model) => void): void {
   new GLTFLoader().load(url, (file) => {
     const made = read(file.scene);
     loaded.set(name, made);
+    if (PLANTS.test(name))
+      for (const { geometry } of made.parts) {
+        const far = farShape(geometry);
+        if (far) FAR.set(geometry, far);
+      }
     for (const call of waiting.get(name) ?? []) call(made);
     waiting.delete(name);
   });
@@ -95,6 +121,8 @@ export function modelsAhead(names: readonly string[]): void {
 // the page of the new look asks for its models as soon as this file is read, so they are here before the world is made
 if (lookMode() === "new") modelsAhead(MODELS_AHEAD);
 
+/** the word in the `userData` of a mesh that stands still and has a true `boundingBox`: such a one may be left out of the picture when it is behind a wall (world/hidden.ts) */
+export const STANDS = "stands";
 /** how wide a piece of the ground is whose copies of a model are one thing, in blocks */
 export const STAND_CELL = 24;
 
@@ -128,6 +156,8 @@ function standPiece(m: Model, places: readonly Stood[]): THREE.InstancedMesh[] {
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();
     mesh.computeBoundingBox();
+    mesh.userData[STANDS] = true;
+    farther(mesh);
     return mesh;
   });
 }

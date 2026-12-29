@@ -2,20 +2,26 @@ import * as THREE from "three";
 import { instancesMoved } from "@/world/bounds";
 import { GRASS as GRASS_WORLD, type GrassGround } from "@/world/grass";
 import type { Guest, Rect, Tick } from "@/world/guest";
-import { BELT, BRICKS, Faces, STONES, blockFace, layArch, layIvy, layTower } from "@/look/masonry";
+import { NO_SHADE } from "@/look/light";
+import { BELT, BRICKS, Faces, STONES, blockFace, layArch, layIvy, layTower, towerShade } from "@/look/masonry";
 import { lookMode } from "@/look/mode";
+import { fitTo, hasModel, model, stand } from "@/look/models";
+import { piecesOf } from "@/look/pieces";
 import { timberGeometry, timberMaterial } from "@/look/timber";
+import { TUFTS, meadowStuff } from "@/world/meadowView";
+import { Holding } from "@/world/shared";
+import { windUniforms } from "@/world/windView";
 import { FACE_STEPS, cellsOf, mergeBoxes, neighbourTable, underFloor, type Laid } from "@/world/merge";
-import { GROUND_TOP } from "@/world/vocabulary";
+import { GROUND_TOP, type Box3 } from "@/world/vocabulary";
 import { CASTLE_AT } from "../place";
 import * as P from "../palette";
 import { castleOf, type Castle } from "./assemble";
 import type { Blade } from "./build-court";
 import { createWater } from "../water";
-import { FLAG, FOOTPRINTS, GRASS, GROW_SECONDS, GROW_SPREAD, MOAT_WATER, NIGHT_LIGHTS, PART_IDS, SMOKE, TY, WZ, growSeconds, type PartId } from "./data";
+import { FLAG, FOOTPRINTS, GRASS, GROW_SECONDS, GROW_SPREAD, MOAT_WATER, NIGHT_LIGHTS, PART_IDS, SMOKE, TY, WH, WX, WZ, growSeconds, type PartId } from "./data";
 import { focusOf, type Focus } from "./focus";
 import { FLAT, SHINE, createMaterials, type Materials } from "./materials";
-import { ofTower, type MatId, type Piece, type TowerPiece } from "./plan";
+import { ofTower, type GreenPiece, type MatId, type Piece, type TowerPiece } from "./plan";
 
 /**
  * the castle seen from outside, as a guest of the world (src/world/guest.ts): a group of blocks that stands in the world's scene, drawn by the world's one loop. every material
@@ -54,6 +60,26 @@ const ROOFS: Readonly<Partial<Record<MatId, number>>> = { roofBlue: P.SCALES.blu
 const BANNER_OUT = 0.24;
 /** the arch over the gate: the top of its line above the terrace, half its width and its rise, and how far it stands before the wall (the bars of the grille hang behind it) */
 const ARCH = { top: 5.9, half: 2.2, rise: 0.8, out: 0.16 } as const;
+/** the models the plants of the castle stand as (the light ones of the village; a bush of the pink kind is the one with berries), how they are turned from one another, and the piece of ground that is one batch */
+const PLANT_MODELS = { tree: ["tree-blossom-leafy"], bush: ["bush-leafy", "bush-berry-leafy"], bloom: ["flower-0-far", "flower-1-far", "flower-2-far"] } as const;
+const PLANT_TURN = 2.399;
+const PLANT_CELL = 200;
+/** a tuft stands at one of so many blades, and how far the corner of the court is from the middle of the castle */
+const BLADES_TO_A_TUFT = 3;
+const COURT_REACH = 24;
+/** the four walls as boxes with no opening in them, in the blocks of the world, from the ground to their top without the teeth, each with the part that builds it; the front one is two, on both sides of the gate */
+const wallBox = (x0: number, x1: number, z0: number, z1: number): Box3 => ({ x: [CASTLE_AT.x + x0, CASTLE_AT.x + x1], y: [GROUND_TOP, GROUND_TOP + TY + WH], z: [CASTLE_AT.z + z0, CASTLE_AT.z + z1] });
+const HALF = 1 / 2;
+const GATE_HALF = 3;
+export const WALL_BOXES: readonly (readonly [PartId, Box3])[] = [
+  ["wall-front", wallBox(-WX - HALF, -GATE_HALF, WZ - HALF, WZ + 1 + HALF)],
+  ["wall-front", wallBox(GATE_HALF, WX + HALF, WZ - HALF, WZ + 1 + HALF)],
+  ["walls", wallBox(-WX - HALF, WX + HALF, -WZ - 1 - HALF, -WZ + HALF)],
+  ["walls", wallBox(-WX - 1 - HALF, -WX + HALF, -WZ + 1 - HALF, WZ - 1 + HALF)],
+  ["walls", wallBox(WX - HALF, WX + 1 + HALF, -WZ + 1 - HALF, WZ - 1 + HALF)],
+];
+/** the masonry is drawn by pieces of the ground this wide, so the walls behind the camera are left out */
+const STONE_CELL = 20;
 /** the four upright faces of a block, and for each the faces toward the block to its left, to its right, under it and over it, as one looks at it */
 const UPRIGHT = [0, 1, 4, 5] as const;
 const BRICK_SIDES: Readonly<Record<number, readonly number[]>> = { 0: [4, 5, 3, 2], 1: [5, 4, 3, 2], 4: [1, 0, 3, 2], 5: [0, 1, 3, 2] };
@@ -122,7 +148,11 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
   const fresh = lookMode() === "new";
   const inTower = pieces.map((p) => fresh && plan.towers.some((t) => ofTower(t, p)));
   /** the boards and the posts of the castle (the bridge, the nest, the trunks of the court) are laid as wood with cut edges (src/look/timber.ts) */
-  const wooden = pieces.map((p) => fresh && (p.mat === "plank" || p.mat === "log"));
+  /** the trees, the bushes and the flowers stand as the models of the village (their blocks are not laid) */
+  const planted = fresh && [...Object.values(PLANT_MODELS).flat(), ...TUFTS.names].every(hasModel);
+  const plantBlocks = new Set(planted ? plan.greens.flatMap((g) => g.pieces) : []);
+  const inPlant = pieces.map((p) => plantBlocks.has(p));
+  const wooden = pieces.map((p, i) => fresh && !inPlant[i] && (p.mat === "plank" || p.mat === "log"));
   const timber = fresh ? timberMaterial() : null;
   if (timber) owned.push(timber);
   if (timber?.map) owned.push(timber.map);
@@ -130,6 +160,9 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
   /** the panes of the round towers: pale blue by day, and they shine by night as the other panes do */
   const paneLaid = new THREE.MeshLambertMaterial({ color: new THREE.Color(P.PANE_BLUE), emissive: new THREE.Color(P.GLASS.shine), emissiveIntensity: SHINE.glass.day });
   owned.push(paneLaid);
+  /** the stuff of a shape that only throws a shadow: nothing of it is seen in the picture */
+  const shadeOnly = new THREE.MeshLambertMaterial({ colorWrite: false, depthWrite: false });
+  owned.push(shadeOnly);
   const masonry = pieces.map((p) => (fresh && p.size.every((s) => s === 1) ? MASONRY[p.mat] : undefined));
   // (the round stone of a tower of the gate stands out a little past its blocks: its banner hangs before it)
   if (fresh) pieces.forEach((p, i) => p.name === "banner" && (boxes[i] = { ...boxes[i], at: [boxes[i].at[0], boxes[i].at[1], boxes[i].at[2] + BANNER_OUT] }));
@@ -148,7 +181,35 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
   /** the shapes of what stands whole, one for each material, and the parts they were laid for */
   const standing = new THREE.Group();
   root.add(standing);
+  const plants = new THREE.Group();
+  root.add(plants);
+  const dropPlants = () => {
+    plants.children.forEach((m) => (m as THREE.InstancedMesh).dispose());
+    plants.clear();
+  };
+  let gone = false;
   let laidFor = "";
+  /** the plants of the parts that stand whole: one batch for each stuff of each model (the shape and the stuff are the model's, only the places are the castle's) */
+  const standPlants = (whole: readonly boolean[]) => {
+    dropPlants();
+    if (!planted) return;
+    const key = laidFor;
+    const places = new Map<string, GreenPiece[]>();
+    plan.greens.forEach((g, n) => {
+      if (!whole[PART_IDS.indexOf(g.part)]) return;
+      const names = g.kind === "bush" ? [PLANT_MODELS.bush[g.pink ? 1 : 0]] : PLANT_MODELS[g.kind];
+      const name = names[n % names.length];
+      places.set(name, [...(places.get(name) ?? []), g]);
+    });
+    for (const [name, list] of places) {
+      model(name, (m) => {
+        // (a model that comes late, when other parts stand already or the castle is gone, is not stood)
+        if (gone || key !== laidFor) return;
+        const stood = list.map((g, n) => ({ at: g.at, scale: fitTo(m, g.high, g.wide), turn: n * PLANT_TURN }));
+        for (const mesh of stand(m, stood, PLANT_CELL)) plants.add(mesh);
+      });
+    }
+  };
   const layStanding = () => {
     const whole = PART_IDS.map((id) => {
       const part = parts.get(id) as Built;
@@ -157,10 +218,11 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
     const key = whole.join(",");
     if (key === laidFor) return;
     laidFor = key;
+    standPlants(whole);
     standing.children.forEach((m) => (m as THREE.Mesh).geometry.dispose());
     standing.clear();
     const next = againstOf();
-    const stands = (i: number): boolean => i >= 0 && whole[partOf[i]] && !inTower[i] && !ivy[i] && !wooden[i];
+    const stands = (i: number): boolean => i >= 0 && whole[partOf[i]] && !inTower[i] && !ivy[i] && !wooden[i] && !inPlant[i];
     const covered = (i: number, face: number): boolean => underFloor(boxes[i], face, GROUND_LEVEL) || stands(next[i * FACES + face]);
     // in the new look the upright faces of the walls are laid of bricks, and the round towers are round (src/look/masonry.ts)
     const towers = fresh ? plan.towers.filter((t) => whole[PART_IDS.indexOf(t.part)]) : [];
@@ -180,7 +242,15 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
       if (whole[PART_IDS.indexOf("wall-front")]) layArch(stone, [0, TY + ARCH.top, WZ + 1.5 + ARCH.out], ARCH.half, ARCH.rise);
       const boards = pieces.flatMap((p, i) => (wooden[i] && whole[partOf[i]] ? [{ at: boxes[i].at, size: p.size, dark: p.mat === "log" }] : []));
       if (boards.length > 0 && timber) standing.add(new THREE.Mesh(timberGeometry(boards), timber));
-      for (const [faces, material] of [[stone, flatLaid], [panes, paneLaid]] as const) if (faces.count > 0) standing.add(new THREE.Mesh(faces.geometry(), material));
+      for (const [faces, material] of [[stone, flatLaid], [panes, paneLaid]] as const) if (faces.count > 0) for (const piece of piecesOf(faces.geometry(), STONE_CELL)) {
+        const mesh = new THREE.Mesh(piece, material);
+        mesh.userData[NO_SHADE] = true;
+        standing.add(mesh);
+      }
+      // the shadow of the masonry is thrown by plain walls and cylinders: the sun sees no bricks, and they are fifteen times fewer triangles
+      const stones = pieces.map((_, i) => i).filter((i) => masonry[i] !== undefined && stands(i));
+      const plain = [mergeBoxes(stones.map((i) => boxes[i]), (b, face) => !bricked(stones[b], face)).geometry, ...towers.flatMap((t) => towerShade({ ...t, roof: t.roof && { colour: 0, spire: t.roof.spire } }))];
+      for (const g of plain) if ((g.index?.count ?? 0) > 0) standing.add(new THREE.Mesh(g, shadeOnly));
     }
     for (const id of batches) {
       const list = (byBatch.get(id) as number[]).filter(stands);
@@ -341,7 +411,33 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
   };
   // the blades round the castle on the ground (`castle.blades` after the court's) are the world's grass now (world/grass.ts), which grows on the site's lawn up to what the castle lays
   // down (`grassGround` below); the court's lawn stands on the terrace and keeps its own
-  const grass = [grassOf(castle.blades.slice(0, GRASS.court), "yard")];
+  /** the court's lawn in the new look: the tufts of the village's meadow (world/meadowView.ts) at the places of some of the blades, swaying in the same wind */
+  const holding = new Holding();
+  const tuftsOf = (list: readonly Blade[], part: PartId): { lod: THREE.LOD; part: PartId } => {
+    const near = new THREE.Group();
+    const wind = windUniforms(holding);
+    TUFTS.names.forEach((name, kind) =>
+      model(name, (m) => {
+        if (gone) return;
+        const places = list.flatMap((b, i) => (i % (TUFTS.names.length * BLADES_TO_A_TUFT) === kind ? [{ at: b.at, scale: TUFTS.size[0] + (TUFTS.size[1] - TUFTS.size[0]) * b.shade, turn: b.lean[1] * 2 }] : []));
+        const stuff = meadowStuff(m.parts[0].material, wind, true);
+        owned.push(stuff);
+        for (const mesh of stand({ ...m, parts: [{ geometry: m.parts[0].geometry, material: stuff }] }, places, PLANT_CELL)) {
+          mesh.receiveShadow = true;
+          mesh.userData[NO_SHADE] = true;
+          owned.push(mesh);
+          near.add(mesh);
+        }
+      }),
+    );
+    const lod = new THREE.LOD();
+    lod.addLevel(near, 0);
+    lod.addLevel(new THREE.Object3D(), TUFTS.reach + COURT_REACH);
+    root.add(lod);
+    return { lod, part };
+  };
+  const court = castle.blades.slice(0, GRASS.court);
+  const grass = [planted ? tuftsOf(court, "yard") : grassOf(court, "yard")];
 
   /* ---------- the lights of the night: the torches and the greenhouse's lamp, at most four ---------- */
   const lamps = plan.lights.slice(0, NIGHT_LIGHTS).map((l) => {
@@ -407,6 +503,7 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
       return footprints();
     },
     grass: () => grassGround,
+    walls: () => WALL_BOXES.filter(([id]) => (parts.get(id) as Built).built && !(parts.get(id) as Built).growing).map(([, box]) => box),
     setBuilt(list, animate = false) {
       for (const id of PART_IDS) {
         const part = parts.get(id) as Built;
@@ -441,8 +538,9 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
         if (mesh.parent === moat.object) return;
         draws++;
         // a batch of blocks is twelve triangles a block; a shape laid from blocks is as many as it has
-        const laid = mesh.isInstancedMesh ? null : mesh.geometry.getIndex();
-        triangles += laid ? laid.count / CORNERS_OF_A_TRIANGLE : TRIANGLES_OF_A_BOX * (mesh.isInstancedMesh ? mesh.count : 1);
+        const laid = mesh.geometry.getIndex();
+        const each = laid ? laid.count / CORNERS_OF_A_TRIANGLE : TRIANGLES_OF_A_BOX;
+        triangles += each * (mesh.isInstancedMesh ? mesh.count : 1);
       });
       if (moat.object.visible) {
         draws += moat.draws;
@@ -478,7 +576,10 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
       return moving;
     },
     dispose() {
+      gone = true;
       root.removeFromParent();
+      dropPlants();
+      holding.release();
       parts.forEach(dropMeshes);
       standing.children.forEach((m) => (m as THREE.Mesh).geometry.dispose());
       standing.clear();

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { fringeGeometry, fringeMaterial } from "@/look/fringe";
+import { NO_SHADE } from "@/look/light";
 import { lookMode } from "@/look/mode";
 import { bedStuff, fountainStuff, riverStuff, type RiverStuff } from "@/look/water";
 import { SEA } from "@/world/far";
@@ -240,6 +241,7 @@ export function createWater(): Water {
         const grass = new THREE.Mesh(geometry, fringe);
         made.push(geometry);
         grass.name = "water.fringe";
+        grass.userData[NO_SHADE] = true;
         grass.renderOrder = ORDER.fringe;
         object.add(grass);
       }

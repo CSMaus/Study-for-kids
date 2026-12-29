@@ -36,6 +36,8 @@ export const PREPARE = {
    */
   shaders: 2,
   shadersHurry: 8,
+  /** how long new shaders rest before the first drawing with them, in milliseconds */
+  rest: 150,
 } as const;
 
 /** the rooms one door away from a room, by the castle's doors, the doors whose seal is shown left out */
@@ -186,8 +188,15 @@ export function createPreparer(o: { outlook: Outlook; anisotropy: number; render
     const count = (): number => renderer.info?.programs?.length ?? 0;
     const most = job.waiters.length > 0 ? PREPARE.shadersHurry : PREPARE.shaders;
     let asked: Promise<unknown>;
+    /** how many new shaders this asking made */
+    let fresh = 0;
+    // the shaders are asked for as the drawing into the picture nobody sees asks for them, which is as a room is shown (raw colours, no tone of the sun). asked for with the settings of the
+    // screen, the walk outside had each of them made twice by the door of the castle: once for the world, which never draws a room, and once more in the frame of the sending
+    target ??= new THREE.WebGLRenderTarget(PREPARE.target, PREPARE.target, { depthBuffer: true, stencilBuffer: true });
+    const before = renderer.getRenderTarget();
     const began = now();
     try {
+      renderer.setRenderTarget(target);
       // a thing at a time, till enough new shaders are asked for; a thing whose shaders are there already asks for none
       const had = count();
       while (list.length > 0 && some.length < job.batch && count() - had < most && now() - began <= PREPARE.budget) {
@@ -196,7 +205,9 @@ export function createPreparer(o: { outlook: Outlook; anisotropy: number; render
         renderer.compile?.(only([thing]), camera, place);
       }
       asked = renderer.compileAsync(only(some), camera, place);
+      fresh = count() - had;
     } finally {
+      renderer.setRenderTarget(before);
       place.remove(scene.root);
       if (parent) parent.add(scene.root);
     }
@@ -209,7 +220,12 @@ export function createPreparer(o: { outlook: Outlook; anisotropy: number; render
       job.compiled = some;
       schedule();
     };
-    asked.then(made, made);
+    // (new shaders rest a little before they are drawn with, while nobody waits for the room: the screen says they are made before it has done with them)
+    const rest = (): void => {
+      if (fresh > 0 && job.waiters.length === 0) pageClock().later(made, PREPARE.rest);
+      else made();
+    };
+    asked.then(rest, rest);
   };
 
   const send = (job: Job, renderer: THREE.WebGLRenderer, made?: THREE.Object3D[]): void => {

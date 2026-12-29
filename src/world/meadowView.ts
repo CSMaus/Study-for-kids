@@ -34,6 +34,32 @@ const CELL = 8;
 type Spots = Map<string, number[]>;
 type Row = { plant: Plant; spots: Spots; mesh: THREE.InstancedMesh | null; triangles: number };
 
+/** the names of the tufts of the meadow, the sizes they stand in, and how far from the camera one is drawn: for a lawn that is not the world's (the court of the castle, on its terrace) */
+export const TUFTS = { names: PLANTS.filter((p) => p.blade).map((p) => p.name), size: PLANTS[0].size, reach: REACH } as const;
+
+/** the stuff of a plant of the meadow: it sways in the wind of the grass and shrinks away at the edge of what is drawn, by its place in the world (a group of plants may stand anywhere, not turned) */
+export function meadowStuff(from: THREE.MeshLambertMaterial, wind: ReturnType<typeof windUniforms>, blade: boolean): THREE.MeshLambertMaterial {
+  const m = from.clone();
+  m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, wind);
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", `#include <common>\n${WIND_GLSL}`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>\nvec2 plantAt = (modelMatrix * instanceMatrix[3]).xz;\ntransformed *= 1.0 - smoothstep(${SHRINK.toFixed(1)}, ${(REACH - STEP).toFixed(1)}, distance(cameraPosition.xz, plantAt));`)
+      .replace(
+        "#include <project_vertex>",
+        /* glsl */ `vec4 mvPosition = instanceMatrix * vec4(transformed, 1.0);
+float rise = mvPosition.y - instanceMatrix[3].y;
+mvPosition.xz += windWay * windLean(plantAt) * rise * ${blade ? "0.9" : "0.35"};
+mvPosition = modelViewMatrix * mvPosition;
+gl_Position = projectionMatrix * mvPosition;`,
+      );
+    // a blade is lit the same from both sides, as the ground under it
+    if (blade) shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>", "float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;");
+  };
+  m.customProgramCacheKey = () => (blade ? "meadow-blade" : "meadow-flower");
+  return m;
+}
+
 export function createMeadow(): GrassField {
   const holding = new Holding();
   const object = new THREE.Group();
@@ -45,33 +71,11 @@ export function createMeadow(): GrassField {
   let laidQuality = -1;
   let gone = false;
 
-  const stuff = (from: THREE.MeshLambertMaterial, blade: boolean): THREE.MeshLambertMaterial => {
-    const m = from.clone();
-    m.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, wind);
-      shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", `#include <common>\n${WIND_GLSL}`)
-        .replace("#include <begin_vertex>", `#include <begin_vertex>\ntransformed *= 1.0 - smoothstep(${SHRINK.toFixed(1)}, ${(REACH - STEP).toFixed(1)}, distance(cameraPosition.xz, instanceMatrix[3].xz));`)
-        .replace(
-          "#include <project_vertex>",
-          /* glsl */ `vec4 mvPosition = instanceMatrix * vec4(transformed, 1.0);
-float rise = mvPosition.y - instanceMatrix[3].y;
-mvPosition.xz += windWay * windLean(instanceMatrix[3].xz) * rise * ${blade ? "0.9" : "0.35"};
-mvPosition = modelViewMatrix * mvPosition;
-gl_Position = projectionMatrix * mvPosition;`,
-        );
-      // a blade is lit the same from both sides, as the ground under it
-      if (blade) shader.fragmentShader = shader.fragmentShader.replace("#include <normal_fragment_begin>", "float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;");
-    };
-    m.customProgramCacheKey = () => (blade ? "meadow-blade" : "meadow-flower");
-    return m;
-  };
-
   for (const row of rows)
     model(row.plant.name, (m) => {
       if (gone) return;
       const part = m.parts[0];
-      const mesh = new THREE.InstancedMesh(part.geometry, stuff(part.material, row.plant.blade), MOST);
+      const mesh = new THREE.InstancedMesh(part.geometry, meadowStuff(part.material, wind, row.plant.blade), MOST);
       mesh.count = 0;
       // (the plants lie round the camera: the bounds are that circle, and move with it when the batches are laid)
       mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), REACH + STEP);

@@ -44,6 +44,12 @@ export function cone(put: Put, mat: MatId, cx: number, cz: number, r: number, y0
   put("gold", cx, y0 + H + 1.6, cz, 0.7, 0.7, 0.7);
 }
 
+/** how high and how wide the models of the new look may be that stand instead of a tree with a trunk of h logs, of a bush and of a flower (castle.ts); under a roof of glass a tree is no wider than its blocks */
+export const treeSize = (h: number, wide = 4.6) => ({ high: h + 3.3, wide });
+export const TREE_BLOCKS = 3;
+export const BUSH_SIZE = { high: 1.5, wide: 2 } as const;
+export const BLOOM_SIZE = { high: 0.6, wide: 0.6 } as const;
+
 /** a tree: a trunk of h logs and a crown of leaves */
 export function tree(put: Put, x: number, z: number, h: number, leaf: MatId, y0: number): void {
   for (let y = 0; y < h; y++) put("log", x, y0 + y, z);

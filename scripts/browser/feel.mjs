@@ -54,7 +54,7 @@ async function record(tab, name, ms, act = async () => {}) {
   const gaps = rows.slice(1).map((r, i) => r[0] - rows[i][0]);
   const sorted = [...gaps].sort((a, b) => a - b);
   const at = (q) => (sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))] ?? 0).toFixed(1);
-  const info = await tab.evaluate(`JSON.stringify((() => { const i = [...document.querySelectorAll("canvas")].find((c) => c.__info).__info(); return { calls: i.calls, triangles: i.triangles, geometries: i.geometries, textures: i.textures, programs: i.programs, warm: i.warm }; })())`);
+  const info = await tab.evaluate(`JSON.stringify((() => { const i = [...document.querySelectorAll("canvas")].find((c) => c.__info).__info(); return { calls: i.calls, triangles: i.triangles, geometries: i.geometries, textures: i.textures, programs: i.programs, warm: i.warm, hidden: i.hidden }; })())`);
   console.log(`${name}: ${gaps.length} frames, middle ${at(0.5)} ms, 95% ${at(0.95)} ms, worst ${at(1)} ms, over 25 ms: ${gaps.filter((g) => g > 25).length}; ${info}`);
   const own = new Map();
   const byId = new Map(profile.nodes.map((n) => [n.id, n]));
@@ -102,6 +102,41 @@ function smooth(name, rows) {
   if (jerk[worst] > 0.02) console.log(rows.slice(Math.max(0, worst - 2), worst + 6).map((r, i) => `      ${(r[0] - rows[0][0]).toFixed(0)} ms  at ${r.slice(1, 4).map((v) => v.toFixed(2)).join(" ")}  to ${r.slice(4, 7).map((v) => v.toFixed(2)).join(" ")}  hero ${r.slice(8, 11).map((v) => v.toFixed(2)).join(" ")}  step ${(step[Math.max(0, worst - 2) + i - 1] ?? 0).toFixed(3)}`).join("\n"));
   if (process.env.ROWS === "1") console.log(rows.map((r, i) => `${(r[0] - rows[0][0]).toFixed(0)} ${r.slice(1).map((v) => v.toFixed(2)).join(" ")} ${i ? step[i - 1].toFixed(3) : ""}`).join("\n"));
 }
+
+/**
+ * WHAT=1: of what the triangles of a frame are made: every mesh tells when it is drawn, in the picture and in the map of shadows, for half a second; each is counted by its own triangles and
+ * copies, the dearest first (its name or those of its parents, the triangles of one copy, how many copies, how far its middle is from the camera)
+ */
+const WHAT = `(async () => {
+  const canvas = [...document.querySelectorAll("canvas")].find((c) => c.__scene);
+  const seen = new Map();
+  const back = [];
+  canvas.__scene().traverse((o) => {
+    if (!o.isMesh) return;
+    const row = { o, eye: 0, sun: 0, far: 0 };
+    seen.set(o, row);
+    for (const [name, kind] of [["onBeforeRender", "eye"], ["onBeforeShadow", "sun"]]) {
+      const own = Object.prototype.hasOwnProperty.call(o, name);
+      const was = o[name];
+      o[name] = function (...a) { row[kind]++; if (kind === "eye") { const s = o.boundingSphere ?? o.geometry.boundingSphere; const c = a[2].position; if (s) { const m = s.center.clone().applyMatrix4(o.matrixWorld); row.far = Math.hypot(m.x - c.x, m.z - c.z); } } return was.apply(this, a); };
+      back.push(() => { if (own) o[name] = was; else delete o[name]; });
+    }
+  });
+  let frames = 0;
+  await new Promise((done) => { const from = performance.now(); const tick = () => { frames++; performance.now() - from > 500 ? done() : requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+  back.forEach((f) => f());
+  const label = (o) => { const names = []; for (let p = o; p; p = p.parent) if (p.name) names.push(p.name); return (names.slice(0, 3).join(" < ") || "(no name)") + " [" + ([].concat(o.material)[0].name || [].concat(o.material)[0].type) + "]"; };
+  const rows = [...seen.values()].filter((r) => r.eye || r.sun).map((r) => { const g = r.o.geometry; const one = Math.min((g.index ?? g.attributes.position).count, g.drawRange.count) / 3; const copies = r.o.isInstancedMesh ? r.o.count : 1; return { label: label(r.o), one, copies, all: one * copies, eye: r.eye, sun: r.sun, far: r.far }; }).sort((a, b) => b.all - a.all);
+  const sum = (k) => rows.filter((r) => r[k]).reduce((s, r) => s + r.all, 0);
+  // the same by kinds: the things of one model stand in many pieces
+  const kinds = new Map();
+  for (const r of rows) { const id = Math.round(r.one) < 13000 && r.copies > 0 ? r.label + " of " + Math.round(r.one) : r.label; const k = kinds.get(id) ?? { all: 0, eye: 0, far: 1e9 }; if (r.eye) { k.all += r.all; k.eye++; k.far = Math.min(k.far, r.far); } kinds.set(id, k); }
+  const byKind = [...kinds].sort((a, b) => b[1].all - a[1].all).slice(0, 34).map(([id, k]) => "   kind " + Math.round(k.all / 1000) + "k in " + k.eye + " meshes, nearest " + Math.round(k.far) + "  " + id).join("\\n") + "\\n";
+  const suns = new Map();
+  for (const r of rows) if (r.sun) { const id = r.label + (Math.round(r.one) < 13000 ? " of " + Math.round(r.one) : ""); const k = suns.get(id) ?? [0, 0]; suns.set(id, [k[0] + r.all, k[1] + 1]); }
+  const bySun = [...suns].sort((a, b) => b[1][0] - a[1][0]).slice(0, 16).map(([id, k]) => "   sun " + Math.round(k[0] / 1000) + "k in " + k[1] + " meshes  " + id).join("\\n") + "\\n";
+  return byKind + bySun + frames + " frames; in the picture " + rows.filter((r) => r.eye).length + " meshes, " + Math.round(sum("eye") / 1000) + " thousand triangles; in the shadow " + rows.filter((r) => r.sun).length + " meshes, " + Math.round(sum("sun") / 1000) + " thousand\\n" + rows.slice(0, 26).map((r) => "   " + Math.round(r.all / 1000) + "k = " + Math.round(r.one) + " x " + r.copies + (r.eye ? "  picture" : "") + (r.sun ? "  shadow" : "") + "  far " + Math.round(r.far) + "  " + r.label).join("\\n");
+})()`;
 
 let red = 0;
 try {
@@ -164,6 +199,9 @@ try {
       });
       const end = rows[rows.length - 1].slice(8, 11).map((v) => v.toFixed(1));
       console.log(`   went to ${end.join(" ")}`);
+      // (where the camera stood on the way, ten times: a camera in a wall is seen here before it is seen in the picture)
+      if (process.env.WAY === "1") for (let i = 0; i < 10; i++) { const r = rows[Math.floor((i / 9) * (rows.length - 1))]; console.log(`   hero ${r.slice(8, 11).map((v) => v.toFixed(2)).join(" ")}  camera ${r.slice(1, 4).map((v) => v.toFixed(2)).join(" ")}  to ${r.slice(4, 7).map((v) => v.toFixed(1)).join(" ")}`); }
+      if (process.env.WHAT === "1") console.log(await tab.evaluate(WHAT));
       await tab.shoot(`${DIR}place-${name.replace(/[^a-z]+/g, "-")}.png`);
     }
     if (process.env.ONLY === "beach") await until(tab, `window.__titles.length > 0`, 32000);

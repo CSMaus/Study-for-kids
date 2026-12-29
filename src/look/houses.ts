@@ -32,6 +32,8 @@ export function ofFountain(item: { kind: string; material?: string; at: readonly
 }
 
 export const HOUSE_MODEL = { pink: "house-game-pink-mid", blue: "house-game-blue-mid" } as const;
+/** the same houses with an eighth of the triangles, and how far from the camera they are taken, in blocks */
+export const HOUSE_FAR = { pink: "house-game-pink", blue: "house-game-blue", from: 55 } as const;
 /** the outside of a house in its own cells (the door toward +z): its walls are on the cells four from its middle across and three along, its roof hangs a block and a half over them */
 const WALL = { x: 3.5, z: 2.5 } as const;
 const OVER = { x: 5.6, z: 4.6 } as const;

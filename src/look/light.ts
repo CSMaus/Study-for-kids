@@ -47,6 +47,8 @@ export const SUN_FROM = [-7, 12, 7.5] as const;
  * deep it looks, and the numbers that keep a lit face free of its own shadow
  */
 export const SUN_SHADOW = { map: 2048, reach: 20, away: 36, near: 1, far: 80, radius: 2.5, bias: -0.0004, normalBias: 0.03 } as const;
+/** the word in the `userData` of a thing that throws no shadow of the sun though it is lit: a blade, a fringe, or a shape of many small faces that has a plain one for its shadow */
+export const NO_SHADE = "noShade";
 /** how far the hero goes before the shadow is laid about its new place, in blocks */
 export const SHADOW_STEP = 1;
 /** a thing that moves this far beyond the reach of the shadow still has it counted again (its shadow may fall inside) */

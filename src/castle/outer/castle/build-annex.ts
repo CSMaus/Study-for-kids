@@ -3,7 +3,7 @@ import { GX, GZ, TY, WH, WX } from "./data";
 import { BELT_FOOT, LEDGE_DEPTH } from "./build-walls";
 import { near } from "./court";
 import { doorLeaf, windowFrame } from "./fittings";
-import { bloom, bush, disc, GLOWS, ring, tree } from "./shapes";
+import { BLOOM_SIZE, BUSH_SIZE, TREE_BLOCKS, bloom, bush, disc, GLOWS, ring, tree, treeSize } from "./shapes";
 import { mirrored, type MatId, type Plan, type Put } from "./plan";
 
 /**
@@ -37,7 +37,8 @@ export function buildGardens(plan: Plan): void {
     const heads: readonly MatId[] = ["pink", "white", "glowPink"];
     for (let a = 0; a < 12; a++) {
       const an = (a / 12) * FULL_TURN + 0.26;
-      bloom(put, cx + Math.cos(an) * 3.4, TY, cz + Math.sin(an) * 3.4, heads[a % 3]);
+      const [x, z] = [cx + Math.cos(an) * 3.4, cz + Math.sin(an) * 3.4];
+      plan.green("bloom", [x, TY, z], BLOOM_SIZE, a % 3 !== 1, () => bloom(put, x, TY, z, heads[a % 3]));
     }
     for (const d of [[-3.8, -3.8], [3.8, -3.8], [-3.8, 3.8], [3.8, 3.8]]) {
       plan.P("trim", cx + d[0], TY, cz + d[1], 0.4, 1.7, 0.4);
@@ -95,8 +96,8 @@ export function buildGreenhouse(plan: Plan): void {
       }
     }
   }
-  tree(put, x1 - 3, -2, 2, "leafPink", TY);
-  tree(put, x1 - 3, 2, 2, "leafPink", TY);
+  // (the numbers of the house are mirrored and shifted by `put`; the place of a tree as a whole is the castle's)
+  for (const z of [-2, 2]) plan.green("tree", [3 - x1, TY, z - 6], treeSize(2, TREE_BLOCKS), true, () => tree(put, x1 - 3, z, 2, "leafPink", TY));
   plan.as("greenhouse.door");
   // (the leaf is as high as the foot of the belt of the wall it stands on: it stood 0.2 in the belt)
   doorLeaf(put, { axis: "x", at: WX + 1.62, centre: 0, floor: TY, w: 2, h: BELT_FOOT, thick: 0.2, dir: 1 });
@@ -209,9 +210,9 @@ export function buildStarTower(plan: Plan): void {
     put("glowBlue", cx + q[0], TY + 1.7, cz + q[1], 0.44, 0.44, 0.44, false);
   }
   plan.as("star-tower.bush");
-  bush(put, cx - 3.8, TY, cz, "hedge", "white");
-  bush(put, cx, TY, cz - 3.8, "leafPink", "white");
-  bush(put, cx, TY, cz + 3.8, "hedge", "pink");
+  for (const [x, z, leaf, flower] of [[cx - 3.8, cz, "hedge", "white"], [cx, cz - 3.8, "leafPink", "white"], [cx, cz + 3.8, "hedge", "pink"]] as const) {
+    plan.green("bush", [-x, TY, z], BUSH_SIZE, leaf === "leafPink", () => bush(put, x, TY, z, leaf, flower));
+  }
   plan.as("star-tower.bridge");
   for (let x = cx + 3; x <= -WX - 2; x++) {
     // (the last block of the bridge ends at the ledge of the wall and does not lie in it)

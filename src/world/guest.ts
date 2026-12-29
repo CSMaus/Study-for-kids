@@ -71,6 +71,8 @@ export type Guest = {
    * with them lit too, ahead (view.ts, `prepare`), so the first time one is lit nothing is made in that frame. left out, none
    */
   lamps?: readonly THREE.Light[];
+  /** its great walls as boxes with no opening in them, in the blocks of the world: what stands wholly behind one is not drawn (hidden.ts). asked each frame; left out, none */
+  walls?(): readonly Box3[];
   /** called each frame; true when something of the guest moves, so the frame is drawn though nothing else changed */
   advance(tick: Tick): boolean;
   dispose(): void;

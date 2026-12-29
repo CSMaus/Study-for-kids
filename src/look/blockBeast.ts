@@ -74,6 +74,23 @@ const SHAPES: Record<string, () => P3[][]> = {
   square: () => [ROUND.map(([x, z]): P3 => [x * HALF, HALF, z * HALF])],
 };
 
+/** a block with no cut edges */
+function cubeFaces(): P3[][] {
+  return [0, 1, 2].flatMap((a) =>
+    [-1, 1].map((s) =>
+      ROUND.map(([u, v]): P3 => {
+        const p = [0, 0, 0];
+        [p[a], p[(a + 1) % 3], p[(a + 2) % 3]] = [s * HALF, u * HALF, v * HALF];
+        return p as unknown as P3;
+      }),
+    ),
+  );
+}
+/** the same blocks from afar, where a cut edge is less than a point of the screen: a lid is one square (two triangles for ten), a block a plain cube (twelve for forty-four) */
+const FAR_SHAPES: Record<string, () => P3[][]> = { lid: SHAPES.square, square: SHAPES.square };
+/** how far from the camera that is, in blocks */
+const FAR_FROM = 45;
+
 /** how a beast lives where it sits: its neck turns the head from side to side, and it breathes. the neck begins at `from` (blocks of the model, up) and is the head's at `to`, about `x` */
 export type Living = { from: number; to: number; x: number; turn: number; rate: number; breath: number };
 export type BlockBeast = { object: THREE.Group; live(time: number, night: number): void };
@@ -100,8 +117,9 @@ export function blockBeasts(m: Model, living: Living, dress: (stuff: THREE.MeshL
       cols.set([color.getX(i), color.getY(i), color.getZ(i)], i * 3);
     }
     const shape = shapeOf((SHAPES[material.name] ?? blockFaces)());
-    owned.push(shape);
-    return { name: material.name, count: position.count, shape, mats: new THREE.InstancedBufferAttribute(mats, 16), cols: new THREE.InstancedBufferAttribute(cols, 3) };
+    const far = shapeOf((FAR_SHAPES[material.name] ?? cubeFaces)());
+    owned.push(shape, far);
+    return { name: material.name, count: position.count, shape, far, mats: new THREE.InstancedBufferAttribute(mats, 16), cols: new THREE.InstancedBufferAttribute(cols, 3) };
   });
   const sphere = new THREE.Box3(m.min, m.max).getBoundingSphere(new THREE.Sphere());
 
@@ -130,16 +148,22 @@ gl_Position = projectionMatrix * mvPosition;`,
       };
       const skin = dress(alive(new THREE.MeshLambertMaterial({ side: THREE.DoubleSide })));
       const ember = alive(new THREE.MeshLambertMaterial({ emissive: new THREE.Color("darkorange") }));
-      for (const p of parts) {
-        const mesh = new THREE.InstancedMesh(p.shape, p.name === "ember" ? ember : skin, 1);
-        mesh.instanceMatrix = p.mats;
-        mesh.instanceColor = p.cols;
-        mesh.count = p.count;
-        mesh.boundingSphere = sphere.clone();
-        mesh.name = `beast.${p.name}`;
-        object.add(mesh);
-        owned.push(mesh);
+      const lod = new THREE.LOD();
+      for (const [key, from] of [["shape", 0], ["far", FAR_FROM]] as const) {
+        const level = new THREE.Group();
+        for (const p of parts) {
+          const mesh = new THREE.InstancedMesh(p[key], p.name === "ember" ? ember : skin, 1);
+          mesh.instanceMatrix = p.mats;
+          mesh.instanceColor = p.cols;
+          mesh.count = p.count;
+          mesh.boundingSphere = sphere.clone();
+          mesh.name = `beast.${p.name}`;
+          level.add(mesh);
+          owned.push(mesh);
+        }
+        lod.addLevel(level, from, 0.05);
       }
+      object.add(lod);
       return {
         object,
         live(time, night) {
