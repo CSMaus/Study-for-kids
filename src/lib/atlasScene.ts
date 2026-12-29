@@ -89,9 +89,9 @@ export function atlasScene({ state, here, progress, hero, pressable, places = fa
   // the places of the village the hero can be taken to, each by its name
   const nameOf = (p: AtlasPlace): string => (p.kind === "square" ? say("atlas.square") : p.kind === "camp" ? say("atlas.camp") : say("atlas.sandbox"));
   const spots = places ? atlasPlaces().map((p) => ({ id: p.id, place: p.place, at: [p.at[0], p.at[1]] as [number, number], name: nameOf(p) })) : [];
-  // the places past the village: on the whole map, and the gate of the dragons on the spread of their settlement too
+  // the places past the village: on the whole map, and the gate of the dragons and the cave of their mine on the spread of their settlement too
   const far: AtlasSpot[] = places
-    ? farPlaces().map((p) => ({ id: p.id, place: p.place, at: [p.at[0], p.at[1]], name: say(p.kind === "dragons" ? "atlas.dragonGate" : "atlas.sea"), on: p.kind === "dragons" ? ["world", "mountain"] : ["world"] }))
+    ? farPlaces().map((p) => ({ id: p.id, place: p.place, at: [p.at[0], p.at[1]], name: say(p.kind === "dragons" ? "atlas.dragonGate" : p.kind === "mine" ? "atlas.cave" : "atlas.sea"), on: p.kind === "sea" ? ["world"] : ["world", "mountain"] }))
     : [];
 
   return {

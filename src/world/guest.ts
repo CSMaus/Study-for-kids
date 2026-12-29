@@ -84,8 +84,11 @@ export type Guest = {
   dispose(): void;
 };
 
-/** where a driver puts the camera in a frame; `near` and `far` are its own (a walk needs a nearer plane than the world's) */
-export type DriverFrame = { position: Vec3; target: Vec3; near: number; far: number; fov?: number; moving: boolean };
+/**
+ * where a driver puts the camera in a frame; `near` and `far` are its own (a walk needs a nearer plane than the world's); `haze`: how many times farther than on the ground the haze begins and
+ * ends (a camera that goes high over the world sees it clear and not white), 1 when it is left out
+ */
+export type DriverFrame = { position: Vec3; target: Vec3; near: number; far: number; fov?: number; haze?: number; moving: boolean };
 
 /** whoever leads the camera for a time: the fly-round of the castle with its own bounds, the walk with its own near plane. the controls of the world stand while a driver leads */
 export type Driver = {

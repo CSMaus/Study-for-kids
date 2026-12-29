@@ -951,14 +951,20 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   /* ---------- light ---------- */
   /** what lights the windows and the door lamps of the houses of the new look, by the model of the house */
   const houseLights = new Map<string, (night: number) => void>();
+  /** how many times farther than on the ground the haze is now (guest.ts, `DriverFrame.haze`) */
+  let hazeOff = 1;
+  const placeHaze = (value: number) => {
+    const fog = scene.fog as THREE.Fog;
+    fog.near = THREE.MathUtils.lerp(FOG_NEAR, FOG_NEAR_NIGHT, value) * hazeOff;
+    fog.far = THREE.MathUtils.lerp(FOG_FAR, FOG_FAR_NIGHT, value) * hazeOff;
+  };
   const applyLight = (value: number) => {
     const l = lightAt(value);
     (scene.background as THREE.Color).set(l.sky);
     const fog = scene.fog as THREE.Fog;
     fog.color.set(l.haze);
     // the haze of the night is thinner, so a place seen from high up is not lost in it
-    fog.near = THREE.MathUtils.lerp(FOG_NEAR, FOG_NEAR_NIGHT, value);
-    fog.far = THREE.MathUtils.lerp(FOG_FAR, FOG_FAR_NIGHT, value);
+    placeHaze(value);
     skyMaterial.color.setRGB(l.tint[0], l.tint[1], l.tint[2]);
     sunBody.visible = value < MOON_FROM;
     moonBody.visible = value >= MOON_FROM;
@@ -2517,8 +2523,14 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
 
   /** the driver's frame, once a frame whatever the picture does: its camera is put in the camera of the world, and the picture is drawn again when it moved */
   const followDriver = (dt: number) => {
-    if (driver === null) return;
-    const f = driver.frame({ time: clockTime, dt, still: stillNow, night }, camera.aspect);
+    const f = driver === null ? null : driver.frame({ time: clockTime, dt, still: stillNow, night }, camera.aspect);
+    const off = f?.haze ?? 1;
+    if (off !== hazeOff) {
+      hazeOff = off;
+      placeHaze(night);
+      dirty = true;
+    }
+    if (f === null) return;
     const key = `${f.position.join(",")}|${f.target.join(",")}|${f.near}|${f.far}|${f.fov ?? camera.fov}`;
     if (key !== driven) {
       driven = key;

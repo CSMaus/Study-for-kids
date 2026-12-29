@@ -1,3 +1,4 @@
+import { MINE_STANDS } from "@/castle/outer/dragons/mine";
 import { FRONT, dragonsHere } from "@/castle/outer/dragons/plan";
 import { CAMP_YARD } from "@/castle/outer/site/data";
 import { SEA } from "@/world/far";
@@ -20,7 +21,7 @@ export type AtlasPlace = {
   place: string;
   /** the beacon's point on the page of the village */
   at: Vec2;
-  kind: "square" | "sandbox" | "camp" | "dragons" | "sea";
+  kind: "square" | "sandbox" | "camp" | "dragons" | "mine" | "sea";
   /** where the hero is set down and which way it looks (0 is south, a half turn north) */
   land: { x: number; z: number; yaw: number };
 };
@@ -53,7 +54,9 @@ export function farPlaces(): AtlasPlace[] {
   if (!dragonsHere()) return [];
   const gate = { x: FRONT + BEFORE_GATE, z: 0 };
   const shore = { x: SEA.west - FROM_WATER, z: SHORE_Z };
+  const { come } = MINE_STANDS;
   return [
+    { id: "to-mine", place: "mine", at: [come.x, come.z], kind: "mine", land: { ...come, yaw: NORTH } },
     { id: "to-dragons", place: "dragons", at: [gate.x, gate.z], kind: "dragons", land: { ...gate, yaw: WEST } },
     { id: "to-sea", place: "sea", at: [shore.x, shore.z], kind: "sea", land: { ...shore, yaw: EAST } },
   ];

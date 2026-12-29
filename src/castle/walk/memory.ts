@@ -1,4 +1,4 @@
-import { BURROW_FIRST, type BurrowId } from "../burrow/ids";
+import { BURROW_IDS, type BurrowId } from "../burrow/ids";
 import { LINKS, type RoomId } from "../ids";
 import type { PlaceId } from "./place";
 
@@ -20,8 +20,8 @@ export function doorsBetween(from: PlaceId, to: PlaceId): number {
     near.set(b, [...(near.get(b) ?? []), a]);
   };
   for (const link of Object.values(LINKS)) join(link.from === "outside" ? "world" : link.from, link.to);
-  // the burrow is one way from the world (the slit of the old stump)
-  join("world", BURROW_FIRST);
+  // each place under the ground is one way from the world (the slit of the old stump, the mine of the dragons)
+  for (const id of BURROW_IDS) join("world", id);
   const seen = new Map<PlaceId, number>([[from, 0]]);
   const queue: PlaceId[] = [from];
   while (queue.length > 0) {

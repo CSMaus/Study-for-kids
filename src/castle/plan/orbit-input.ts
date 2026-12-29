@@ -19,7 +19,8 @@ export type OrbitInputOptions = {
   /** where the presses on the picture come by (the place of the world); only those on its canvas are taken */
   surface: HTMLElement;
   /** the camera's own: a command, and the way that is held */
-  apply: (command: CameraCommand) => void;
+  /** (`at`: for the wheel and two fingers, the place of the picture under them, as of a tap) */
+  apply: (command: CameraCommand, at?: { x: number; y: number; aspect: number }) => void;
   hold: (way: { right: number; forward: number } | null) => void;
   /** the axis a key moves along and which way, or null for a key that is not the camera's */
   axisOf: (code: string) => { axis: InputAxis; sign: number } | null;
@@ -79,6 +80,12 @@ export function attachOrbitInput(options: OrbitInputOptions): () => void {
     return a && b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, apart: Math.hypot(a.x - b.x, a.y - b.y) } : null;
   };
 
+  /** a point of the page as a place of the picture: from -1 to 1 across and up it */
+  const spot = (canvas: HTMLCanvasElement | null, x: number, y: number): { x: number; y: number; aspect: number } | undefined => {
+    const box = canvas?.getBoundingClientRect();
+    return box && box.width > 0 && box.height > 0 ? { x: ((x - box.left) / box.width) * 2 - 1, y: 1 - ((y - box.top) / box.height) * 2, aspect: box.width / box.height } : undefined;
+  };
+
   const down = (e: PointerEvent) => {
     const canvas = onCanvas(e);
     if (!canvas) return;
@@ -103,7 +110,7 @@ export function attachOrbitInput(options: OrbitInputOptions): () => void {
       const now = pairNow();
       if (now && pair) {
         if (now.x !== pair.x || now.y !== pair.y) options.apply(dragCommand("shift", now.x - pair.x, now.y - pair.y, height));
-        if (now.apart > 0 && pair.apart > 0 && now.apart !== pair.apart) options.apply({ kind: "zoom", by: pair.apart / now.apart });
+        if (now.apart > 0 && pair.apart > 0 && now.apart !== pair.apart) options.apply({ kind: "zoom", by: pair.apart / now.apart }, spot(canvas, now.x, now.y));
       }
       pair = now;
       return;
@@ -133,9 +140,10 @@ export function attachOrbitInput(options: OrbitInputOptions): () => void {
     tap = null;
   };
   const wheel = (e: WheelEvent) => {
-    if (!onCanvas(e)) return;
+    const canvas = onCanvas(e);
+    if (!canvas) return;
     e.preventDefault();
-    options.apply(wheelCommand(e.deltaY, e.deltaMode));
+    options.apply(wheelCommand(e.deltaY, e.deltaMode), spot(canvas, e.clientX, e.clientY));
   };
 
   const holdNow = () => {

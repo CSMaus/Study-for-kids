@@ -17,7 +17,9 @@ import { forgetPainted } from "../kit/paint";
 import { CELL } from "../kit/reach";
 import { createRoomStage, type RoomStage } from "../kit/roomStage";
 import { createOuterCastle, type OuterCastle } from "../outer/castle/castle";
-import { BURROW_FIRST, BURROW_WAY, isBurrow, type BurrowId } from "../burrow/ids";
+import { BURROW_FIRST, BURROW_WAY, CAVE, CAVE_WAY, WAY_OF, isBurrow, isUnderWay, type BurrowId } from "../burrow/ids";
+import { inMineMouth } from "../outer/dragons/mine";
+import { dragonsHere } from "../outer/dragons/plan";
 import { loadBurrow } from "../burrow/registry";
 import { asRoom } from "../burrow/types";
 import { createSite, type Site } from "../outer/site/site";
@@ -207,8 +209,10 @@ const GATE_OPEN_LINE = "walk.door.open";
 const GATE_SHUT_LINE = "walk.door.close";
 /** the line of the key of action in the mouth of the old stump's open slit: the way down into the burrow */
 const DOWN_LINE = "walk.stump.down";
-/** the place one comes out at in a place one goes to by a way: the world is come out into at the castle's entrance, but from the burrow, where one comes up at the stump */
-const comeBy = (to: PlaceId, way: string): string => (to === "world" && way !== BURROW_WAY ? "entry" : way);
+/** and in the mouth of the mine of the dragons: the way into the cave behind it */
+const CAVE_LINE = "walk.cave.in";
+/** the place one comes out at in a place one goes to by a way: the world is come out into at the castle's entrance, but from under the ground, where one went in (the stump, the mine) */
+const comeBy = (to: PlaceId, way: string): string => (to === "world" && !isUnderWay(way) ? "entry" : way);
 /** a place of the burrow shows all it has at once */
 const ALL_LAYERS = { always: true, set: true, finds: true } as const;
 const NO_GATES: readonly Gate[] = [];
@@ -602,6 +606,8 @@ function actOf(made: Runtime, s: Session, opened: boolean): Act | null {
   if (!inRoom && made.site.stump.mouth()) return { kind: "go", go: { door: BURROW_WAY, say: DOWN_LINE, to: BURROW_FIRST } };
   // before the slit, where it opens for the hero, what the stump does comes before the bench that is near: until the hero stands in the mouth the key does nothing there
   if (!inRoom && made.site.stump.front()) return null;
+  // in the mouth of the mine of the dragons it takes the hero into the cave
+  if (!inRoom && dragonsHere() && inMineMouth(w.x, w.z, w.floor)) return { kind: "go", go: { door: CAVE_WAY, say: CAVE_LINE, to: CAVE } };
   const view = made.driver.pose();
   const hit = pick(s.place, w, rayThrough(view.eye, view.yaw, view.pitch, view.fov, view.aspect, 0, 0));
   if (hit?.kind === "sign") {
@@ -1294,7 +1300,7 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
     }
     // the way down into the burrow is no door of the grid: sparks fly out of the slit of the old stump, and the hero goes down by it
     else if (what?.kind === "go" && what.go?.to) {
-      if (goTo(s, what.go.to, what.go.door, live.current.reducedMotion)) made.site.stump.peek();
+      if (goTo(s, what.go.to, what.go.door, live.current.reducedMotion) && what.go.door === BURROW_WAY) made.site.stump.peek();
     } else if (what?.kind === "go" && what.go) goBy(s, what.go.door, live.current.reducedMotion);
     else if (what?.kind === "gate" && what.gate) {
       // the door is opened or shut: the grid under its leaf, the leaf that turns, and the doors that stay open when the world's place is made again
@@ -1312,9 +1318,11 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
     if (!made || !made.began) return null;
     const w = made.session.walker;
     const stood = w.sitting?.from ?? w;
-    // the burrow keeps no place yet: the one who was under the ground when the walk was kept begins again above, where one comes up at the old stump
-    const up = isBurrow(made.session.place.id) ? made.world.place.spawns[BURROW_WAY] : undefined;
-    if (up) return { place: "world", by: BURROW_WAY, x: up.x, z: up.z, floor: up.floor, yaw: up.yaw, pitch: 0 };
+    // under the ground no place is kept yet: the one who was there when the walk was kept begins again above, where one comes out (at the old stump, at the mine)
+    const under = made.session.place.id;
+    const by = isBurrow(under) ? WAY_OF[under] : null;
+    const up = by ? made.world.place.spawns[by] : undefined;
+    if (by && up) return { place: "world", by, x: up.x, z: up.z, floor: up.floor, yaw: up.yaw, pitch: 0 };
     return { place: made.session.place.id, by: made.by, x: stood.x, z: stood.z, floor: stood.floor, yaw: w.yaw, pitch: w.pitch };
   }, []);
 

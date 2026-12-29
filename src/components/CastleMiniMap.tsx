@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { GameToast } from "@kit/components/game-menu";
 import { MiniMap, MiniMapInfo, type MiniMapHandle } from "@kit/components/mini-map";
-import { isBurrow } from "@/castle/burrow/ids";
+import { CAVE, isBurrow } from "@/castle/burrow/ids";
 import { roomName } from "@/castle/state/notice";
 import type { GroundName } from "@/castle/walk/place";
 import { MAP_SPAN, type MapFrame } from "@/castle/walk/minimap";
@@ -89,7 +89,7 @@ export function CastleMiniMap({ map, night, shown, large = false, onPress }: { m
 
   // outside, the ground that has a name of its own is named (the village, the sandbox, the river); the rest of the outside is the castle's
   // (a place of the burrow under the old stump is no room of the castle: it has the burrow's name)
-  const place = seen.place === "world" ? hud(seen.ground ? `place.${seen.ground}` : "place.world") : isBurrow(seen.place) ? lineText("castle/walk", "walk.ground.burrow") : roomName(seen.place);
+  const place = seen.place === "world" ? hud(seen.ground ? `place.${seen.ground}` : "place.world") : isBurrow(seen.place) ? lineText("castle/walk", seen.place === CAVE ? "walk.ground.cave" : "walk.ground.burrow") : roomName(seen.place);
   const goal = seen.room === null ? null : seen.room === seen.place ? hud("goal.chest.here") : hud("goal.chest.room", { name: roomName(seen.room) });
   return (
     <MiniMap ref={handle} hidden={!shown && !(large && seen.place === "world")} data-large={large && seen.place === "world" ? "" : undefined} label={hud("map.open")} north={hud("map.north")} night={night} outside={seen.place === "world"} time={hud(night ? "time.night" : "time.day")} span={MAP_SPAN} marks={seen.marks} empty={!seen.taken} onPress={onPress}>

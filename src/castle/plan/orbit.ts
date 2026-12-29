@@ -26,8 +26,11 @@ export type OrbitLimits = {
   blocked?: (point: Vec3) => boolean;
 };
 
-/** what moves the camera: a turn in radians, a shift in shares of the height of the picture, a walk in blocks, a change of the distance as a factor */
-export type CameraCommand = { kind: "turn"; yaw: number; pitch: number } | { kind: "shift"; right: number; up: number } | { kind: "walk"; right: number; forward: number } | { kind: "zoom"; by: number };
+/**
+ * what moves the camera: a turn in radians, a shift in shares of the height of the picture, a walk in blocks, a change of the distance as a factor (with `to`, toward that point: it stays
+ * where it is in the picture)
+ */
+export type CameraCommand = { kind: "turn"; yaw: number; pitch: number } | { kind: "shift"; right: number; up: number } | { kind: "walk"; right: number; forward: number } | { kind: "zoom"; by: number; to?: Vec3 };
 
 const clamp = (v: number, low: number, high: number): number => Math.max(low, Math.min(high, v));
 
@@ -63,8 +66,14 @@ export function moved(o: Orbit, command: CameraCommand, limits: OrbitLimits, fov
   switch (command.kind) {
     case "turn":
       return limited({ ...o, yaw: o.yaw + command.yaw, pitch: o.pitch + command.pitch }, limits);
-    case "zoom":
-      return limited({ ...o, distance: o.distance * command.by }, limits);
+    case "zoom": {
+      const near = limited({ ...o, distance: o.distance * command.by }, limits);
+      const { to } = command;
+      if (!to) return near;
+      // (by as much as the camera did come nearer: at its nearest the point does not slide on)
+      const share = near.distance / o.distance;
+      return limited({ ...near, target: [to[0] + (o.target[0] - to[0]) * share, to[1] + (o.target[1] - to[1]) * share, to[2] + (o.target[2] - to[2]) * share] }, limits);
+    }
     case "walk": {
       // forward is the way the camera looks, over the ground; right is to its right
       const fx = -Math.sin(o.yaw);

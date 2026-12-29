@@ -40,6 +40,8 @@ export type EditorCameraOptions = {
   /** the blocks a second the point of interest walks while a way is held, as a share of the distance of the camera */
   pace?: number;
   glideSeconds?: number;
+  /** the camera may go high over the world: from this far off its planes and the haze go back with it, so the world under it is seen clear and whole */
+  high?: number;
 };
 
 const PACE = 0.6;
@@ -74,6 +76,13 @@ export function createEditorCamera(options: EditorCameraOptions): EditorCamera {
   const put = (next: Orbit) => {
     orbit = next;
     pose = poseOfOrbit(next);
+  };
+
+  /** a frame seen from high over the world: how many times farther than `high` the camera is, that many times farther are its planes and the haze */
+  const fromHigh = (f: DriverFrame): DriverFrame => {
+    if (options.high === undefined) return f;
+    const off = Math.hypot(f.position[0] - f.target[0], f.position[1] - f.target[1], f.position[2] - f.target[2]) / options.high;
+    return off <= 1 ? f : { ...f, near: f.near * off, far: f.far * off, haze: off };
   };
 
   return {
@@ -131,7 +140,7 @@ export function createEditorCamera(options: EditorCameraOptions): EditorCamera {
       if (leader) {
         const f = leader.frame(tick, aspect);
         pose = { position: f.position, target: f.target };
-        return { ...f, moving: f.moving || moving };
+        return fromHigh({ ...f, moving: f.moving || moving });
       }
       if (glide) {
         glide.t = tick.still ? 1 : Math.min(1, glide.t + tick.dt / seconds);
@@ -155,7 +164,7 @@ export function createEditorCamera(options: EditorCameraOptions): EditorCamera {
         put(limited({ target: [(limits.low[0] + limits.high[0]) / 2, limits.low[1], (limits.low[2] + limits.high[2]) / 2], yaw: 0, pitch: FIRST_PITCH, distance: limits.distance[1] / 2 }, limits));
       }
       const at = pose as Pose;
-      return { position: at.position, target: at.target, near: options.near, far: options.far, fov, moving };
+      return fromHigh({ position: at.position, target: at.target, near: options.near, far: options.far, fov, moving });
     },
   };
 }

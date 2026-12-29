@@ -19,13 +19,53 @@ try {
   await tab.send("Emulation.setUserAgentOverride", { userAgent: await tab.evaluate("navigator.userAgent"), acceptLanguage: "ru" });
   await tab.goto("/", 1500);
   await tab.evaluate(`localStorage.clear(); localStorage.setItem("i18nextLng", "ru"); "ok"`);
-  await tab.goto("/", 6000);
-  const at = await tab.evaluate(`(() => { const r = document.querySelector('[data-game="start.overview"]')?.getBoundingClientRect(); return r ? [r.left + r.width / 2, r.top + r.height / 2] : null; })()`);
-  for (const type of ["mousePressed", "mouseReleased"]) await tab.send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1 });
-  await pause(8000);
-  const view = () => tab.evaluate(`JSON.stringify((() => { const v = window.__castle?.view?.(); return v ? { pose: v.camera.pose, mode: v.camera.mode } : null; })())`);
+  // (NIGHT=1: the page of the castle by night, whose menu has the same item)
+  await tab.goto(process.env.NIGHT ? "/castle?night=1" : "/", 1500);
+  const until = async (expression, most) => {
+    for (let t = 0; t < most; t += 250) {
+      if (await tab.evaluate(`!!(${expression})`).catch(() => false)) return true;
+      await pause(250);
+    }
+    return false;
+  };
+  const ITEM = `document.querySelector('[data-game="start.overview"], [data-game="pause.overview"]')`;
+  await until(ITEM, 30000);
+  // pressed until the game took it: a menu that is only just drawn may not hear the first press
+  for (let n = 0; n < 8 && (await tab.evaluate(`window.__game?.state?.() ?? ""`)) !== "overview"; n++) {
+    await tab.evaluate(`${ITEM}?.click(); "ok"`);
+    await pause(1500);
+  }
+  await until(`window.__castle?.view?.()?.camera?.pose`, 40000);
+  await pause(4000);
+  const view =() => tab.evaluate(`JSON.stringify((() => { const v = window.__castle?.view?.(); return v ? { pose: v.camera.pose, mode: v.camera.mode } : null; })())`);
   console.log(`state ${await tab.evaluate(`window.__game?.state()`)} view ${await view()}`);
   await tab.shoot(`${OUT}${name}-0-w${W}x${H}.png`);
+  // INTO="x,y;x,y": from the whole world the wheel is turned nearer with the pointer at that share of the picture, seven notches, and the picture shot; then the view is brought back
+  for (const [k, spot] of (process.env.INTO?.split(";") ?? []).entries()) {
+    // ("x,y,notches,dx,dy": so many notches, and then the picture is turned by a drag of so many pixels)
+    const [x, y, notches = 7, dx = 0, dy = 0] = spot.split(",").map(Number);
+    for (let n = 0; n < notches; n++) {
+      await tab.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: W * x, y: H * y, deltaX: 0, deltaY: -200 });
+      await pause(120);
+    }
+    if (dx || dy) {
+      const mouse = (type, t) => tab.send("Input.dispatchMouseEvent", { type, x: W / 2 + dx * t, y: H / 2 + dy * t, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+      await mouse("mousePressed", 0);
+      for (let t = 1; t <= 10; t++) await mouse("mouseMoved", t / 10);
+      await mouse("mouseReleased", 1);
+    }
+    // (BARE=1: the picture alone, with no buttons over it)
+    if (process.env.BARE) await tab.evaluate(`(() => { for (const c of document.querySelectorAll("canvas")) for (let p = c; p && p !== document.body; p = p.parentElement) for (const s of p.parentElement?.children ?? []) if (s !== p && !s.contains(c)) s.style.visibility = "hidden"; return "ok"; })()`);
+    await pause(1500);
+    console.log(`into ${spot} view ${await view()}`);
+    // (TO=readme-dragons.png: the picture of the readme itself, docs/. it is shot with BARE=1 WHEEL=0 INTO="0.2,0.59,5,-165,-92")
+    await tab.shoot(process.env.TO ? new URL(`../../docs/${process.env.TO}`, import.meta.url).pathname : `${OUT}${name}-into${k}-w${W}x${H}.png`);
+    for (let n = 0; n < 9; n++) {
+      await tab.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: W / 2, y: H / 2, deltaX: 0, deltaY: 240 });
+      await pause(120);
+    }
+    await pause(800);
+  }
   for (let n = 1; n <= Number(process.env.WHEEL ?? 6); n++) {
     await tab.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: W / 2, y: H / 2, deltaX: 0, deltaY: 240 });
     await pause(1500);

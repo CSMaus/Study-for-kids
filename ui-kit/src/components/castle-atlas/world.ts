@@ -542,5 +542,9 @@ export function worldLabels(svg: Element, g: Element, fs: number, scene: AtlasSc
   put("camp", phone ? words.campShort : words.camp, fs, q(w.camp), 600);
   const sand = w.sand.reduce((b, r) => ({ x0: Math.min(b.x0, r.x0), x1: Math.max(b.x1, r.x1), y0: Math.min(b.y0, r.z0), y1: Math.max(b.y1, r.z1) }), { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity } as Box);
   put("sandbox", words.sandbox ?? "", fs, sand, 600);
-  for (const spot of w.spots ?? []) if (spot.on.includes("world")) spotLabel(svg, g, fs * (spot.on.includes("mountain") ? 1.2 : 1), { ...spot, name: spot.on.includes("mountain") ? (words.mountain ?? spot.name) : spot.name }, E);
+  // (the gate of the dragons is here the whole of their settlement, and has its name)
+  for (const spot of w.spots ?? []) {
+    const home = spot.place === "dragons";
+    if (spot.on.includes("world")) spotLabel(svg, g, fs * (home ? 1.2 : 1), { ...spot, name: home ? (words.mountain ?? spot.name) : spot.name }, E);
+  }
 }

@@ -2,7 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { World } from "@/world/World";
 import { CameraControlContext } from "@/world/cameraContext";
 import type { Driver, Guest } from "@/world/guest";
-import type { Picture } from "@/world/vocabulary";
+import { GROUND_TOP, type Picture } from "@/world/vocabulary";
 import { dragonGuest, type DragonGuest, type Place } from "../dragon/guest";
 import { Library } from "../kit/library";
 import { forgetPainted } from "../kit/paint";
@@ -20,7 +20,7 @@ import type { RoomId } from "../ids";
 import type { CastleState } from "../types";
 import { signOpen } from "../walk/access";
 import { lookKey, type Look } from "./aim";
-import { buildAim, CASTLE_BUILD_AIM, groundAt, inSight, outerLimits, partAt, WORLD_AIM, rayOf, revealAim, roomLimits, roomView, wholeAim, type Chosen } from "./chosen";
+import { buildAim, CASTLE_BUILD_AIM, groundAt, HIGH, inSight, outerLimits, partAt, WORLD_AIM, rayOf, revealAim, roomLimits, roomView, wholeAim, type Chosen } from "./chosen";
 import { createDirector, type Director } from "./director";
 import { createEditorCamera, type CameraState, type EditorCamera } from "./editor-camera";
 import { cornersOf, framerOf, outOfFrame, seenShare, type Framer } from "./frame";
@@ -173,7 +173,7 @@ export function BuildView({ picture = NO_PICTURE, state, look, inside = null, ch
     });
     const hand = (site: Site, castle: OuterCastle, director: Director, glow: Glow) => {
     const fly = createFlyDriver(SITE_AIM);
-    const camera = createEditorCamera({ limits: outerLimits(), near: OUTER_PLANES.near, far: OUTER_PLANES.far, fov: FIELD });
+    const camera = createEditorCamera({ limits: outerLimits(), near: OUTER_PLANES.near, far: OUTER_PLANES.far, fov: FIELD, high: HIGH });
     const roomCamera = createEditorCamera({ limits: outerLimits(), near: ROOM_PLANES.near, far: ROOM_PLANES.far, fov: ROOM_FIELD, fixed: false });
     camera.lead(fly);
     const view = (): ViewShown => {
@@ -218,7 +218,12 @@ export function BuildView({ picture = NO_PICTURE, state, look, inside = null, ch
     const active = () => (live.current.inside ? made.roomCamera : made.camera);
     return attachOrbitInput({
       surface,
-      apply: (command) => void active().apply(command),
+      apply: (command, at) => {
+        // outside the camera comes nearer to what is under the pointer, so from over the whole world any place of it is one turn of the wheel away
+        const pose = !live.current.inside && at && command.kind === "zoom" && command.by < 1 ? made.camera.pose() : null;
+        const ground = pose && at ? groundAt(rayOf(pose, at.x, at.y, at.aspect, FIELD)) : null;
+        active().apply(ground && command.kind === "zoom" ? { ...command, to: [ground[0], GROUND_TOP, ground[1]] } : command);
+      },
       hold: (way) => {
         made.camera.hold(null);
         made.roomCamera.hold(null);

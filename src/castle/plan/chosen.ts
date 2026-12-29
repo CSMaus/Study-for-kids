@@ -1,4 +1,7 @@
+import { SEA } from "@/world/far";
 import { GROUND_TOP } from "@/world/vocabulary";
+import { LAND, MOUNTAIN_FRONT } from "../outer/dragons/mountain";
+import { dragonsHere } from "../outer/dragons/plan";
 import { ROOM_IDS, type RoomId } from "../ids";
 import type { PartId, Vec3 } from "../outer/castle/data";
 import type { Focus } from "../outer/castle/focus";
@@ -121,15 +124,25 @@ export function wholeAim(foci: readonly Focus[], keep?: Keep): Aim {
 /* ---------- how far the camera may be moved ---------- */
 
 /** outside: how near and how far, how low and how high it looks from, how far round the castle its point may go, how high the point may be, and the least height of the camera over the ground */
-const OUTER = { near: 12, far: 320, low: 0.06, high: 1.5, round: 45, top: 45, over: 1.5 } as const;
+const OUTER = { near: 12, far: dragonsHere() ? 520 : 320, low: 0.06, high: 1.5, round: 45, top: 45, over: 1.5 } as const;
+/** from this far off the haze and the planes of the camera outside go back with it (editor-camera.ts, `high`): the village and the castle fill the picture from here */
+export const HIGH = 90;
 /** in a room, as the preview of the rooms has it: how near and how far, how low and how high, how far past the walls its point may go, and the least height of the camera over the floor */
 const ROOM = { near: 3, far: 140, low: 0.07, high: 1.5, past: 4, over: 0.4 } as const;
 
 /** how far south of the castle the point of the camera may go: over the river and the whole village, past its last row */
 const VILLAGE_SOUTH = 60;
 
-/** the whole world from above, the village in front and the castle behind it: what the view from above opens on */
-export const WORLD_AIM: Aim = { at: [CASTLE_AT.x / 2, GROUND_TOP, -12], radius: 26, dir: [0.1, 0.88, 0.46] };
+/** how far the point of the camera may go in the new look: west over the mountain of the dragons to its back, east over the sea past its shore, north and south as wide as the mountain is */
+const LANDS = { west: MOUNTAIN_FRONT - LAND.deep, east: SEA.west + 90, half: LAND.half } as const;
+
+/**
+ * the whole world from above, what the view from above opens on: the mountain of the dragons on the left, the village and the castle in the middle, the sea on the right (the owner,
+ * 29.12.2026). the old look has the village and the castle alone
+ */
+export const WORLD_AIM: Aim = dragonsHere()
+  ? { at: [-88, GROUND_TOP, -14], radius: 112, dir: [0.02, 0.84, 0.54] }
+  : { at: [CASTLE_AT.x / 2, GROUND_TOP, -12], radius: 26, dir: [0.1, 0.88, 0.46] };
 
 /**
  * the castle being built, in the view from above: over the castle and its ground, and not over the whole world (WORLD_AIM is what the view opens on). the step of building that names no
@@ -159,11 +172,14 @@ export function groundAt(ray: Ray): [number, number] | null {
 
 /** the limits of the camera outside; `blocked` says whether a point is inside a block that stands */
 export function outerLimits(blocked?: (point: Vec3) => boolean): OrbitLimits {
+  const wide = dragonsHere();
+  const [west, east] = [CASTLE_AT.x - CASTLE_HALF.x - OUTER.round, CASTLE_AT.x + CASTLE_HALF.x + OUTER.round];
+  const [north, south] = [CASTLE_AT.z - CASTLE_HALF.z - OUTER.round, Math.max(CASTLE_AT.z + CASTLE_HALF.z + OUTER.round, VILLAGE_SOUTH)];
   return {
     distance: [OUTER.near, OUTER.far],
     pitch: [OUTER.low, OUTER.high],
-    low: [CASTLE_AT.x - CASTLE_HALF.x - OUTER.round, GROUND_TOP, CASTLE_AT.z - CASTLE_HALF.z - OUTER.round],
-    high: [CASTLE_AT.x + CASTLE_HALF.x + OUTER.round, GROUND_TOP + OUTER.top, Math.max(CASTLE_AT.z + CASTLE_HALF.z + OUTER.round, VILLAGE_SOUTH)],
+    low: [wide ? Math.min(west, LANDS.west) : west, GROUND_TOP, wide ? Math.min(north, -LANDS.half) : north],
+    high: [wide ? Math.max(east, LANDS.east) : east, GROUND_TOP + OUTER.top, wide ? Math.max(south, LANDS.half) : south],
     floor: GROUND_TOP + OUTER.over,
     blocked,
   };

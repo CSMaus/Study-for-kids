@@ -2,7 +2,7 @@ import { fresh, railsOf, type Bridge } from "../burrow/hall/bridge";
 import { plankBodies } from "../burrow/hall/bridgeStage";
 import { railBodies } from "../burrow/hall/railing";
 import { chestBodies, rampPoleBodies } from "../burrow/hall/things";
-import { BURROW_FIRST, BURROW_WAY } from "../burrow/ids";
+import { BURROW_FIRST, CAVE, WAY_OF } from "../burrow/ids";
 import { asRoom, type BurrowModule } from "../burrow/types";
 import { recordRoom, solidsShown } from "../kit/builder";
 import { onFloorOf } from "../kit/check";
@@ -21,6 +21,8 @@ import { CAMERA_LOW, CAMERA_UNDER_TOP, EYE, PITCH_MOST, RADIUS, SWIM_SINK } from
 
 /** the line of the key of action at the way up */
 export const UP_LINE = "walk.burrow.up";
+/** the line of the key at the way out of the cave behind the mine */
+const OUT_LINE = "walk.cave.out";
 
 /** how far down (or up) the eye of one who stands at a point looks to see another, held to the most the look may be */
 const pitchTo = (at: Vec3, look: Vec3): number => Math.max(-PITCH_MOST, Math.min(PITCH_MOST, Math.atan2(look[1] - (at[1] + EYE), Math.hypot(look[0] - at[0], look[2] - at[2]))));
@@ -79,7 +81,7 @@ export function burrowPlace(module: BurrowModule, radius: number = RADIUS, bridg
     }
   }
   const up = data.up;
-  const doors: DoorSpot[] = [{ id: BURROW_WAY, to: "world", at: up.at, zone: up.zone, floor: up.at[1], state: "open", key: true, say: UP_LINE }];
+  const doors: DoorSpot[] = [{ id: WAY_OF[data.id], to: "world", at: up.at, zone: up.zone, floor: up.at[1], state: "open", key: true, say: data.id === CAVE ? OUT_LINE : UP_LINE }];
   return {
     id: data.id,
     cells,

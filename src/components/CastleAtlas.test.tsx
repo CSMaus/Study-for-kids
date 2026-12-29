@@ -54,6 +54,7 @@ const IDS = [
   "atlas.mountain",
   "atlas.dragonGate",
   "atlas.sea",
+  "atlas.cave",
   ...ROOMS.map((id) => `short.${id}`),
   ...PICTURES.map((id) => `note.door.${id}`),
   "note.chest",
@@ -356,8 +357,8 @@ describe("The atlas of the new look, with the settlement of the dragons and the 
       const place = vi.fn();
       render(<CastleAtlas state={previewState("built")} hero={{ x: 0, z: 10 }} night={night} onPlace={place} open onOpenChange={() => {}} />);
       expect(pages()).toEqual(["world"]);
-      expect(beacons()).toEqual(["to-camp", "to-castle", "to-dragons", "to-sandbox", "to-sea", "to-square"]);
-      for (const to of ["dragons", "sea"]) {
+      expect(beacons()).toEqual(["to-camp", "to-castle", "to-dragons", "to-mine", "to-sandbox", "to-sea", "to-square"]);
+      for (const to of ["dragons", "mine", "sea"]) {
         fireEvent.click(document.querySelector(`[data-hot="to-${to}"]`) as Element);
         expect(place).toHaveBeenLastCalledWith(to);
       }
@@ -371,7 +372,9 @@ describe("The atlas of the new look, with the settlement of the dragons and the 
       expect(page.querySelectorAll('[data-part="dragon-gate"]')).toHaveLength(1);
       expect(page.querySelectorAll('[data-part="nest"]').length).toBeGreaterThan(0);
       expect(page.innerHTML).not.toMatch(/NaN|undefined/);
-      expect(beacons()).toEqual(["to-dragons"]);
+      expect(beacons()).toEqual(["to-dragons", "to-mine"]);
+      fireEvent.click(document.querySelector('[data-hot="to-mine"]') as Element);
+      expect(place).toHaveBeenLastCalledWith("mine");
       tab("world");
       expect(pages()).toEqual(["world"]);
     });

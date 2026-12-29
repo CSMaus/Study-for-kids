@@ -7,8 +7,8 @@ import * as P from "../site/palette";
 import { MINE, MOUNTAIN_FRONT, SHAFT, hash, mountainHigh, roofAt } from "./mountain";
 
 /**
- * the mine of the dragons: a shaft in the face of the rock one can walk into as far as its grating, with a frame of timber, rails with a cart, and the stone that glows: in the cart, in a
- * heap by the rails, as veins in the rock round the mouth, and deep behind the grating. all is told in numbers here (`pieces`, `bodies`), and drawn as boxes, one call for each stuff.
+ * the mine of the dragons: a shaft in the face of the rock one can walk into, and from it, by the key of action, into the cave behind it (burrow/cave), with a frame of timber, rails with a cart, and the stone that glows: in the cart, in a
+ * heap by the rails, as veins in the rock round the mouth, and deep in the shaft. all is told in numbers here (`pieces`, `bodies`), and drawn as boxes, one call for each stuff.
  */
 
 type V3 = readonly [number, number, number];
@@ -47,9 +47,7 @@ for (const side of [-1, 1]) box("iron", [side * 0.6, 0.12, (RAILS + 0.1 - deep) 
 for (let z = RAILS - 0.5; z > 0.7 - deep; z -= 0.95) box("wood", [0, 0.04, z], [1.8, 0.08, 0.3]);
 /* the stone that glows in the sides of the shaft, between its timbers */
 for (let n = 0; n < 10; n++) box("ember", [(n % 2 ? 1 : -1) * 1.98, 0.6 + hash(n, 85) * 2.6, -0.6 - (n / 10) * (deep - 1.4)], [0.12, 0.2 + 0.16 * hash(n, 86), 0.3 + 0.2 * hash(n, 87)], { turn: [1 / 2, 0, 0] });
-/* the grating at the end, the dark behind it and the glow in the dark */
-for (let n = -4; n <= 4; n++) box("iron", [n * 0.44, 2, 0.45 - deep], [0.11, 4, 0.11]);
-for (const y of [0.9, 2.9]) box("iron", [0, y, 0.45 - deep], [3.96, 0.13, 0.13]);
+/* the dark at the end and the glow in it: there the key of action takes the hero on into the cave (burrow/cave) */
 box("dark", [0, 2, 0.04 - deep], [3.98, 3.98, 0.06]);
 for (let n = 0; n < 9; n++) box("ember", [(hash(n, 81) - 1 / 2) * 3.2, 0.4 + hash(n, 82) * 2.8, 0.12 - deep], [0.16 + 0.2 * hash(n, 83), 0.14, 0.1], { turn: [0, 0, hash(n, 84) * 3] });
 /* the cart with its load */
@@ -73,16 +71,20 @@ for (const v of VEINS)
 export const minePieces = (): readonly MinePiece[] => pieces;
 const placed = (p: MinePiece): V3 => [MOUNTAIN_FRONT - MINE.u + p.at[0], MINE.high + p.at[1], SHAFT.front + p.at[2]];
 
-/** what of the mine stops the hero: its timbers, the grating, the cart, the heap */
+/** what of the mine stops the hero: its timbers, its end, the cart, the heap */
 export function mineBodies(): { name: string; min: V3; max: V3 }[] {
   const around = (name: string, at: V3, size: V3): { name: string; min: V3; max: V3 } => ({ name, min: [at[0] - size[0] / 2, at[1] - size[1] / 2, at[2] - size[2] / 2], max: [at[0] + size[0] / 2, at[1] + size[1] / 2, at[2] + size[2] / 2] });
   const x = MOUNTAIN_FRONT - MINE.u;
   return [
     ...pieces.flatMap((p) => (p.body ? [around(`mine.${p.body}`, placed(p), p.size)] : [])),
-    around("mine.grating", [x, MINE.high + 2, SHAFT.back + 0.26], [3.98, 4, 0.5]),
+    around("mine.dark", [x, MINE.high + 2, SHAFT.back + 0.26], [3.98, 4, 0.5]),
     around("mine.heap", [x + HEAP.x, MINE.high + 0.35, SHAFT.front + HEAP.z], [1.2, 0.7, 1.2]),
   ];
 }
+/** where one stands who comes to the mine by the atlas (beside the rails, so the cart does not hide the mouth) and who comes out of the cave (before the mouth), and the height of that ground */
+export const MINE_STANDS = { come: { x: MOUNTAIN_FRONT - MINE.u - 1.8, z: SHAFT.front + 8 }, out: { x: MOUNTAIN_FRONT - MINE.u - 1.3, z: SHAFT.front + 1.6 }, floor: MINE.high } as const;
+/** whether the one who stands there is in the mouth of the shaft, where the key of action takes one into the cave */
+export const inMineMouth = (x: number, z: number, floor: number): boolean => Math.abs(x - (MOUNTAIN_FRONT - MINE.u)) < SHAFT.half && z > SHAFT.back && z < SHAFT.front + 0.9 && Math.abs(floor - MINE.high) < 1;
 /** the light in the mouth of the shaft, for its stones and its lanterns: its place in the world and how far it reaches (the end of the shaft, and the yard) */
 export const MINE_LIGHT = { at: [MOUNTAIN_FRONT - MINE.u, GROUND_TOP + MINE.high + 1.8, SHAFT.front + 0.6], reach: 9 } as const;
 /** the lanterns on both sides of the mouth */

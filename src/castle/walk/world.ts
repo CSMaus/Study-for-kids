@@ -3,7 +3,8 @@ import { PLATFORM_HALF, plantFootprints, plants, treeBlocks, visiblePlants } fro
 import { boxesOf } from "@/world/solids";
 import { GROUND_TOP, describe, yardOf, type Picture } from "@/world/vocabulary";
 import { YARD_MARGIN } from "@/world/wander";
-import { BURROW_WAY } from "../burrow/ids";
+import { BURROW_WAY, CAVE_WAY } from "../burrow/ids";
+import { MINE_STANDS } from "../outer/dragons/mine";
 import { towerStrips } from "@/look/masonry";
 import { lookMode } from "@/look/mode";
 import { castleOf } from "../outer/castle/assemble";
@@ -410,6 +411,9 @@ export function* worldPlaceSteps(input: WorldInput, radius: number = RADIUS): St
   const slit = stumpOf().slit;
   const [ux, uz] = [slit.at[0] + slit.facing[0] * BURROW_OUT, slit.at[1] + slit.facing[1] * BURROW_OUT];
   const up = settle(cells, ux, uz, 0, SETTLE_REACH) ?? { x: ux, z: uz, floor: 0 };
+  // and out of the cave before the mouth of the mine, looking away from it (the mine is there in the new look only)
+  const { out: mine, floor: yard } = MINE_STANDS;
+  const outOfCave = dragonsHere() ? (settle(cells, mine.x, mine.z, yard, SETTLE_REACH) ?? { x: mine.x, z: mine.z, floor: yard }) : null;
   return {
     id: "world",
     cells,
@@ -417,7 +421,7 @@ export function* worldPlaceSteps(input: WorldInput, radius: number = RADIUS): St
     shell: { inside: inBounds, top: Infinity },
     heights,
     // one comes in from the village (facing north, to the path) or out of the vestibule (facing south, away from the door)
-    spawns: { village: outOfDoorways(cells, doors, { ...home, yaw: Math.PI }), entry: outOfDoorways(cells, doors, { ...court, yaw: 0 }), [BURROW_WAY]: { ...up, yaw: Math.atan2(slit.facing[0], slit.facing[1]) } },
+    spawns: { village: outOfDoorways(cells, doors, { ...home, yaw: Math.PI }), entry: outOfDoorways(cells, doors, { ...court, yaw: 0 }), [BURROW_WAY]: { ...up, yaw: Math.atan2(slit.facing[0], slit.facing[1]) }, ...(outOfCave ? { [CAVE_WAY]: { ...outOfCave, yaw: 0 } } : {}) },
     doors,
     seats: [...benchSeats(), ...(input.seats ?? [])],
     chests: [],
