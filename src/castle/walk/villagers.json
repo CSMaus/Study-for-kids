@@ -24,6 +24,7 @@
     { "id": "talk.cats", "when": "any" },
     { "id": "talk.bunnies", "when": "any" },
     { "id": "talk.carrot", "when": "any" },
+    { "id": "talk.fish", "when": "any" },
     { "id": "talk.whale", "when": "any" },
     { "id": "talk.dragons", "when": "any" },
     { "id": "talk.bench", "when": "any" }

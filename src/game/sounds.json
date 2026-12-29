@@ -39,6 +39,11 @@
     { "on": "training", "when": { "what": "done" }, "sound": "training.done", "mix": "menu" },
     { "on": "training", "when": { "what": "reward" }, "sound": "training.reward", "mix": "menu" },
     { "on": "training", "when": { "what": "build" }, "sound": "training.build", "mix": "menu" },
+    { "on": "training", "when": { "what": "cue" }, "sound": "training.cue", "mix": "menu" },
+    { "on": "rune", "when": { "what": "place" }, "sound": "rune.place", "mix": "menu" },
+    { "on": "rune", "when": { "what": "fall" }, "sound": "rune.fall", "mix": "menu" },
+    { "on": "rune", "when": { "what": "lamp" }, "sound": "rune.lamp", "mix": "menu" },
+    { "on": "rune", "when": { "what": "open" }, "sound": "rune.open", "mix": "menu" },
     { "on": "menu.book", "when": { "what": "turn" }, "sound": "book.turn", "mix": "menu" },
     { "on": "menu.book", "when": { "what": "swish" }, "sound": "book.swish", "mix": "menu" },
     { "on": "menu.book", "when": { "what": "land" }, "sound": "book.land", "mix": "menu" },
@@ -1246,6 +1251,69 @@
     "training.done": { "folder": "training/done", "gain": 0.5, "spread": 0, "gapMs": 1000, "layers": [] },
     "training.reward": { "folder": "training/reward", "gain": 0.5, "spread": 0, "gapMs": 1000, "layers": [] },
     "training.build": { "folder": "training/build", "gain": 0.5, "spread": 0, "gapMs": 800, "layers": [] },
+    "rune.place": {
+      "folder": "rune/place",
+      "gain": 0.5,
+      "spread": 0.08,
+      "gapMs": 60,
+      "layers": [
+        { "wave": "sine", "freq": 190, "to": 95, "attack": 0.004, "decay": 0.12, "gain": 0.5 },
+        { "wave": "noise", "attack": 0.004, "decay": 0.05, "gain": 0.3, "filter": { "type": "bandpass", "freq": 1700, "q": 1.4 } },
+        { "wave": "triangle", "freq": 620, "at": 0.03, "attack": 0.004, "decay": 0.2, "gain": 0.09 }
+      ]
+    },
+    "rune.fall": {
+      "folder": "rune/fall",
+      "gain": 0.45,
+      "spread": 0.06,
+      "gapMs": 200,
+      "layers": [
+        { "wave": "sine", "freq": 240, "to": 150, "attack": 0.01, "decay": 0.3, "gain": 0.3 },
+        { "wave": "noise", "at": 0.12, "attack": 0.004, "decay": 0.07, "gain": 0.26, "filter": { "type": "bandpass", "freq": 900, "q": 1.2 } },
+        { "wave": "noise", "at": 0.26, "attack": 0.004, "decay": 0.09, "gain": 0.2, "filter": { "type": "bandpass", "freq": 700, "q": 1.2 } }
+      ]
+    },
+    "rune.lamp": {
+      "folder": "rune/lamp",
+      "gain": 0.5,
+      "spread": 0,
+      "gapMs": 200,
+      "layers": [
+        { "wave": "noise", "attack": 0.08, "decay": 0.35, "gain": 0.16, "filter": { "type": "bandpass", "freq": 900, "q": 0.8 } },
+        { "wave": "sine", "freq": 523, "at": 0.08, "attack": 0.005, "decay": 0.4, "gain": 0.22 },
+        { "wave": "sine", "freq": 784, "at": 0.2, "attack": 0.005, "decay": 0.45, "gain": 0.2 },
+        { "wave": "sine", "freq": 1047, "at": 0.32, "attack": 0.005, "decay": 0.8, "gain": 0.2 },
+        { "wave": "sine", "freq": 2094, "at": 0.32, "attack": 0.005, "decay": 0.5, "gain": 0.05 }
+      ]
+    },
+    "rune.open": {
+      "folder": "rune/open",
+      "gain": 0.6,
+      "spread": 0,
+      "gapMs": 2000,
+      "layers": [
+        { "wave": "noise", "at": 0.3, "attack": 0.3, "decay": 1.7, "gain": 0.4, "filter": { "type": "lowpass", "freq": 240, "q": 0.8 } },
+        { "wave": "sine", "freq": 58, "to": 42, "at": 0.3, "attack": 0.3, "decay": 1.7, "gain": 0.4 },
+        { "wave": "sine", "freq": 659, "at": 1.2, "attack": 0.02, "decay": 0.9, "gain": 0.16 },
+        { "wave": "sine", "freq": 988, "at": 1.35, "attack": 0.02, "decay": 0.9, "gain": 0.14 },
+        { "wave": "sine", "freq": 1319, "at": 1.5, "attack": 0.02, "decay": 0.9, "gain": 0.12 }
+      ]
+    },
+    "training.cue": {
+      "folder": "training/cue",
+      "gain": 0.42,
+      "spread": 0,
+      "gapMs": 600,
+      "layers": [
+        { "wave": "triangle", "freq": 262, "to": 523, "at": 0.3, "attack": 0.5, "decay": 0.9, "gain": 0.12, "filter": { "type": "lowpass", "freq": 1200, "q": 0.7 } },
+        { "wave": "sine", "freq": 659, "at": 0.35, "attack": 0.01, "decay": 0.45, "gain": 0.16 },
+        { "wave": "sine", "freq": 784, "at": 0.58, "attack": 0.01, "decay": 0.45, "gain": 0.16 },
+        { "wave": "sine", "freq": 1047, "at": 0.81, "attack": 0.01, "decay": 0.5, "gain": 0.16 },
+        { "wave": "sine", "freq": 1319, "at": 1.04, "attack": 0.01, "decay": 0.55, "gain": 0.14 },
+        { "wave": "sine", "freq": 1568, "at": 1.27, "attack": 0.01, "decay": 0.8, "gain": 0.13 },
+        { "wave": "sine", "freq": 3136, "at": 1.27, "attack": 0.01, "decay": 0.5, "gain": 0.03 }
+      ]
+    },
     "bunny.hop": { "folder": "creatures/bunny-hop", "gain": 0.45, "spread": 0.1, "gapMs": 120, "layers": [] },
     "bunny.squeak": { "folder": "creatures/bunny-squeak", "gain": 0.45, "spread": 0.08, "gapMs": 400, "layers": [] },
     "cat.meow": { "folder": "creatures/cat-meow", "gain": 0.45, "spread": 0.06, "gapMs": 800, "layers": [] },

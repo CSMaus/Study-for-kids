@@ -1,5 +1,5 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { CastleGameMenus } from "./CastleGame";
 import { lineText } from "@/explain/texts";
 import { createGame } from "@/game/game";
@@ -26,6 +26,10 @@ function show(state: GameState, { hasSave = false, look }: { hasSave?: boolean; 
 
 const at = (selector: string) => document.querySelector(selector) as HTMLElement;
 
+// the menus load the editor on demand: it is loaded here first, so that no test waits for it on a busy computer
+beforeAll(async () => {
+  await import("./HeroEditor");
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
@@ -72,13 +76,17 @@ describe("The editor of the hero", () => {
     fireEvent.click(at('[data-look="hair"]'));
     fireEvent.click(at('[data-look="style.pigtails"]'));
     fireEvent.click(at('[data-look="print.heart"]'));
-    // the colour of the picture: there is one only while there is a picture
+    // the colour of the picture: it is chosen only while there is a picture, and its button keeps its place when there is none, so nothing in the sheet moves
+    const buttons = () => [...document.querySelectorAll('[data-part="drop-button"]')].map((el) => el.getAttribute("data-look"));
+    const all = buttons();
     fireEvent.click(at('[data-look="ink"]'));
     fireEvent.click(at('[data-look="ink.violet"]'));
     expect(game.get().look.ink).toBe("violet");
     fireEvent.click(at('[data-look="print.none"]'));
-    expect(at('[data-look="ink"]')).toBeNull();
+    expect(at('[data-look="ink"]').hasAttribute("disabled")).toBe(true);
+    expect(buttons()).toEqual(all);
     fireEvent.click(at('[data-look="print.heart"]'));
+    expect(at('[data-look="ink"]').hasAttribute("disabled")).toBe(false);
     expect(at('[data-look="ink"]').textContent).toContain(lineText("castle/game", "look.colour.violet"));
     for (const choice of ["top.mint", "trousers.green", "skin.tone4"]) {
       fireEvent.click(at(`[data-look="${choice.split(".")[0]}"]`));
@@ -96,12 +104,12 @@ describe("The editor of the hero", () => {
     fireEvent.click(at('[data-look="sex.girl"]'));
     expect(choices()).toEqual(before);
     // the beard and the moustache are chosen apart; their length and colour only while there is one of them, the colour that of the hair to begin with
-    expect(at('[data-look="beardColour"]')).toBeNull();
-    expect(at('[data-look="beardLength"]')).toBeNull();
+    for (const part of ["beardColour", "beardLength"]) expect(at(`[data-look="${part}"]`).hasAttribute("disabled"), part).toBe(true);
     fireEvent.click(at('[data-look="moustache"]'));
     fireEvent.click(at('[data-look="moustache.handlebar"]'));
     expect(game.get().look).toMatchObject({ beard: "none", moustache: "handlebar" });
-    expect(at('[data-look="beardLength"]')).not.toBeNull();
+    for (const part of ["beardColour", "beardLength"]) expect(at(`[data-look="${part}"]`).hasAttribute("disabled"), part).toBe(false);
+    expect(buttons()).toEqual(all);
     fireEvent.click(at('[data-look="beard"]'));
     fireEvent.click(at('[data-look="beard.square"]'));
     fireEvent.click(at('[data-look="beardLength"]'));

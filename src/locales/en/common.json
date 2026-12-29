@@ -339,7 +339,8 @@
     "keys": "Camera keys: the arrows move the world, Q and E rotate it, plus and minus zoom in and out.",
     "reset": {
       "name": "Reset view",
-      "caption": "View"
+      "caption": "View",
+      "moved": "First view"
     },
     "help": {
       "name": "How to control the camera",

@@ -183,6 +183,25 @@ describe("The child's view from above", () => {
     await inState("start");
   });
 
+  it("is left with the picture alone by the key of the clean picture, and has its buttons back by the same key and whenever it is come into", async () => {
+    storeCastle(startOf(items, 14));
+    await open("/castle");
+    const over = () => document.querySelectorAll('[data-castle], [data-game="overview.hint"], [data-slot="camera-tools"]').length;
+    const whole = over();
+    expect(whole).toBeGreaterThan(0);
+    await pressKey("KeyH");
+    expect(over()).toBe(0);
+    expect(document.querySelector("canvas")).not.toBeNull();
+    await pressKey("KeyH");
+    expect(over()).toBe(whole);
+    // the menu is opened from the clean picture too, and the view come into again has its buttons
+    await pressKey("KeyH");
+    await pressKey("Escape");
+    await inState("start");
+    await pressItem("start.overview");
+    await vi.waitFor(() => expect(button("leave")).not.toBeNull(), { timeout: 8000 });
+  });
+
   it("opens the task of the next step of the castle when the castle is pressed in the picture, and builds nothing when the task is shut", async () => {
     const state = startOf(items, 3);
     storeCastle(state);

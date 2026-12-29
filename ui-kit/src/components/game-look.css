@@ -15,7 +15,16 @@
   }
 }
 /* the layout follows the width of the sheet, not of the window */
-[data-slot="game-menu"][data-part="page"][data-page="hero"] { container: look / inline-size; }
+[data-slot="game-menu"][data-part="page"][data-page="hero"] {
+  container: look / inline-size;
+  /* beside the choices the column of the hero does not scroll: how far under the edge of the sheet the window of the hero stands (the line of the title and the gap under it), and how tall
+     it may be so that "done" has its place under it (the sheet without its edges, the title, the button and the gaps) */
+  --look-top: 44.75px;
+  --look-high: calc(92vh - 160px);
+}
+@media (max-height: 560px) { [data-slot="game-menu"][data-part="page"][data-page="hero"] { --look-high: calc(100vh - 182px); } }
+@media (max-height: 520px) { [data-slot="game-menu"][data-part="page"][data-page="hero"] { --look-top: 36.15px; --look-high: calc(100vh - 150px); } }
+@media (max-height: 460px) and (orientation: landscape) { [data-slot="game-menu"][data-part="page"][data-page="hero"] { --look-top: 32.15px; --look-high: calc(100vh - 146px); } }
 
 [data-slot="game-menu"][data-part="look"] { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
 [data-slot="game-menu"][data-part="look-preview"] {
@@ -89,6 +98,8 @@
 [data-slot="game-menu"][data-part="drop"] > [data-part="drop-button"]:hover { border-color: var(--g-glow); filter: brightness(1.12) drop-shadow(0 0 6px var(--g-glow-soft)); }
 [data-slot="game-menu"][data-part="drop"] > [data-part="drop-button"]:focus-visible { outline: 2px solid var(--g-glow); outline-offset: 3px; }
 [data-slot="game-menu"][data-part="drop"][data-open] > [data-part="drop-button"] { border-color: var(--g-glow); background: linear-gradient(var(--g-main-1), var(--g-main-2)); box-shadow: 0 0 10px var(--g-glow-soft); }
+/* a button with nothing to change now (the colour of the picture where there is no picture) keeps its place and is dim */
+[data-slot="game-menu"][data-part="drop"] > [data-part="drop-button"]:disabled { cursor: default; opacity: 0.45; border-color: var(--g-line-soft); filter: none; }
 /* the colour itself: a round drop of it in a ring of the light line */
 [data-slot="game-menu"] [data-part="drop-swatch"] { flex: none; box-sizing: border-box; width: 30px; height: 30px; border: 2px solid var(--g-line); border-radius: 50%; background: var(--swatch); box-shadow: 0 0 6px var(--g-glow-soft); }
 /* a beard: the small picture of the face with it, where a colour has its drop, in a ring of the light line */
@@ -194,17 +205,18 @@
   [data-slot="game-menu"][data-part="drop-option"] { font-size: 15px; }
   [data-slot="game-menu"][data-part="row"][data-row="sex"] > [data-part="choice"] > [data-part="option"] { padding: 0; border-width: 0 18px 0 14px; border-image-width: 0 18px 0 14px; font-size: 15px; }
 }
-/* a sheet wide enough: the hero at the left with "done" under it; at its right the name, a girl, a boy or another, then the colours and the beard, then the hairstyles in one row and the
+/* a sheet wide enough: the hero at the left, in a window of one size that stands still whatever is chosen and scrolled beside it, with "done" under it; at its right the name, a girl, a boy or another, then the colours and the beard, then the hairstyles in one row and the
    pictures of the top in one row, so every card has room for its name */
 @container look (min-width: 640px) {
   [data-slot="game-menu"][data-part="look"] {
     grid-template-columns: minmax(150px, 23%) minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-areas: "preview name name" "preview sex sex" "preview drops drops" "preview style style" "done print print";
+    grid-template-areas: ". name name" ". sex sex" ". drops drops" ". style style" ". print print";
     align-items: start;
     gap: 10px 14px;
   }
   [data-slot="game-menu"]:is([data-part="look-choices"], [data-part="look-group"]) { display: contents; }
-  [data-slot="game-menu"][data-part="look-preview"] { grid-area: preview; position: relative; align-self: stretch; height: auto; min-height: 150px; }
+  [data-slot="game-menu"][data-part="look-preview"] { grid-area: 1 / 1 / -1 / 2; align-self: start; top: var(--look-top); height: clamp(140px, var(--look-high), 440px); }
+  [data-slot="game-menu"][data-part="page"][data-page="hero"] > [data-part="title"] { position: sticky; top: 0; z-index: 1; pointer-events: none; }
   [data-slot="game-menu"][data-part="row"][data-row="name"] { grid-area: name; }
   [data-slot="game-menu"][data-part="row"][data-row="sex"] { grid-area: sex; }
   [data-slot="game-menu"][data-part="drops"] { grid-area: drops; }
@@ -212,7 +224,7 @@
   [data-slot="game-menu"][data-part="row"][data-row="print"] { grid-area: print; }
   [data-slot="game-menu"][data-part="row"][data-row] { flex-wrap: nowrap; }
   [data-slot="game-menu"][data-part="row"][data-row="print"] > [data-part="cards"][data-small] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  [data-slot="game-menu"][data-part="look-choices"] > [data-part="item"][data-main] { grid-area: done; align-self: end; min-width: 0; width: 100%; }
+  [data-slot="game-menu"][data-part="look-choices"] > [data-part="item"][data-main] { grid-area: 1 / 1 / -1 / 2; align-self: end; position: sticky; bottom: 4px; z-index: 1; min-width: 0; width: 100%; }
   [data-slot="game-menu"][data-part="field"] { max-width: none; }
 }
 /* a low sheet too narrow for the three columns (a small phone on its side: 667 by 375, 640 by 360, 568 by 320): the hero stands at the left, a narrow window no wider than three tenths
@@ -221,7 +233,8 @@
 @media (max-height: 560px) and (orientation: landscape) {
   @container look (max-width: 639px) {
     [data-slot="game-menu"][data-part="look"] { grid-template-columns: minmax(96px, 28%) minmax(0, 1fr); align-items: start; gap: 8px 12px; }
-    [data-slot="game-menu"][data-part="look-preview"] { align-self: start; height: calc(100vh - 104px); height: calc(100dvh - 104px); min-height: 140px; max-height: 300px; }
+    [data-slot="game-menu"][data-part="page"][data-page="hero"] > [data-part="title"] { position: sticky; top: 0; z-index: 1; pointer-events: none; }
+    [data-slot="game-menu"][data-part="look-preview"] { align-self: start; top: var(--look-top); height: calc(100vh - 104px); height: calc(100dvh - 104px); min-height: 140px; max-height: 300px; }
     [data-slot="game-menu"][data-part="look-preview"] > [data-part="look-hello"] { left: 4px; right: 4px; bottom: 6px; font-size: 15px; line-height: 1.15; }
     [data-slot="game-menu"][data-part="look-choices"] > [data-part="item"][data-main] { align-self: stretch; min-width: 0; }
   }

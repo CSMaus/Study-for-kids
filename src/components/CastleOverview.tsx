@@ -68,7 +68,7 @@ export function CastleOverview({ state, inside, owner, hint = false, onBack, onS
         ) : null}
       </GameBar>
       {/* what the view from above is for besides looking: a press on a site or on the castle builds it */}
-      {!inside && !owner && hint ? <GameToast data-game="overview.hint">{say("overview.hint")}</GameToast> : null}
+      {!inside && !owner && hint ? <GameToast data-game="overview.hint">{isTouch() ? say("overview.hint") : `${say("overview.hint")}. ${keyLabel("bare")}: ${say("overview.bare")}`}</GameToast> : null}
       {inside ? (
         // the strip stands in the foot of the picture, along its lower edge: with no foot round it it has no place of its own and is not seen
         <CastleFoot>

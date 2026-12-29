@@ -10,6 +10,7 @@ import { TABS, answerShown, atEnd, chosenBlocks, chosenOps, tabOf, stepsOf, type
 import { THINGS, type Things } from "@/lib/example/steps";
 import { thumbOf, type Thumb } from "@/lib/example/thumb";
 import { nameOf, wayById, waysFor } from "@/lib/example/ways";
+import { lookMode } from "@/look/mode";
 import { cssOf } from "@/world/palette";
 import type { Look, Thing, Tone } from "@/world/example/scene";
 import { FIRST } from "@/world/example/scene";
@@ -192,7 +193,7 @@ export function ExampleSteps({ session, moves }: { session: Session; moves: Exam
 
 /** a flat picture as squares with their colours */
 function Pixels({ thumb }: { thumb: Thumb }) {
-  return <SbPixels width={thumb.width} height={thumb.height} squares={thumb.squares.map((s) => ({ x: s.x, y: s.y, w: s.w, h: s.h, fill: cssOf(s.colour), faint: s.faint }))} />;
+  return <SbPixels width={thumb.width} height={thumb.height} squares={thumb.squares.map((s) => ({ x: s.x, y: s.y, w: s.w, h: s.h, fill: cssOf(s.colour), faint: s.faint, soft: s.soft && lookMode() === "new" }))} />;
 }
 
 /** what each set of things counts with, drawn as one of them */

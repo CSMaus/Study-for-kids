@@ -25,15 +25,19 @@ export const gameSaves: Saves = createSaves({
 /** what the walk gives the game while it is on the screen: where the hero is (for the save) and the standing up. the walk attaches its own when it is made and detaches them when it goes */
 export type WalkPort = {
   pose(): HeroSave | null;
+  /** where the hero is this moment, also in a place that is not kept (under the ground, where `pose` is the way out above) */
+  here(): HeroSave | null;
   stand(): void;
-  attach(walk: { pose: () => HeroSave | null; stand: () => void }): void;
+  attach(walk: WalkOfPort): void;
   detach(): void;
 };
+type WalkOfPort = { pose: () => HeroSave | null; here: () => HeroSave | null; stand: () => void };
 
 export function createWalkPort(): WalkPort {
-  let walk: { pose: () => HeroSave | null; stand: () => void } | null = null;
+  let walk: WalkOfPort | null = null;
   return {
     pose: () => walk?.pose() ?? null,
+    here: () => walk?.here() ?? null,
     stand: () => walk?.stand(),
     attach(next) {
       walk = next;

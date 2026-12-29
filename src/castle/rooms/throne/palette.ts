@@ -14,6 +14,10 @@ export const RAIL_SPECULAR = 0x8a7440;
 /** the tint of the fog in an open doorway: the light of the next room */
 export const FOG_TINT = c(240, 228, 214);
 
+/** the gold bow of the statue of the rabbit in the new look, and its knot */
+export const STATUE_BOW = 0xd6a840;
+export const STATUE_KNOT = 0xf4ce60;
+
 /** the lights of the room: the two braziers, the two chandeliers of the set, and the soft one over the throne */
 export const LAMP_BRAZIER = 0xff9a3c;
 export const LAMP_CHANDELIER = 0xffd9a0;

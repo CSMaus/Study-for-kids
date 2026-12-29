@@ -110,6 +110,13 @@
       "keys": [{ "code": "KeyG", "label": "G" }],
       "pointer": null,
       "touch": null
+    },
+    {
+      "id": "bare",
+      "enabled": true,
+      "keys": [{ "code": "KeyH", "label": "H" }],
+      "pointer": null,
+      "touch": null
     }
   ]
 }

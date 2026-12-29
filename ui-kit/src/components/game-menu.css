@@ -140,7 +140,15 @@ html[data-theme="game"] body { background: var(--c-background); color: var(--c-f
 
 /* the picture of the walk takes the whole window; the buttons of the site's camera are not the game's */
 [data-slot="game"] > [data-slot="stage-world"] { position: absolute; inset: 0; }
-[data-slot="game"] [data-slot="camera-tools"] { display: none; }
+[data-slot="game"] [data-slot="camera-tools"]:not([data-moved]) { display: none; }
+/* when the player has turned or moved the camera of a building place (a training of the camp, the castle from above), the button that brings the view back comes: at the left edge, over
+   the strip of the rooms, away from the task at the right; on a phone upright, whose task is at the foot, over the task */
+html :is([data-slot="game"], [data-slot="stage"][data-page="castle"]) [data-slot="camera-tools"][data-moved] { left: 12px; right: auto; top: auto; bottom: 76px; z-index: 6; flex-direction: row; }
+html :is([data-slot="game"], [data-slot="stage"][data-page="castle"]) [data-slot="camera-tools"][data-moved] [data-slot="tool-help"] { display: none; }
+@media (max-width: 600px) and (orientation: portrait) {
+  html :is([data-slot="game"], [data-slot="stage"][data-page="castle"]) [data-beside] [data-slot="camera-tools"][data-moved],
+  html [data-slot="stage"][data-page="castle"][data-beside] [data-slot="camera-tools"][data-moved] { bottom: calc(clamp(46dvh, 410px, 64dvh) + 26px); }
+}
 /* while the mouse is taken there is no pointer to show */
 [data-slot="game"][data-locked] [data-slot="walk-pad"][data-part="surface"] { cursor: none; }
 
@@ -866,7 +874,7 @@ html[data-motion="reduced"] [data-slot="game-menu"][data-part="world-plan"] { an
 /* the picture beside the dialogue (the house that is built, and the castle from above while its task is asked) fills the whole window, with no empty band behind the dialogue; the
    canvas tells the world how much of it the dialogue covers by its scroll-margin on that side (in units of the window, since the world reads it as pixels), and the camera frames for
    the part left free (world/view.ts, followFree) */
-:is([data-slot="game-menu"][data-part="scene"], [data-slot="stage"])[data-beside] > [data-slot="stage-world"] canvas { scroll-margin-right: calc(min(410px, max(36vw, 340px)) + 28px); }
+:is([data-slot="game-menu"][data-part="scene"], [data-slot="stage"], [data-slot="game"])[data-beside] > [data-slot="stage-world"] canvas { scroll-margin-right: calc(min(410px, max(36vw, 340px)) + 28px); }
 /* a phone turned on its side: little height and enough width, so the dialogue stays at the side (as on a wide window) and is made a little wider and closer to the edges, and its body
    scrolls; the building place keeps the left part of the screen */
 @media (max-height: 520px) and (orientation: landscape) {
@@ -875,14 +883,14 @@ html[data-motion="reduced"] [data-slot="game-menu"][data-part="world-plan"] { an
     right: max(8px, env(safe-area-inset-right)); max-height: calc(100% - 16px); border-radius: 16px;
   }
   [data-slot="game-menu"][data-part="dialog"][data-side] [data-part="dialog-body"] { overflow-y: auto; padding: 8px 12px 10px; font-size: 15px; }
-  :is([data-slot="game-menu"][data-part="scene"], [data-slot="stage"])[data-beside] > [data-slot="stage-world"] canvas { scroll-margin-right: calc(min(400px, 44vw) + 16px); }
+  :is([data-slot="game-menu"][data-part="scene"], [data-slot="stage"], [data-slot="game"])[data-beside] > [data-slot="stage-world"] canvas { scroll-margin-right: calc(min(400px, 44vw) + 16px); }
 }
 /* a phone upright: the dialogue at the foot. a task (its name, the step, the condition, the question and the field with its buttons, which wrap to a second row on a narrow phone) needs about
    410px to be seen whole with no scrolling, so the dialogue takes that much where 46% of the height is less (a phone of 700 to 890 px), but never more than 64% of the height, so the
    picture keeps the rest; on a tall phone it stays at 46% */
 @media (max-width: 600px) and (orientation: portrait) {
   [data-slot="game-menu"][data-part="dialog"][data-side] { left: 50%; right: auto; top: auto; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: calc(100% - 24px); max-height: clamp(46%, 410px, 64%); }
-  :is([data-slot="game-menu"][data-part="scene"], [data-slot="stage"])[data-beside] > [data-slot="stage-world"] canvas { scroll-margin-right: 0; scroll-margin-bottom: calc(clamp(46dvh, 410px, 64dvh) + 14px); }
+  :is([data-slot="game-menu"][data-part="scene"], [data-slot="stage"], [data-slot="game"])[data-beside] > [data-slot="stage-world"] canvas { scroll-margin-right: 0; scroll-margin-bottom: calc(clamp(46dvh, 410px, 64dvh) + 14px); }
 }
 
 /* the line that says what the key of action does at a sign: over the foot of the walk, in the middle */

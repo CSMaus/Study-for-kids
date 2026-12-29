@@ -5,7 +5,7 @@ import { MOUTH_CARROT } from "@/world/petsView";
 import { makeRng } from "@/world/rng";
 import { CARROTS, CHAIR_ROWS, CHAIR_STEPS, TABLE } from "../rooms/kitchen/data";
 import { CLOTH_SIZE } from "../rooms/kitchen/layout";
-import { CARROT_LINES, CARROT_REACH, EMPTY_HAND, FEED, PET, beginTreat, canFeed, holdOut, letGo, piecesIn, stepTreat, takeCarrot, treatLook, type Treat, type TreatSound } from "./carrot";
+import { CARROT_REACH, EMPTY_HAND, FEED, FOOD_LINES, PET, beginTreat, canFeed, holdOut, letGo, piecesIn, stepTreat, takeFood, treatLook, type Treat, type TreatSound } from "./carrot";
 import { HAND_CARROT } from "./carrotView";
 
 /** the carrot of the walk: taken from the table of the kitchen, carried, eaten by a rabbit in three bites, refused by a cat, roasted and eaten by the dragon */
@@ -33,30 +33,52 @@ function run(from: Pet, seconds: number, still = false, hero: HeroAt | null = HE
 describe("The carrot of the walk", () => {
   it("is taken one at a time, held out once, and leaves the hand only when it was taken", () => {
     expect(piecesIn(EMPTY_HAND, false)).toBe(0);
-    const held = takeCarrot(EMPTY_HAND);
-    expect(held).toEqual({ carrot: true, to: null });
+    const held = takeFood(EMPTY_HAND, "carrot");
+    expect(held).toEqual({ food: "carrot", to: null });
     if (!held) return;
-    expect(takeCarrot(held)).toBeNull();
+    expect(takeFood(held, "carrot")).toBeNull();
+    // the other food is taken in its place
+    expect(takeFood(held, "fish")).toEqual({ food: "fish", to: null });
     expect(piecesIn(held, false)).toBe(CARROT_PIECES);
-    expect(canFeed(held)).toBe(true);
-    expect(canFeed(EMPTY_HAND)).toBe(false);
+    expect(canFeed(held)).toBe("carrot");
+    expect(canFeed(EMPTY_HAND)).toBeNull();
     expect(holdOut(EMPTY_HAND, { who: "dragon" })).toBeNull();
-    const out = holdOut(held, { who: "bunny", id: 5 });
-    expect(out?.to).toEqual({ who: "bunny", id: 5 });
+    const out = holdOut(held, { who: "pet", id: 5 });
+    expect(out?.to).toEqual({ who: "pet", id: 5 });
     if (!out) return;
-    // held out, it is not held out again, and no second animal is fed with it
+    // held out, it is not held out again, no second animal is fed with it, and it is not changed for other food
     expect(holdOut(out, { who: "dragon" })).toBeNull();
-    expect(canFeed(out)).toBe(false);
+    expect(canFeed(out)).toBeNull();
+    expect(takeFood(out, "fish")).toBeNull();
     // the rabbit went off without it: it stays; the rabbit took it: the hand is empty, and another carrot can be taken
-    expect(letGo(out, false)).toEqual({ carrot: true, to: null });
+    expect(letGo(out, false)).toEqual({ food: "carrot", to: null });
     expect(letGo(out, true)).toEqual(EMPTY_HAND);
-    expect(takeCarrot(letGo(out, true))).not.toBeNull();
+    expect(takeFood(letGo(out, true), "carrot")).not.toBeNull();
+  });
+
+  it("a fish is eaten by a cat in three bites on its four feet, and sniffed by a rabbit that lays its ears back", () => {
+    const cat = animal("cat");
+    expect([offered(cat, "fish"), offered(animal("bunny"), "fish")]).toEqual(["eat", "refuse"]);
+    const fed = feed(cat, "fish");
+    expect([fed.mood, fed.meal]).toEqual(["eat", "fish"]);
+    const eaten = run(fed, EAT_TIME - 0.05);
+    expect(eaten.heard).toEqual(["crunch", "crunch", "crunch", "heart", "heart", "heart"]);
+    const biting = poseOf(run(fed, BITE_AT[1] + 0.08).pet, 0, false);
+    expect(biting.pitch).toBe(0);
+    expect(biting.nod).toBeGreaterThan(0.12);
+    expect(run(fed, EAT_TIME + 0.1).pet.mood).toBe("follow");
+    const sniffs = feed(animal("bunny"), "fish");
+    expect([sniffs.mood, carrotLeft(sniffs)]).toEqual(["refuse", 0]);
+    const away = poseOf(run(sniffs, REFUSE_TIME - 0.6).pet, 0, false);
+    expect([away.ears > 0.8, away.eyesShut]).toEqual([true, true]);
+    expect(offered(run(sniffs, REFUSE_TIME + 0.1).pet, "fish")).toBe("stroke");
+    expect(offered(run(sniffs, REFUSE_TIME + 0.1).pet, "carrot")).toBe("eat");
   });
 
   it("is eaten by a rabbit in three bites with a crunch each, then hearts, and the rabbit follows twice as long as after a stroke", () => {
     const bunny = animal("bunny");
-    expect(offered(bunny)).toBe("eat");
-    const fed = feed(bunny);
+    expect(offered(bunny, "carrot")).toBe("eat");
+    const fed = feed(bunny, "carrot");
     expect([fed.mood, fed.stage, tookCarrot(fed), carrotLeft(fed)]).toEqual(["eat", 2, false, 0]);
     // it takes the whole carrot out of the hand, and a third is gone at each bite
     expect(carrotLeft(run(fed, EAT_TAKE + 0.05).pet)).toBe(CARROT_PIECES);
@@ -80,8 +102,8 @@ describe("The carrot of the walk", () => {
 
   it("is sniffed by a cat that then turns away; the cat remembers it and is stroked the next time", () => {
     const cat = { ...animal("cat"), heading: Math.PI };
-    expect(offered(cat)).toBe("refuse");
-    const sniffing = feed(cat);
+    expect(offered(cat, "carrot")).toBe("refuse");
+    const sniffing = feed(cat, "carrot");
     expect([sniffing.mood, sniffing.sniffed, carrotLeft(sniffing)]).toEqual(["refuse", true, 0]);
     // first its nose is to the hero (the hero is to the south of it), lifted to the carrot; then it is turned away, eyes shut, tail up
     const nose = run(sniffing, SNIFF_TIME - 0.1).pet;
@@ -93,12 +115,12 @@ describe("The carrot of the walk", () => {
     expect([proud.eyesShut, proud.tail > 0.8]).toEqual([true, true]);
     expect(away.heard).toEqual([]);
     const done = run(sniffing, REFUSE_TIME + 0.1).pet;
-    expect([done.mood, done.sniffed, offered(done)]).toEqual(["roam", true, "stroke"]);
-    expect(feed(done).mood).toBe("petted");
+    expect([done.mood, done.sniffed, offered(done, "carrot")]).toEqual(["roam", true, "stroke"]);
+    expect(feed(done, "carrot").mood).toBe("petted");
   });
 
   it("with less motion nothing hops: the rabbit sits and the carrot grows shorter, one heart rises, and the cat is turned away at once", () => {
-    const fed = feed(animal("bunny"));
+    const fed = feed(animal("bunny"), "carrot");
     for (const t of [0.2, 1, 1.7, 2.6, 3.5]) {
       const pose = poseOf(run(fed, t, true).pet, t, true);
       expect([pose.lift, pose.pitch, pose.squash, pose.nod, pose.nose], `t ${t}`).toEqual([0, 0, 1, 0, 0]);
@@ -107,7 +129,7 @@ describe("The carrot of the walk", () => {
     const all = run(fed, EAT_TIME + 0.1, true);
     expect(all.heard.filter((h) => h === "heart").length).toBe(1);
     expect(all.pet.mood).toBe("roam");
-    const cat = run(feed(animal("cat")), SNIFF_TIME + FRAME * 2, true).pet;
+    const cat = run(feed(animal("cat"), "carrot"), SNIFF_TIME + FRAME * 2, true).pet;
     const pose = poseOf(cat, 0, true);
     expect([pose.eyesShut, pose.tail, pose.nod, pose.sway]).toEqual([true, 1, 0, 0]);
     expect(Math.cos(cat.heading - Math.PI)).toBeLessThan(0);
@@ -173,13 +195,13 @@ describe("The carrot of the walk", () => {
 
   it("has the lines of the key in four languages, with no long dash", () => {
     for (const lang of ["ru", "en", "fr", "ko"] as const) {
-      for (const id of CARROT_LINES) {
+      for (const id of FOOD_LINES) {
         const line = textsOf("castle/walk", lang)?.lines[id]?.trim();
         expect(line, `${lang} ${id}`).toBeTruthy();
         expect(/[–—]/.test(line ?? ""), `${lang} ${id}`).toBe(false);
       }
     }
-    expect(CARROT_LINES.map((id) => textsOf("castle/walk", "ru")?.lines[id])).toEqual(["Взять морковку", "Покормить"]);
-    expect(CARROT_LINES.map((id) => textsOf("castle/walk", "en")?.lines[id])).toEqual(["Take a carrot", "Feed"]);
+    expect(FOOD_LINES.map((id) => textsOf("castle/walk", "ru")?.lines[id])).toEqual(["Взять морковку", "Взять рыбку", "Покормить"]);
+    expect(FOOD_LINES.map((id) => textsOf("castle/walk", "en")?.lines[id])).toEqual(["Take a carrot", "Take a fish", "Feed"]);
   });
 });

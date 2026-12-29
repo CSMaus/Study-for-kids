@@ -40,8 +40,9 @@ describe("The table of the sounds", () => {
   });
 
   it("keeps the sounds of the menu, of travel, of the pause, the settings and a training under a pause and silences those of the world", () => {
-    // travel plays between screens (menu, atlas, top view), where the world is paused, so it rides the menu mix; so do the pause opening and shutting, a switch of the settings and a training
-    const menu = (on: string) => on.startsWith("menu.") || on.startsWith("pause.") || ["travel", "setting", "training"].includes(on);
+    // travel plays between screens (menu, atlas, top view), where the world is paused, so it rides the menu mix; so do the pause opening and shutting, a switch of the settings, a training and the
+    // rune gate, whose riddle is a dialogue over the walk that stands
+    const menu = (on: string) => on.startsWith("menu.") || on.startsWith("pause.") || ["travel", "setting", "training", "rune"].includes(on);
     for (const row of SOUND_ROWS) expect(row.mix, row.on).toBe(menu(row.on) ? "menu" : "world");
   });
 

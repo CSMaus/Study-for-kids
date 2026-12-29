@@ -2,7 +2,9 @@ import type { Builder } from "../../kit/builder";
 import { archWindow } from "../../kit/window";
 import { hangPicture, sconce, type Hanging } from "../../kit/furnish";
 import { M } from "../../kit/materials";
+import { WHITE_CAT, WHITE_RABBIT, roundAnimals } from "../../kit/roundAnimals";
 import type { Layer, MaterialSpec } from "../../types";
+import { lookMode } from "@/look/mode";
 import { data } from "./data";
 import * as C from "./palette";
 import { MAT, TEXTURES, paintMap } from "./pictures";
@@ -294,16 +296,21 @@ export function build(b: Builder): void {
     {
       const y = SH[0] + 0.1;
       let z = pz - 0.85;
-      P(M.white, fx0, y, z, 0.5, 0.5, 0.46);
-      P(M.white, fx0 - 0.02, y + 0.5, z, 0.42, 0.38, 0.4);
-      P(M.white, fx0, y + 0.88, z - 0.12, 0.1, 0.42, 0.1);
-      P(M.white, fx0, y + 0.88, z + 0.12, 0.1, 0.42, 0.1);
-      P(MAT.pinkS, fx0 - 0.05, y + 0.94, z - 0.12, 0.03, 0.3, 0.06);
-      P(MAT.pinkS, fx0 - 0.05, y + 0.94, z + 0.12, 0.03, 0.3, 0.06);
-      P(M.dark, fx0 - 0.24, y + 0.72, z - 0.1, 0.03, 0.07, 0.07);
-      P(M.dark, fx0 - 0.24, y + 0.72, z + 0.1, 0.03, 0.07, 0.07);
-      P(MAT.pinkS, fx0 - 0.24, y + 0.6, z, 0.03, 0.07, 0.09);
-      P(MAT.blueV, fx0 - 0.08, y + 0.44, z, 0.46, 0.08, 0.42);
+      // (the place is written down now: the thing is made when the room is drawn, and `z` is the bear's by then)
+      const hare = { ...WHITE_RABBIT, trim: { sort: "bow", colour: C.HARE_BOW, knot: C.HARE_KNOT }, at: [fx0 + 0.02, y, z], turn: -Math.PI / 2, scale: 0.68 } as const;
+      if (lookMode() === "new") b.custom(() => roundAnimals([hare]), "none");
+      else {
+        P(M.white, fx0, y, z, 0.5, 0.5, 0.46);
+        P(M.white, fx0 - 0.02, y + 0.5, z, 0.42, 0.38, 0.4);
+        P(M.white, fx0, y + 0.88, z - 0.12, 0.1, 0.42, 0.1);
+        P(M.white, fx0, y + 0.88, z + 0.12, 0.1, 0.42, 0.1);
+        P(MAT.pinkS, fx0 - 0.05, y + 0.94, z - 0.12, 0.03, 0.3, 0.06);
+        P(MAT.pinkS, fx0 - 0.05, y + 0.94, z + 0.12, 0.03, 0.3, 0.06);
+        P(M.dark, fx0 - 0.24, y + 0.72, z - 0.1, 0.03, 0.07, 0.07);
+        P(M.dark, fx0 - 0.24, y + 0.72, z + 0.1, 0.03, 0.07, 0.07);
+        P(MAT.pinkS, fx0 - 0.24, y + 0.6, z, 0.03, 0.07, 0.09);
+        P(MAT.blueV, fx0 - 0.08, y + 0.44, z, 0.46, 0.08, 0.42);
+      }
       z = pz + 0.1;
       P(MAT.brown, fx0, y, z, 0.5, 0.5, 0.46);
       P(MAT.brown, fx0 - 0.02, y + 0.5, z, 0.42, 0.38, 0.4);
@@ -380,15 +387,18 @@ export function build(b: Builder): void {
     P(MAT.pinkS, kx + 0.79, 0.22, kz, 0.12, 0.2, 1);
     // the cat in it is no solid: the hero walks through an animal and does not push it (the owner's word of 22.12.2026); its bed stays furniture
     const cat = { body: false } as const;
-    P(M.white, kx + 0.12, 0.32, kz, 0.9, 0.38, 0.56, cat);
-    P(M.white, kx - 0.46, 0.32, kz + 0.06, 0.42, 0.4, 0.42, cat);
-    P(MAT.pinkS, kx - 0.58, 0.72, kz - 0.06, 0.1, 0.14, 0.1, cat);
-    P(MAT.pinkS, kx - 0.36, 0.72, kz + 0.2, 0.1, 0.14, 0.1, cat);
-    P(M.dark, kx - 0.68, 0.5, kz - 0.02, 0.03, 0.03, 0.1, cat);
-    P(M.dark, kx - 0.68, 0.5, kz + 0.16, 0.03, 0.03, 0.1, cat);
-    P(MAT.pinkS, kx - 0.68, 0.42, kz + 0.07, 0.03, 0.05, 0.06, cat);
-    P(M.white, kx + 0.4, 0.32, kz + 0.32, 0.5, 0.18, 0.14, cat);
-    P(M.white, kx + 0.1, 0.32, kz + 0.34, 0.16, 0.16, 0.12, cat);
+    if (lookMode() === "new") b.custom(() => roundAnimals([{ ...WHITE_CAT, pose: "lie", at: [kx + 0.1, 0.32, kz], turn: -Math.PI / 2, scale: 0.85 }]), "none");
+    else {
+      P(M.white, kx + 0.12, 0.32, kz, 0.9, 0.38, 0.56, cat);
+      P(M.white, kx - 0.46, 0.32, kz + 0.06, 0.42, 0.4, 0.42, cat);
+      P(MAT.pinkS, kx - 0.58, 0.72, kz - 0.06, 0.1, 0.14, 0.1, cat);
+      P(MAT.pinkS, kx - 0.36, 0.72, kz + 0.2, 0.1, 0.14, 0.1, cat);
+      P(M.dark, kx - 0.68, 0.5, kz - 0.02, 0.03, 0.03, 0.1, cat);
+      P(M.dark, kx - 0.68, 0.5, kz + 0.16, 0.03, 0.03, 0.1, cat);
+      P(MAT.pinkS, kx - 0.68, 0.42, kz + 0.07, 0.03, 0.05, 0.06, cat);
+      P(M.white, kx + 0.4, 0.32, kz + 0.32, 0.5, 0.18, 0.14, cat);
+      P(M.white, kx + 0.1, 0.32, kz + 0.34, 0.16, 0.16, 0.12, cat);
+    }
   }
   // the map of the fractal tree in a thin gold frame on the east wall: it hides with the wall
   b.into("set", "e").as("tree-map");

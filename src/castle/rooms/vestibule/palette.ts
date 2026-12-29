@@ -37,7 +37,11 @@ export const DOME = {
   goldCore: 0xfffbe0,
   band: 0xe8b840,
   tick: 0xffd860,
+  line: 0xc9a55a,
 } as const;
+
+/** a coffer of the ceiling: its frame, the side in the shade and the one in the light, its sunken field, the gold line and the rosette in its middle */
+export const COFFER = { face: 0xf1e9dc, seam: 0xcfc4b2, shade: 0xb3a792, light: 0xfffaf0, field: 0xdfd4c2, gold: 0xe0b34c, goldLight: 0xffe08a } as const;
 
 /** the sky in the open doorway of the entrance (the same sky as the windows of the kit's stub, for the day and for the night) */
 export const SKY = {

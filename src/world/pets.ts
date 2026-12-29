@@ -9,6 +9,9 @@ import { SPEED, clear, type Blocked } from "./wander";
  */
 
 export type PetKind = "cat" | "bunny";
+/** what is carried in the hand and given to them, and which of it each of them eats */
+export type Food = "carrot" | "fish";
+export const LIKES: Record<PetKind, Food> = { cat: "fish", bunny: "carrot" };
 export const CAT_COATS = ["ginger", "grey", "black", "patched", "tabby"] as const;
 export const BUNNY_COATS = ["white", "grey", "sandy", "spotted"] as const;
 export type PetCoat = (typeof CAT_COATS)[number] | (typeof BUNNY_COATS)[number];
@@ -19,7 +22,7 @@ export type PetSpot = { kind: PetKind; coat: PetCoat; zone: { x0: number; x1: nu
 /** whether an animal may stand at a point of the ground at a height */
 export type Free = (x: number, z: number, floor: number) => boolean;
 
-/** (`eat`: a rabbit eats the carrot it was given; `refuse`: a cat sniffs the carrot held out to it and turns away) */
+/** (`eat`: it eats the food it likes; `refuse`: it sniffs food that is not its own and turns away) */
 export type Mood = "roam" | "petted" | "follow" | "eat" | "refuse";
 /** what an animal does while it rests between two walks */
 export type Idle = "sit" | "graze" | "tall" | "wash";
@@ -53,14 +56,16 @@ export type Pet = {
   memory: number;
   /** seconds it follows the hero for (longer after a carrot than after a stroke) */
   stay: number;
-  /** a cat that has sniffed the carrot and turned away remembers it: the next touch is a stroke */
+  /** one that has sniffed food that is not its own and turned away remembers it: the next touch is a stroke */
   sniffed: boolean;
+  /** what it eats now or ate last (null before it was ever fed) */
+  meal: Food | null;
 };
 
 /** the hero as the animals know it: where it stands, at what height, and the way it looks (a vector of length one over the ground) */
 export type HeroAt = { x: number; z: number; floor: number; ax: number; az: number };
 
-/** (`crunch`: a bite of the carrot; `sniff`: a cat sniffs the carrot) */
+/** (`crunch`: a bite of the food; `sniff`: it sniffs food that is not its own) */
 export type PetSound = "cat" | "bunny" | "heart" | "crunch" | "sniff";
 
 /** how near the hero is to stroke an animal, how much higher or lower it may stand, and how far aside of its look the animal may be (the cosine of the angle) */
@@ -89,9 +94,10 @@ const FOLLOW_SPEED: Record<PetKind, number> = { cat: 3.4, bunny: 3.8 };
 const TURN_RATE = 7;
 
 /**
- * a carrot: it is taken from the table in the kitchen and given to a rabbit. a rabbit that is given one eats it for `EAT_TIME`: it stands up to it, takes it
- * out of the hand at `EAT_TAKE`, bites a third off at each of `BITE_AT` (a crunch each), hearts rise from `EAT_HEART_AT`, it hops for joy at `EAT_HOP`, and then it follows the hero
- * for `FED_FOLLOW`, twice as long as after a stroke. a cat sniffs the carrot for `SNIFF_TIME` and turns `REFUSE_TURN` away from it till `REFUSE_TIME`: the carrot stays in the hand
+ * food: a carrot is given to a rabbit, a small fish to a cat (they are taken from the heaps, castle/walk/food.ts). one that is given what it likes eats it for `EAT_TIME`: a rabbit stands up
+ * to it, a cat bends to it, it takes it out of the hand at `EAT_TAKE`, bites a third off at each of `BITE_AT` (a crunch each), hearts rise from `EAT_HEART_AT`, it hops for joy at
+ * `EAT_HOP`, and then it follows the hero for `FED_FOLLOW`, twice as long as after a stroke. one that is given the other food sniffs it for `SNIFF_TIME` and turns `REFUSE_TURN` away
+ * from it till `REFUSE_TIME`: the food stays in the hand
  */
 export const CARROT_PIECES = 3;
 export const EAT_TIME = 3.9;
@@ -131,7 +137,7 @@ const blockedAt = (free: Free, floor: number): Blocked => (x, z) => !free(x, z, 
 
 /** the animals of the spots given, each at a home on free ground in its zone; one that finds none is not placed yet (`settle` looks again) */
 export function spawnPets(spots: readonly PetSpot[], rng: () => number, free: Free): Pet[] {
-  return spots.map((spot, id) => settle({ id, kind: spot.kind, coat: spot.coat, placed: false, home: { x: 0, z: 0 }, floor: spot.floor, reach: spot.reach, x: 0, z: 0, heading: 0, tx: 0, tz: 0, rest: 0, restFull: 1, idle: "sit", phase: 0, moving: false, mood: "roam", stage: 0, t: 0, memory: 0, stay: FOLLOW_TIME, sniffed: false }, spot, rng, free));
+  return spots.map((spot, id) => settle({ id, kind: spot.kind, coat: spot.coat, placed: false, home: { x: 0, z: 0 }, floor: spot.floor, reach: spot.reach, x: 0, z: 0, heading: 0, tx: 0, tz: 0, rest: 0, restFull: 1, idle: "sit", phase: 0, moving: false, mood: "roam", stage: 0, t: 0, memory: 0, stay: FOLLOW_TIME, sniffed: false, meal: null }, spot, rng, free));
 }
 
 /** an animal that has no home yet is given one when its zone has free ground now; one that has a home keeps it */
@@ -179,14 +185,14 @@ export function stroke(p: Pet): Pet {
   return { ...p, mood: "petted", stage, t: 0, memory: MEMORY, moving: false, tx: p.x, tz: p.z };
 }
 
-/** what a carrot held out to an animal does: a rabbit eats it, a cat sniffs it and turns away, and a cat that has done so already is stroked */
-export const offered = (p: Pet): "eat" | "refuse" | "stroke" => (p.kind === "bunny" ? "eat" : p.sniffed ? "stroke" : "refuse");
+/** what food held out to an animal does: it eats what it likes, it sniffs the other and turns away, and when it has done so already it is stroked */
+export const offered = (p: Pet, food: Food): "eat" | "refuse" | "stroke" => (LIKES[p.kind] === food ? "eat" : p.sniffed ? "stroke" : "refuse");
 
-/** an animal a carrot is held out to: the rabbit begins to eat it (and is at the second stroke: it will follow), the cat begins to sniff it */
-export function feed(p: Pet): Pet {
+/** an animal food is held out to: it begins to eat it (and is at the second stroke: it will follow), or begins to sniff it */
+export function feed(p: Pet, food: Food): Pet {
   const stands = { t: 0, memory: MEMORY, moving: false, tx: p.x, tz: p.z };
-  if (offered(p) === "eat") return { ...p, ...stands, mood: "eat", stage: 2 };
-  if (offered(p) === "refuse") return { ...p, ...stands, mood: "refuse", sniffed: true };
+  if (offered(p, food) === "eat") return { ...p, ...stands, mood: "eat", stage: 2, meal: food };
+  if (offered(p, food) === "refuse") return { ...p, ...stands, mood: "refuse", sniffed: true };
   return stroke(p);
 }
 
@@ -413,6 +419,10 @@ const SWAY = 0.35;
 /** a rabbit that eats leans back this far (less than one that stands tall: its mouth stays at the carrot); a bite is a reach of the head this far for this long, and it chews so */
 const EAT_PITCH = -0.55;
 const BITE = { lasts: 0.18, reach: 0.07, chew: 0.012, chewRate: 30 } as const;
+/** a cat that eats: how far its head is down, how far it goes at a bite and as it chews (radians, down is over zero) */
+const CAT_EATS = { down: 0.12, bite: 0.24, chew: 0.03 } as const;
+/** a rabbit that sniffs reaches its head forward this far (blocks), and lays its ears back as it turns away */
+const BUNNY_SNIFFS = 0.05;
 /** a cat that sniffs lifts its nose this far (radians, up is below zero) and its nose goes so */
 const SNIFF = { up: -0.32, nod: 0.07, rate: 22 } as const;
 
@@ -435,11 +445,21 @@ export function poseOf(p: Pet, time: number, still: boolean): PetPose {
     const chews = p.t >= BITE_AT[0] && p.t < EAT_HOP.from;
     const bite = BITE_AT.reduce((most, at) => (p.t >= at && p.t < at + BITE.lasts ? Math.sin(((p.t - at) / BITE.lasts) * Math.PI) * BITE.reach : most), 0);
     const hop = p.t >= EAT_HOP.from && p.t < EAT_HOP.to ? Math.sin(((p.t - EAT_HOP.from) / (EAT_HOP.to - EAT_HOP.from)) * Math.PI) : 0;
+    // a cat stays on its four feet: its head goes down over the fish and jerks at each bite, its tail stands up for joy
+    if (p.kind === "cat") {
+      const joy = backOut((p.t - EAT_HOP.from) / ARCH_IN);
+      return { ...REST_POSE, nod: CAT_EATS.down * up + (bite / BITE.reach) * CAT_EATS.bite + (chews ? Math.sin(p.t * BITE.chewRate) * CAT_EATS.chew : 0), lift: hop * EAT_HOP.height, squash: 1 + (STRETCH - 1) * hop, tail: p.t >= EAT_HOP.from ? joy : 0, sway: Math.sin(p.t * SWAY_RATE.idle * 2) * SWAY, eyesShut: chews || p.t >= EAT_HOP.from };
+    }
     return { ...REST_POSE, pitch: EAT_PITCH * up, nose: Math.sin(p.t * NOSE_RATE) * NOSE, nod: bite + (chews ? Math.sin(p.t * BITE.chewRate) * BITE.chew : 0), lift: hop * EAT_HOP.height, squash: 1 + (STRETCH - 1) * hop, ears: hop / 2, eyesShut: p.t >= EAT_HOP.from };
   }
   if (p.mood === "refuse") {
     const away = p.t >= SNIFF_TIME;
     if (still) return { ...REST_POSE, eyesShut: away, tail: away ? 1 : 0 };
+    if (p.kind === "bunny") {
+      // its head comes forward to the fish and its nose goes fast; then its ears lie back
+      if (!away) return { ...REST_POSE, nod: BUNNY_SNIFFS * clamp(p.t / ARCH_IN), nose: Math.sin(p.t * NOSE_RATE) * NOSE };
+      return { ...REST_POSE, ears: backOut((p.t - SNIFF_TIME) / ARCH_IN) * clamp((REFUSE_TIME - p.t) / RELEASE), eyesShut: true };
+    }
     // its nose goes up to the carrot and sniffs; then the nose stays up, the eyes shut and the tail stands and flicks
     if (!away) return { ...REST_POSE, nod: (SNIFF.up + Math.sin(p.t * SNIFF.rate) * SNIFF.nod) * clamp(p.t / ARCH_IN) };
     const proud = backOut((p.t - SNIFF_TIME) / ARCH_IN) * clamp((REFUSE_TIME - p.t) / RELEASE);

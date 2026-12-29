@@ -72,6 +72,7 @@ It is a book: parchment by day and a star atlas by night.
 | `C` | Quick menu |
 | `Alt` or `Option`, held | Show the mouse cursor |
 | `G` | Full screen |
+| `H` | Hide or show the buttons in the view from above |
 | `Esc` | Menu |
 
 On a phone the game is played with the screen held sideways: drag to look, pinch to zoom, and the rest is on buttons.

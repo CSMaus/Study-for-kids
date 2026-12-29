@@ -180,9 +180,14 @@ export function createRoomStage(lib: Library, outlook: Outlook = skyOutlook(lib)
       redraw = () => {};
       renderer = null;
     },
-    resize(width, height) {
-      camera.aspect = width / height;
-      camera.fov = width < height ? FOV_TALL : FOV_WIDE;
+    resize(width, height, right = 0, bottom = 0) {
+      const w = Math.max(1, width - right);
+      const h = Math.max(1, height - bottom);
+      camera.aspect = w / h;
+      camera.fov = w < h ? FOV_TALL : FOV_WIDE;
+      // a dialogue covers a part of the picture: the room is framed for the part left free, and drawn over the whole
+      if (right > 0 || bottom > 0) camera.setViewOffset(w, h, 0, 0, width, height);
+      else camera.clearViewOffset();
       camera.updateProjectionMatrix();
     },
     beforeDraw: (r) => leader?.beforeDraw?.(r),

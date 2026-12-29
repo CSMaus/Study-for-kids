@@ -147,11 +147,11 @@ describe("The states of the game", () => {
     }
     const wheel: GameState = { id: "pause", page: WHEEL, over: "walk" };
     expect(step(wheel, { type: "back" })).toEqual({ state: { id: "walk" }, effects: [] });
-    // every page an item of the circle opens is a sheet of the menu over the game, and Escape on it comes to the menu
+    // every page an item of the circle opens is a sheet of the menu over the game, and Escape on it comes to the menu; the map is shut straight into the game
     for (const page of pagesOf(WHEEL_MENU)) {
       const sheet = step(wheel, { type: "open", page }).state;
       expect(nameOf(sheet), page).toBe(`pause.${page}`);
-      expect(nameOf(step(sheet, { type: "back" }).state), page).toBe(`pause.${PAUSE_HOME}`);
+      expect(nameOf(step(sheet, { type: "back" }).state), page).toBe(page === "map" ? "walk" : `pause.${PAUSE_HOME}`);
     }
     // the input means nothing anywhere else: on the start screen, in the menu over the game, on a sheet of it, in the view from above
     for (const s of [{ id: "start", page: null }, { id: "pause", page: PAUSE_HOME, over: "walk" }, { id: "pause", page: "map", over: "walk" }, { id: "overview", owner: false, plan: false, room: null }] as GameState[]) {
@@ -221,7 +221,7 @@ describe("The game as one thing", () => {
 
 describe("The actions and their keys", () => {
   it("are the actions of the description, each once, with the keys named by their place and shown in Latin letters", () => {
-    expect(ACTIONS.map((a) => a.id).sort()).toEqual(["free", "fullscreen", "interact", "jump", "look", "map", "move", "pause", "run", "turn", "view", "wheel", "zoom"]);
+    expect(ACTIONS.map((a) => a.id).sort()).toEqual(["bare", "free", "fullscreen", "interact", "jump", "look", "map", "move", "pause", "run", "turn", "view", "wheel", "zoom"]);
     for (const action of ACTIONS) {
       for (const key of action.keys) {
         expect(key.code, action.id).toMatch(/^(Key[A-Z]|Arrow(Up|Down|Left|Right)|Shift(Left|Right)|Alt(Left|Right)|Space|Escape)$/);
@@ -330,7 +330,7 @@ describe("The menus", () => {
 
 describe("The words of the game", () => {
   it("are in the approved file castle/game in the four languages, no more and no fewer: every item of a menu, every setting with its options (shown yet or not), every action and the way a mouse and a finger do it", () => {
-    const own = ["game.title", "game.loading", "start.continue", "start.line", "pause.title", "pause.button", "menu.back", "settings.title", "settings.help", "controls.title", "map.title", "overview.play", "overview.child", "overview.outside", "overview.inside", "overview.rooms", "overview.prev", "overview.next", "overview.menu", "overview.hint", "map.world", "map.where", "map.here", "map.return", "map.place.village", "map.place.castle", "map.shut", "map.door", "wheel.title", "pause.resume", "pause.settings", "pause.overview", "saves.title", "saves.note", "saves.all", "saves.all.note", "saves.houses", "saves.houses.note", "saves.castle", "saves.castle.note", "saves.sure", "saves.cancel", "saves.more", "saves.file", "saves.grownup", "settings.language", "start.exit", "sign.castle", "sign.castle.prompt", "sign.house.prompt", "sign.house.again.prompt", "sign.house.done", "sign.house.rebuild", "sign.back", "sign.close", "turn.hint", "settings.fullscreen.home"];
+    const own = ["game.title", "game.loading", "start.continue", "start.line", "pause.title", "pause.button", "menu.back", "settings.title", "settings.help", "controls.title", "map.title", "overview.play", "overview.child", "overview.outside", "overview.inside", "overview.rooms", "overview.prev", "overview.next", "overview.menu", "overview.hint", "overview.bare", "map.world", "map.where", "map.here", "map.return", "map.place.village", "map.place.castle", "map.shut", "map.door", "wheel.title", "pause.resume", "pause.settings", "pause.overview", "saves.title", "saves.note", "saves.all", "saves.all.note", "saves.houses", "saves.houses.note", "saves.castle", "saves.castle.note", "saves.sure", "saves.cancel", "saves.more", "saves.file", "saves.grownup", "settings.language", "start.exit", "sign.castle", "sign.castle.prompt", "sign.house.prompt", "sign.house.again.prompt", "sign.house.done", "sign.house.rebuild", "sign.back", "sign.close", ...["title", "prompt", "ask.one", "ask.signs", "ask.brackets", "ask.both", "stones", "brackets", "place", "lamps", "wrong", "none", "open", "hint.1", "hint.2", "hint.3", "hint.4", "hint.5", "hint.6"].map((id) => `runes.${id}`),"turn.hint", "settings.fullscreen.home"];
     const ids = [
       ...own,
       ...[...START_MENU, ...PAUSE_MENU, ...WHEEL_MENU].map((i) => i.id),

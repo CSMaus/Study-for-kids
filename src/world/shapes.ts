@@ -1,3 +1,4 @@
+import type { RoundPet } from "../look/roundPets";
 import * as P from "./palette";
 import type { FlowerVariety, PetAnimal, PetFur, PetPose, PetTrim } from "./vocabulary";
 
@@ -88,6 +89,23 @@ export function petParts(animal: PetAnimal, fur: PetFur, trim: PetTrim, pose: Pe
   if (trim === "scarf") parts.push([0.46, 0.1, 0.44, 0, neck, 0.36, P.PET_SCARF], [0.12, 0.22, 0.05, 0.14, neck - 0.12, 0.59, P.PET_SCARF]);
   if (trim === "patches") parts.push([0.3, 0.06, 0.36, 0.06, 0.53 - drop, -0.08, patch], [0.2, 0.06, 0.22, -0.08, 0.83 - drop, 0.36, patch]);
   return parts;
+}
+
+/** the coats of the houses that have a file of the round animals of the new look; any other is the plain one painted (look/roundPets.ts) */
+const ROUND_COATS: Record<PetAnimal, Partial<Record<PetFur, string>>> = { cat: { ginger: "ginger", grey: "grey", black: "black" }, bunny: { white: "white", grey: "grey" } };
+const PATCHED: Record<PetAnimal, string> = { cat: "patched", bunny: "spotted" };
+
+/** the same animal as `petParts` makes of boxes, for the new look */
+export function roundOf(animal: PetAnimal, fur: PetFur, trim: PetTrim, pose: PetPose): RoundPet {
+  const coat = trim === "patches" ? PATCHED[animal] : ROUND_COATS[animal][fur];
+  return {
+    kind: animal,
+    coat: coat ?? fur,
+    pose,
+    ...(coat ? {} : { fur: PET_FUR[fur] }),
+    ...(!coat && fur === "black" ? { eye: P.REWARD_EYE_BRIGHT } : {}),
+    ...(trim === "bow" ? { trim: { sort: trim, colour: P.PINK_DEEP, knot: P.PINK } } : trim === "scarf" ? { trim: { sort: trim, colour: P.PET_SCARF, knot: P.PET_SCARF } } : {}),
+  };
 }
 
 /** a small wild flower of the lawn: a stem and a head of the kind's petals, each part at least as thick as the thinnest thing may be */

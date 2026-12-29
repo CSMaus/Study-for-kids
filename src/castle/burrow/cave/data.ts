@@ -25,6 +25,9 @@ export const wallAt = (z: number): number => CAVE.half * Math.hypot(1, middleAt(
 export const FRAMES: readonly number[] = [18, 11.5, 5];
 export const POST = { thick: 0.34, high: 3.05, in: 0.12 } as const;
 
+/** the rune gate before the blocked end: where it stands along z, how many lamps it has (one for each riddle), how near the hero comes to it to read it, and where the hero is stopped */
+export const GATE = { z: -19, lamps: 10, reach: 3.4, stop: -18.62 } as const;
+
 export type CaveBox = { min: readonly [number, number, number]; max: readonly [number, number, number] };
 const SLICE = 0.25;
 const SHELL = 2;
@@ -35,6 +38,8 @@ export function caveBodies(): CaveBox[] {
     out.push({ min: [x - off - SHELL, 0, z], max: [x - off, CAVE.high, z + SLICE] }, { min: [x + off, 0, z], max: [x + off + SHELL, CAVE.high, z + SLICE] });
   }
   for (const z of [ENDS.south, ENDS.north - 1]) out.push({ min: [middleAt(z).x - 4, 0, z], max: [middleAt(z).x + 4, CAVE.high, z + 1] });
+  // the gate and the crystals behind it, across the whole way
+  out.push({ min: [middleAt(GATE.z).x - 3, 0, ENDS.north], max: [middleAt(GATE.z).x + 3, CAVE.high, GATE.stop] });
   for (const z of FRAMES)
     for (const side of [-1, 1]) {
       const x = middleAt(z).x + side * (wallAt(z) - POST.in);

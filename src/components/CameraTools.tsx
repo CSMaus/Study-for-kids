@@ -41,11 +41,13 @@ export function useCameraDock(): { state: CameraControlState; toolbar: ReactNode
     };
   }, [open]);
 
-  const state = useMemo<CameraControlState>(() => ({ recall, describedBy: keysId }), [recall, keysId]);
+  // the player has moved the camera: where the panel is not always there (the castle built from above, a training of the camp) the button that brings the view back comes then
+  const [moved, setMoved] = useState(false);
+  const state = useMemo<CameraControlState>(() => ({ recall, describedBy: keysId, onMoved: setMoved }), [recall, keysId]);
 
   const toolbar = (
-    <ToolBar aria-label={t("camera.tools")} keys={t("camera.keys")} keysId={keysId}>
-      <ToolButton data-tool="reset" icon={<LocateFixed size={24} strokeWidth={2.5} />} caption={t("camera.reset.caption")} aria-label={t("camera.reset.name")} onClick={() => setRecall((n) => n + 1)} />
+    <ToolBar data-moved={moved ? "" : undefined} aria-label={t("camera.tools")} keys={t("camera.keys")} keysId={keysId}>
+      <ToolButton data-tool="reset" icon={<LocateFixed size={24} strokeWidth={2.5} />} caption={t(moved ? "camera.reset.moved" : "camera.reset.caption")} aria-label={t("camera.reset.name")} onClick={() => setRecall((n) => n + 1)} />
       <ToolHelp data-tool="help" icon={<CircleQuestionMark size={24} strokeWidth={2.5} />} tip={t("camera.help.tip")} tipId={helpId} open={open} aria-label={t("camera.help.name")} onClick={() => setOpen((v) => !v)} />
     </ToolBar>
   );

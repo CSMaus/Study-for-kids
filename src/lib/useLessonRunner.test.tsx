@@ -56,7 +56,9 @@ describe("The beat of an answer", () => {
     const right = rightOf(result);
     press(result, right);
     // at the press: the sound, the number marked, the same example still asked, nothing counted yet
-    expect(sounds).toEqual(["right"]);
+    // (and a part is to be built: the call before the building sounds, and the world is given what is coming, till it stands)
+    expect(sounds).toEqual(["right", "cue"]);
+    expect(result.current.coming).not.toBeNull();
     expect(result.current.picked).toEqual({ input: String(right), right: true });
     expect(stepView(result).phase).toBe("asking");
     expect(shown(result)).toBe(before);
@@ -70,7 +72,19 @@ describe("The beat of an answer", () => {
     expect(stepView(result).phase).toBe("solved");
     expect(stepView(result).feedback).toBe("right");
     expect(result.current.answers).toBe(1);
-    expect(sounds).toEqual(["right"]);
+    expect(result.current.coming).toBeNull();
+    expect(sounds).toEqual(["right", "cue"]);
+  });
+
+  it("a right answer that builds a part is held longer, while its place lights up; one that builds nothing is not", () => {
+    Object.assign(BEAT, { build: 800 });
+    expect([beatMs(true, false, true), beatMs(true, false), beatMs(false, false, true), beatMs(true, true, true)]).toEqual([1700, 900, 700, 400]);
+    const { result } = open("test/cue");
+    press(result, rightOf(result));
+    wait(1699);
+    expect(stepView(result).phase).toBe("asking");
+    wait(1);
+    expect(stepView(result).phase).toBe("solved");
   });
 
   it("a wrong answer is marked at the press, and the other example comes only after 700 ms", () => {

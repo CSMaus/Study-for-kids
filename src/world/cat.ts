@@ -136,8 +136,11 @@ function jumpPose(from: readonly [number, number, number], to: readonly [number,
   return { x: lerp(from[0], to[0], k), z: lerp(from[2], to[2], k), y: lerp(from[1], to[1], k) + Math.sin(Math.PI * k) * JUMP_ARC, heading, mode: "jump", phase: 0 };
 }
 
+/** how high a cat sits on a tree of blocks; the trees of the new look are of another height, and whoever draws them says it (view.ts) */
+const blockSeat = (tree: Tree): number => tree.height + CROWN_RISE;
+
 /** what the cat does at a time, which is the same whenever it is asked for the same time; with less motion, it stands or lies where its plan begins */
-export function catAt(plan: CatPlan, time: number, still: boolean): CatPose | null {
+export function catAt(plan: CatPlan, time: number, still: boolean, seatOf: (tree: Tree) => number = blockSeat): CatPose | null {
   if (plan.legs.length === 0) return null;
   if (still) {
     const first = plan.legs[STILL_OFFSET];
@@ -158,7 +161,7 @@ export function catAt(plan: CatPlan, time: number, still: boolean): CatPose | nu
   if (leg.activity === "wash") return { ...here, mode: "wash", phase: u * WASH_RATE };
   if (leg.activity === "look") return { ...here, heading: leg.heading + Math.sin(u * LOOK_RATE) * LOOK_SWEEP, mode: "look" };
   if (leg.activity === "play") return { ...here, y: Math.abs(Math.sin(u * PLAY_RATE)) * PLAY_HOP, heading: leg.heading + u * PLAY_TURN, mode: "play", phase: u * PLAY_RATE };
-  const crown: [number, number, number] = [leg.tree.at[0], leg.tree.height + CROWN_RISE, leg.tree.at[1]];
+  const crown: [number, number, number] = [leg.tree.at[0], seatOf(leg.tree), leg.tree.at[1]];
   const ground: [number, number, number] = [x, 0, z];
   const toTree = Math.atan2(leg.tree.at[0] - x, leg.tree.at[1] - z);
   if (u < JUMP_SECONDS) return jumpPose(ground, crown, u / JUMP_SECONDS, toTree);

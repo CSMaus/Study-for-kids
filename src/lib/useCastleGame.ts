@@ -29,7 +29,7 @@ const note = (line: string): void => {
 };
 
 /** whether a key was pressed in a field where text is typed: the game leaves it alone (a slider is not such a field) */
-const typing = (target: EventTarget | null): boolean =>
+export const typing = (target: EventTarget | null): boolean =>
   target instanceof HTMLElement && (target.isContentEditable || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || (target instanceof HTMLInputElement && target.type !== "range"));
 
 export type CastleGame = {

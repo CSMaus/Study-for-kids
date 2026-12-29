@@ -48,8 +48,8 @@ export type CastleAtlasProps = {
   notice: string;
   onGo?: (room: AtlasRoomId) => void;
   onPlace?: (place: string) => void;
-  /** where the book was asked to be looked at first; it always opens on the whole map (kept for the pages that give it) */
-  first?: "castle" | "village";
+  /** the section the book opens on each time (the place the hero is in); the whole map when it is not given or is not in the book */
+  first?: AtlasSection;
   /** the key that shuts it, shown at the foot; none where there are no keys */
   keyLabel?: string | null;
   /** the book makes a sound (AtlasSound): the page gives them to the sounds of the game */
@@ -367,7 +367,8 @@ function Sheet({ look, page, kind, phone, W, H, scene, label, onGo, onPlace, hot
  * the sections of the book, in its order (the owner's word of 23.12.2026): the whole map, the village, the castle. on a wide screen the village and the castle are the two pages of one
  * spread; on a phone each is a page of its own
  */
-type Section = "world" | "village" | "castle" | "mountain";
+export type AtlasSection = "world" | "village" | "castle" | "mountain";
+type Section = AtlasSection;
 type Spread = "world" | "detail" | "village" | "castle" | "mountain";
 /** the mountain of the dragons is the last section, a spread of its own, in a world that has it */
 const sectionsOf = (mountain: boolean): Section[] => (mountain ? ["world", "village", "castle", "mountain"] : ["world", "village", "castle"]);
@@ -412,11 +413,11 @@ const LID_OVER = { open: 0.74, shut: 0.55 } as const;
 /** the mark on the root of the document while the desk covers the whole window: the game's picture under it is not drawn then (src/world/view.ts) */
 const HOLD_MARK = "data-scene-held";
 
-export function CastleAtlas({ scene, night, open, onOpenChange, toggle, notice, onGo, onPlace, keyLabel, onSound, closeKeys }: CastleAtlasProps) {
+export function CastleAtlas({ scene, night, open, onOpenChange, toggle, notice, onGo, onPlace, first = "world", keyLabel, onSound, closeKeys }: CastleAtlasProps) {
   const id = React.useId();
   const size = useWindow();
   const { W: AW, H: AH, phone } = pagesSize(size.w, size.h);
-  const [at, setAtNow] = React.useState<Spread>("world");
+  const [at, setAtNow] = React.useState<Spread>(() => spreadOf(first, phone));
   const [armed, setArmed] = React.useState<string | null>(null);
   const touch = React.useRef(false);
   const look = night ? NIGHT_LOOK : DAY_LOOK;
@@ -434,15 +435,17 @@ export function CastleAtlas({ scene, night, open, onOpenChange, toggle, notice, 
     if (LIVE()) setReady((was) => (was.includes(shown) ? was : [...was, shown]));
     setAtNow(to);
   };
-  // the cover: shut, opening, open, shutting. shut, the book is closed on the whole map: it opens there again, and builds its other spreads anew
+  // the cover: shut, opening, open, shutting. shut, the book is closed on the whole map; it opens on the section it is asked for (`first`), and builds its other spreads anew
   const animated = LIVE() && !reduced();
   // a book put on the page already open (the game puts it there when the map is asked for) opens its cover too
   const [phase, setPhase] = React.useState<Phase>(() => (open ? (animated ? "opening" : "open") : "shut"));
   const [wasOpen, setWasOpen] = React.useState(open);
   if (wasOpen !== open) {
     setWasOpen(open);
-    if (open) setPhase(animated ? "opening" : "open");
-    else {
+    if (open) {
+      setPhase(animated ? "opening" : "open");
+      setAtNow(spreadOf(first, phone));
+    } else {
       setArmed(null);
       if (animated && phase !== "shut") setPhase("closing");
       else {

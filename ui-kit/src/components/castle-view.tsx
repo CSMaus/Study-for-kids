@@ -13,10 +13,10 @@ import { cn } from "../lib/utils";
 
 /* a low wide screen is narrower than the theme's own narrow page (899 px) and held sideways: `max-[899px]:landscape:` */
 
-// the camera's own panel of the world's place (two small buttons with pictures) is not shown on this page: the page has the button that brings the view back by its name, in the foot of
-// the picture (CastleFoot), and says how the camera is moved in its panel, so nothing lies over the strip of the rooms or over the room
+// the camera's own panel of the world's place is not shown on this page while the camera is where it was put. when the player has moved it, the one button that brings the view back comes
+// (`data-moved`), over the strip of the rooms and clear of the task at the side (game-menu.css)
 export function CastleStage({ className, ...props }: React.ComponentProps<"div">) {
-  return <div data-slot="stage" className={cn("max-[899px]:landscape:flex-row! [&_[data-slot=camera-tools]]:hidden!", className)} {...props} />;
+  return <div data-slot="stage" data-page="castle" className={cn("max-[899px]:landscape:flex-row! [&_[data-slot=camera-tools]:not([data-moved])]:hidden!", className)} {...props} />;
 }
 
 /**

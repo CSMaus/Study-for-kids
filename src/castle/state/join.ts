@@ -38,6 +38,8 @@ export function joinCastle(a: CastleState, b: CastleState): CastleState {
   // (the chest on the ledge only opens: open in either of the two, it is open)
   const chest = a.burrow?.chest ?? b.burrow?.chest;
   const burrow = later && chest ? { ...later, chest } : later;
+  // (a riddle of the rune gate that is solved stays solved: the larger count of the two)
+  const runes = (a.runes?.solved ?? 0) >= (b.runes?.solved ?? 0) ? a.runes : b.runes;
   return settled({
     version: CASTLE_VERSION,
     built: either(STAGE_IDS, a.built, b.built),
@@ -47,6 +49,7 @@ export function joinCastle(a: CastleState, b: CastleState): CastleState {
     finds: either(CHEST_ROOMS, a.finds, b.finds),
     dragonAt: further(a.dragonAt, b.dragonAt),
     ...(burrow ? { burrow } : {}),
+    ...(runes ? { runes } : {}),
   });
 }
 

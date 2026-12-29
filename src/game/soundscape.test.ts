@@ -25,9 +25,11 @@ describe("The folders of sound files", () => {
   // 180 since the five sounds of the blocks the child puts on its plots of sand (28.12.2026: one for each of the four materials as it lands, one for a block taken off with the spade)
   // 183 since the three sounds of the animals that are stroked on the walk (28.12.2026: the purr of a cat, the snuffle and thump of a rabbit, the chime of a heart)
   // 189 since the six sounds of the carrot of the walk (28.12.2026: it is taken from the table, a rabbit bites it, a cat sniffs it; the dragon is glad, roasts it, swallows it)
-  it("has on the disk exactly the folders of the table, 189 of them", () => {
+  // 190 since the call before a building (29.12.2026: the place where a part is about to grow lights up)
+  // 194 since the four sounds of the rune gate (29.12.2026: a stone put in, the stones fall back, a lamp catches fire, the gate opens)
+  it("has on the disk exactly the folders of the table, 194 of them", () => {
     const ids = SOUND_FOLDERS.map((f) => f.id).sort();
-    expect(ids).toHaveLength(189);
+    expect(ids).toHaveLength(194);
     expect(new Set(ids).size).toBe(ids.length);
     expect(onDisk()).toEqual(ids);
   });

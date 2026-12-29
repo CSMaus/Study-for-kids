@@ -153,12 +153,15 @@ export function SbSheet({ open, label, children, ...props }: Div & { open: boole
   );
 }
 
+/** how round the corners of a soft square are, against its shorter side */
+const SOFT_CORNER = 0.4;
+
 /** a small flat picture of squares: the picture of a way, of an animal. the squares come from the page, each with its colour */
-export function SbPixels({ width, height, squares }: { width: number; height: number; squares: readonly { x: number; y: number; w: number; h: number; fill: string; faint?: boolean }[] }) {
+export function SbPixels({ width, height, squares }: { width: number; height: number; squares: readonly { x: number; y: number; w: number; h: number; fill: string; faint?: boolean; /** its corners are round (a part of an animal of the new look) */ soft?: boolean }[] }) {
   return (
     <svg data-slot="sandbox" data-part="pixels" viewBox={`0 0 ${width.toFixed(2)} ${height.toFixed(2)}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
       {squares.map((s, i) => (
-        <rect key={i} x={s.x.toFixed(3)} y={s.y.toFixed(3)} width={s.w.toFixed(3)} height={s.h.toFixed(3)} fill={s.fill} data-faint={s.faint || undefined} />
+        <rect key={i} x={s.x.toFixed(3)} y={s.y.toFixed(3)} width={s.w.toFixed(3)} height={s.h.toFixed(3)} rx={s.soft ? (Math.min(s.w, s.h) * SOFT_CORNER).toFixed(3) : undefined} fill={s.fill} data-faint={s.faint || undefined} />
       ))}
     </svg>
   );

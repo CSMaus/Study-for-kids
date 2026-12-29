@@ -1,7 +1,7 @@
 import { CHEST_ROOMS, DOOR_IDS, LINKS, ROOM_IDS, ROOM_STAGE, type DoorId, type RoomId } from "../ids";
 import type { CastleState, Layers } from "../types";
 import { keep, rampOf, unramped, type Bridge } from "../burrow/hall/bridge";
-import { BURROW_CHEST_VERSION, BURROW_VERSION, RAMP_VERSION, burrowOf, riddleOf } from "./shape";
+import { BURROW_CHEST_VERSION, BURROW_VERSION, RAMP_VERSION, RUNES_VERSION, burrowOf, riddleOf } from "./shape";
 
 /**
  * what the state of the castle says, and the three openings that a child makes in rooms: a seal taken off a door, a chest opened, the finds found (50-UNLOCK.md, sections 2 and 3). the state is a
@@ -73,6 +73,10 @@ export function openBurrowChest(state: CastleState): CastleState {
   const burrow = burrowOf({ version: BURROW_VERSION, bridge: keep(unramped(bridgeOf(state))), ...state.burrow, chest: { version: BURROW_CHEST_VERSION, open: true } });
   return burrow ? { ...state, burrow } : state;
 }
+
+/** how many riddles of the rune gate are solved, and the state with one more */
+export const runesSolved = (state: CastleState): number => state.runes?.solved ?? 0;
+export const solveRune = (state: CastleState): CastleState => ({ ...state, runes: { version: RUNES_VERSION, solved: runesSolved(state) + 1 } });
 
 /** the state with the finds of a room found (a room with no finds is left as it is) */
 export const findIn = (state: CastleState, room: RoomId): CastleState => (hasChest(room) ? { ...state, finds: added(CHEST_ROOMS, state.finds, room) } : state);

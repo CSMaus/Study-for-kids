@@ -9,7 +9,7 @@ import { sizeOf, type Look, type Thing } from "@/world/example/scene";
  */
 
 /** one square of the picture: its corner and size in blocks (y going down), and its colour */
-export type Square = { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly colour: number; readonly faint?: true };
+export type Square = { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly colour: number; readonly faint?: true; /** a part of an animal or of a food: round in the new look */ readonly soft?: true };
 export type Thumb = { readonly width: number; readonly height: number; readonly squares: readonly Square[] };
 
 /** a cube is drawn a little smaller than its place, so the cubes of a wall are told apart */
@@ -59,7 +59,7 @@ export function thumbOf(things: readonly Thing[], way: string | null = null): Th
       const scale = t.look === "bunny" || t.look === "cat" ? 1 : FOOD_SCALE;
       const foot = t.at[1] - sizeOf(t)[1] / 2;
       for (const [w, h, d, x, y, z, c] of parts) {
-        squares.push({ s: { x: t.at[0] + (x - w / 2) * scale - lo[0] + PAD, y: -(foot + (y + h / 2) * scale) - top + PAD, w: w * scale, h: h * scale, colour: c }, depth: t.at[2] + (z + d / 2) * scale });
+        squares.push({ s: { x: t.at[0] + (x - w / 2) * scale - lo[0] + PAD, y: -(foot + (y + h / 2) * scale) - top + PAD, w: w * scale, h: h * scale, colour: c, soft: true }, depth: t.at[2] + (z + d / 2) * scale });
       }
       continue;
     }

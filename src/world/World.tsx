@@ -1,6 +1,7 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { useStoryPlaying } from "@/lib/storyClock";
 import { CameraControlContext } from "./cameraContext";
+import { BuildCueContext } from "./cueContext";
 import type { CameraName } from "./cameras";
 import type { Driver, Guest, Stage } from "./guest";
 import type { Lens } from "./lens";
@@ -86,7 +87,8 @@ export function World({ picture, camera, night, reducedMotion, resetCamera = 0, 
   const taps = useRef(onTap);
   const hovers = useRef(onHover);
   const spots = useRef(onAnchors);
-  const { recall, describedBy } = useContext(CameraControlContext);
+  const { recall, describedBy, onMoved } = useContext(CameraControlContext);
+  const movedTold = useRef(onMoved);
   // a clock that stands, for any reason, must not leave blocks that have not grown: then the world is drawn whole and still
   const still = reducedMotion || !playing;
   const stillNow = useRef(still);
@@ -96,8 +98,9 @@ export function World({ picture, camera, night, reducedMotion, resetCamera = 0, 
     taps.current = onTap;
     hovers.current = onHover;
     spots.current = onAnchors;
+    movedTold.current = onMoved;
     stillNow.current = still;
-  }, [onTap, onHover, onAnchors, still]);
+  }, [onTap, onHover, onAnchors, onMoved, still]);
 
   useEffect(() => {
     const el = canvas.current;
@@ -106,7 +109,7 @@ export function World({ picture, camera, night, reducedMotion, resetCamera = 0, 
     let watch: ResizeObserver | null = null;
     const create = (): WorldView => {
       const view = createWorldView(el);
-      view.setHandlers({ onTap: (tap) => taps.current?.(tap), onHover: (tap) => hovers.current?.(tap), onAnchors: (list) => spots.current?.(list) });
+      view.setHandlers({ onTap: (tap) => taps.current?.(tap), onHover: (tap) => hovers.current?.(tap), onMoved: (moved) => movedTold.current?.(moved), onAnchors: (list) => spots.current?.(list) });
       // the stillness is set before the picture, so the blocks of a story that begins standing never grow
       view.setStill(stillNow.current);
       // a world that is made ahead does not draw its first picture at once: its shaders are made first
@@ -189,6 +192,13 @@ export function World({ picture, camera, night, reducedMotion, resetCamera = 0, 
   useEffect(() => {
     view.current?.setPicture(JSON.parse(signature) as Picture);
   }, [signature, step]);
+
+  // what is about to be built is told after the picture that stands, so the place of what is new in it is known
+  const coming = useContext(BuildCueContext);
+  const comingSignature = coming ? JSON.stringify(coming) : "";
+  useEffect(() => {
+    view.current?.setCue(comingSignature ? (JSON.parse(comingSignature) as Picture) : null);
+  }, [comingSignature, step]);
 
   // the fly-in is asked once, when the world is first shown: after the camera and the picture are set, so it flies to the home of the picture. the first value is the one that counts
   // (a split world is first shown at its second step)

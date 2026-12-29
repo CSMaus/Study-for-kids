@@ -40,6 +40,20 @@ try {
   const view =() => tab.evaluate(`JSON.stringify((() => { const v = window.__castle?.view?.(); return v ? { pose: v.camera.pose, mode: v.camera.mode } : null; })())`);
   console.log(`state ${await tab.evaluate(`window.__game?.state()`)} view ${await view()}`);
   await tab.shoot(`${OUT}${name}-0-w${W}x${H}.png`);
+  // KEY=1: the key of the clean picture, H, is pressed as a child presses it, and the picture shot; then it is pressed again and the buttons are counted
+  if (process.env.KEY) {
+    const over = () => tab.evaluate(`document.querySelectorAll('[data-castle], [data-game="overview.hint"]').length`);
+    const press = async () => {
+      for (const type of ["keyDown", "keyUp"]) await tab.send("Input.dispatchKeyEvent", { type, code: "KeyH", key: "h", windowsVirtualKeyCode: 72 });
+      await pause(700);
+    };
+    const before = await over();
+    await press();
+    await tab.shoot(`${OUT}${name}-bare-w${W}x${H}.png`);
+    const without = await over();
+    await press();
+    console.log(`key H: over the picture ${before}, hidden ${without}, back ${await over()}`);
+  }
   // INTO="x,y;x,y": from the whole world the wheel is turned nearer with the pointer at that share of the picture, seven notches, and the picture shot; then the view is brought back
   for (const [k, spot] of (process.env.INTO?.split(";") ?? []).entries()) {
     // ("x,y,notches,dx,dy": so many notches, and then the picture is turned by a drag of so many pixels)

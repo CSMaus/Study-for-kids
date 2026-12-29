@@ -98,7 +98,7 @@ export const FENCE = {
 /** a spark over a bowl of fire of the dragons */
 export const FIRE_SPARK = 0xffc247;
 /** the mine of the dragons: its timbers, its iron, the dark of the shaft, and the stone that glows (its colour and its light) */
-export const DRAGON_MINE = { wood: 0x8a5a34, woodDark: 0x6e4526, iron: 0x5d6478, wheel: 0x2c2a33, dark: 0x140d16, ember: 0xff9a3c, light: 0xff6a1a } as const;
+export const DRAGON_MINE = { wood: 0x8a5a34, woodDark: 0x6e4526, iron: 0x5d6478, wheel: 0x2c2a33, dark: 0x140d16, ember: 0xff9a3c, light: 0xff6a1a, rock: 0x4a3a46, rim: 0xc42a0a, body: 0xff7a1e, heart: 0xffe08a, air: 0x2a1520 } as const;
 /** the hot springs of the dragons: the light in the warm water */
 export const DRAGON_SPRING = 0x1a6a70;
 /** the honey stones the ways of the dragons' mountain and the road to it are paved with */

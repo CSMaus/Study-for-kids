@@ -110,7 +110,8 @@ export type Stage = {
   raw: boolean;
   /** the canvas it may listen to (its own controls), the call that asks for one drawing, and the renderer of the page, for a stage that sends things to the screen ahead of the frame that shows them */
   attach(canvas: HTMLCanvasElement, redraw: () => void, renderer?: THREE.WebGLRenderer): void;
-  resize(width: number, height: number): void;
+  /** the size of the canvas, and how much of it a dialogue covers at the right and at the foot: the scene is framed for what is left free */
+  resize(width: number, height: number, coveredRight?: number, coveredFoot?: number): void;
   /** true when something moves, so the frame is drawn though nothing else changed */
   advance(tick: Tick): boolean;
   /** just before the frame's one drawing of the stage, with the renderer of the page (the driver that leads the stage is told it, as `Driver.beforeDraw`) */

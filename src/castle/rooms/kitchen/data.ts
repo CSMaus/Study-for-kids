@@ -37,6 +37,8 @@ export const CHAIR_STEPS: readonly number[] = [-2.2, 0, 2.2];
  * chair and the east one, so the hero comes up to it between the chairs. it is there always: the table always has carrots
  */
 export const CARROTS = { x: TABLE.x + 1.1, z: TABLE.z + 0.95, top: 1.41 } as const;
+/** the plate of small fish for the cats, on the same strip of the table, between the middle chair and the west one */
+export const FISHES = { x: TABLE.x - 1.1, z: CARROTS.z, top: CARROTS.top } as const;
 const CHAIR_SEAT = 0.92;
 /** the bench under the south window, its middle and the height of its wicker */
 export const BENCH = { x: 4, z: 7.18 } as const;

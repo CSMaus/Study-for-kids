@@ -98,6 +98,28 @@ describe("The window of the trainings", () => {
     expect(dialog.querySelector("input")).toBeNull();
   });
 
+  it("shuts when the picture beside the window of choices is pressed, and not when it is dragged, nor when the window itself or a button beside it is pressed", () => {
+    const onClose = vi.fn();
+    render(
+      <>
+        <CampTask station="build" onClose={onClose} />
+        <button type="button">beside</button>
+      </>,
+    );
+    const press = (on: Element, slip = 0) => {
+      fireEvent.pointerDown(on, { button: 0, isPrimary: true, clientX: 100, clientY: 100 });
+      fireEvent.pointerUp(on, { button: 0, isPrimary: true, clientX: 100 + slip, clientY: 100 });
+    };
+    // the release of the press that opened the window does not shut it
+    fireEvent.pointerUp(document.body, { button: 0, clientX: 100, clientY: 100 });
+    press(screen.getByRole("dialog"));
+    press(screen.getByRole("button", { name: "beside" }));
+    press(document.body, 40);
+    expect(onClose).not.toHaveBeenCalled();
+    press(document.body);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("at the building plot begins with the kinds of task, and the sign '+' opens its training in the dialogue with its building beside it, the camera flying in", async () => {
     const onClose = vi.fn();
     render(<CampTask station="build" onClose={onClose} />);

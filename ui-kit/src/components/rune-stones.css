@@ -1,0 +1,72 @@
+/* a riddle of the rune gate in the dialogue (rune-stones.tsx): figures burning like lava, hollows cut in dark stone, stones to press, the crystal lamps of the gate */
+[data-slot="rune"] {
+  --r-heart: #ffe9a8;
+  --r-body: #ff9a3d;
+  --r-rim: #d8480f;
+  --r-stone: #6d5a78;
+  --r-stone-dark: #46364f;
+  --r-hollow: #1d1228;
+  box-sizing: border-box;
+}
+[data-slot="rune"][data-part="row"] {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 7px;
+  margin: 4px 0 12px; padding: 14px 8px; border-radius: 14px;
+  background: linear-gradient(160deg, #3b2c44, #251a30);
+  box-shadow: inset 0 0 0 2px rgba(236, 211, 176, 0.35), inset 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+[data-slot="rune"][data-part="figure"] {
+  font-size: 36px; font-weight: 700; line-height: 1; color: var(--r-heart);
+  text-shadow: 0 0 10px var(--r-rim), 0 0 3px var(--r-body);
+}
+[data-slot="rune"][data-part="hollow"] {
+  width: 52px; height: 52px; padding: 0; border-radius: 12px; cursor: pointer;
+  border: 2px solid rgba(255, 154, 61, 0.5); background: var(--r-hollow);
+  box-shadow: inset 0 4px 10px rgba(0, 0, 0, 0.7);
+  font-size: 34px; font-weight: 700; line-height: 1; color: var(--r-heart);
+}
+[data-slot="rune"][data-part="hollow"][data-active] { border-color: var(--r-heart); animation: rune-wait 1.4s ease-in-out infinite; }
+[data-slot="rune"][data-part="hollow"][data-filled] {
+  background: linear-gradient(150deg, var(--r-stone), var(--r-stone-dark)); border-color: var(--r-body);
+  text-shadow: 0 0 8px var(--r-rim); box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45); animation: rune-drop 0.28s cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+[data-slot="rune"][data-part="row"][data-mood="right"] { animation: rune-flare 0.9s ease-out; }
+[data-slot="rune"][data-part="row"][data-mood="wrong"] { animation: rune-shake 0.45s ease-in-out; }
+[data-slot="rune"][data-part="tray"] { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin: 0 0 12px; }
+[data-slot="rune"][data-part="stone"] {
+  min-width: 60px; min-height: 56px; padding: 0 10px; border-radius: 16px 14px 18px 13px; cursor: pointer;
+  border: 2px solid rgba(236, 211, 176, 0.6); background: linear-gradient(150deg, var(--r-stone), var(--r-stone-dark));
+  box-shadow: 0 5px 0 rgba(20, 12, 30, 0.75), 0 0 12px rgba(255, 154, 61, 0.25);
+  font-size: 36px; font-weight: 700; line-height: 1; color: var(--r-heart); text-shadow: 0 0 9px var(--r-rim);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, filter 0.12s ease;
+}
+[data-slot="rune"][data-part="stone"][data-wide] { font-size: 23px; white-space: nowrap; }
+[data-slot="rune"][data-part="stone"][aria-pressed="true"] { border-color: var(--r-heart); box-shadow: 0 5px 0 rgba(20, 12, 30, 0.75), 0 0 16px var(--r-body); }
+[data-slot="rune"][data-part="stone"]:not(:disabled):hover { transform: translateY(-3px); filter: brightness(1.15); }
+[data-slot="rune"][data-part="stone"]:not(:disabled):active { transform: translateY(4px); box-shadow: 0 1px 0 rgba(20, 12, 30, 0.75); }
+[data-slot="rune"]:is([data-part="stone"], [data-part="hollow"]):focus-visible { outline: 2px solid #f6c1dc; outline-offset: 3px; }
+[data-slot="rune"]:is([data-part="stone"], [data-part="hollow"]):disabled { cursor: default; }
+[data-slot="rune"][data-part="stone"]:disabled { opacity: 0.45; }
+[data-slot="rune"][data-part="lamps"] { display: flex; justify-content: center; gap: 9px; margin: 0 0 10px; }
+[data-slot="rune"][data-part="lamp"] { width: 14px; height: 20px; clip-path: polygon(50% 0, 100% 40%, 50% 100%, 0 40%); background: #57456a; }
+[data-slot="rune"][data-part="lamp"][data-lit] { background: linear-gradient(#fff3c4, #ffb53d); animation: rune-lamp 0.7s ease-out; }
+@keyframes rune-wait { 50% { box-shadow: inset 0 4px 10px rgba(0, 0, 0, 0.7), 0 0 14px rgba(255, 154, 61, 0.75); } }
+@keyframes rune-drop { from { transform: translateY(-16px) scale(1.15); } }
+@keyframes rune-flare { 25% { filter: brightness(1.8); transform: scale(1.03); } }
+@keyframes rune-shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+@keyframes rune-lamp { 40% { transform: scale(1.8); filter: brightness(1.4); } }
+/* a phone on its side: little height, so everything is a little lower and still a finger large */
+@media (max-height: 520px) and (orientation: landscape) {
+  [data-slot="rune"][data-part="row"] { padding: 8px 6px; margin: 0 0 8px; gap: 5px; }
+  [data-slot="rune"][data-part="figure"] { font-size: 29px; }
+  [data-slot="rune"][data-part="hollow"] { width: 44px; height: 44px; font-size: 28px; }
+  [data-slot="rune"][data-part="stone"] { min-width: 52px; min-height: 46px; font-size: 30px; }
+  [data-slot="rune"][data-part="stone"][data-wide] { font-size: 19px; }
+  [data-slot="rune"][data-part="tray"] { margin-bottom: 8px; gap: 8px; }
+  /* (the lamps burn on the gate beside it) */
+  [data-slot="rune"][data-part="lamps"] { display: none; }
+  /* the whole riddle is seen with no scrolling: nothing is said yet, and no room is kept for it; solved, the stones are not needed any more, and the words with the button take their place */
+  [data-game="rune.dialog"] [data-slot="verdict"]:empty { display: none; }
+  [data-game="rune.dialog"][data-mood="right"] [data-slot="rune"][data-part="tray"] { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { [data-slot="rune"], [data-slot="rune"][data-part] { animation: none !important; transition: none; } }
+:root[data-motion="reduced"] [data-slot="rune"][data-part] { animation: none !important; transition: none; }

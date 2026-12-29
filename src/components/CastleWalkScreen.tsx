@@ -30,7 +30,7 @@ function Overlay(o: WalkOverlay) {
   const snap = useGameSnapshot(hold?.game);
   const playing = snap ? isPlaying(snap.state) : true;
   const sensitivity = snap && typeof snap.settings.sensitivity === "number" ? snap.settings.sensitivity : 1;
-  const { pose, onStand, sitting, controls } = o;
+  const { pose, here, onStand, sitting, controls } = o;
   // the view: the setting of the game; on a page with no game, kept here
   const [own, setOwn] = useState<CameraMode>("first");
   const view = snap ? viewOf(snap.settings.camera) : own;
@@ -57,9 +57,9 @@ function Overlay(o: WalkOverlay) {
   /* the game is given the ways into the walk it needs, and they are taken back when the walk goes */
   useEffect(() => {
     if (!hold) return;
-    hold.port.attach({ pose, stand: onStand });
+    hold.port.attach({ pose, here, stand: onStand });
     return () => hold.port.detach();
-  }, [hold, pose, onStand]);
+  }, [hold, pose, here, onStand]);
 
   /* the child sat down or stood up: the game is in an action or out of it, and whoever listens is told */
   useEffect(() => {

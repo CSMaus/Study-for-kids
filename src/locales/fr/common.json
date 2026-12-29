@@ -339,7 +339,8 @@
     "keys": "Touches de la caméra : les flèches déplacent le monde, Q et E le font tourner, plus et moins zooment.",
     "reset": {
       "name": "Rétablir la vue",
-      "caption": "Vue"
+      "caption": "Vue",
+      "moved": "Vue de départ"
     },
     "help": {
       "name": "Comment commander la caméra",

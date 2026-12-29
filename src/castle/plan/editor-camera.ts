@@ -11,7 +11,8 @@ import { between, limited, orbitOfPose, poseOfOrbit, step, type CameraCommand, t
 
 export type CameraMode = "free" | "led" | "glide";
 
-export type CameraState = { mode: CameraMode; orbit: Orbit | null; pose: Pose | null; moves: number; aspect: number };
+/** (`moved`: the player has moved it since it was last led or sent somewhere) */
+export type CameraState = { moved: boolean; mode: CameraMode; orbit: Orbit | null; pose: Pose | null; moves: number; aspect: number };
 
 export type EditorCamera = Driver & {
   /** what the camera is doing, where it is, and how many times the player has moved it */
@@ -28,6 +29,8 @@ export type EditorCamera = Driver & {
   setLimits(limits: OrbitLimits): void;
   /** told each time the camera is moved by the player or sent somewhere: a picture that stands is drawn again */
   onChange(call: () => void): void;
+  /** told when `moved` of its state changes: the page shows the button that brings the view back by it */
+  onMoved(call: () => void): void;
 };
 
 export type EditorCameraOptions = {
@@ -61,6 +64,13 @@ export function createEditorCamera(options: EditorCameraOptions): EditorCamera {
   let moves = 0;
   let changed: () => void = () => {};
   let stirred = false;
+  let moved = false;
+  let movedTold: () => void = () => {};
+  const setMoved = (next: boolean) => {
+    if (moved === next) return;
+    moved = next;
+    movedTold();
+  };
   /** the shape of the picture, as the last frame said it */
   let shape = 1;
 
@@ -86,7 +96,7 @@ export function createEditorCamera(options: EditorCameraOptions): EditorCamera {
   };
 
   return {
-    state: () => ({ mode: leader ? "led" : glide ? "glide" : "free", orbit: leader || glide || !orbit ? (pose ? orbitOfPose(pose) : null) : orbit, pose, moves, aspect: shape }),
+    state: () => ({ moved, mode: leader ? "led" : glide ? "glide" : "free", orbit: leader || glide || !orbit ? (pose ? orbitOfPose(pose) : null) : orbit, pose, moves, aspect: shape }),
     pose: () => pose,
     apply(command) {
       const from = take();
@@ -96,6 +106,7 @@ export function createEditorCamera(options: EditorCameraOptions): EditorCamera {
       if (next === from) return false;
       put(next);
       moves++;
+      setMoved(true);
       stirred = true;
       changed();
       return true;
@@ -112,11 +123,13 @@ export function createEditorCamera(options: EditorCameraOptions): EditorCamera {
       else {
         glide = null;
         leader = driver;
+        setMoved(false);
       }
       stirred = true;
       changed();
     },
     glideTo(to, now = false) {
+      setMoved(false);
       leader = null;
       if (pose && !now) glide = { from: pose, to, t: 0 };
       else {
@@ -131,6 +144,9 @@ export function createEditorCamera(options: EditorCameraOptions): EditorCamera {
     },
     onChange(call) {
       changed = call;
+    },
+    onMoved(call) {
+      movedTold = call;
     },
     frame(tick, aspect): DriverFrame {
       let moving = stirred;
@@ -156,6 +172,7 @@ export function createEditorCamera(options: EditorCameraOptions): EditorCamera {
         if (next !== orbit) {
           put(next);
           moves++;
+          setMoved(true);
         }
         moving = true;
       }

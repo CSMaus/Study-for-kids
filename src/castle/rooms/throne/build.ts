@@ -1,6 +1,8 @@
 import type { Builder } from "../../kit/builder";
 import { M } from "../../kit/materials";
+import { WHITE_RABBIT, roundAnimals } from "../../kit/roundAnimals";
 import type { Layer } from "../../types";
+import { lookMode } from "@/look/mode";
 import { buildHall } from "./build-hall";
 import { buildSet } from "./build-set";
 import { buildShell } from "./build-shell";
@@ -48,15 +50,21 @@ function buildFinds(b: Builder): void {
   {
     const x = b.X(7);
     pedestal(x);
-    P(M.ceramic, x, 0.94, z, 0.7, 0.7, 0.6);
-    P(M.ceramic, x, 1.64, z + 0.05, 0.6, 0.5, 0.5);
-    P(M.pink, x - 0.22, 2.14, z + 0.05, 0.16, 0.22, 0.16);
-    P(M.pink, x + 0.22, 2.14, z + 0.05, 0.16, 0.22, 0.16);
-    P(M.dark, x - 0.14, 1.86, z + 0.31, 0.08, 0.1, 0.04);
-    P(M.dark, x + 0.14, 1.86, z + 0.31, 0.08, 0.1, 0.04);
-    P(M.pink, x, 1.74, z + 0.31, 0.1, 0.08, 0.04);
-    P(M.ceramic, x + 0.45, 0.94, z - 0.2, 0.14, 0.7, 0.14);
-    P(M.goldPlain, x, 1.58, z + 0.06, 0.64, 0.08, 0.54);
+    if (lookMode() === "new") {
+      // (the round statue stands in the body the one of boxes had, so nobody steps into it)
+      const rabbit = { ...WHITE_RABBIT, trim: { sort: "bow", colour: C.STATUE_BOW, knot: C.STATUE_KNOT }, at: [x, 0.94, z - 0.1], turn: 0, scale: 1.2 } as const;
+      b.custom(() => roundAnimals([rabbit]), [{ shape: "box", min: [x - 0.35, 0.94, z - 0.4], max: [x + 0.35, 2.36, z + 0.4] }]);
+    } else {
+      P(M.ceramic, x, 0.94, z, 0.7, 0.7, 0.6);
+      P(M.ceramic, x, 1.64, z + 0.05, 0.6, 0.5, 0.5);
+      P(M.pink, x - 0.22, 2.14, z + 0.05, 0.16, 0.22, 0.16);
+      P(M.pink, x + 0.22, 2.14, z + 0.05, 0.16, 0.22, 0.16);
+      P(M.dark, x - 0.14, 1.86, z + 0.31, 0.08, 0.1, 0.04);
+      P(M.dark, x + 0.14, 1.86, z + 0.31, 0.08, 0.1, 0.04);
+      P(M.pink, x, 1.74, z + 0.31, 0.1, 0.08, 0.04);
+      P(M.ceramic, x + 0.45, 0.94, z - 0.2, 0.14, 0.7, 0.14);
+      P(M.goldPlain, x, 1.58, z + 0.06, 0.64, 0.08, 0.54);
+    }
   }
   b.as("crystals");
   {

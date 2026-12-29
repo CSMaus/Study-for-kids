@@ -12,8 +12,8 @@ import { HeroPreview } from "./HeroPreview";
 /**
  * the editor of the hero (docs/KIDS-TRAINING.md, 5.1), a sheet of the menu of the game: the hero standing in a small picture of its own, turned by a drag of a finger or the mouse, and
  * the choices of how it looks: the name, a girl, a boy or another (a name only: everything is for everyone, the owner, 22.12.2026), the colours of the hair, the skin, the top, the trousers
- * and of the picture on the top, the beard, the moustache, their length and colour (each a compact button that opens its list, one list open at a time; the colour of the picture only when
- * there is a picture, the length and the colour of the beard only when there is a beard or a moustache), the hairstyle and the picture on the top. every choice is seen at once on the hero (and in the walk under the menu) and is kept with the
+ * and of the picture on the top, the beard, the moustache, their length and colour (each a compact button that opens its list, one list open at a time; the colour of the picture is dim when
+ * there is no picture, the length and the colour of the beard when there is no beard and no moustache), the hairstyle and the picture on the top. every choice is seen at once on the hero (and in the walk under the menu) and is kept with the
  * game; "done" closes the sheet. it opens by itself when a new game begins, and from the menu at any time. its words are in the approved file `castle/game`.
  */
 
@@ -45,14 +45,15 @@ export function HeroEditor({ game, look, onDone }: { game: Game; look: Look; onD
   // the colour of the picture: chosen only for a picture there is; its own colour is shown as the colour of the picture's main mark. the colour of the beard only for a beard there is
   const main = printMain(look.print);
   const bearded = hasFacialHair(look);
-  const parts = LOOK_PARTS.filter((part) => (part !== "ink" || main) && (part !== "beardColour" || bearded));
+  // every button keeps its place whatever is chosen, so nothing in the sheet moves: one that has nothing to change now (no picture, no beard) is dim and is not pressed
+  const idle = (part: Opened): boolean => (part === "ink" && !main) || ((part === "beardColour" || part === "beardLength") && !bearded);
   const swatchOf = (part: LookPart, id: string, colour: string): string => {
     if (part === "ink" && id === OWN_INK) return printInks[main ?? ""] ?? colour;
     return part === "beardColour" && !colour ? colours.hair : colour;
   };
 
   const colourDrop = (part: LookPart) => (
-    <GameDrop key={part} data-look={part} label={say(`look.${part}`)} colour={swatchOf(part, look[part], colourOf(look, part))} name={colourName(part, look[part])} open={open === part} onOpen={opener(part)}>
+    <GameDrop key={part} data-look={part} disabled={idle(part)} label={say(`look.${part}`)} colour={swatchOf(part, look[part], colourOf(look, part))} name={colourName(part, look[part])} open={open === part} onOpen={opener(part)}>
       {paletteOf(part).map(([id, colour]) => (
         <GameDropOption
           key={id}
@@ -71,7 +72,7 @@ export function HeroEditor({ game, look, onDone }: { game: Game; look: Look; onD
   );
   // the beard, the moustache and their length: each list shows each shape on the face of the hero, in the colours of the hero
   const facialDrop = (part: FacialPart) => (
-    <GameDrop key={part} data-look={part} label={say(`look.${part}`)} colour={beardColour} face={<GamePixels rows={facialRows(part, look[part])} inks={beardInks} />} name={say(`look.${part}.${look[part]}`)} open={open === part} onOpen={opener(part)}>
+    <GameDrop key={part} data-look={part} disabled={idle(part)} label={say(`look.${part}`)} colour={beardColour} face={<GamePixels rows={facialRows(part, look[part])} inks={beardInks} />} name={say(`look.${part}.${look[part]}`)} open={open === part} onOpen={opener(part)}>
       {facialOf(part).map((id) => (
         <GameDropOption
           key={id}
@@ -89,8 +90,8 @@ export function HeroEditor({ game, look, onDone }: { game: Game; look: Look; onD
       ))}
     </GameDrop>
   );
-  // after the hair: the beard and the moustache, then their length only when there is one of them (their colour is among the colours)
-  const facial: FacialPart[] = bearded ? ["beard", "moustache", "beardLength"] : ["beard", "moustache"];
+  // after the hair: the beard and the moustache, then their length (their colour is among the colours)
+  const facial: FacialPart[] = ["beard", "moustache", "beardLength"];
 
   return (
     <>
@@ -109,7 +110,7 @@ export function HeroEditor({ game, look, onDone }: { game: Game; look: Look; onD
               ))}
             </GameChoice>
           </GameRow>
-          <GameDrops>{parts.flatMap((part) => (part === "hair" ? [colourDrop(part), ...facial.map(facialDrop)] : [colourDrop(part)]))}</GameDrops>
+          <GameDrops>{LOOK_PARTS.flatMap((part) => (part === "hair" ? [colourDrop(part), ...facial.map(facialDrop)] : [colourDrop(part)]))}</GameDrops>
         </GameLookGroup>
         <GameLookGroup kind="pictures">
           <GameRow data-row="style" label={say("look.style")} labelId={`${base}-style`} stacked>

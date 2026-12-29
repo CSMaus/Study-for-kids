@@ -39,6 +39,12 @@ export const PET_CARROT = 0xff8a2a;
 export const PET_CARROT_TIP = 0xe86a1a;
 export const PET_CARROT_LEAF = 0x4fb44a;
 export const PET_CARROT_LEAF_DARK = 0x2f8a3a;
+/** the small fish a cat is fed (its back, its lighter side, its fins and tail), and the wicker and the rim of the baskets the food lies in */
+export const PET_FISH = 0x5fa8e0;
+export const PET_FISH_SIDE = 0xa9d8f5;
+export const PET_FISH_FIN = 0x3a74c0;
+export const PET_BASKET = 0xc98f4e;
+export const PET_BASKET_DARK = 0x9a6532;
 /** the carrot the dragon has roasted, and the small flame it roasts it with (its outside, its heart) */
 export const PET_CARROT_ROAST = 0x9a4f1c;
 export const PET_FLAME = 0xff9a2e;

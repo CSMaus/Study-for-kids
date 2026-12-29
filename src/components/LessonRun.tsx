@@ -6,6 +6,7 @@ import { occasionKey } from "@/lessons/engine";
 import type { FinishedView, Lesson, LessonSpec, View } from "@/lessons/engine";
 import { browserSeed } from "@/lib/lessons";
 import { useLessonRunner } from "@/lib/useLessonRunner";
+import { BuildCueContext } from "@/world/cueContext";
 
 /** what the world of a lesson's page is told beside the view: the lesson as it is now (a slip in a house may have replaced its example), the answers given and the new beginnings on this page */
 export type WorldMoment = { lesson: Lesson; answers: number; restarts: number };
@@ -48,7 +49,7 @@ export function LessonRun(props: LessonRunProps) {
 
 function Runner({ spec, occasion, title, seed, tasks, renderWorld, finish, aside, freshSeed = browserSeed }: LessonRunProps) {
   // the one runner of a lesson, shared with the dialogue of the game (GameLesson)
-  const { lesson, view, text, picked, onAnswer, onHint, onNext, onRestart, answers, restarts } = useLessonRunner({ spec, occasion, seed, tasks, freshSeed });
+  const { lesson, view, text, picked, coming, onAnswer, onHint, onNext, onRestart, answers, restarts } = useLessonRunner({ spec, occasion, seed, tasks, freshSeed });
 
   // the lines of the step over the picture, the same the dialogue of the game writes over its task
   const overlay =
@@ -61,7 +62,9 @@ function Runner({ spec, occasion, title, seed, tasks, renderWorld, finish, aside
   return (
     <Stage>
       {title ? <StageTitle>{title}</StageTitle> : null}
-      <WorldFrame overlay={overlay}>{renderWorld?.(view, { lesson, answers, restarts })}</WorldFrame>
+      <WorldFrame overlay={overlay}>
+        <BuildCueContext value={coming}>{renderWorld?.(view, { lesson, answers, restarts })}</BuildCueContext>
+      </WorldFrame>
       <LessonPanel
         view={view}
         text={text}

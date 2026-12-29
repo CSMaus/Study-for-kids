@@ -1,35 +1,35 @@
-import { CARROT_PIECES, heartsFrom, type HeartAt } from "@/world/pets";
+import { CARROT_PIECES, heartsFrom, type Food, type HeartAt } from "@/world/pets";
 
 /**
- * the carrot of the walk (taken from the table in the kitchen; the rabbits and the little dragon are fed with it), as plain values.
- * a bunch of carrots lies on the big table of the castle's kitchen. the hero takes one and carries it in its hand, one at a time, out of the castle and into the village. held out to
- * a rabbit it is eaten (world/pets.ts), a cat sniffs it and turns away and it stays in the hand, and the dragon roasts it with a small flame and eats it. the carrot lives in the walk
- * that is on the page and is kept nowhere: a walk begun again has an empty hand, and the table always has carrots. this draws nothing (carrotView.ts draws).
+ * the food of the walk (carrots for the rabbits, small fish for the cats, both for the dragons), as plain values.
+ * it lies on the big table of the castle's kitchen and in baskets about the world (food.ts). the hero takes one thing and carries it in its hand. held out to the animal that likes it, it
+ * is eaten (world/pets.ts); the other animal sniffs it and turns away and it stays in the hand; and the dragon roasts it with a small flame and eats it. the food lives in the walk that is
+ * on the page and is kept nowhere: a walk begun again has an empty hand, and the heaps never end. this draws nothing (carrotView.ts draws).
  */
 
-/** who the carrot was held out to and has not yet been taken by: a rabbit (by its number), or the dragon */
-export type Eater = { who: "bunny"; id: number } | { who: "dragon" };
-/** the hand of the hero: whether a carrot is in it, and who it is held out to now */
-export type Hand = { carrot: boolean; to: Eater | null };
+/** who the food was held out to and has not yet been taken by: a cat or a rabbit (by its number), or the dragon */
+export type Eater = { who: "pet"; id: number } | { who: "dragon" };
+/** the hand of the hero: the food in it (a carrot, a small fish, or none), and who it is held out to now */
+export type Hand = { food: Food | null; to: Eater | null };
 
-export const EMPTY_HAND: Hand = { carrot: false, to: null };
+export const EMPTY_HAND: Hand = { food: null, to: null };
 
 /** the lines of the key of action: by the bunch on the table, and by a rabbit or the dragon with a carrot in the hand */
-export const CARROT_LINE = "walk.carrot.take";
+export const TAKE_LINE: Record<Food, string> = { carrot: "walk.carrot.take", fish: "walk.fish.take" };
 export const FEED_LINE = "walk.feed";
-export const CARROT_LINES = [CARROT_LINE, FEED_LINE] as const;
+export const FOOD_LINES: readonly string[] = [TAKE_LINE.carrot, TAKE_LINE.fish, FEED_LINE];
 
 /** how near the bunch on the table the hero takes a carrot, over the floor (the table is wide and chairs stand along it) */
 export const CARROT_REACH = 2.1;
 
-/** a carrot is taken from the table: one at a time, so a hand that holds one takes none (null) */
-export const takeCarrot = (hand: Hand): Hand | null => (hand.carrot ? null : { carrot: true, to: null });
-/** the carrot in the hand is held out to one who eats it; null when there is none, or it is held out already */
-export const holdOut = (hand: Hand, to: Eater): Hand | null => (hand.carrot && hand.to === null ? { carrot: true, to } : null);
-/** the one it was held out to has taken it (or is no longer there to take it, `taken` false: the carrot stays) */
-export const letGo = (hand: Hand, taken: boolean): Hand => (taken ? EMPTY_HAND : { carrot: hand.carrot, to: null });
-/** whether the key of action feeds here: a carrot is in the hand and held out to no one */
-export const canFeed = (hand: Hand): boolean => hand.carrot && hand.to === null;
+/** food is taken from a heap: one thing at a time. a hand that holds the same takes none (null), one that holds the other food puts that back and takes this; what is held out is not changed */
+export const takeFood = (hand: Hand, food: Food): Hand | null => (hand.food === food || hand.to !== null ? null : { food, to: null });
+/** the food in the hand is held out to one who eats it; null when there is none, or it is held out already */
+export const holdOut = (hand: Hand, to: Eater): Hand | null => (hand.food !== null && hand.to === null ? { food: hand.food, to } : null);
+/** the one it was held out to has taken it (or is no longer there to take it, `taken` false: the food stays) */
+export const letGo = (hand: Hand, taken: boolean): Hand => (taken ? EMPTY_HAND : { food: hand.food, to: null });
+/** the food the key of action would feed with here: it is in the hand and held out to no one; null when there is none */
+export const canFeed = (hand: Hand): Food | null => (hand.to === null ? hand.food : null);
 
 /* ---------- the dragon ---------- */
 
@@ -94,4 +94,4 @@ export function treatLook(treat: Treat, still: boolean): TreatLook {
 }
 
 /** the thirds of the carrot that are drawn in the hand: all of them while it is there */
-export const piecesIn = (hand: Hand, hidden: boolean): number => (hand.carrot && !hidden ? CARROT_PIECES : 0);
+export const piecesIn = (hand: Hand, hidden: boolean): number => (hand.food !== null && !hidden ? CARROT_PIECES : 0);

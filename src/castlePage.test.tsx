@@ -324,11 +324,16 @@ describe("The atlas on the page of the castle", () => {
       expect([hot("to-square"), hot("to-sandbox")].every((el) => el !== null), way).toBe(true);
       // the walk begins in the village: no room of the castle is the child's
       expect(document.querySelector('[data-slot="castle-atlas"] [data-room][data-here="true"]'), way).toBeNull();
-      // the way back to the game is on the atlas itself
-      await act(async () => {
-        fireEvent.click(document.querySelector('[data-slot="castle-atlas"] [data-part="close"]') as HTMLElement);
-      });
+      // the way back to the game is on the atlas itself: its cross, the key of the map and Escape shut it straight into the walk, with no menu, whichever way it was opened
+      if (way === "menu" || way === "small map") await pressKey("Escape");
+      else if (way === "key") await pressKey("KeyM");
+      else
+        await act(async () => {
+          fireEvent.click(document.querySelector('[data-slot="castle-atlas"] [data-part="close"]') as HTMLElement);
+        });
       await inState("walk");
+      await settle();
+      expect(document.querySelector('[data-game="pause"]'), way).toBeNull();
     }
     await pressKey("KeyM");
     await inState("pause.map");

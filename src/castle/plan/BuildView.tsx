@@ -2,7 +2,8 @@ import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { World } from "@/world/World";
 import { CameraControlContext } from "@/world/cameraContext";
 import type { Driver, Guest } from "@/world/guest";
-import { GROUND_TOP, type Picture } from "@/world/vocabulary";
+import { createBuildCue, type BuildCue, type CueBox } from "@/world/buildCue";
+import { GROUND_TOP, type Picture, type Vec3 } from "@/world/vocabulary";
 import { dragonGuest, type DragonGuest, type Place } from "../dragon/guest";
 import { Library } from "../kit/library";
 import { forgetPainted } from "../kit/paint";
@@ -23,7 +24,7 @@ import { lookKey, type Look } from "./aim";
 import { buildAim, CASTLE_BUILD_AIM, groundAt, HIGH, inSight, outerLimits, partAt, WORLD_AIM, rayOf, revealAim, roomLimits, roomView, wholeAim, type Chosen } from "./chosen";
 import { createDirector, type Director } from "./director";
 import { createEditorCamera, type CameraState, type EditorCamera } from "./editor-camera";
-import { cornersOf, framerOf, outOfFrame, seenShare, type Framer } from "./frame";
+import { cornersOf, framerOf, outOfFrame, seenShare, type Framer, type Pose } from "./frame";
 import { aimAtFoci, createFlyDriver, DRAGON_AIM, FIELD, SITE_AIM, type Aim, type FlyDriver } from "./fly-view";
 import { attachOrbitInput, type InputAxis } from "./orbit-input";
 import { settingOf, withEffect, type Setting } from "./setting";
@@ -51,6 +52,9 @@ const DRAGON_SEED = 7;
 const OUTER_PLANES = { near: 0.5, far: 600 } as const;
 const ROOM_PLANES = { near: 0.2, far: 700 } as const;
 const ROOM_FIELD = 45;
+/** the place the sparks of the call fly to where the blocks are not known: a thing of a room, and the dragon on its perch, in blocks */
+const ROOM_CUE: Vec3 = [2.6, 2, 2.6];
+const DRAGON_CUE: Vec3 = [7, 5, 7];
 
 /** the room the stage shows now with what of it is there (its layers, its seals), or null while a room is not shown: for a tool that checks what is in the picture */
 export type RoomShown = { room: RoomId; layers: Setting["layers"]; sealed: Setting["sealed"] } | null;
@@ -68,7 +72,7 @@ export type ViewShown = {
   seen: number;
 };
 
-export type BuildMade = { site: Site; castle: OuterCastle; director: Director; fly: FlyDriver; glow: Glow; camera: EditorCamera; roomCamera: EditorCamera; shown: () => RoomShown; view: () => ViewShown };
+export type BuildMade = { site: Site; castle: OuterCastle; director: Director; fly: FlyDriver; glow: Glow; camera: EditorCamera; roomCamera: EditorCamera; cue: BuildCue; roomCue: BuildCue; cueGuest: Guest; shown: () => RoomShown; view: () => ViewShown };
 
 export type BuildViewProps = {
   picture?: Picture;
@@ -95,6 +99,8 @@ export type BuildViewProps = {
   world?: boolean;
   /** the camera was set on the step before it is built (the game's dialogue of building): the parts grow in that one view, and the camera does not go to each in turn */
   steady?: boolean;
+  /** each new number lights up the place the look is on, which is about to be built (world/cue.ts) */
+  cueAt?: number;
   /** a part of the castle was pressed in the picture */
   onPick?: (part: PartId) => void;
   /** the ground was pressed in the picture, away from the parts of the castle: the point of the world */
@@ -128,7 +134,7 @@ const meadowAim = (): Aim => {
 /** what the page says now, read by what is made once (the hands of the camera, the tool that checks the picture) */
 type Live = { inside: RoomId | null; chosen: Chosen | null; parts: readonly PartId[]; axisOf: NonNullable<BuildViewProps["axisOf"]> | null; onPick: BuildViewProps["onPick"]; onGround: BuildViewProps["onGround"] };
 
-export function BuildView({ picture = NO_PICTURE, state, look, inside = null, chosen = null, chosenAt = 0, home = 0, night, reducedMotion, label, lead = null, axisOf, world = false, steady = false, onPick, onGround, onNoRoom, onMade }: BuildViewProps) {
+export function BuildView({ picture = NO_PICTURE, state, look, inside = null, chosen = null, chosenAt = 0, home = 0, night, reducedMotion, label, lead = null, axisOf, world = false, steady = false, cueAt = 0, onPick, onGround, onNoRoom, onMade }: BuildViewProps) {
   const [made, setMade] = useState<BuildMade | null>(null);
   const [dragon, setDragon] = useState<DragonGuest | null>(null);
   const [rooms, setRooms] = useState<{ lib: Library; stage: RoomStage } | null>(null);
@@ -157,7 +163,7 @@ export function BuildView({ picture = NO_PICTURE, state, look, inside = null, ch
   useEffect(() => {
     let gone = false;
     // made a piece at a time in the page's free moments (kit/pieces.ts), not in one long step: the site, the castle, then the rest; a passage of cubes waits in its whirl meanwhile
-    const held: { site: Site | null; castle: OuterCastle | null; director: Director | null; glow: Glow | null } = { site: null, castle: null, director: null, glow: null };
+    const held: { site: Site | null; castle: OuterCastle | null; director: Director | null; glow: Glow | null; cues: readonly BuildCue[] } = { site: null, castle: null, director: null, glow: null, cues: [] };
     function* steps(): Steps<void> {
       held.site = createSite();
       yield;
@@ -195,7 +201,11 @@ export function BuildView({ picture = NO_PICTURE, state, look, inside = null, ch
       };
     };
     // handed to the page once all is made, after the effect has run: a view that is let go of at once never shows it
-    const pieces = { site, castle, director, fly, glow, camera, roomCamera, shown: () => roomShown.current, view };
+    const cue = createBuildCue();
+    const roomCue = createBuildCue(true);
+    held.cues = [cue, roomCue];
+    const cueGuest: Guest = { id: "castle-cue", object: cue.object, footprints: [], advance: (tick) => cue.advance(tick.dt, tick.still), dispose: cue.dispose };
+    const pieces = { site, castle, director, fly, glow, camera, roomCamera, cue, roomCue, cueGuest, shown: () => roomShown.current, view };
     setMade(pieces);
     onMade?.(pieces);
     };
@@ -205,6 +215,7 @@ export function BuildView({ picture = NO_PICTURE, state, look, inside = null, ch
       held.site?.dispose();
       held.castle?.dispose();
       held.glow?.dispose();
+      held.cues.forEach((cue) => cue.dispose());
       forgetPainted();
       setMade(null);
       onMade?.(null);
@@ -244,12 +255,16 @@ export function BuildView({ picture = NO_PICTURE, state, look, inside = null, ch
   }, [made]);
 
   /** the camera outside is sent to an aim: it glides there from where the player left it, led by the fly-round until the player moves it again */
+  const lastAim = useRef<Aim | null>(null);
   const flyTo = (pieces: BuildMade, aim: Aim, now: boolean) => {
+    lastAim.current = aim;
     const at = pieces.camera.pose();
     if (at) pieces.fly.stand(at);
     pieces.fly.aim(aim, now);
     pieces.camera.lead(pieces.fly);
   };
+  /** the place of a room the camera was last sent to (the change of an item), or null: the main view of the room */
+  const lastRoomView = useRef<Pose | null>(null);
   /** the whole castle that stands, from outside: all of it in the frame, the camera outside every block */
   const whole = (list: readonly PartId[], castle: OuterCastle): Aim => {
     if (world) return WORLD_AIM;
@@ -293,16 +308,33 @@ export function BuildView({ picture = NO_PICTURE, state, look, inside = null, ch
 
   /* ---------- "the view as it was": the whole castle outside, the main view of the room inside ---------- */
   // the button of the camera's panel that brings the view back (WorldFrame) asks for the same as the page's own number
-  const homeAt = home + useContext(CameraControlContext).recall;
-  const homeWas = useRef(homeAt);
+  const { recall, onMoved } = useContext(CameraControlContext);
+  // and it is shown while the player has moved the camera that is on the screen: the one of the outside, or the one of the room
+  const indoors = inside !== null && shown !== null;
   useEffect(() => {
-    if (!made || homeWas.current === homeAt) return;
-    homeWas.current = homeAt;
+    if (!made || !onMoved) return;
+    const tell = () => onMoved((indoors ? made.roomCamera : made.camera).state().moved);
+    made.camera.onMoved(tell);
+    made.roomCamera.onMoved(tell);
+    tell();
+    return () => {
+      made.camera.onMoved(() => {});
+      made.roomCamera.onMoved(() => {});
+      onMoved(false);
+    };
+  }, [made, indoors, onMoved]);
+  const homeWas = useRef({ home, recall });
+  useEffect(() => {
+    const was = homeWas.current;
+    if (!made || (was.home === home && was.recall === recall)) return;
+    homeWas.current = { home, recall };
     const room = roomsHeld.current?.stage.room;
-    if (live.current.inside && room) made.roomCamera.glideTo(roomView(room.data.views.main, made.camera.state().aspect), reducedMotion);
-    else flyTo(made, whole(parts, made.castle), reducedMotion);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the number alone asks for it
-  }, [made, homeAt]);
+    // the player's own button brings the camera to where it was before it was moved: the place that is being built, or the world when nothing is
+    const back = was.recall !== recall;
+    if (live.current.inside && room) made.roomCamera.glideTo((back ? lastRoomView.current : null) ?? roomView(room.data.views.main, made.camera.state().aspect), reducedMotion);
+    else flyTo(made, (back ? lastAim.current : null) ?? whole(parts, made.castle), reducedMotion);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the numbers alone ask for it
+  }, [made, home, recall]);
 
   /* ---------- what is chosen glows for a moment, and the camera turns to it only when it is out of sight ---------- */
   const chosenWas = useRef(chosenAt);
@@ -388,7 +420,14 @@ export function BuildView({ picture = NO_PICTURE, state, look, inside = null, ch
       const lib = new Library(ANISOTROPY);
       const stage = createRoomStage(lib);
       // the camera of a room is the player's, in the place of the stage's own controls; the wall on the side of the camera still hides, as in the preview of the rooms
-      stage.lead(made.roomCamera);
+      // (the world's guests stand while a room is shown, so what waits for its moment there and the sparks of the call are given the time of the room's own frame)
+      stage.lead({
+        frame(tick, aspect) {
+          made.director.advance(tick);
+          made.roomCue.advance(tick.dt, tick.still);
+          return made.roomCamera.frame(tick, aspect);
+        },
+      });
       stage.setCut(true);
       // a picture that stands (less motion) is drawn again when the camera is moved
       made.roomCamera.onChange(() => stage.setCut(true));
@@ -419,8 +458,11 @@ export function BuildView({ picture = NO_PICTURE, state, look, inside = null, ch
     if (inside === null || !rooms || !made) return;
     const { stage } = rooms;
     const room = inside;
-    // the change of the look is shown when the look is into this room, and once
-    const shows = look.kind === "room" && look.room === room && played.current !== key ? look : null;
+    // the change of the look is shown when the look is into this room, and once. a look that came before its change was done (the camera sent to the place before the task is asked) is
+    // another one from the look after it: the change itself is then still to be shown
+    const setNow = JSON.stringify([state.chests, state.finds, state.unsealed]);
+    const lookNow = `${key}|${setNow}`;
+    const shows = look.kind === "room" && look.room === room && played.current !== lookNow ? look : null;
     let gone = false;
     loadRoom(room).then(
       (module) => {
@@ -440,12 +482,13 @@ export function BuildView({ picture = NO_PICTURE, state, look, inside = null, ch
         set(before, false);
         made.roomCamera.setLimits(roomLimits(scene.data));
         // a room that is come into is seen whole, as its main view has it; the change of an item is gone to
+        if (shows || !same) lastRoomView.current = shows?.view ?? null;
         if (shows) made.roomCamera.glideTo(shows.view, !same || reducedMotion);
         else if (!same) made.roomCamera.glideTo(roomView(scene.data.views.main, made.camera.state().aspect), true);
         stage.setCut(true);
         setShown(room);
         if (!shows) return;
-        played.current = key;
+        played.current = lookNow;
         const change = () => {
           if (stage.room === scene) set(after, !reducedMotion);
         };
@@ -460,6 +503,32 @@ export function BuildView({ picture = NO_PICTURE, state, look, inside = null, ch
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the look is read through its key
   }, [made, rooms, inside, key, state, reducedMotion]);
 
+  /* ---------- the call before the building: the place the look is on lights up and gathers sparks, and a moment later the page builds there ---------- */
+  const cueWas = useRef(cueAt);
+  useEffect(() => {
+    // (the first room is waited for: its stage is made when it is asked for)
+    if (!made || cueWas.current === cueAt || (look.kind === "room" && !roomsHeld.current)) return;
+    cueWas.current = cueAt;
+    if (look.kind === "room") {
+      // the blocks of a room's new thing are not known here: the sparks fly to where the camera looks
+      const [x, y, z] = look.view.target;
+      roomsHeld.current?.stage.scene.add(made.roomCue.object);
+      made.roomCue.show([{ at: [x, y, z], size: ROOM_CUE }], false);
+    } else if (look.kind === "outer") {
+      const fresh = look.parts.filter((id) => !parts.includes(id));
+      const boxes = castleOf().plan.pieces.filter((p) => fresh.includes(p.part)).map((p): CueBox => ({ at: inWorld([p.at[0], p.at[1] + p.size[1] / 2, p.at[2]]), size: [p.size[0], p.size[1], p.size[2]] }));
+      // the dragon has no blocks of the castle: its perch is lit
+      if (boxes.length > 0) made.cue.show(boxes);
+      else made.cue.show([{ at: inWorld(DRAGON_PERCH.at), size: DRAGON_CUE }], false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the call is made by its number, at the look of that moment
+  }, [made, cueAt, rooms]);
+  // what was lit with less motion goes out when the step stands
+  useEffect(() => {
+    if (!made || !reducedMotion) return;
+    return () => made.cue.show([]);
+  }, [made, reducedMotion, parts]);
+
   // the world reads the ground of its guests when they are handed to it: the castle's ground is empty until a part is built, and the site's is always there
   const anyBuilt = parts.length > 0;
   // the list is a new one each time the parts change or a part is chosen, though the guests are the same: the world draws the picture again when it is handed a list, which with less motion
@@ -468,7 +537,7 @@ export function BuildView({ picture = NO_PICTURE, state, look, inside = null, ch
     void parts;
     void chosenAt;
     if (!made) return [];
-    return [made.site, ...(anyBuilt ? [made.castle, made.glow] : []), made.director, ...(built && dragon ? [dragon] : [])];
+    return [made.site, ...(anyBuilt ? [made.castle, made.glow] : []), made.director, made.cueGuest,...(built && dragon ? [dragon] : [])];
   }, [made, anyBuilt, dragon, built, parts, chosenAt]);
 
   // a room that is being brought in is shown when it is there; the castle stays in the meantime

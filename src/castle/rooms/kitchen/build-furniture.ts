@@ -1,8 +1,10 @@
 import type { Builder } from "../../kit/builder";
 import { M } from "../../kit/materials";
+import { CREAM_CAT, WHITE_CAT, roundAnimals } from "../../kit/roundAnimals";
 import type { Body, FlatShape } from "../../types";
-import { CARROTS, CHAIR_ROWS, CHAIR_STEPS, TABLE } from "./data";
-import { BARREL, BARREL_TOP, BARRELS } from "./layout";
+import { lookMode } from "@/look/mode";
+import { CARROTS, CHAIR_ROWS, CHAIR_STEPS, FISHES, TABLE } from "./data";
+import { BARREL, BARREL_TOP, BARRELS, CATS } from "./layout";
 import { makeBarrels, makeCats } from "./parts";
 import { MAT } from "./pictures";
 
@@ -106,6 +108,15 @@ export function buildFurniture(b: Builder): void {
   }
   P(MAT.carrot, cx + 0.07, cy + 0.17, cz - 0.085, 0.46, 0.12, 0.12);
   P(M.leaf, cx - 0.24, cy + 0.17, cz - 0.085, 0.16, 0.1, 0.1);
+  // the plate of small fish for the cats: three side by side, each with a lighter belly in front of it and a tail
+  b.as("fishes");
+  const { x: fx, z: fz, top: fy } = FISHES;
+  P(MAT.cream, fx, fy, fz, 0.9, 0.05, 0.6);
+  for (const o of [-0.18, 0, 0.18]) {
+    P(MAT.fish, fx + 0.06, fy + 0.05, fz + o, 0.42, 0.11, 0.1);
+    P(MAT.fishSide, fx + 0.04, fy + 0.05, fz + o, 0.3, 0.06, 0.12);
+    P(MAT.fishFin, fx - 0.2, fy + 0.05, fz + o, 0.1, 0.14, 0.06);
+  }
   let chair = 0;
   for (const [dz, back] of CHAIR_ROWS) {
     for (const dxs of CHAIR_STEPS) {
@@ -148,5 +159,11 @@ export function buildFurniture(b: Builder): void {
   /* ---------- the three cats: one lies in a loaf by the stove, one sits on a barrel, one sits by the east wall ---------- */
   b.as("cats");
   // the cats are no solids: the hero walks through an animal and does not push it (the owner's word of 22.12.2026)
-  b.custom(() => makeCats(), "none");
+  // (each looks along x before its turn, the round ones along z)
+  if (lookMode() === "new")
+    b.custom(() => roundAnimals(CATS.map((c) => ({ ...(c.coat === "cream" ? CREAM_CAT : WHITE_CAT), pose: c.sits ? "sit" : "lie", at: [c.x, c.y, c.z], turn: Math.PI / 2 + c.turn, scale: CAT_SIZE }))), "none");
+  else b.custom(() => makeCats(), "none");
 }
+
+/** how large the round cats of the kitchen are against those outside */
+const CAT_SIZE = 0.8;

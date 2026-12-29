@@ -5,6 +5,10 @@ import { c } from "../../palette";
 export const BLUE = c(36, 62, 120);
 export const BLUE_LIGHT = c(70, 104, 172);
 
+/** the bow of the toy hare on the shelf in the new look, and its knot */
+export const HARE_BOW = 0x46689c;
+export const HARE_KNOT = 0x7fa4d8;
+
 export const PLANK = { low: c(186, 134, 90), high: c(200, 148, 102), seam: c(146, 100, 66) } as const;
 export const PLANK_SPECULAR = 0x1c1712;
 

@@ -246,6 +246,8 @@ export type CastleState = {
   /** (`ramp`: the boards laid into the ramp to the ledge of the hall, from its foot up, a part of its own with its own number of version; left out while there are none, so a burrow kept before there was a ramp is read as one with none) */
   /** (`chest`: the chest on that ledge is open; left out while it is shut, so an older burrow is read as one with a shut chest) */
   burrow?: { version: 1; bridge: string; ramp?: { version: 1; laid: readonly number[] }; chest?: { version: 1; open: true } };
+  /** how many riddles of the rune gate in the cave behind the mine are solved, with a number of version of its own; left out while there are none, so an older record is read as one with none */
+  runes?: { version: 1; solved: number };
 };
 
 /** which layers of a room are shown */

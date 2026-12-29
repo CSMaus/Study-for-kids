@@ -42,9 +42,9 @@ export type GameEvent =
         | "snowSlap" | "snowPat" | "snowCrunch" | "snowPuff" | "snowWind" | "snowBells" | "snowPop" | "snowLaugh" | "snowCrumble" | "snowHop" }
   /**
    * a training (a house, a lesson, a training of the camp): a right answer, a wrong one, the hint asked for, a few right ones in a row, the training done, a reward given (the cat of a
-   * finished house), a part of a house built
+   * finished house), a part of a house built, and just before that the place of the part lit up (`cue`)
    */
-  | { type: "training"; what: "right" | "wrong" | "hint" | "streak" | "done" | "reward" | "build" }
+  | { type: "training"; what: "right" | "wrong" | "hint" | "streak" | "done" | "reward" | "build" | "cue" }
   /**
    * a creature near the hero was heard: a rabbit hops or squeaks, a cat mews, the dragon rumbles or beats its wings, a fish splashes in the river; how loud and on which side. the dragon by
    * the field of a house touches the building: a poke (a knock and a creak), a nibble (a click), a block drawn out (a rustle) and pushed back in (a soft click)
@@ -87,6 +87,8 @@ export type GameEvent =
   /** an animal of the walk was stroked (src/world/pets.ts): a cat (`cat`, it purrs), a rabbit (`bunny`, it snuffles and thumps), and each heart that rises over it (`heart`) */
   /** and the carrot of the walk (src/castle/walk/carrot.ts): it is taken from the table (`take`), a rabbit bites it (`crunch`), a cat sniffs it (`sniff`); the dragon is glad of a touch (`purr`), roasts the carrot (`roast`) and swallows it (`gulp`) */
   | { type: "pet"; what: "cat" | "bunny" | "heart" | "crunch" | "sniff" | "take" | "purr" | "roast" | "gulp" }
+  /** the rune gate in the cave behind the mine (src/components/RuneGate.tsx): a stone was put in or taken out, the stones fell back, a lamp caught fire, the gate opened */
+  | { type: "rune"; what: "place" | "fall" | "lamp" | "open" }
   /** a setting was changed */
   | { type: "setting"; id: string; value: string | number | boolean }
   /** how the hero looks was changed (the editor of the hero) */

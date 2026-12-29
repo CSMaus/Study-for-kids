@@ -23,7 +23,15 @@ export function emptyCastle(): CastleState {
 
 /** nothing is built, open or found, and no board of the burrow's bridge was moved */
 export const isEmptyCastle = (state: CastleState): boolean =>
-  state.built.length === 0 && state.annexes.length === 0 && state.unsealed.length === 0 && state.chests.length === 0 && state.finds.length === 0 && state.dragonAt === "away" && !state.burrow;
+  state.built.length === 0 && state.annexes.length === 0 && state.unsealed.length === 0 && state.chests.length === 0 && state.finds.length === 0 && state.dragonAt === "away" && !state.burrow && !state.runes;
+
+/** the number of version of the field of the rune gate, its own */
+export const RUNES_VERSION = 1;
+/** the field of the rune gate that a record holds, or none: when it is not there, cannot be read, or says that nothing is solved */
+export function runesOf(raw: unknown): CastleState["runes"] {
+  if (!isRecord(raw) || raw.version !== RUNES_VERSION || typeof raw.solved !== "number" || !Number.isSafeInteger(raw.solved) || raw.solved < 1) return undefined;
+  return { version: RUNES_VERSION, solved: raw.solved };
+}
 
 /** the number of version of the field of the burrow, which is its own: the record of the castle stays of its version, and a record with no such field is read as it always was */
 export const BURROW_VERSION = 1;
@@ -88,7 +96,8 @@ export function parseCastle(raw: unknown): CastleState | null {
   if (!built || !annexes || !unsealed || !chests || !finds) return null;
   const dragonAt = DRAGON_PLACES.find((place) => place === raw.dragonAt) ?? "away";
   const burrow = burrowOf(raw.burrow);
-  return settled({ version: CASTLE_VERSION, built, annexes, unsealed, chests, finds, dragonAt, ...(burrow ? { burrow } : {}) });
+  const runes = runesOf(raw.runes);
+  return settled({ version: CASTLE_VERSION, built, annexes, unsealed, chests, finds, dragonAt, ...(burrow ? { burrow } : {}), ...(runes ? { runes } : {}) });
 }
 
 /** the state of a record, or the empty one when there is none to read */

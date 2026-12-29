@@ -5,6 +5,7 @@ import { Actions, Button, Caption, Heading, Text } from "@kit/index";
 import { StepForm, StepLines } from "@/components/LessonPanel";
 import type { Lesson, LessonSpec, View } from "@/lessons/engine";
 import { useLessonRunner } from "@/lib/useLessonRunner";
+import { BuildCueContext } from "@/world/cueContext";
 
 /**
  * a lesson in the dialogue of the game: a training of the camp (CampTraining). it is run by the runner of the page (useLessonRunner) and asked by its answer panel (StepForm), so it asks,
@@ -28,12 +29,14 @@ export type GameLessonProps = {
 export function GameLesson({ spec, occasion, onDone, doneLabel, done, frame }: GameLessonProps) {
   const { t } = useTranslation();
   // the one runner and the one answer panel of a lesson, the page's own (LessonRun, LessonPanel): only the frame is the game's
-  const { lesson, view, text, picked, onAnswer, onHint, onNext } = useLessonRunner({ spec, occasion });
+  const { lesson, view, text, picked, coming, onAnswer, onHint, onNext } = useLessonRunner({ spec, occasion });
   // the panel of the next step takes the focus once the child has gone on
   const [advanced, setAdvanced] = useState(false);
+  // the world in the frame is told what is about to be built, as on the page (LessonRun)
+  const framed = (now: View, of: Lesson, task: ReactNode) => <BuildCueContext value={coming}>{frame(now, of, task)}</BuildCueContext>;
 
   if (view.phase === "finished") {
-    return frame(
+    return framed(
       view,
       lesson,
       <div data-slot="game-lesson" data-phase="finished">
@@ -51,7 +54,7 @@ export function GameLesson({ spec, occasion, onDone, doneLabel, done, frame }: G
   }
 
   const scripted = import.meta.env.DEV ? { "data-examples": lesson.ids.join("|"), "data-seed": lesson.seed } : {};
-  return frame(
+  return framed(
     view,
     lesson,
     // the keys pressed on the task are its own: the game's keys (W A S D, Space) do not hear them; Escape still goes to the game, which closes the dialogue

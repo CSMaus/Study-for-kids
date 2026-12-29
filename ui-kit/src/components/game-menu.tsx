@@ -180,9 +180,49 @@ export function GameRound({ icon, keyLabel, className, ...props }: ButtonProps &
  * the dialogue at the foot of the screen, as a game speaks: who speaks (`name`), what is said and asked, and the small window of the answer with its buttons. the picture of the walk stays in
  * sight above it. `onClose` is the cross in its corner, named by `closeLabel`
  */
-export function GameDialog({ name, onClose, closeLabel, side = false, children, className, ...props }: Div & { name: string; onClose?: () => void; closeLabel?: string; /** it stands at the side of the window, so the picture beside it is seen whole; on a narrow window it is at the foot */ side?: boolean }) {
+/** how far the pointer may move between its press and its release, in pixels, and still be a press: farther, it drags the picture */
+const PRESS_SLIP = 6;
+/** what beside a window is pressed for itself, and so shuts nothing */
+const PRESSABLE = 'button, a, input, select, label, [role="dialog"], [data-ui="button"]';
+/** tells of a press outside the element, on nothing that is pressed for itself. the press must begin after the window came: the one that opened it does not shut it */
+function useAway(box: React.RefObject<HTMLElement | null>, onAway: (() => void) | undefined): void {
+  const told = React.useRef(onAway);
+  React.useEffect(() => {
+    told.current = onAway;
+  });
+  const on = onAway !== undefined;
+  React.useEffect(() => {
+    if (!on) return;
+    let from: { id: number; x: number; y: number } | null = null;
+    const down = (e: PointerEvent) => {
+      const at = e.target instanceof Element ? e.target : null;
+      // (a second finger makes it a turn or a pinch of the picture)
+      from = e.isPrimary !== false && e.button === 0 && at && !box.current?.contains(at) && !at.closest(PRESSABLE) ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+    };
+    const up = (e: PointerEvent) => {
+      const was = from;
+      from = null;
+      if (was && was.id === e.pointerId && Math.hypot(e.clientX - was.x, e.clientY - was.y) <= PRESS_SLIP) told.current?.();
+    };
+    const drop = () => {
+      from = null;
+    };
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", drop);
+    return () => {
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", drop);
+    };
+  }, [on, box]);
+}
+
+export function GameDialog({ name, onClose, closeLabel, onAway, side = false, children, className, ...props }: Div & { name: string; onClose?: () => void; closeLabel?: string; /** the picture beside the window was pressed, where there is nothing to press (a drag of the picture is no press) */ onAway?: () => void; /** it stands at the side of the window, so the picture beside it is seen whole; on a narrow window it is at the foot */ side?: boolean }) {
+  const box = React.useRef<HTMLDivElement>(null);
+  useAway(box, onAway);
   return (
-    <div data-slot="game-menu" data-part="dialog" data-side={side ? "" : undefined} data-ui="panel" role="dialog" aria-label={name} className={className} {...props}>
+    <div ref={box} data-slot="game-menu" data-part="dialog" data-side={side ? "" : undefined} data-ui="panel" role="dialog" aria-label={name} className={className} {...props}>
       <div data-slot="game-menu" data-part="dialog-head">
         <span data-slot="game-menu" data-part="dialog-name" data-ui="label">
           {name}

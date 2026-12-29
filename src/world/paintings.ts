@@ -360,7 +360,7 @@ function sign(edge: PaintKey, symbol: readonly string[]): Art {
   return g.art();
 }
 
-const SIGN_PLUS = ["", "", ".......RR", ".......RR", ".....RRRRRR", ".....RRRRRR", ".......RR", ".......RR"];
+const SIGN_PLUS = ["", "", ".......gg", ".......gg", ".....gggggg", ".....gggggg", ".......gg", ".......gg"];
 const SIGN_MINUS = ["", "", "", "", ".....BBBBBB", ".....BBBBBB"];
 const SIGN_TIMES = ["", "", ".....MM..MM", "......MMMM", ".......MM", "......MMMM", ".....MM..MM"];
 const SIGN_SHARE = ["", "", ".......VV", ".......VV", "", "", ".......VV", ".......VV"];
@@ -1094,7 +1094,7 @@ export const PAINTINGS = {
   "add.board": { younger: addBoard(), middle: placeValue(), older: signedJump("-3+5=2", ["P", "P", "W", "Y", "W", "O"], -3, 2) },
   "add.line": { younger: addLine(), middle: carryAdd(), older: thirdAndSixth() },
   "add.swap": { younger: addSwap(), middle: halfAndQuarter(), older: angleSum() },
-  "add.sign": { younger: sign("P", SIGN_PLUS) },
+  "add.sign": { younger: sign("G", SIGN_PLUS) },
   "sub.board": { younger: subBoard(), middle: areaCut(), older: signedJump("2-5=-3", ["P", "W", "Y", "W", "O", "O"], 2, -3) },
   "sub.line": { younger: subLine(), middle: hundredLine(), older: quarterLeft() },
   "sub.compare": { younger: subCompare(), middle: restGrid(), older: thermometer() },

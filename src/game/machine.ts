@@ -23,6 +23,8 @@ export const HERO = "hero";
 export const START_PAGES: readonly string[] = [HERO, "settings", "controls", "saves"];
 /** the sheets the menu has over the game: the same, and the map of where the hero is */
 export const PAUSE_PAGES: readonly string[] = ["map", HERO, "settings", "controls", "saves"];
+/** the page of the pause that is the map: a book over the whole window, shut straight into the game */
+export const MAP = "map";
 /** the page of the pause that is the quick menu, a circle round the hero: it lies over the walk alone, opened and shut by its own key */
 export const WHEEL = "wheel";
 /** the page of the pause that is a task of a sign in the world: the hero stands at the sign and the task is read and answered at the foot of the screen */
@@ -94,8 +96,8 @@ function back(s: GameState): Step {
     case "action":
       return to({ id: "walk" }, "stand");
     case "pause":
-      // the menu alone has the walk behind it, a task of a sign too; a sheet has the menu behind it
-      return s.page === PAUSE_HOME || s.page === TASK || s.page === WHEEL ? to({ id: s.over }) : to({ ...s, page: PAUSE_HOME });
+      // the menu alone has the walk behind it, a task of a sign and the map too, whichever way the map was opened; a sheet has the menu behind it
+      return [PAUSE_HOME, TASK, WHEEL, MAP].includes(s.page) ? to({ id: s.over }) : to({ ...s, page: PAUSE_HOME });
     case "overview":
       // Escape opens the menu at once, from the outside and from a room alike: the view from above has the menu of the start screen behind it
       return to({ id: "start", page: null });

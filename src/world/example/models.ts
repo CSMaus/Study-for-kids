@@ -1,4 +1,5 @@
-import { petParts, type Part } from "../shapes";
+import type { RoundPet } from "../../look/roundPets";
+import { petParts, roundOf, type Part } from "../shapes";
 import type { PetFur } from "../vocabulary";
 import * as C from "./palette";
 import type { Look, Tone } from "./scene";
@@ -176,6 +177,9 @@ export function modelParts(look: Look, tone: Tone): readonly Part[] | null {
       return null;
   }
 }
+
+/** the round animal of the new look for a look that is an animal, in the coat of its tone; null for any other */
+export const roundModel = (look: Look, tone: Tone): RoundPet | null => (look === "bunny" || look === "cat" ? roundOf(look, FUR[tone] ?? "white", "none", "sit") : null);
 
 /** how much larger than drawn a food is shown, so it reads beside a rabbit */
 export const FOOD_SCALE = 1.25;

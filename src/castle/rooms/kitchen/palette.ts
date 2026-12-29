@@ -72,6 +72,10 @@ export const CREAM = 0xfff3e6;
 export const CREAM_SPECULAR = 0x333333;
 export const TERRA = 0xb4603c;
 export const CARROT = 0xf08a2c;
+/** the small fish for the cats: the back, the belly, the tail */
+export const FISH = 0x5fa8e0;
+export const FISH_SIDE = 0xa9d8f5;
+export const FISH_FIN = 0x3a74c0;
 export const BREAD = 0xd89a54;
 export const APPLE = 0xc2283a;
 export const APPLE_SPECULAR = 0x554444;

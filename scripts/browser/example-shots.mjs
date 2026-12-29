@@ -18,7 +18,7 @@ const SIZES = [
   { name: "wide", width: 1280, height: 800, mobile: false },
   { name: "across", width: 844, height: 390, mobile: true },
   { name: "upright", width: 390, height: 844, mobile: true },
-];
+].filter((s) => !process.env.SIZE || s.name === process.env.SIZE); // SIZE=wide: one size alone
 // [the name of the shot, the example, the name of the way on its button, the things, shown at every size]
 const WAYS = [
   ["addTowers", "5+3", "Башенки"],
@@ -96,7 +96,16 @@ try {
     await pause(400);
     for (const [name, text, wayName, things, everywhere] of WAYS) {
       if (!name.includes(ONLY) || (!everywhere && size.name !== "wide")) continue;
-      const typed = await tab.evaluate(typeInto(text));
+      // typed by real keys, one after another, as on a keyboard: many keys told to the page in one moment were lost
+      await tab.evaluate(typeInto(""));
+      for (const key of text) {
+        await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key, text: key });
+        await tab.send("Input.dispatchKeyEvent", { type: "keyUp", key });
+        await pause(60);
+      }
+      await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+      await tab.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+      const typed = await tab.evaluate(`document.querySelector('[data-slot="example-pad"][data-part="field"]')?.innerText ?? "no field"`);
       await pause(300);
       const picked = await tab.evaluate(pressNamed(wayName));
       if (picked !== "ok") note(`${name} ${size.name}: ${picked}`);

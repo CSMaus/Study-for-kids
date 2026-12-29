@@ -63,6 +63,28 @@ describe("The camera's buttons", () => {
     expect(world().getAttribute("data-recall")).toBe("1");
   });
 
+  it("say `the first view` while the player has moved the camera, in the four languages, and the pages that keep the panel away show it then", async () => {
+    for (const [code, catalogue] of Object.entries(catalogues)) {
+      await act(() => i18n.changeLanguage(code));
+      // a stand-in of the world that says the camera was moved, and that it is home again
+      const Mover = () => {
+        const { onMoved } = useContext(CameraControlContext);
+        return <canvas data-testid="mover" onPointerDown={() => onMoved?.(true)} onPointerUp={() => onMoved?.(false)} />;
+      };
+      render(<WorldFrame><Mover /></WorldFrame>);
+      const bar = screen.getByRole("toolbar");
+      const caption = () => button(catalogue.camera.reset.name).querySelector('[data-part="caption"]')?.textContent;
+      expect(bar.hasAttribute("data-moved"), code).toBe(false);
+      fireEvent.pointerDown(screen.getByTestId("mover"));
+      expect(bar.hasAttribute("data-moved"), code).toBe(true);
+      expect(caption(), code).toBe(catalogue.camera.reset.moved);
+      fireEvent.pointerUp(screen.getByTestId("mover"));
+      expect(bar.hasAttribute("data-moved"), code).toBe(false);
+      expect(caption(), code).toBe(catalogue.camera.reset.caption);
+      cleanup();
+    }
+  });
+
   it("give the world the text of the keys, for a reader of the screen", () => {
     show();
     const keys = document.getElementById(world().getAttribute("aria-describedby") as string) as HTMLElement;

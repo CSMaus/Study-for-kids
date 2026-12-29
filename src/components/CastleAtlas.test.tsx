@@ -85,7 +85,7 @@ const rooms = () => Array.from(document.querySelectorAll<HTMLElement>('[data-slo
 const room = (id: string) => document.querySelector(`[data-slot="castle-atlas"] [data-room="${id}"]`) as HTMLElement;
 const atlas = () => document.querySelector('[data-slot="castle-atlas"] [data-part="atlas"]');
 const pages = () => [...document.querySelectorAll('[data-part="page"]')].map((p) => p.getAttribute("data-page"));
-// the book opens on the whole map: the tab of the castle turns the leaf to the village and the castle
+// the book opens on the page of the place the hero is in, and with no hero on the whole map: the tab of the castle turns the leaf to the village and the castle
 const tab = (s: string) => fireEvent.click(document.querySelector(`[data-slot="castle-atlas"] [data-tab="${s}"]`) as Element);
 const turn = () => tab("castle");
 
@@ -218,6 +218,7 @@ describe("The atlas", () => {
       expect(place).toHaveBeenLastCalledWith(to);
     };
     // on the whole map, and on the pages of the castle and the village
+    tab("world");
     for (const [hot, to] of [
       ["to-castle", "castle"],
       ["to-square", "village"],
@@ -239,8 +240,26 @@ describe("The atlas", () => {
     expect(document.querySelector("[data-hot^='to-']")).toBeNull();
   });
 
-  it("opens on the whole map, where a press on the map turns nothing; turns by the tabs of its sections, in the order the whole map, the village, the castle, and by the keys", () => {
-    const { rerender } = render(<CastleAtlas state={previewState("built")} hero={{ x: 0, z: 10 }} open onOpenChange={() => {}} />);
+  it("opens where the hero is, each time anew: a room on the castle, the village on the village, anywhere else on the whole map", () => {
+    const at = (props: Partial<Parameters<typeof CastleAtlas>[0]>, open = true) => <CastleAtlas state={previewState("built")} {...props} open={open} onOpenChange={() => {}} />;
+    const { rerender } = render(at({ here: "throne" }));
+    expect(pages()).toContain("castle");
+    for (const [props, want] of [
+      [{ hero: { x: 0, z: 10 } }, "village"],
+      [{ hero: { x: 300, z: 300 } }, "world"],
+      [{ here: "throne" }, "castle"],
+      [{}, "world"],
+    ] as const) {
+      rerender(at(props, false));
+      rerender(at(props));
+      expect(pages(), JSON.stringify(props)).toContain(want);
+    }
+  });
+
+  it("has a whole map, where a press on the map turns nothing; turns by the tabs of its sections, in the order the whole map, the village, the castle, and by the keys", () => {
+    render(<CastleAtlas state={previewState("built")} hero={{ x: 0, z: 10 }} open onOpenChange={() => {}} />);
+    expect(pages()).toEqual(["village", "castle"]);
+    tab("world");
     expect(pages()).toEqual(["world"]);
     expect(document.querySelectorAll('[data-page="world"] [data-mark="here"]')).toHaveLength(1);
     // nothing on the map but the beacons is pressed: no part of it turns to a page
@@ -267,16 +286,13 @@ describe("The atlas", () => {
     expect(pages()).toEqual(["village", "castle"]);
     fireEvent.keyDown(atlas() as Element, { key: "Home" });
     expect(pages()).toEqual(["world"]);
-    // shut and opened again, it is on the whole map
-    rerender(<CastleAtlas state={previewState("built")} hero={{ x: 0, z: 10 }} open={false} onOpenChange={() => {}} />);
-    rerender(<CastleAtlas state={previewState("built")} hero={{ x: 0, z: 10 }} open onOpenChange={() => {}} />);
-    expect(pages()).toEqual(["world"]);
   });
 
   it("marks each place it can take the hero to by a beacon, and none where it cannot", () => {
     const beacons = () => [...document.querySelectorAll<HTMLElement>("[data-beacon]")].map((b) => b.dataset.beacon).sort();
     render(<CastleAtlas state={previewState("built")} here="throne" onGo={() => {}} onPlace={() => {}} open onOpenChange={() => {}} />);
     // on the whole map: the castle, the square, the sandbox and the camp
+    tab("world");
     expect(beacons()).toEqual(["to-camp", "to-castle", "to-sandbox", "to-square"]);
     turn();
     // the open rooms but the one the hero is in, the bridge of the castle, and in the village the road to the castle, the square, the sandbox and the camp; no house
@@ -356,6 +372,7 @@ describe("The atlas of the new look, with the settlement of the dragons and the 
     it(`has a spread of its own for the settlement, ${night ? "by night" : "by day"}, and takes the hero to it and to the sea from the whole map`, () => {
       const place = vi.fn();
       render(<CastleAtlas state={previewState("built")} hero={{ x: 0, z: 10 }} night={night} onPlace={place} open onOpenChange={() => {}} />);
+      tab("world");
       expect(pages()).toEqual(["world"]);
       expect(beacons()).toEqual(["to-camp", "to-castle", "to-dragons", "to-mine", "to-sandbox", "to-sea", "to-square"]);
       for (const to of ["dragons", "mine", "sea"]) {
@@ -378,6 +395,12 @@ describe("The atlas of the new look, with the settlement of the dragons and the 
       tab("world");
       expect(pages()).toEqual(["world"]);
     });
+
+  it("opens on the settlement for a hero that stands there or at the mine", () => {
+    render(<CastleAtlas state={previewState("built")} hero={{ x: -195, z: -30 }} open onOpenChange={() => {}} />);
+    expect(pages()).toEqual(["mountain"]);
+    expect(document.querySelectorAll('[data-page="mountain"] [data-mark="here"]')).toHaveLength(1);
+  });
 });
 
 describe("Every way to a map leads to the one atlas", () => {

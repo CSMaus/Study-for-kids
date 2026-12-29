@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import type { Guest } from "./guest";
 import * as P from "./palette";
-import { CARROT_PIECES, answers, apart, carrotLeft, feed, heartsAt, nearestPet, offered, poseOf, settle, spawnPets, stepPet, stroke, type Free, type HeroAt, type Pet, type PetCoat, type PetKind, type PetPose, type PetSound, type PetSpot } from "./pets";
+import { CARROT_PIECES, LIKES, answers, apart, carrotLeft, feed, heartsAt, nearestPet, offered, poseOf, settle, spawnPets, stepPet, stroke, type Food, type Free, type HeroAt, type Pet, type PetCoat, type PetKind, type PetPose, type PetSound, type PetSpot } from "./pets";
 import { makeRng } from "./rng";
 import { GROUND_TOP } from "./vocabulary";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -144,8 +144,14 @@ const NONE = 0;
  */
 export const MOUTH_CARROT = { thick: [0.09, 0.12, 0.14], long: 0.17, from: 0.205, under: -0.13, leaf: [0.07, 0.07, 0.13], leaves: [[-0.035, 0.02], [0.035, -0.02]] } as const;
 const CARROT_BOXES = CARROT_PIECES + MOUTH_CARROT.leaves.length;
-/** the colours of its boxes: the thirds from the thin end, then the leaves */
-const CARROT_COLOURS: readonly number[] = [P.PET_CARROT_TIP, P.PET_CARROT, P.PET_CARROT, P.PET_CARROT_LEAF, P.PET_CARROT_LEAF_DARK];
+/** the fish at the mouth of a cat, by the same rule: its head in the mouth, its tail (in the place of the leaves) to the hero; `flat`: how thin it is from side to side beside its height */
+export const MOUTH_FISH = { thick: [0.13, 0.16, 0.09], long: 0.15, from: 0.205, under: -0.13, leaf: [0.03, 0.1, 0.12], leaves: [[0, 0.045], [0, -0.045]] } as const;
+const MEALS = { carrot: { at: MOUTH_CARROT, flat: 1 }, fish: { at: MOUTH_FISH, flat: 0.55 } } as const;
+/** the colours of the boxes: the thirds from the end at the mouth, then the leaves or the tail */
+const MEAL_COLOURS: Record<Food, readonly number[]> = {
+  carrot: [P.PET_CARROT_TIP, P.PET_CARROT, P.PET_CARROT, P.PET_CARROT_LEAF, P.PET_CARROT_LEAF_DARK],
+  fish: [P.PET_FISH, P.PET_FISH_SIDE, P.PET_FISH, P.PET_FISH_FIN, P.PET_FISH_FIN],
+};
 
 export type PetsGuest = Guest & {
   /** where the hero is now, or null when it is not in the world */
@@ -154,8 +160,8 @@ export type PetsGuest = Guest & {
   near(): Pet | null;
   /** the animal is stroked: its kind when there is such an animal */
   stroke(id: number): PetKind | null;
-  /** a carrot is held out to the animal: what it does with it (pets.ts, `offered`), or null when there is no such animal */
-  offer(id: number): "eat" | "refuse" | "stroke" | null;
+  /** food is held out to the animal: what it does with it (pets.ts, `offered`), or null when there is no such animal */
+  offer(id: number, food: Food): "eat" | "refuse" | "stroke" | null;
   /** what the animals did that is heard since this was last asked */
   heard(): PetSound[];
   /** the ground has changed: animals that had no home look for one again */
@@ -281,7 +287,15 @@ export function createPets(seed: number, spots: readonly PetSpot[], free: Free):
   bodies.name = "pets";
   const tint = new THREE.Color();
   parts.forEach((list, k) => list.forEach((q, i) => bodies.setColorAt(first[k] + i, tint.setHex(q.colour))));
-  CARROT_COLOURS.forEach((colour, i) => bodies.setColorAt(i, tint.setHex(colour)));
+  /** the food the boxes at the mouth are painted as now */
+  let painted: Food | null = null;
+  const paint = (food: Food): void => {
+    if (painted === food) return;
+    painted = food;
+    MEAL_COLOURS[food].forEach((colour, i) => bodies.setColorAt(i, tint.setHex(colour)));
+    if (bodies.instanceColor) bodies.instanceColor.needsUpdate = true;
+  };
+  paint("carrot");
   const carrot = { setMatrixAt: (i: number, to: THREE.Matrix4): void => void bodies.setMatrixAt(i, to) };
   const heartMaterial = new THREE.MeshLambertMaterial({ color: P.PET_HEART, emissive: P.PET_HEART, emissiveIntensity: HEART_GLOW });
   const heart = heartDrawing();
@@ -346,14 +360,15 @@ export function createPets(seed: number, spots: readonly PetSpot[], free: Free):
     return joint.identity();
   };
 
-  /** the carrot at the mouth of a rabbit whose root is in `root`: the thirds that are left, the thin ones bitten off first, and the leaves after them */
-  const placeCarrot = (pose: PetPose, left: number): void => {
-    const c = MOUTH_CARROT;
-    const head = jointOf("bunny", "head", pose);
+  /** the food at the mouth of an animal whose root is in `root`: the thirds that are left, those at the mouth bitten off first, and the leaves (the tail) after them */
+  const placeMeal = (kind: PetKind, food: Food, pose: PetPose, left: number): void => {
+    paint(food);
+    const { at: c, flat } = MEALS[food];
+    const head = jointOf(kind, "head", pose);
     const eaten = CARROT_PIECES - left;
     for (let i = 0; i < CARROT_PIECES; i++) {
       if (i < eaten) carrot.setMatrixAt(i, gone);
-      else carrot.setMatrixAt(i, m.copy(root).multiply(head).multiply(compose(local, 0, c.under, c.from + (i - eaten + 1 / 2) * c.long, 0, 0, 0, c.thick[i], c.thick[i], c.long)));
+      else carrot.setMatrixAt(i, m.copy(root).multiply(head).multiply(compose(local, 0, c.under, c.from + (i - eaten + 1 / 2) * c.long, 0, 0, 0, c.thick[i] * flat, c.thick[i], c.long)));
     }
     c.leaves.forEach(([x, y], k) => carrot.setMatrixAt(CARROT_PIECES + k, m.copy(root).multiply(head).multiply(compose(local, x, c.under + y, c.from + left * c.long + c.leaf[2] / 2, 0, 0, 0, c.leaf[0], c.leaf[1], c.leaf[2]))));
   };
@@ -408,7 +423,7 @@ export function createPets(seed: number, spots: readonly PetSpot[], free: Free):
       const left = eats ? 0 : carrotLeft(p);
       if (left > 0) {
         eats = true;
-        placeCarrot(pose, left);
+        placeMeal(p.kind, p.meal ?? LIKES[p.kind], pose, left);
       }
       for (const h of heartsAt(p, still)) {
         if (heartN >= HEARTS_MOST) break;
@@ -476,12 +491,12 @@ export function createPets(seed: number, spots: readonly PetSpot[], free: Free):
       stillWas = null;
       return p.kind;
     },
-    offer(id) {
+    offer(id, food) {
       const p = pets.find((x) => x.id === id && x.placed);
       if (!p) return null;
-      const what = offered(p);
-      pets = pets.map((x) => (x === p ? feed(x) : x));
-      // a rabbit squeaks as when it is stroked, a cat sniffs; a cat that is stroked after all purrs
+      const what = offered(p, food);
+      pets = pets.map((x) => (x === p ? feed(x, food) : x));
+      // one that likes it is heard as when it is stroked, one that does not sniffs
       sounds.push(what === "refuse" ? "sniff" : p.kind);
       stillWas = null;
       return what;

@@ -15,7 +15,8 @@ import { FLAGSTONE, colourOfStuff, colourOfTone, stuffOfWay } from "./stuff";
 import { createBlockFx, type Flame, type FxGroup } from "../blockFx";
 import { createDebris } from "./debris";
 import { BOARD, BOARD_Y, DIGIT_SHARE, TILES, TRAY_RIM, TRAY_TAG, TRAY_TAG_Y, TRAY_WALL, isTray, createDigitAtlas, createDigitTiles, digitMaterial, digitStyle, platesOf, type DigitStyle, type Plate } from "./digits";
-import { modelParts, modelScale } from "./models";
+import { ROUND, wearRound } from "../../look/roundPets";
+import { modelParts, modelScale, roundModel } from "./models";
 import { JUMP_TIME, PAT_DEPTH, PAT_FIRST, PAT_GAP, POP_TIME, SQUASH_TIME, ease, fallAt, goesAfter, growAt, jumpAt, legsOf, pointOnWay, popScale, rollAt, squashAt, widthFor } from "./motion";
 import * as C from "./palette";
 import { CAP, CAP_SMALL, GROUND, MARKER, MARKER_STICK, POST_SIZE, SNOW_LOOKS, capAlong, headOf, markerAt, onMarker, SNOW_SIZE, TEN, WINTER_LOOKS, sizeOf, type BeatSound, type Leave, type Look, type Thing, type Tone } from "./scene";
@@ -727,6 +728,8 @@ export function createExampleStage(): ExampleStage {
       g = modelGeometry(parts, modelScale(look));
       // a snowball's parts stand from 0 to 1 round its middle at 0.5; the others stand on their feet at 0
       g.translate(0, look === "snowball" ? -0.5 : -sizeOf({ look })[1] / 2, 0);
+      const pet = roundModel(look, tone);
+      if (pet) wearRound(g, pet, (made) => made.scale(modelScale(look), modelScale(look), modelScale(look)).translate(0, -sizeOf({ look })[1] / 2, 0));
     }
     else if (look === "ten") g = notched(1, TEN);
     else if (look === "hundred") g = notched(TEN, TEN);
@@ -1348,6 +1351,7 @@ export function createExampleStage(): ExampleStage {
       const stuff = key.endsWith(":fade") ? fadeOf(base) : base;
       const told = toldOf(stuff, tray ?? geometryOf(look, tone, cells), list.length);
       const mesh = new THREE.InstancedMesh(told?.shape ?? tray ?? geometryOf(look, tone, cells), stuff, list.length);
+      if (roundModel(look, tone)) mesh.userData[ROUND] = lookMode() === "new";
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       // a cell of snow takes the colour of the grass as it is pressed down: its batch has a colour for each cell
       if (look === "snow") for (let i = 0; i < list.length; i++) mesh.setColorAt(i, white);

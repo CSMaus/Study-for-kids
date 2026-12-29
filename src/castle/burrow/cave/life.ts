@@ -1,13 +1,15 @@
 import * as THREE from "three";
+import { LAVA_GLSL, NOISE_GLSL } from "@/look/lava";
 import { raw } from "../../kit/library";
 import type { Live } from "../../types";
 import { CAVE, ENDS, FRAMES, POST, middleAt, wallAt } from "./data";
+import { createGate, layFrame, layLeaves } from "./gate";
 import * as P from "./palette";
 
 /**
  * the cave as it is drawn: the rock of the tunnel in large cut faces, its floor, the flat stones of the path, the timbers and the fallen rock are one shape of one stuff. the lava is in the
  * stuff: thin veins through the rock, counted by the shader from the place of a point, densest on the floor on both sides of the path; they breathe slowly and light the rock round them.
- * over them sparks rise. the way out is a patch of daylight.
+ * over them sparks rise. the way out is an opening in the rock with the sky and the mountains behind it.
  */
 
 const hash = (a: number, b = 0, c = 0): number => {
@@ -165,7 +167,7 @@ function caveShape(): THREE.BufferGeometry {
     for (const side of [-1, 1]) shape.block([x + side * off, POST.high / 2, z], [POST.thick, POST.high, POST.thick], [0, turn, side * -0.03], WOOD, 0.25 + 0.3 * hash(z, side, 16));
     shape.block([x, POST.high + 0.16, z], [off * 2 + 0.7, 0.36, 0.42], [0, turn, 0.01], WOOD, 0.5);
   }
-  // the blocked end: a wall of hot rock, and stones that fell before it
+  // the blocked end: a wall of hot rock
   const end = middleAt(ENDS.north).x;
   const face = (i: number, j: number): V3 => [end + (i - 3) * 0.95, j * 0.95 - 0.2, ENDS.north + 0.05 + 0.35 * hash(i, j, 17)];
   for (let i = 0; i < 6; i++)
@@ -173,10 +175,8 @@ function caveShape(): THREE.BufferGeometry {
       shape.tri(face(i, j), face(i + 1, j), face(i + 1, j + 1), END, hash(i, j, 18));
       shape.tri(face(i, j), face(i + 1, j + 1), face(i, j + 1), END, hash(i, j, 19));
     }
-  for (let n = 0; n < 9; n++) {
-    const size = 0.95 - n * 0.06;
-    shape.block([end + (hash(n, 21) - 0.5) * 2.6, size * 0.38 + (n > 5 ? 0.6 : 0), ENDS.north + 0.35 + 0.5 * hash(n, 22)], [size, size * 0.8, size * 0.9], [hash(n, 23), hash(n, 24) * 3, hash(n, 25)], ROCK, hash(n, 26), 0.12);
-  }
+  // the rune gate stands before it
+  layFrame((...a) => shape.block(...a));
   return shape.geometry();
 }
 
@@ -205,14 +205,8 @@ varying vec3 vAt;
 varying vec3 vFace;
 varying vec3 vOwn;
 varying float vVein;
-float hash3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
-float noise3(vec3 p) {
-  vec3 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(
-    mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x), mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x), f.y),
-    mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y), f.z);
-}
+${NOISE_GLSL}
+${LAVA_GLSL}
 void main() {
   vec3 n = normalize(vFace);
   // the light: a little from above, much of it from the hot ground, the daylight by the way out
@@ -221,27 +215,64 @@ void main() {
   vec3 light = vec3(0.62, 0.5, 0.56) * (0.62 + 0.38 * n.y) + uBody * (0.95 * low * (0.62 - 0.38 * n.y)) + uOutside * (day * day * (0.35 + 0.45 * max(n.z, 0.0)));
   float grain = noise3(vAt * 5.0) * 0.6 + noise3(vAt * 13.0) * 0.4;
   vec3 c = vOwn * light * (0.84 + 0.32 * grain);
-  if (vVein > 0.01) {
-    // a vein is where a soft noise crosses its middle: a thin line that wanders through the rock and never ends in a corner
-    vec3 p = vAt * vec3(0.85, 0.85, 0.7);
-    p += 0.45 * vec3(noise3(vAt * 1.9), noise3(vAt * 1.9 + 17.0), noise3(vAt * 1.9 + 31.0));
-    float a = abs(noise3(p) - 0.5);
-    float b = abs(noise3(p * 1.9 + 9.0) - 0.5);
-    float here = smoothstep(0.62, 0.36, noise3(vAt * 0.42 + 5.0) - 0.16 * (vVein - 1.0));
-    float wide = (0.012 + 0.014 * min(vVein, 2.6)) * here;
-    float breath = 0.82 + 0.18 * sin(uTime * 1.1 + vAt.z * 0.7 + 5.0 * noise3(vAt * 0.6));
-    float line = 1.0 - smoothstep(wide * 0.75, wide + fwidth(a) + 0.004, a);
-    float fine = 1.0 - smoothstep(wide * 0.45, wide * 0.6 + fwidth(b) + 0.004, b);
-    float lava = max(line, fine * 0.8) * step(0.002, wide);
-    float halo = here * (exp(-a * 26.0) + 0.5 * exp(-b * 30.0));
-    c += (vOwn * 1.3 + 0.06) * uBody * halo * breath * (0.5 + 0.3 * vVein);
-    vec3 hot = mix(uRim, uBody, smoothstep(0.1, 0.6, lava));
-    // (its heart runs slowly along the vein)
-    hot = mix(hot, uHeart, (1.0 - smoothstep(0.0, max(wide, 0.001) * 0.7, a)) * (0.35 + 0.65 * noise3(vAt * 2.2 + vec3(0.0, 0.0, uTime * 0.35))));
-    c = mix(c, hot * (0.9 + 0.25 * breath), clamp(lava, 0.0, 1.0));
-  }
+  if (vVein > 0.01) c = withLava(c, vOwn, vAt, vVein, uTime);
   float air = 1.0 - exp(-max(length(cameraPosition - vAt) - 6.0, 0.0) * 0.045);
+  // (the places under the ground are drawn with the numbers of their colours as they are)
   gl_FragColor = vec4(mix(c, uAir, air * 0.8), 1.0);
+}`;
+
+/** the way out: a ragged opening in the rock, and through it the world outside, painted by the way one looks (so it stands far off, as the world does, and moves behind the rock) */
+const OUT = { half: 1.7, high: 3 } as const;
+const OUT_VERTEX = /* glsl */ `
+varying vec3 vAt;
+varying vec2 vIn;
+void main() {
+  vIn = position.xy * vec2(-1.0, 1.0);
+  vec4 at = modelMatrix * vec4(position, 1.0);
+  vAt = at.xyz;
+  gl_Position = projectionMatrix * viewMatrix * at;
+}`;
+const OUT_FRAGMENT = /* glsl */ `
+uniform float uNight;
+uniform vec3 uRock;
+uniform vec3 uZenith;
+uniform vec3 uLow;
+uniform vec3 uFar;
+uniform vec3 uNear;
+uniform vec3 uGround;
+varying vec3 vAt;
+varying vec2 vIn;
+${NOISE_GLSL}
+float ridge(float turn, float seed) { return noise3(vec3(turn * 3.0, seed, 0.0)) * 0.7 + noise3(vec3(turn * 9.0, seed, 4.0)) * 0.3; }
+void main() {
+  // how far inside the opening the point is: an arch, its edge broken in facets
+  vec2 p = vec2(vIn.x, vAt.y);
+  float edge = 0.55 * (noise3(vec3(p * 1.6, 2.0)) - 0.5) + 0.22 * (noise3(vec3(p * 4.5, 7.0)) - 0.5);
+  vec2 q = vec2(p.x / ${OUT.half.toFixed(2)}, max(p.y, 0.0) / ${OUT.high.toFixed(2)});
+  float deep = (1.0 - pow(pow(abs(q.x), 2.6) + pow(q.y, 2.6), 1.0 / 2.6)) * ${OUT.half.toFixed(2)} + edge;
+  // the world outside, by the way one looks
+  vec3 d = normalize(vAt - cameraPosition);
+  float turn = atan(d.x, d.z);
+  float up = d.y;
+  vec3 sky = mix(uLow, uZenith, smoothstep(0.0, 0.6, up));
+  float star = step(0.99, hash3(floor(vec3(turn * 130.0, up * 130.0, 3.0)))) * uNight * smoothstep(0.1, 0.3, up);
+  vec3 c = sky + star * 0.7;
+  float soft = fwidth(up) + 0.002;
+  c = mix(c, uFar, 1.0 - smoothstep(-soft, soft, up - (0.07 + 0.17 * ridge(turn, 1.0))));
+  c = mix(c, uNear, 1.0 - smoothstep(-soft, soft, up - (0.015 + 0.09 * ridge(turn, 5.0))));
+  // the yard: flat stones laid on the ground outside, their seams lost far off
+  vec2 g = (cameraPosition + d * (cameraPosition.y / max(-d.y, 0.02))).xz * 0.8;
+  g.x += 0.5 * mod(floor(g.y), 2.0);
+  vec2 seam = min(fract(g), 1.0 - fract(g));
+  vec2 blur = fwidth(g) + 0.001;
+  float line = 1.0 - min(smoothstep(0.02, 0.05 + blur.x, seam.x), smoothstep(0.02, 0.05 + blur.y, seam.y));
+  float close = 1.0 - smoothstep(0.1, 0.5, max(blur.x, blur.y));
+  vec3 yard = uGround * (0.95 + close * (0.1 * hash3(vec3(floor(g), 1.0)) - 0.2 * line));
+  c = mix(c, yard, 1.0 - smoothstep(-soft, soft, up + 0.02));
+  // the light swells at the edge of the rock, and the rock itself is lit along it
+  c = mix(c, uLow, 0.3 * exp(-max(deep, 0.0) * 6.0));
+  vec3 rock = uRock * (0.7 + 0.5 * noise3(vec3(p * 3.0, 11.0))) + uLow * 0.3 * exp(min(deep, 0.0) * 14.0);
+  gl_FragColor = vec4(mix(rock, c, smoothstep(-0.012, 0.012, deep)), 1.0);
 }`;
 
 /** the sparks over the hot ground: how many, how high and how fast they rise */
@@ -266,9 +297,19 @@ export function caveLife(): Live {
   rock.name = "cave.rock";
   object.add(rock);
 
-  // the way out: the daylight that fills the mouth
-  const mouthShape = new THREE.PlaneGeometry(6, 5).rotateY(Math.PI);
-  const mouthStuff = new THREE.MeshBasicMaterial({ color: day.clone(), toneMapped: false });
+  const leaves = new Shape();
+  layLeaves((...a) => leaves.block(...a));
+  const gate = createGate(leaves.geometry(), stuff);
+  object.add(gate.object);
+
+  const mouthShape =new THREE.PlaneGeometry(6, 5).rotateY(Math.PI);
+  const views = (["zenith", "low", "far", "near", "ground"] as const).map((name) => ({ name, day: raw(P.VIEW[name].day), night: raw(P.VIEW[name].night), shown: { value: raw(P.VIEW[name].day) } }));
+  const dark = { value: 0 };
+  const mouthStuff = new THREE.ShaderMaterial({
+    vertexShader: OUT_VERTEX,
+    fragmentShader: OUT_FRAGMENT,
+    uniforms: { uNight: dark, uRock: { value: raw(P.ROCK.dark) }, uZenith: views[0].shown, uLow: views[1].shown, uFar: views[2].shown, uNear: views[3].shown, uGround: views[4].shown },
+  });
   const mouth = new THREE.Mesh(mouthShape, mouthStuff);
   mouth.name = "cave.out";
   mouth.position.set(middleAt(ENDS.south).x, 2, ENDS.south - 0.02);
@@ -301,13 +342,16 @@ export function caveLife(): Live {
     object,
     frame(tick) {
       outside.value.copy(day).lerp(night, tick.night);
-      mouthStuff.color.copy(outside.value);
-      if (tick.still) return false;
+      dark.value = tick.night;
+      for (const v of views) v.shown.value.copy(v.day).lerp(v.night, tick.night);
+      const told = gate.frame(tick);
+      if (tick.still) return told;
       time.value = tick.time;
       rise(tick.time);
       return true;
     },
     release() {
+      gate.release();
       for (const o of [geometry, stuff, mouthShape, mouthStuff, sparkShape, sparkStuff, sparks]) o.dispose();
     },
   };

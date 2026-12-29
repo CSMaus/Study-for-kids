@@ -101,9 +101,13 @@ export async function closeCastleDialog(): Promise<void> {
  */
 export async function buildNext(driver: Driver | null | undefined): Promise<void> {
   await pressCastle(driver);
+  const asked = document.querySelector('[data-slot="castle-task"][data-phase="asking"]') !== null;
   await solveStory();
-  await vi.waitFor(() => expect(document.querySelector('[data-game="sign.dialog"] [data-castle="next"]')).not.toBeNull(), { timeout: TIMEOUT });
-  await act(async () => {
+  // a step with a story is built by the right answer itself, and then the button that goes on comes; a step with none is built by its button
+  const button = asked ? '[data-game="sign.dialog"] [data-castle="on"]' : '[data-game="sign.dialog"] [data-castle="next"]';
+  await vi.waitFor(() => expect(document.querySelector(button)).not.toBeNull(), { timeout: TIMEOUT });
+  if (!asked)
+    await act(async () => {
     fireEvent.click(document.querySelector('[data-game="sign.dialog"] [data-castle="next"]') as HTMLElement);
   });
   await closeCastleDialog();

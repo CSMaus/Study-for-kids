@@ -1,8 +1,10 @@
 import * as THREE from "three";
 import { warmed, type Fires } from "@/look/firelight";
 import { clearOfHaze } from "@/look/haze";
+import { LAVA_GLSL, NOISE_GLSL, SHOWN_GLSL } from "@/look/lava";
 import type { Tick } from "@/world/guest";
 import { GROUND_TOP } from "@/world/vocabulary";
+import { raw } from "../../kit/library";
 import * as P from "../site/palette";
 import { MINE, MOUNTAIN_FRONT, SHAFT, hash, mountainHigh, roofAt } from "./mountain";
 
@@ -47,9 +49,8 @@ for (const side of [-1, 1]) box("iron", [side * 0.6, 0.12, (RAILS + 0.1 - deep) 
 for (let z = RAILS - 0.5; z > 0.7 - deep; z -= 0.95) box("wood", [0, 0.04, z], [1.8, 0.08, 0.3]);
 /* the stone that glows in the sides of the shaft, between its timbers */
 for (let n = 0; n < 10; n++) box("ember", [(n % 2 ? 1 : -1) * 1.98, 0.6 + hash(n, 85) * 2.6, -0.6 - (n / 10) * (deep - 1.4)], [0.12, 0.2 + 0.16 * hash(n, 86), 0.3 + 0.2 * hash(n, 87)], { turn: [1 / 2, 0, 0] });
-/* the dark at the end and the glow in it: there the key of action takes the hero on into the cave (burrow/cave) */
+/* the end of the shaft: there the key of action takes the hero on into the cave (burrow/cave). before it hangs the picture of the way on (DEPTH) */
 box("dark", [0, 2, 0.04 - deep], [3.98, 3.98, 0.06]);
-for (let n = 0; n < 9; n++) box("ember", [(hash(n, 81) - 1 / 2) * 3.2, 0.4 + hash(n, 82) * 2.8, 0.12 - deep], [0.16 + 0.2 * hash(n, 83), 0.14, 0.1], { turn: [0, 0, hash(n, 84) * 3] });
 /* the cart with its load */
 box("iron", [0, 0.85, CART], [1.5, 0.8, 2], { body: "cart" });
 box("wheel", [0, 1.2, CART], [1.2, 0.14, 1.7]);
@@ -92,6 +93,43 @@ export const MINE_LANTERNS = [-1, 1].map((side) => ({ u: MINE.u + side * 3, z: S
 
 /** (by day the glow is faint, so the sides of a stone are told apart by the sun; no two stones are of one tone) */
 const GLOW = { day: 0.22, night: 0.7, flicker: 0.12, tone: 0.4 } as const;
+/** the shaft goes on behind its end: the sides, the floor and the roof of the next blocks are counted on one flat picture from the way one looks, with the lava of the cave in them */
+const DEPTH = { half: 1.99, high: 3.98, long: 14, before: 0.12 } as const;
+const DEPTH_VERTEX = /* glsl */ `
+varying vec3 vIn;
+varying vec3 vEye;
+void main() {
+  vIn = position;
+  vEye = position - (inverse(modelMatrix) * vec4(cameraPosition, 1.0)).xyz;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const DEPTH_FRAGMENT = /* glsl */ `
+uniform float uTime;
+uniform vec3 uRock;
+uniform vec3 uRim;
+uniform vec3 uBody;
+uniform vec3 uHeart;
+uniform vec3 uAir;
+varying vec3 vIn;
+varying vec3 vEye;
+${NOISE_GLSL}
+${LAVA_GLSL}
+void main() {
+  // where the look meets a side, the floor or the roof of the shaft behind the picture
+  vec3 d = normalize(vEye);
+  float tx = ((d.x > 0.0 ? 1.0 : -1.0) * ${DEPTH.half.toFixed(2)} - vIn.x) / (abs(d.x) < 1e-4 ? 1e-4 : d.x);
+  float ty = ((d.y > 0.0 ? 1.0 : -1.0) * ${(DEPTH.high / 2).toFixed(2)} - vIn.y) / (abs(d.y) < 1e-4 ? 1e-4 : d.y);
+  float tz = ${DEPTH.long.toFixed(1)} / max(-d.z, 1e-4);
+  float t = min(min(abs(tx), abs(ty)), tz);
+  vec3 at = vIn + d * t;
+  bool ground = abs(ty) <= abs(tx) && d.y < 0.0;
+  float far = clamp(-at.z / ${DEPTH.long.toFixed(1)}, 0.0, 1.0);
+  float low = exp(-(at.y + ${(DEPTH.high / 2).toFixed(2)}) * 0.8);
+  vec3 c = uRock * (0.55 + 0.5 * noise3(at * 4.0)) * (0.8 + uBody * 1.1 * low);
+  c = withLava(c, uRock, at + vec3(40.0, 8.0, 3.0), ground ? 2.4 : 1.4, uTime);
+  vec3 shown = mix(c, uAir + uBody * 0.3, smoothstep(0.15, 1.0, far) * 0.85);
+${SHOWN_GLSL}
+}`;
 export type Mine = { object: THREE.Group; advance(tick: Tick): void; dispose(): void };
 
 export function createMine(fires: Fires): Mine {
@@ -119,15 +157,27 @@ export function createMine(fires: Fires): Mine {
     object.add(mesh);
     return mesh;
   });
+  const time = { value: 0 };
+  const depthShape = new THREE.PlaneGeometry(DEPTH.half * 2, DEPTH.high);
+  const depthStuff = new THREE.ShaderMaterial({
+    vertexShader: DEPTH_VERTEX,
+    fragmentShader: DEPTH_FRAGMENT,
+    uniforms: { uTime: time, uRock: { value: raw(P.DRAGON_MINE.rock) }, uRim: { value: raw(P.DRAGON_MINE.rim) }, uBody: { value: raw(P.DRAGON_MINE.body) }, uHeart: { value: raw(P.DRAGON_MINE.heart) }, uAir: { value: raw(P.DRAGON_MINE.air) } },
+  });
+  const depth = new THREE.Mesh(depthShape, depthStuff);
+  depth.name = "dragons.mine.depth";
+  depth.position.set(MOUNTAIN_FRONT - MINE.u, GROUND_TOP + MINE.high + 2, SHAFT.back + DEPTH.before);
+  object.add(depth);
   return {
     object,
     advance(tick) {
       const now = tick.still ? 0 : tick.time;
+      time.value = now;
       ember.emissiveIntensity = (GLOW.day + (GLOW.night - GLOW.day) * tick.night) * (1 + GLOW.flicker * Math.sin(now * 1.7));
     },
     dispose() {
       object.removeFromParent();
-      for (const o of [...meshes, cube, plain, ember]) o.dispose();
+      for (const o of [...meshes, cube, plain, ember, depthShape, depthStuff]) o.dispose();
     },
   };
 }

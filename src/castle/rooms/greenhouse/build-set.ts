@@ -1,6 +1,8 @@
 import type { Builder } from "../../kit/builder";
 import { M } from "../../kit/materials";
+import { WHITE_RABBIT, roundAnimals } from "../../kit/roundAnimals";
 import type { Body, FlatShape } from "../../types";
+import { lookMode } from "@/look/mode";
 import { TEA_X, TEA_Z } from "./data";
 import { SOIL_TOP } from "./layout";
 import type { Planting } from "./build-ground";
@@ -96,6 +98,10 @@ export function set(b: Builder, plants: Planting): void {
   const R = (mat: Parameters<typeof P>[0], x: number, y: number, z: number, sx: number, sy: number, sz: number) => P(mat, x, y, z, sx, sy, sz, { body: false });
   RABBITS.forEach(([x, z, f], n) => {
     b.as(`rabbit.${n}`);
+    if (lookMode() === "new") {
+      b.custom(() => roundAnimals([{ ...WHITE_RABBIT, at: [x, 0, z], turn: (f * Math.PI) / 2, scale: 0.85 }]), "none");
+      return;
+    }
     R(M.white, x, 0, z, 0.7, 0.4, 0.5);
     R(M.white, x + f * 0.3, 0.4, z, 0.36, 0.36, 0.4);
     for (const e of [-0.1, 0.1]) {

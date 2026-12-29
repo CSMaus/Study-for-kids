@@ -250,6 +250,25 @@ export function paintStar(g: Raster): void {
 
 /** the dome: a night sky that is paler toward the foot, many small stars, some big gold and pink ones, a gold band round its foot with a tick of light on it */
 export const DOME_SIZE: readonly [number, number] = [256, 96];
+/** the fields between the ribs of the dome (build-round.ts) */
+const DOME_FIELDS = 12;
+
+/** a coffer of the ceiling round the dome: a square frame, a field sunk into it (dark on the sides away from the light, pale on the others), a gold line and a gold rosette */
+export const COFFER_SIZE = 32;
+export function paintCoffer(g: Raster): void {
+  const K = C.COFFER;
+  g.rect(0, 0, 32, 32, K.face);
+  g.rect(0, 0, 32, 1, K.seam);
+  g.rect(0, 0, 1, 32, K.seam);
+  g.rect(5, 5, 22, 22, K.gold);
+  g.rect(6, 6, 20, 20, K.light);
+  g.rect(6, 6, 20, 3, K.shade);
+  g.rect(6, 6, 3, 20, K.shade);
+  g.rect(9, 9, 14, 14, K.field);
+  g.rect(14, 12, 4, 8, K.gold);
+  g.rect(12, 14, 8, 4, K.gold);
+  g.rect(15, 15, 2, 2, K.goldLight);
+}
 
 export function paintDome(g: Raster): void {
   const D = C.DOME;
@@ -265,6 +284,18 @@ export function paintDome(g: Raster): void {
     const y = 4 + Math.trunc(hs(i, 67) * 70);
     if (i % 4 === 0) star(g, x, y, D.pink, D.pinkCore);
     else star(g, x, y, D.gold, D.goldCore);
+  }
+  // a constellation in each field between two ribs, as in the star tower: five stars joined by a gold line
+  const field = DOME_SIZE[0] / DOME_FIELDS;
+  for (let k = 0; k < DOME_FIELDS; k++) {
+    const points = Array.from({ length: 5 }, (_, j): [number, number] => [Math.round((k + 0.22 + hs(k * 7 + j, 43) * 0.56) * field), Math.round(34 + j * 10 + hs(k * 7 + j, 47) * 6)]);
+    points.forEach(([x, y], j) => {
+      const next = points[j + 1];
+      if (!next) return;
+      const steps = Math.max(Math.abs(next[0] - x), Math.abs(next[1] - y));
+      for (let s = 0; s <= steps; s++) g.rect(Math.round(x + ((next[0] - x) * s) / steps), Math.round(y + ((next[1] - y) * s) / steps), 1, 1, D.line);
+    });
+    for (const [j, [x, y]] of points.entries()) star(g, x, y, j === 2 ? D.pink : D.gold, j === 2 ? D.pinkCore : D.goldCore);
   }
   g.rect(0, 88, 256, 3, D.band);
   for (let x = 0; x < 256; x += 8) g.rect(x + 2, 92, 4, 2, D.tick);

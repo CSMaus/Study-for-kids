@@ -511,6 +511,8 @@ export function VillageBuild({ castle, built, editing, onEditing, onAbove, site 
       const under = buttonUnder(p.x, p.y);
       if (under) under.click();
       else if (!board) press(columnUnder(p.x, p.y));
+      // a press beside the open board shuts it, as with the free mouse (`downOn`)
+      else if (!document.elementFromPoint(p.x, p.y)?.closest('[data-build="board"]')) shutBoard();
     };
     // the same place is the same object: this effect is laid again on every drawing (the things it calls are made anew), and a new object each time would draw the page without end
     const change = () =>
@@ -528,7 +530,7 @@ export function VillageBuild({ castle, built, editing, onEditing, onAbove, site 
       window.removeEventListener("pointerdown", down);
       document.removeEventListener("pointerlockchange", change);
     };
-  }, [plot, board, showAim, columnUnder, press]);
+  }, [plot, board, showAim, columnUnder, press, shutBoard]);
 
   /*
    * the button under the drawn pointer is marked `data-hover` and looks as it does under the real mouse (ui-kit build-belt.css, answer-choices.css): the browser tells no :hover while

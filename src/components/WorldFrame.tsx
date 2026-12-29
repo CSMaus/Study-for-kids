@@ -30,8 +30,9 @@ class WorldBoundary extends Component<{ failed: (reset: () => void) => ReactNode
  * its notice: the line a lesson writes over its picture. when there is a world, the panel of the camera's buttons lies over
  * it, and what the buttons say (the call that brings the camera home) reaches the world through its
  * context. the camera has no tools to choose, so the frame is the same on every screen.
+ * `bare` takes everything off the picture: neither the overlay nor the buttons of the camera are there.
  */
-export function WorldFrame({ children, overlay }: { children?: ReactNode; overlay?: ReactNode }) {
+export function WorldFrame({ children, overlay, bare = false }: { children?: ReactNode; overlay?: ReactNode; bare?: boolean }) {
   const { t } = useTranslation();
   const available = useMemo(() => webglAvailable(), []);
   const dock = useCameraDock();
@@ -69,8 +70,8 @@ export function WorldFrame({ children, overlay }: { children?: ReactNode; overla
     <CameraControlContext.Provider value={dock.state}>
       <StageWorld role="region" aria-label={t("world.label")}>
         {shown}
-        {overlay}
-        {available && children ? dock.toolbar : null}
+        {bare ? null : overlay}
+        {available && children && !bare ? dock.toolbar : null}
       </StageWorld>
     </CameraControlContext.Provider>
   );

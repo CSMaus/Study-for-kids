@@ -8,7 +8,7 @@ import { createGrassField } from "./grassView";
 import { WIND_TIME } from "./wind";
 import { FAR, FOV, NARROW_PAGE, NEAR, NO_BANDS, anchorSpots, cameraFor, makeProjector, pixelsPerBlock, sideOf, thinBoost, toolsReserve, withBands, type Bands, type CameraName, type CameraPose, type Side } from "./cameras";
 import { TAP_PIXELS, actionOf, applyCommand, commandOf, gestureAt, groundAt, keysReach, type Gesture, type Point, type Pose } from "./cameraMove";
-import { catAt, catPlanSteps, previewCats, type CatPlan, type CatPose } from "./cat";
+import { CROWN_RISE, catAt, catPlanSteps, previewCats, type CatPlan, type CatPose } from "./cat";
 import { createCreatures, type CatRig, type RewardRig } from "./creatures";
 import { hearCreature } from "./creatureEar";
 import { MOON_FROM, doorLampAt, lightAt, moveNight, nightGiven } from "./daylight";
@@ -20,7 +20,7 @@ import { BADGE, GROW, LEAVE_PAUSE, STAGGER, glowAt, opacityAt, planLabels, shown
 import { Hidden } from "./hidden";
 import { awayFromRects, insideRects, overRects, touchesRects, unionBoxes, type Driver, type Guest, type Rect, type Stage, type Tick } from "./guest";
 import { popScale, popping } from "./example/motion";
-import { PLATFORM, plantFootprints, plants, treeBlocks, visiblePlants, wildflowers, type Bush } from "./layout";
+import { PLATFORM, plantFootprints, plants, treeBlocks, visiblePlants, wildflowers, type Bush, type Tree } from "./layout";
 import { faceMaterial, faceTexture } from "./faces";
 import { crownMaterial, crownsGeometry } from "../look/crown";
 import { fountainStuff } from "../look/water";
@@ -30,7 +30,7 @@ import { BED_MODELS, bedModel, bedStands, bunchModel, bunchStands, inBed, ofBeds
 import { takeAgain } from "../look/again";
 import { byHeight, shadeTwin } from "../look/forms";
 import { meadowGround } from "../look/meadow";
-import { fitTo, hasModel, model, nightShine, stand, type Model, type Stood } from "../look/models";
+import { fitTo, hasModel, model, modelNow, nightShine, stand, type Model, type Stood } from "../look/models";
 import { skyBodies } from "../look/skyBodies";
 import { timberGeometry, timberMaterial } from "../look/timber";
 import { treesOf } from "../look/trees";
@@ -43,6 +43,8 @@ const TREE_MODEL = { leaves: "tree-round-leafy", blossom: "tree-blossom-leafy" }
 const TREE_OVER = 3.3;
 const TREE_WIDE = 4.6;
 const TREE_TURN = 2.399;
+/** how deep a cat sits in the leaves of the top of a tree */
+const SEAT_SINK = 0.35;
 /** how high the earth of a bed of the new look lies over the ground, and how deep the stems of a bunch go into what it stands on */
 const BED_SOIL = 0.14;
 const BUNCH_IN = 0.06;
@@ -67,9 +69,11 @@ import { PAINTINGS, atlas, type PaintingId } from "./paintings";
 import { onBandChange } from "./band";
 import { cellsOf, groupsBy, hiddenBy, mergeBoxes, sidedUnitBox, type Laid } from "./merge";
 import { layStanding, standingOf, type Standing } from "./standing";
+import { createBuildCue } from "./buildCue";
 import * as P from "./palette";
 import { cssOf } from "./palette";
-import { BUNNY, flowerParts, petParts, wildParts, type Part } from "./shapes";
+import { ROUND, wearRound } from "../look/roundPets";
+import { BUNNY, flowerParts, petParts, roundOf, wildParts, type Part } from "./shapes";
 import { SKY_BODY_SIZE, clouds, drift, puffShare, skyBodyAt, stars } from "./sky";
 import { createFar } from "./farView";
 import { CHEST_BASE, CHEST_LOCK, CHEST_LOCK_FRONT, CHEST_LOCK_RISE, CHEST_TOP, CHEST_TOP_RISE, GLOW_GROWTH, KNOB_SIZE, LAMP_BULB_RISE, LAMP_BULB_SIZE, LAMP_POST_RISE, LAMP_POST_SIZE, POST_SIZE, SIGN_BOARD_SIZE, SIGN_POST, SLAB_SIZE, boxesOf, highlightBoxes, middleOf } from "./solids";
@@ -189,9 +193,15 @@ const vec3 = (v: THREE.Vector3): Vec3 => [v.x, v.y, v.z];
 
 /** `walk` they live their day; `lineup` they stand side by side; `poses` the cats show a walk, a sleep and a seat in a tree (the gallery) */
 /** (`away` the walk has its own cats and rabbits, which are stroked, petsView.ts: of the world's own only the first cat is there, the one that sleeps by a tree; it is not stroked) */
-export type AnimalMode = "walk" | "lineup" | "poses" | "away";
+/** the camera at the place that is about to be built (`setCue`): the share of its way off it keeps, how far it stays at the least in sizes of the place, and how much of the way its look turns to it */
+const CUE_NEAR = 0.66;
+const CUE_ROOM = 1.7;
+const CUE_TURN = 0.75;
+
+export type AnimalMode ="walk" | "lineup" | "poses" | "away";
 /** what the page hears from the world: a tap, and where its anchors are on the screen when the camera moves */
-export type ViewHandlers = { onTap?: (tap: Tap) => void; onHover?: (tap: Tap | null) => void; onAnchors?: (spots: AnchorSpot[]) => void };
+/** (`onMoved`: the player took the world's own camera from its home, or it is at home again) */
+export type ViewHandlers = { onMoved?: (moved: boolean) => void; onTap?: (tap: Tap) => void; onHover?: (tap: Tap | null) => void; onAnchors?: (spots: AnchorSpot[]) => void };
 
 /**
  * the view draws in its own frame loop: one drawing for each frame of the screen, and none when nothing changed and
@@ -202,6 +212,8 @@ export type WorldView = {
   setHandlers(handlers: ViewHandlers): void;
   setAnchors(list: readonly Anchor[]): void;
   setPicture(picture: Picture): void;
+  /** the picture about to be built: the place of what is new in it lights up and gathers sparks (cue.ts); null, and what was lit goes out by itself (at once with less motion) */
+  setCue(picture: Picture | null): void;
   setCamera(name: CameraName, reset?: boolean): void;
   /** a new step of building: the camera glides back to what is built, keeping the side the player turned it to */
   nextStep(): void;
@@ -670,6 +682,9 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   scene.add(glowGroup);
   /** the frame of a cell the page points at, and what is under the pointer */
   let highlighted: Highlight | null = null;
+  const cue = createBuildCue();
+  scene.add(cue.object);
+  disposables.push(cue);
   const frameGroup = new THREE.Group();
   scene.add(frameGroup);
   const frameMaterial = new THREE.MeshBasicMaterial({ color: P.HIGHLIGHT_SOFT, transparent: true, opacity: 0.85, depthWrite: false, fog: false });
@@ -817,6 +832,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
 
   /* the animals */
   const bunnyGeometry = modelOf(BUNNY);
+  wearRound(bunnyGeometry, roundOf("bunny", "white", "none", "sit"));
   const flowerGeometry = FLOWER_VARIETIES.map((variety) => modelOf(flowerParts(variety)));
   const creatures = createCreatures();
   disposables.push(bunnyGeometry, ...flowerGeometry, creatures);
@@ -847,6 +863,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   let animals: Animal[] = spawnAnimals(WORLD_SEED, walls).filter((a) => a.kind === "bunny");
   const animalMeshes = animals.map(() => {
     const mesh = new THREE.Mesh(bunnyGeometry, modelMaterial);
+    mesh.userData[ROUND] = NEW_LOOK;
     scene.add(mesh);
     return mesh;
   });
@@ -904,6 +921,11 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     if (planning.next().done) planning = null;
   };
   const stillCat = (x: number, z: number): CatPose => ({ x, y: 0, z, heading: 0, mode: "stand", phase: 0 });
+  /** a cat sits on the top of the crown that is drawn: a tree of the new look is a model fitted by its height and its width, and it is lower than the tree of blocks was */
+  const seatOnTree = (t: Tree): number => {
+    const m = NEW_LOOK ? modelNow(TREE_MODEL[t.pink ? "blossom" : "leaves"]) : null;
+    return m ? m.max.y * fitTo(m, t.height + TREE_OVER, TREE_WIDE) - SEAT_SINK : t.height + CROWN_RISE;
+  };
   const placeCats = (time: number, still: boolean) => {
     cats.forEach((rig, i) => {
       if (animalMode === "poses") {
@@ -917,7 +939,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
         rig.group.visible = i < WALKERS;
       } else {
         // (`away`, on the walk: the first cat alone lives its day, from tree to tree, asleep by one with its letters over it)
-        const pose = (animalMode === "walk" ? i < WALKERS : i === 0) && plans[i] ? catAt(plans[i], time, still) : null;
+        const pose = (animalMode === "walk" ? i < WALKERS : i === 0) && plans[i] ? catAt(plans[i], time, still, seatOnTree) : null;
         rig.group.visible = pose !== null;
         if (pose) {
           creatures.poseCat(rig, pose, time, still);
@@ -998,7 +1020,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
 
   /* ---------- the shadow of the sun (the new look) ---------- */
   /** what throws no shadow and takes none: the sky and its bodies, the far land, the clouds, the marks over the picture */
-  const shadeless = new Set<THREE.Object3D>([skyDome, sunBody, moonBody, far.object, cloudMesh, badges, glowGroup, frameGroup]);
+  const shadeless = new Set<THREE.Object3D>([skyDome, sunBody, moonBody, far.object, cloudMesh, badges, glowGroup, cue.object, frameGroup]);
   /** what takes a shadow and throws none: the blades of grass lean in the wind, which the shadow's own drawing does not know */
   // (and the flat ground: nothing lies under it for its shadow to fall on)
   const castless = new Set<THREE.Object3D>([grass.object, ground, plain]);
@@ -1059,7 +1081,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     const cast = casts && !castless.has(o) && o.userData[NO_SHADE] !== true;
     // the hero takes no shadow on itself: its own lay on its back in stripes (walk/heroBody.ts), and its body goes into the rooms too
     // (nor do the round animals: their own shadow lay in stripes on their fur)
-    const take = takes && o.name !== HERO_NAME && o.name !== SOFT_PETS_NAME && o.name !== VILLAGER_NAME;
+    const take = takes && o.name !== HERO_NAME && o.name !== SOFT_PETS_NAME && o.name !== VILLAGER_NAME && o.userData[ROUND] !== true;
     const mesh = o as THREE.Mesh;
     if (mesh.isMesh) {
       if (!shaded.has(mesh)) {
@@ -1633,9 +1655,11 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       let geometry = petModels.get(look);
       if (!geometry) {
         geometry = owned(modelOf(petParts(p.animal, p.fur, p.trim, p.pose)));
+        wearRound(geometry, roundOf(p.animal, p.fur, p.trim, p.pose));
         petModels.set(look, geometry);
       }
       const mesh = new THREE.Mesh(geometry, modelMaterial);
+      mesh.userData[ROUND] = NEW_LOOK;
       mesh.position.set(...p.at);
       mesh.rotation.y = p.facing;
       addSolid(layer, mesh, p);
@@ -1818,6 +1842,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   };
   let name: CameraName = "lesson";
   let home = true;
+  /** what the page was last told: the player has moved the camera (`onMoved`) */
+  let movedSaid = false;
   const sizeNow = () => ({ w: canvas.clientWidth || 1, h: canvas.clientHeight || 1 });
   /** where the camera is going when it moves to its home by easing: its place and what it looks at */
   let goal: { position: THREE.Vector3; target: THREE.Vector3 } | null = null;
@@ -2363,6 +2389,12 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       if (b.entries.some((e) => !e.done)) writeBatch(b);
     });
     moveTouch();
+    cue.advance(dt, still);
+    // (a camera led by a driver is the driver's to tell of)
+    if (driver === null && home === movedSaid) {
+      movedSaid = !home;
+      handlers.onMoved?.(movedSaid);
+    }
     updateGlows();
     updateBadges();
   };
@@ -2500,6 +2532,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       freeRight = right;
       freeBottom = bottom;
       applyLens();
+      stage?.resize(sizeW || 1, sizeH || 1, freeRight, freeBottom);
     }
     if (home) goHome();
     dirty = true;
@@ -2514,7 +2547,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     sizeH = h;
     renderer.setSize(w, h, false);
     applyLens();
-    stage?.resize(w, h);
+    stage?.resize(w, h, freeRight, freeBottom);
     if (home) goHome();
     // drawn in the same tick, so the cleared canvas is never seen; while shaders are made ahead it is drawn when they are
     if (compiling.size > 0) dirty = true;
@@ -2562,7 +2595,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       renderer,
     );
     // the canvas is made again only when the density of its points changes: with one density for the world and the rooms (a quality that is given) a door makes no new canvas
-    if (!applyRatio()) stage?.resize(sizeW || canvas.clientWidth || 1, sizeH || canvas.clientHeight || 1);
+    if (!applyRatio()) stage?.resize(sizeW || canvas.clientWidth || 1, sizeH || canvas.clientHeight || 1, freeRight, freeBottom);
     dirty = true;
   };
 
@@ -2642,6 +2675,24 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       dirty = true;
     },
     setPicture,
+    setCue(picture) {
+      // what is new in it and grows before the eyes: the very things that will grow in when it is set
+      const fresh = picture ? describe(picture).items.filter((item) => "order" in item && item.order !== undefined && !known.has(item.key)) : [];
+      const boxes = fresh.flatMap((item) => boxesOf(item).map(middleOf));
+      if (picture) cue.show(boxes);
+      else if (stillNow) cue.show([]);
+      // and the camera comes nearer to it, from the side it is on; the next step takes it back to the whole (`nextStep`)
+      if (boxes.length > 0 && !stillNow && driver === null && !gesture) {
+        const place = new THREE.Box3();
+        for (const b of boxes) place.expandByPoint(corner.set(b.at[0] - b.size[0] / 2, b.at[1] - b.size[1] / 2, b.at[2] - b.size[2] / 2)).expandByPoint(corner.set(b.at[0] + b.size[0] / 2, b.at[1] + b.size[1] / 2, b.at[2] + b.size[2] / 2));
+        const away = camera.position.clone().sub(controls.target);
+        const far = away.length();
+        const near = Math.min(far, Math.max(far * CUE_NEAR, place.getSize(new THREE.Vector3()).length() * CUE_ROOM, controls.minDistance));
+        const target = controls.target.clone().lerp(place.getCenter(new THREE.Vector3()), CUE_TURN);
+        goal = { position: target.clone().add(away.setLength(near)), target };
+      }
+      dirty = true;
+    },
     setCamera(next, reset = true) {
       // another camera, or the camera set as at the start: the side the player turned it to is forgotten
       if (reset || next !== name) side = null;

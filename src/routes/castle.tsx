@@ -19,8 +19,8 @@ import { VILLAGE_SEATS, villageGates } from "@/lib/villageMap";
 import { backOf, leaveGame, takeArriving } from "@/lib/walkReturn";
 import { actionOfKey } from "@/game/actions";
 import { useCastleAmbience } from "@/lib/castleAmbience";
-import { useCastleGame } from "@/lib/useCastleGame";
-import { fillsWindow, hasWalk, isPlaying, nameOf } from "@/game/machine";
+import { typing, useCastleGame } from "@/lib/useCastleGame";
+import { TASK, fillsWindow, hasWalk, isPlaying, nameOf } from "@/game/machine";
 import { GameContext } from "@/lib/castleGame";
 import { useGameTheme } from "@/lib/gameTheme";
 import { setTravelStyle } from "@/world/travel/style";
@@ -30,7 +30,7 @@ import { travelHeroOf } from "@/lib/travelHero";
 import { heroLookOf } from "@/lib/heroLook";
 import type { PlaceId } from "@/castle/walk/place";
 import type { WalkWhere } from "@/castle/walk/WalkView";
-import { doorInto, open as openIn, openBurrowChest, withBridge } from "@/castle/state/rules";
+import { doorInto, open as openIn, openBurrowChest, runesSolved, solveRune, withBridge } from "@/castle/state/rules";
 import type { Bridge } from "@/castle/burrow/hall/bridge";
 import { CastleAtlas } from "@/components/CastleAtlas";
 import { usePrepareAtlas } from "@/lib/usePrepareAtlas";
@@ -330,6 +330,22 @@ export function Castle() {
   // in the view from above: the castle that was pressed to be built (a site of the village opens the page of its house); it is let go of when the view is left
   const [spot, setSpot] = useState<{ sign: WorldSign } | null>(null);
   if (spot && game.id !== "overview") setSpot(null);
+  /** each new number lights up the place of the step that is about to be built */
+  const [cueAt, setCueAt] = useState(0);
+  // the key of the clean picture takes everything off the view from above and brings it back; the view is always come into with its buttons
+  const [bare, setBare] = useState(false);
+  const fromAbove = game.id === "overview";
+  if (bare && !fromAbove) setBare(false);
+  useEffect(() => {
+    if (!fromAbove) return;
+    const down = (e: KeyboardEvent) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || actionOfKey(e.code)?.action.id !== "bare") return;
+      e.preventDefault();
+      setBare((on) => !on);
+    };
+    window.addEventListener("keydown", down);
+    return () => window.removeEventListener("keydown", down);
+  }, [fromAbove]);
   // the sign of the castle read in the walk opens the view from above, and the castle's dialogue of building in it once the view is up (so the step is built there before the eyes)
   const [castleAsked, setCastleAsked] = useState(false);
   const [viewReady, setViewReady] = useState(false);
@@ -342,6 +358,8 @@ export function Castle() {
   );
   const [start, setStart] = useState<WalkStart>({ place: "world", by: "village" });
   const [here, setHere] = useState<PlaceId>("world");
+  // the riddle of the rune gate is asked: the hero stands, the gate lives on, and the picture keeps clear of the dialogue
+  const atRunes = here === "cave" && game.id === "pause" && game.page === TASK;
   // each time the map takes the child somewhere the number grows: the walk that is made brings the child there (it is not made anew: that held the screen half a second)
   const [arrival, setArrival] = useState(0);
   // the walk is entered (from the start screen, from the fly-round): it begins where it was left, or in the village
@@ -382,6 +400,8 @@ export function Castle() {
   const onBurrow = useCallback((bridge: Bridge) => store.set(withBridge(store.get(), bridge)), [store]);
   /* the chest on the ledge of that hall was opened: it stays open */
   const onBurrowChest = useCallback(() => store.set(openBurrowChest(store.get())), [store]);
+  /* a riddle of the rune gate in the cave was solved: its lamp stays lit */
+  const onRune = useCallback(() => store.set(solveRune(store.get())), [store]);
   const onWhere = useCallback(
     (where: WalkWhere) => {
       setHere(where.place);
@@ -508,16 +528,16 @@ export function Castle() {
   if (fillsWindow(game)) {
     return (
       <GameContext.Provider value={castle.hold}>
-        <GameScreen state={nameOf(game)} icons={icons} buttons={buttons} data-locked={castle.locked ? "" : undefined} data-travel={travelling ? "" : undefined}>
+        <GameScreen state={nameOf(game)} icons={icons} buttons={buttons} data-locked={castle.locked ? "" : undefined} data-travel={travelling ? "" : undefined} data-beside={atRunes ? "" : undefined}>
           <StageTitle>{t("nav.castle")}</StageTitle>
           {walking ? (
             <WorldFrame>
-              <WalkScreen travel={arrival} picture={walkPicture} gates={walkGates} seats={VILLAGE_SEATS} state={state} night={dark} reducedMotion={still} start={start} paused={!isPlaying(game)} onReady={onReady} onChest={onChest} onBurrow={onBurrow} onBurrowChest={onBurrowChest} onWhere={onWhere} label={text} above={above} guests={buildGuests} petsOff={PLOT_GROUNDS} />
+              <WalkScreen travel={arrival} picture={walkPicture} gates={walkGates} seats={VILLAGE_SEATS} state={state} night={dark} reducedMotion={still} start={start} paused={!isPlaying(game)} alive={atRunes} onReady={onReady} onChest={onChest} onBurrow={onBurrow} onBurrowChest={onBurrowChest} onWhere={onWhere} label={text} above={above} guests={buildGuests} petsOff={PLOT_GROUNDS} />
             </WorldFrame>
           ) : null}
           {walking && buildSite ? <VillageBuild castle={castle} built={built} editing={editing} onEditing={setEditing} onAbove={setAbove} site={buildSite} /> : null}
           {walking ? <CastleOpened state={state} game={castle.hold.game} /> : null}
-          {walking ? <CastleSigns castle={castle} offer={upcoming ? offer : null}
+          {walking ? <CastleSigns castle={castle} offer={upcoming ? offer : null} runes={runesSolved(state)} onRune={onRune}
               onCastleSign={() => {
                 setCastleAsked(true);
                 // the view from above is entered from the menu (the machine's one way into it), at once
@@ -573,11 +593,17 @@ export function Castle() {
   const aimAtUpcoming = () => {
     if (upcoming) show(upcoming, true);
   };
+  // its task was answered right: the camera goes to that place, which lights up before the step is built there
+  const cueUpcoming = () => {
+    aimAtUpcoming();
+    setCueAt((n) => n + 1);
+  };
   // the picture is named for the room that is seen from inside, or for the room that was chosen outside
   const named = inside ?? chosen?.what.room ?? null;
   return (
     <CastleStage data-beside={!tools && spot?.sign.kind === "castle" ? "" : undefined}>
       <WorldFrame
+        bare={bare}
         overlay={
           <CastleOverview
             state={state}
@@ -609,6 +635,7 @@ export function Castle() {
           axisOf={viewAxis}
           world={!tools}
           steady={!tools}
+          cueAt={cueAt}
           onPick={tools ? onPick : () => openSpot(castleSpot(signsOf(progress)))}
           onGround={tools || spot ? undefined : (x, z) => openSpot(spotAt(progress, x, z))}
           onNoRoom={noRoom}
@@ -621,11 +648,12 @@ export function Castle() {
           sign={spot.sign}
           offer={upcoming ? offer : null}
           onAim={spot.sign.kind === "castle" ? aimAtUpcoming : undefined}
+          onCue={spot.sign.kind === "castle" ? cueUpcoming : undefined}
           onCastle={onNext}
           onClose={() => setSpot(null)}
         />
       ) : null}
-      {!tools ? null : (
+      {!tools || bare ? null : (
       <CastlePanel
         mode={mode}
         items={items}

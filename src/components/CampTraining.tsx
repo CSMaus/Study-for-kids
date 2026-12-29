@@ -57,7 +57,7 @@ export function CampTask({ station, onClose, onRun }: CampTaskProps) {
 
   if (screen.at === "build") {
     return (
-      <GameDialog side data-game="camp.build" name={say("build.title")} onClose={onClose} closeLabel={say("close")}>
+      <GameDialog side data-game="camp.build" name={say("build.title")} onClose={onClose} onAway={onClose} closeLabel={say("close")}>
         <GameCards>
           {EXAMPLES.map((example, at) => (
             <GameCard
@@ -85,7 +85,7 @@ export function CampTask({ station, onClose, onRun }: CampTaskProps) {
   }
 
   return (
-    <GameDialog side data-game="camp.choice" name={say("choice.title")} onClose={onClose} closeLabel={say("close")}>
+    <GameDialog side data-game="camp.choice" name={say("choice.title")} onClose={onClose} onAway={onClose} closeLabel={say("close")}>
       <GameCards>
         {TRAININGS.map((training, at) => (
           <GameCard

@@ -1,6 +1,8 @@
 import type { Builder } from "../../kit/builder";
 import { M } from "../../kit/materials";
+import { WHITE_RABBIT, roundAnimals } from "../../kit/roundAnimals";
 import type { FlatShape } from "../../types";
+import { lookMode } from "@/look/mode";
 import { TABLE, BENCH } from "./data";
 import { CLOTH_SIZE, CLOTH_Y, RING } from "./layout";
 import { makeCloth, makeRing } from "./parts";
@@ -93,15 +95,18 @@ export function buildSet(b: Builder): void {
   const R = (mat: Parameters<typeof P>[0], x: number, y: number, z: number, sx: number, sy: number, sz: number) => P(mat, x, y, z, sx, sy, sz, { body: false });
   const rx = -5.9;
   const rz = 5.4;
-  R(M.white, rx, 0, rz, 0.5, 0.4, 0.7);
-  R(M.white, rx, 0.4, rz - 0.25, 0.4, 0.36, 0.36);
-  for (const e of [-0.1, 0.1]) {
-    R(M.white, rx + e, 0.76, rz - 0.2, 0.08, 0.34, 0.08);
-    R(M.pink, rx + e, 0.8, rz - 0.245, 0.04, 0.24, 0.01);
-    R(M.dark, rx + e * 1.6, 0.56, rz - 0.435, 0.06, 0.06, 0.01);
+  if (lookMode() === "new") b.custom(() => roundAnimals([{ ...WHITE_RABBIT, at: [rx, 0, rz], turn: Math.PI, scale: 0.85 }]), "none");
+  else {
+    R(M.white, rx, 0, rz, 0.5, 0.4, 0.7);
+    R(M.white, rx, 0.4, rz - 0.25, 0.4, 0.36, 0.36);
+    for (const e of [-0.1, 0.1]) {
+      R(M.white, rx + e, 0.76, rz - 0.2, 0.08, 0.34, 0.08);
+      R(M.pink, rx + e, 0.8, rz - 0.245, 0.04, 0.24, 0.01);
+      R(M.dark, rx + e * 1.6, 0.56, rz - 0.435, 0.06, 0.06, 0.01);
+    }
+    R(M.pink, rx, 0.48, rz - 0.435, 0.08, 0.06, 0.01);
+    R(M.white, rx, 0.14, rz + 0.4, 0.18, 0.18, 0.1);
   }
-  R(M.pink, rx, 0.48, rz - 0.435, 0.08, 0.06, 0.01);
-  R(M.white, rx, 0.14, rz + 0.4, 0.18, 0.18, 0.1);
 
   /* ---------- the forged chandelier over the table: a chain of links, a cross, an iron ring, eight candles round it, four of them with a halo ---------- */
   b.as("chandelier");

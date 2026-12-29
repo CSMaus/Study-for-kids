@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { CastleAtlas as KitAtlas } from "@kit/components/castle-atlas";
+import { CastleAtlas as KitAtlas, type AtlasSection } from "@kit/components/castle-atlas";
 import type { RoomId } from "@/castle/ids";
 import { mapLine, noticeOf } from "@/castle/state/notice";
 import type { CastleState } from "@/castle/types";
@@ -24,8 +24,8 @@ import { useProgress } from "@/components/VillageProgress";
 
 /** how long what was opened just now stays on show, in milliseconds */
 const NOTICE_FOR = 6000;
-/** the keys of the map: on the open book they shut it by its cover, as the cross does */
-const MAP_KEYS = ACTIONS.filter((a) => a.id === "map" && a.enabled).flatMap((a) => a.keys.map((k) => k.code));
+/** the keys of the map and Escape: on the open book they shut it by its cover, as the cross does, and the game goes on */
+const MAP_KEYS = ACTIONS.filter((a) => (a.id === "map" || a.id === "pause") && a.enabled).flatMap((a) => a.keys.map((k) => k.code));
 
 export type CastleAtlasProps = {
   state: CastleState;
@@ -42,9 +42,11 @@ export type CastleAtlasProps = {
   onOpenChange?: (open: boolean) => void;
   /** a button of its own opens it: for a panel, where the game does not open it */
   toggle?: boolean;
-  /** the page a phone opens on */
-  first?: "castle" | "village";
+  /** the section the book opens on, when the page wants another than that of the place the hero is in */
+  first?: AtlasSection;
 };
+
+const within = (r: { x0: number; x1: number; z0: number; z1: number } | undefined, at: { x: number; z: number }): boolean => !!r && at.x > r.x0 && at.x < r.x1 && at.z > r.z0 && at.z < r.z1;
 
 export function CastleAtlas({ state, here = null, hero = null, night = false, onGo, onPlace, open, onOpenChange, toggle = false, first }: CastleAtlasProps) {
   // the words are read when the atlas is drawn, so a change of the language draws it again
@@ -72,7 +74,9 @@ export function CastleAtlas({ state, here = null, hero = null, night = false, on
   // the language is not read here, but the words of the scene are its: a change of it makes the scene again
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const scene = useMemo(() => atlasScene({ state, here, progress, hero, pressable, places }), [state, here, progress, hero, pressable, places, language]);
-  const beside = first ?? (here ? "castle" : hero ? "village" : "castle");
+  // the book opens on the page of the place the hero is in (the page that shows the hero nearest): a room of the castle, the village, the mountain of the dragons (its mine and its cave
+  // too); from anywhere else, and where the hero is nowhere, on the whole map
+  const section = first ?? (here ? "castle" : scene.village.hero ? "village" : hero && within(scene.world?.wild?.mountain.frame, hero) ? "mountain" : "world");
   return (
     <KitAtlas
       scene={scene}
@@ -83,7 +87,7 @@ export function CastleAtlas({ state, here = null, hero = null, night = false, on
       notice={notice}
       onGo={onGo ? (id) => onGo(id as RoomId) : undefined}
       onPlace={onPlace}
-      first={beside}
+      first={section}
       keyLabel={isTouch() ? null : keyLabel("map")}
       onSound={(what) => gameBus.emit({ type: "menu.book", what })}
       closeKeys={MAP_KEYS}

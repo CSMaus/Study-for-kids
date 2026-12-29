@@ -5,6 +5,7 @@ import { TaskPicture } from "@kit/components/task-picture";
 import { AnswerPanel } from "@/components/AnswerPanel";
 import { say } from "@/castle/plan/counter";
 import { lineText, textsOf } from "@/explain/texts";
+import { gameBus } from "@/game/bus";
 import i18n from "@/i18n";
 import type { TextRef } from "@/lessons/engine";
 import { TASK_TEXTS, answerTask, hintTask, linesOf, startTask, type CastleTask as Task } from "@/lessons/topics/castle";
@@ -25,6 +26,13 @@ export type CastleTaskProps = {
   task: Task;
   /** the step is opened: called by the button after the right answer */
   onOpen: () => void;
+  /**
+   * the right answer was given and the step is about to be built: the page lights up its place. given, the step is built by itself after the beat of the answer (29.12.2026), with no
+   * button to press, and then the button that goes on to the next task comes (`onNext`); left out, the button that builds is shown
+   */
+  onCue?: () => void;
+  /** the step stands and the child goes on to the next task */
+  onNext?: () => void;
   proof?: boolean;
 };
 
@@ -32,7 +40,7 @@ export type CastleTaskProps = {
 const hasLine = (id: string): boolean => Boolean(textsOf(TASK_TEXTS, i18n.language)?.lines[id]?.trim());
 const words = (ref: TextRef): string => lineText(TASK_TEXTS, ref.id, ref.values ?? {});
 
-export function CastleTask({ task, onOpen, proof = false }: CastleTaskProps) {
+export function CastleTask({ task, onOpen, onCue, onNext, proof = false }: CastleTaskProps) {
   const { t } = useTranslation();
   const [run, setRun] = useState(startTask);
   const beat = useAnswerBeat();
@@ -61,11 +69,26 @@ export function CastleTask({ task, onOpen, proof = false }: CastleTaskProps) {
           autoFocus={false}
           picked={beat.picked}
           onChoose={(input) => {
+            // a press while an answer is held is no answer
+            if (beat.busy()) return;
             // the number lights up at once, and what it does to the task comes after the beat (answerBeat.ts), as on a step of a house
             const after = answerTask(task, run, input);
-            beat.hold(input, after.phase === "solved", () => setRun(after));
+            const right = after.phase === "solved";
+            gameBus.emit({ type: "training", what: right ? "right" : "wrong" });
+            // the place of the step lights up while the right answer is held, and then the step is built by itself
+            if (right && onCue) {
+              gameBus.emit({ type: "training", what: "cue" });
+              onCue();
+            }
+            const apply = () => {
+              setRun(after);
+              if (!right || !onCue) return;
+              gameBus.emit({ type: "training", what: "build" });
+              onOpen();
+            };
+            beat.hold(input, right, apply, right && onCue !== undefined);
           }}
-          next={{ label: say("castle.task.build"), onClick: onOpen, data: { "data-castle": "next" } }}
+          next={onCue ? { label: t("task.next"), onClick: () => onNext?.(), data: { "data-castle": "on" } } : { label: say("castle.task.build"), onClick: onOpen, data: { "data-castle": "next" } }}
           hintLabel={t("task.hint")}
           onHint={() => setRun(hintTask)}
           feedback={run.feedback ? t(`task.feedback.${run.feedback}`) : ""}

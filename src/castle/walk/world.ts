@@ -22,6 +22,7 @@ import { CASTLE_AT, WATER_DEPTH, WATER_DROP } from "../outer/place";
 import { cellsSteps, drain, takenNear, CELL, type Cells, type Steps } from "../kit/reach";
 import type { CastleState, Seat, Solid } from "../types";
 import { roomOpen } from "./access";
+import { BASKET, pilesOf } from "./food";
 import { placeGates, type Gate } from "./gates";
 import { cellOfNode, centreX, centreZ, reachSteps, settle, surfaceOfNode, type Stand } from "./grid";
 import { closeLowSteps, heightsSteps, outOfDoorways, type DoorSpot, type Ground, type Place, type Zone } from "./place";
@@ -188,6 +189,8 @@ function siteSolids(built: readonly PartId[]): Solid[] {
   for (const b of stumpOf().bodies) out.push(solid(b.min, b.max, `site.stump.${b.name}`, b.step));
   // the settlement of the dragons: its terraces and stairs are floors, its rocks, nests, caves and pillars stop the walker
   for (const b of dragonBodies()) out.push(solid(b.min, b.max, `dragons.${b.name}`, b.step));
+  // the baskets of food (food.ts)
+  for (const p of pilesOf(built)) out.push(boxAt(p.x, p.floor, p.z, BASKET.wide, BASKET.high, BASKET.wide, `food.${p.id}`));
   const lift = lifted(built) ? TY : 0;
   for (const m of standing(built)) {
     if (!m.body) continue;

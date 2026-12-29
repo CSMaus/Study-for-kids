@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { heartShape } from "../look/heart";
+import { ROUND, joined, plain, roundParts, softBall } from "../look/roundPets";
 import type { CatPose } from "./cat";
 import * as P from "./palette";
 import { cssOf } from "./palette";
@@ -100,6 +102,68 @@ export function createCreatures(): Creatures {
   };
   let zzzMap: THREE.CanvasTexture | null = null;
 
+  /* the new look: the same rigs with the round parts of the files in place of the boxes, once the files are here (src/look/roundPets.ts) */
+  let soft: THREE.MeshLambertMaterial | null = null;
+  const round = (shape: THREE.BufferGeometry): THREE.Mesh => {
+    if (!soft) {
+      soft = new THREE.MeshLambertMaterial({ vertexColors: true });
+      owned.push(soft);
+    }
+    owned.push(shape);
+    const mesh = new THREE.Mesh(shape, soft);
+    mesh.userData[ROUND] = true;
+    return mesh;
+  };
+  /** the boxes that lie in a group by themselves are taken out of it (its joints and its letters stay), and one round shape comes in their place */
+  const change = (group: THREE.Group, shapes: readonly THREE.BufferGeometry[]): THREE.Mesh[] => {
+    const boxes = group.children.filter((c) => c instanceof THREE.Mesh);
+    const made = shapes.map(round);
+    group.remove(...boxes);
+    if (made.length > 0) group.add(...made);
+    return made;
+  };
+  const roundCat = (rig: CatRig): void =>
+    roundParts({ kind: "cat", coat: "white", pose: "stand", fur: P.REWARD_FUR }, (part) => {
+      change(rig.group, [part("body")]);
+      const [, open, shut] = change(rig.head, [part("head"), part("open"), part("shut")]);
+      const asleep = rig.eyesShut[0].visible;
+      open.visible = !asleep;
+      shut.visible = asleep;
+      rig.eyesOpen.splice(0, rig.eyesOpen.length, open);
+      rig.eyesShut.splice(0, rig.eyesShut.length, shut);
+      change(rig.tail, [part("tail")]);
+      rig.legs.forEach((leg) => change(leg, [part("leg")]));
+    });
+  /** the coats of the reward cat as the files name them; the white one has no file and is painted */
+  const REWARD_COATS = [{ coat: "white", fur: P.REWARD_FUR }, { coat: "black" }, { coat: "ginger" }, { coat: "patched" }] as const;
+  /** how much larger the head and the tail of the reward cat are than those of a cat of the world */
+  const BIG_HEAD = 1.55;
+  const BIG_TAIL = 1.15;
+  const roundReward = (rig: RewardRig, kind: number, fur: number): void =>
+    roundParts({ kind: "cat", pose: "stand", ...REWARD_COATS[kind] }, (part) => {
+      // seated: round haunches on the ground, a narrower chest over them with a pale bib, the front paws side by side, the bow under the chin
+      const body = [softBall([0.74, 0.5, 0.68], [0, 0.24, -0.04], fur), softBall([0.54, 0.7, 0.48], [0, 0.47, 0.04], fur), softBall([0.36, 0.42, 0.16], [0, 0.42, 0.24], P.WHITE)];
+      for (const s of [-1, 1]) {
+        body.push(softBall([0.24, 0.16, 0.38], [s * 0.27, 0.08, 0.2], fur), softBall([0.17, 0.46, 0.18], [s * 0.11, 0.21, 0.27], fur), softBall([0.18, 0.12, 0.22], [s * 0.11, 0.06, 0.33], kind === 1 ? fur : P.WHITE));
+        body.push(softBall([0.24, 0.17, 0.1], [s * 0.14, 0.62, 0.35], P.PINK_DEEP));
+      }
+      body.push(softBall([0.12, 0.12, 0.12], [0, 0.62, 0.38], P.PINK));
+      if (kind === 3) body.push(softBall([0.4, 0.34, 0.4], [0.2, 0.32, -0.17], P.REWARD_FUR_GINGER));
+      change(rig.group, [joined(body)]);
+      // the head of a cat of the world, large, with blushing cheeks and a round gold crown between its ears
+      const head = [part("head").scale(BIG_HEAD, BIG_HEAD, BIG_HEAD), part("open").scale(BIG_HEAD, BIG_HEAD, BIG_HEAD)];
+      for (const s of [-1, 1]) head.push(softBall([0.13, 0.08, 0.05], [s * 0.25, -0.05, 0.29], P.REWARD_BLUSH));
+      head.push(plain(new THREE.CylinderGeometry(0.16, 0.14, 0.1, 24), P.YELLOW).translate(0, 0.35, 0));
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        head.push(softBall([0.08, 0.16, 0.08], [Math.sin(a) * 0.13, 0.43, Math.cos(a) * 0.13], P.YELLOW));
+      }
+      head.push(softBall([0.07, 0.07, 0.05], [0, 0.35, 0.155], P.PINK_DEEP));
+      change(rig.head, [joined(head)]);
+      change(rig.tail, [part("tail").scale(BIG_TAIL, BIG_TAIL, BIG_TAIL)]);
+      change(rig.heart, [plain(heartShape(), P.PINK_DEEP)]);
+    });
+
   function makeCat(): CatRig {
     const group = new THREE.Group();
     const head = new THREE.Group();
@@ -128,7 +192,9 @@ export function createCreatures(): Creatures {
     zzz.visible = false;
     group.add(zzz);
     owned.push(zzz.material);
-    return { group, head, tail, legs, eyesOpen, eyesShut, zzz };
+    const rig: CatRig = { group, head, tail, legs, eyesOpen, eyesShut, zzz };
+    roundCat(rig);
+    return rig;
   }
 
   function makeReward(coat = 0): RewardRig {
@@ -179,7 +245,9 @@ export function createCreatures(): Creatures {
     for (const [x, y] of [[-0.12, 0.36], [0.12, 0.36], [-0.24, 0.24], [-0.12, 0.24], [0, 0.24], [0.12, 0.24], [0.24, 0.24], [-0.12, 0.12], [0, 0.12], [0.12, 0.12], [0, 0]]) heart.add(box(0.12, 0.12, 0.12, P.PINK_DEEP, x, y, 0));
     heart.position.set(0, 1.95, 0);
     group.add(heart);
-    return { group, head, tail, heart };
+    const rig: RewardRig = { group, head, tail, heart };
+    roundReward(rig, kind, fur);
+    return rig;
   }
 
   function poseCat(rig: CatRig, pose: CatPose, time: number, still: boolean): void {

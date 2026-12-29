@@ -236,8 +236,31 @@ export function layTower(faces: Faces, panes: Faces, t: RoundTower): void {
       ledge(faces, t, t.radius + (k ? COLLAR.out[k - 1] : 0) - DEEP, t.radius + out, y, -1);
     });
     layRoof(faces, t, top, t.roof);
-  }
+  } else layTop(faces, t, top);
   for (const w of t.windows) layWindow(faces, panes, t, w);
+}
+
+/**
+ * the open top of a tower with no roof of its own, as the masons leave it: the thickness of the wall seen from above, its inner side, and a floor of boards a little under the edge. the wall
+ * is drawn from outside only, so with nothing here one looked from above through the empty tower. what is built on it later (the platform of the dragon) covers it
+ */
+const TOP = { thick: 0.75, deep: 0.9, board: 0.62, under: 0.06 } as const;
+const BOARDS = [new THREE.Color(0xb98552), new THREE.Color(0xa87546), new THREE.Color(0xc4925f)] as const;
+function layTop(faces: Faces, t: RoundTower, top: number): void {
+  const inner = t.radius - TOP.thick;
+  const floor = top - TOP.deep;
+  ledge(faces, t, inner, t.radius, top, 1);
+  const n = Math.round((TURN * t.radius) / BRICK_LONG);
+  const p = (i: number, y: number): V => [t.x + Math.sin((i / n) * TURN) * inner, y, t.z + Math.cos((i / n) * TURN) * inner];
+  for (let i = 0; i < n; i++) faces.quad(p(i + 1, floor), p(i, floor), p(i, top), p(i + 1, top), STONES[i % 2]);
+  // the boards lie side by side across the round of the wall, over a dark floor that closes the gaps at their ends
+  ledge(faces, t, 0, inner, floor - TOP.under, 1, JOINT);
+  const count = Math.ceil((inner * 2) / TOP.board);
+  for (let k = 0; k < count; k++) {
+    const [x0, x1] = [-inner + k * TOP.board, Math.min(inner, -inner + (k + 1) * TOP.board) - TOP.under];
+    const half = Math.sqrt(Math.max(0, inner * inner - Math.min(Math.abs(x0), Math.abs(x1)) ** 2));
+    faces.quad([t.x + x0, floor, t.z + half], [t.x + x1, floor, t.z + half], [t.x + x1, floor, t.z - half], [t.x + x0, floor, t.z - half], BOARDS[k % BOARDS.length]);
+  }
 }
 
 /**
@@ -262,12 +285,12 @@ export function towerShade(t: RoundTower): THREE.BufferGeometry[] {
 }
 
 /** a flat ring that looks up (1) or down (-1) */
-function ledge(faces: Faces, t: RoundTower, r0: number, r1: number, y: number, way: 1 | -1): void {
+function ledge(faces: Faces, t: RoundTower, r0: number, r1: number, y: number, way: 1 | -1, colour: THREE.Color = STONES[0]): void {
   const n = Math.round((TURN * r1) / BRICK_LONG);
   const p = (r: number, i: number): V => [t.x + Math.sin((i / n) * TURN) * r, y, t.z + Math.cos((i / n) * TURN) * r];
   for (let i = 0; i < n; i++) {
     const [a, b, c, d] = [p(r1, i), p(r1, i + 1), p(r0, i + 1), p(r0, i)];
-    if (way > 0) faces.quad(a, b, c, d, STONES[0]);
+    if (way > 0) faces.quad(a, b, c, d, colour);
     else faces.quad(d, c, b, a, JOINT);
   }
 }
