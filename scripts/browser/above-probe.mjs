@@ -58,7 +58,7 @@ try {
     if (process.env.BARE) await tab.evaluate(`(() => { for (const c of document.querySelectorAll("canvas")) for (let p = c; p && p !== document.body; p = p.parentElement) for (const s of p.parentElement?.children ?? []) if (s !== p && !s.contains(c)) s.style.visibility = "hidden"; return "ok"; })()`);
     await pause(1500);
     console.log(`into ${spot} view ${await view()}`);
-    // (TO=readme-dragons.png: the picture of the readme itself, docs/. it is shot with BARE=1 WHEEL=0 INTO="0.2,0.59,5,-165,-92")
+    // (TO=readme-dragon-home.png: the picture of the readme itself, docs/. it is shot with BARE=1 WHEEL=0 INTO="0.175,0.54,4,-243,-28")
     await tab.shoot(process.env.TO ? new URL(`../../docs/${process.env.TO}`, import.meta.url).pathname : `${OUT}${name}-into${k}-w${W}x${H}.png`);
     for (let n = 0; n < 9; n++) {
       await tab.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: W / 2, y: H / 2, deltaX: 0, deltaY: 240 });

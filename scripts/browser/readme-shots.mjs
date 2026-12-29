@@ -86,7 +86,7 @@ try {
       await pause(4000);
       await tab.shoot(`${steps}atlas-${night ? "night" : "day"}-dragons.png`);
       if (!night) {
-        // the sea, by the teleport of the atlas itself (the home of the dragons is shot from the air: above-probe.mjs, TO=readme-dragons.png)
+        // the sea, by the teleport of the atlas itself (the home of the dragons is shot from the air: above-probe.mjs, TO=readme-dragon-home.png)
         for (const place of ["sea"]) {
           await tab.evaluate(`window.__goPlace(${JSON.stringify(place)}); "ok"`);
           await pause(12000);

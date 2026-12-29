@@ -12,7 +12,7 @@ A 3D voxel game where a child practises addition, subtraction, multiplication an
 | The walk in the village, by day | The same place at night |
 | ![The atlas book open on the whole map, by day](docs/readme-atlas.png) | ![The same map as a star atlas, at night](docs/readme-atlas-night.png) |
 | The atlas by day: tap a marker to travel | The atlas at night |
-| ![The home of the dragons in the mountain: three red dragons, nests with eggs, a waterfall](docs/readme-dragons.png) | ![The sandbox showing 52 − 27 with ice and fire](docs/readme-sandbox.png) |
+| ![The home of the dragons in the mountain: three red dragons, nests with eggs, a waterfall](docs/readme-dragon-home.png) | ![The sandbox showing 52 − 27 with ice and fire](docs/readme-sandbox.png) |
 | The home of the dragons | The sandbox shows 52 − 27: ice is what you have, fire is what you take away |
 
 All features and controls: [docs/FEATURES.md](docs/FEATURES.md).
