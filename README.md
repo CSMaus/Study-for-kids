@@ -1,6 +1,6 @@
 # Dragon is watching
 
-A 3D voxel game where a child practises maths. There is a rabbit village, a castle with a dragon, and a sandbox. Every solved task adds blocks to a house. It runs in the browser with no server and no account.
+A 3D voxel game where a child practises addition, subtraction, multiplication and division. The child walks around a rabbit village, a castle and a mountain of dragons, and every solved task adds blocks to a house. It runs in the browser with no server and no account, in English, Russian, French and Korean.
 
 **Play it: https://csmaus.github.io/Study-for-kids/**
 
@@ -10,48 +10,12 @@ A 3D voxel game where a child practises maths. There is a rabbit village, a cast
 |---|---|
 | ![The walk: the rabbit hero in the village in front of the castle, by day](docs/readme-walk-day.png) | ![The same place at night](docs/readme-walk-night.png) |
 | The walk in the village, by day | The same place at night |
-| ![The atlas book open on the village and castle maps](docs/readme-atlas.png) | ![The sandbox showing 52 − 27 with ice and fire](docs/readme-sandbox.png) |
-| The atlas: tap a marker to travel | The sandbox shows 52 − 27: ice is what you have, fire is what you take away |
+| ![The atlas book open on the whole map, by day](docs/readme-atlas.png) | ![The same map as a star atlas, at night](docs/readme-atlas-night.png) |
+| The atlas by day: tap a marker to travel | The atlas at night |
+| ![The gate of the dragons with the mountain behind it](docs/readme-dragons.png) | ![The sandbox showing 52 − 27 with ice and fire](docs/readme-sandbox.png) |
+| The home of the dragons | The sandbox shows 52 − 27: ice is what you have, fire is what you take away |
 
-## What is in it
-
-- **A world to walk around:** the rabbit village, a castle with rooms and a red dragon on its tower, and a camp.
-  - what you see holds you: the top of any visible thing can be jumped onto, and nothing invisible stops the hero;
-  - the edge of the world is a wattle fence you can see, not an invisible wall;
-  - in the east there is a beach with a sea to swim in, and a humpback whale and a sea serpent beyond the rocks;
-  - in the west a wicket gate in the village fence opens by itself, and a winding road goes through the wood to the mountain of the dragons;
-  - the whole mountain can be climbed: terraces with stairs, nests of scaly eggs, caves, fires, hot springs and a mine with a glowing shaft;
-  - three dragons sit on their perches, breathe and turn their heads, and two more fly round the peaks and come down on the crags to rest.
-- **Two looks:** the new one with soft blocks and round things, and the old pixel one. The game menu switches between them.
-- **A burrow under the old stump by the river.** The action key takes the hero down through the open slit of the stump into a hall with a little river and thick roots.
-  - the bridge riddle: the river is seven cells wide, and five boards (1, 2, 3, 4 and 2 cells long) lie on the bank;
-  - a board is picked up, carried, put down or laid into the bridge; a board that is too long does not fit;
-  - the finished bridge gets its sum burnt into the rail, for example 1 + 2 + 4 = 7, and the hall grows lighter;
-  - the poles are thin: without boards the river cannot be crossed dry;
-  - the bridge is saved with the castle and is still there when the game is opened again.
-- **An atlas book.** Its map takes the hero to any place. The world falls apart into its blocks, and the blocks build the new place. The middle of the trip comes in one of two styles, chosen in the game menu:
-  - **Tornado:** the blocks and petals whirl up around the hero;
-  - **Portal:** a glowing ring opens a window onto the new place.
-- **Trainings:**
-  - addition and subtraction;
-  - multiplication.
-
-  Each step shows the task with blocks and has a hint. The answer is picked from buttons.
-- **Houses:**
-  - each solved task adds one part;
-  - the red dragon flies down from the castle and watches the building;
-  - a wrong answer gets a nudge, and later wrong answers chip blocks off, down to the foundation;
-  - the next right answer mends the house;
-  - after every wrong answer the example changes, buttons and all.
-- **The sandbox:**
-  - free building;
-  - a solution show: type any example up to 100 and watch it solved step by step, in several ways;
-  - the counting blocks are things of the world: sun amber and moon stone for addition, ice and fire for subtraction, wall stone for multiplication, amber treasure shared out for division; each number is carved into its block;
-  - «Solve it yourself»: examples of the chosen kind, answered with buttons.
-- **Sound:** ambience, effects and music.
-- **A page for grown-ups:** homework links and progress.
-- **A save page:** moves progress between devices as a file or a QR code.
-- **Four languages:** English, Russian, French and Korean.
+All features and controls: [docs/FEATURES.md](docs/FEATURES.md).
 
 ## Run it
 
@@ -122,7 +86,7 @@ Next time, run only `npm run dev` inside the `Study-for-kids` folder. After gett
 
 ```mermaid
 flowchart TD
-    M[Menu] --> W[Walk: village, castle, camp]
+    M[Menu] --> W[Walk: village, castle, camp, dragons, sea]
     A[Atlas book] --> W
     W --> T[Topic plots] --> TR[Trainings and houses]
     W --> SB[Sandbox: building and solution show]
@@ -140,13 +104,35 @@ flowchart TD
 - **Tooling:** Vite, Vitest.
 - **Look:** comes from the UI kit in `ui-kit/`, which has its own `npm ci`.
 
+## Inspired by
+
+Learning games from MIT:
+
+| Game | What inspired this one |
+|---|---|
+| [Lure of the Labyrinth](https://education.mit.edu/project/lure-of-the-labyrinth/) (MIT Education Arcade) | Maths is the action itself. Nobody explains the rule of a puzzle, the child finds it by trying. It is the main model for the burrow. |
+| [Shadowspect](https://education.mit.edu/project/shadowspect/) (MIT Playful Journey Lab) | Geometry with solid shapes and their shadows, where one puzzle can have several right answers. |
+| [Scratch](https://scratch.mit.edu) (MIT Lifelong Kindergarten) | Free building and learning by making things. |
+
+The [MIT archive of learning games](https://education.mit.edu/archive/) was studied too.
+
+Other learning games:
+
+| Game | What inspired this one |
+|---|---|
+| DragonBox Numbers and Big Numbers | Numbers are things one can join, split and compare. |
+| [PhET Interactive Simulations](https://phet.colorado.edu) (University of Colorado Boulder) | Maths one can see: multiplication as a rectangle, equality as a balance. |
+| Prodigy Math | Tasks live inside an adventure. |
+
+Games that inspired the world and its feel: The Legend of Zelda, Fable, Minecraft, Animal Crossing, Astro Bot, Genshin Impact and Pokopia.
+
 ## Publishing
 
 The workflow `.github/workflows/pages.yml` publishes the site to GitHub Pages. It starts only by hand: Actions, `pages`, Run workflow.
 
 ## Documents
 
-In Russian, in `docs/`:
+What is in the game, in English: [docs/FEATURES.md](docs/FEATURES.md). The rest is in Russian, in `docs/`:
 
 | File | Topic |
 |---|---|

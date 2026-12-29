@@ -1,3 +1,4 @@
+import type { LookMode } from "@/look/mode";
 import type { Band } from "@/world/band";
 import type { Picture } from "@/world/vocabulary";
 
@@ -14,7 +15,7 @@ import type { Picture } from "@/world/vocabulary";
  * the version of the way the picture is kept: it is in every key, so a new number throws every kept picture away. the code that draws the picture needs no number raised by hand: it is in
  * the key as well (`sceneVersion`)
  */
-export const TITLE_SNAPSHOT_VERSION = 3;
+export const TITLE_SNAPSHOT_VERSION = 4;
 
 /**
  * the code the picture is drawn by, in development: the text of its files, read when the version is first asked for. the server of development gives each file as it is now, so a change
@@ -29,6 +30,7 @@ const SCENE_SOURCES: Record<string, () => Promise<unknown>> = import.meta.env.DE
         "/src/castle/dragon/**/*.ts",
         "/src/castle/kit/**/*.ts",
         "/src/castle/palette.ts",
+        "/src/look/**/*.ts",
         "/src/world/*.ts",
         "/src/world/World.tsx",
         "!**/*.test.ts",
@@ -64,14 +66,15 @@ const QUALITY = 0.9;
 const BASE = "title-picture";
 const STORE = "pictures";
 
-/** what the picture is made of: `scene` is the version of the code that draws it (`sceneVersion`) */
-export type SnapshotInputs = { scene: string; picture: Picture; night: boolean; width: number; height: number; ratio: number; band: Band };
+/** what the picture is made of: `scene` is the version of the code that draws it (`sceneVersion`), `mode` the look the game is drawn in (src/look/mode.ts) */
+export type SnapshotInputs = { scene: string; mode: LookMode; picture: Picture; night: boolean; width: number; height: number; ratio: number; band: Band };
 
 /**
- * what a kept picture shows, kept beside it, so that a picture of another key can be chosen as the nearest to show at once (`readNearest`): the night, the window it was drawn for and
- * its village (a hash of the village and the band). the version of the code is not in it: a picture of an older code is still the nearest there is
+ * what a kept picture shows, kept beside it, so that a picture of another key can be chosen as the nearest to show at once (`readNearest`): the look of the game, the night, the window it
+ * was drawn for and its village (a hash of the village and the band). the version of the code is not in it: a picture of an older code is still the nearest there is. a picture kept
+ * before the look was told (until 29.12.2026) has no `mode`: nobody knows which castle it shows, so it stands for none
  */
-export type Look = { night: boolean; width: number; height: number; ratio: number; village: string };
+export type Look = { mode?: LookMode; night: boolean; width: number; height: number; ratio: number; village: string };
 
 /** the village of a look: the child's village and the band, as a short hash */
 export const villageOf = (picture: Picture, band: Band): string => hash(JSON.stringify([picture, band]));
@@ -95,7 +98,7 @@ export const sizeStep = (points: number): number => Math.round(points / SIZE_STE
 
 /** the key of the picture: the same inputs give the same key, and any input that changes the picture gives another */
 export function snapshotKey(i: SnapshotInputs): string {
-  const text = JSON.stringify([TITLE_SNAPSHOT_VERSION, i.scene, i.picture, i.night, sizeStep(i.width), sizeStep(i.height), Math.round(i.ratio * 100), i.band]);
+  const text = JSON.stringify([TITLE_SNAPSHOT_VERSION, i.scene, i.mode, i.picture, i.night, sizeStep(i.width), sizeStep(i.height), Math.round(i.ratio * 100), i.band]);
   return `v${TITLE_SNAPSHOT_VERSION}-${hash(text)}`;
 }
 
@@ -161,11 +164,11 @@ export async function readSnapshot(key: string): Promise<Reading> {
 export type NearReading = Reading & { key: string | null };
 
 /**
- * how far a kept look is from the one wanted; null when it cannot stand for it at all (another night: a day picture is never shown for a night). the shape of the window weighs most,
+ * how far a kept look is from the one wanted; null when it cannot stand for it at all (another night: a day picture is never shown for a night; another look: the old castle is never shown for the new one). the shape of the window weighs most,
  * then its size, then the village; of two as near the newer is taken (by the caller)
  */
 export function lookDistance(kept: Look, wanted: Look): number | null {
-  if (kept.night !== wanted.night) return null;
+  if (kept.night !== wanted.night || kept.mode === undefined || kept.mode !== wanted.mode) return null;
   const shape = Math.abs(Math.log(kept.width / kept.height / (wanted.width / wanted.height)));
   const size = Math.abs(Math.log((kept.width * kept.height) / (wanted.width * wanted.height)));
   const sharp = Math.abs(Math.log(kept.ratio / wanted.ratio));

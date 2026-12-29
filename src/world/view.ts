@@ -772,6 +772,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     }
     dummy.scale.set(1, 1, 1);
   };
+  /** how many times the plants were made: a model that comes late is only stood for the last of them */
+  let dressed = 0;
   /** the plants made for the ground a picture names: none with a block or a lump inside it, so no leaf lies in a roof */
   const dress = (named: Footprint | null) => {
     plantGroup.children.forEach((c) => (c instanceof THREE.InstancedMesh ? c.dispose() : (c as THREE.Mesh).geometry.dispose()));
@@ -784,7 +786,21 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     const cells = cellsOf(blocks.map((b): Laid => ({ at: b.at, size: UNIT_SIZE })));
     // in the new look (src/look) a crown is a round head of leaves inside the box of its blocks, one shape for all the trees of a kind; the trunks stay blocks
     const round = lookMode() === "new";
+    // with the files of the models of the trees there a tree is a model, trunk and all, as in the village; its blocks are not laid
+    const whole = round && hasModel(TREE_MODEL.leaves) && hasModel(TREE_MODEL.blossom);
+    const mine = ++dressed;
+    if (whole)
+      for (const kind of ["leaves", "blossom"] as const) {
+        const trees = set.trees.filter((t) => Boolean(t.pink) === (kind === "blossom"));
+        if (trees.length === 0) continue;
+        model(TREE_MODEL[kind], (m) => {
+          // (the plants were made again for other ground while the file was on its way)
+          if (mine !== dressed) return;
+          for (const mesh of stand(m, trees.map((t, n) => ({ at: [t.at[0], GROUND_TOP, t.at[1]] as const, scale: fitTo(m, t.height + TREE_OVER, TREE_WIDE), turn: n * TREE_TURN })))) plantGroup.add(mesh);
+        });
+      }
     for (const m of ["log", "leaves", "blossom"] as const) {
+      if (whole) continue;
       if (round && m !== "log") {
         const crowns = crownsGeometry(set.trees.filter((t) => Boolean(t.pink) === (m === "blossom")));
         if (crowns) plantGroup.add(new THREE.Mesh(crowns, crownStuff(m)));

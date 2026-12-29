@@ -1072,7 +1072,7 @@ export function CastleAtlas({ scene, night, open, onOpenChange, toggle, notice, 
                             W={p.W}
                             H={p.H}
                             scene={scene}
-                            label={p.kind === "world" ? w.worldTab : p.kind === "mountain" ? (w.mountain ?? "") :p.kind === "castle" ? w.title : w.villageTab}
+                            label={p.kind === "world" ? w.worldTab : p.kind === "mountain" ? (w.mountain ?? "") : p.kind === "castle" ? w.title : w.villageTab}
                             onGo={onGo}
                             onPlace={onPlace}
                             hotLabel={hotLabel}

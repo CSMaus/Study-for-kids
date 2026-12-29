@@ -10,9 +10,21 @@ import { FIRES, xOf } from "./plan";
 
 /**
  * the fires of the dwelling of the dragons: in every bowl and in the mouth of every cave burns the fire of the library's hearth, blocks that rise and go out. the ones nearest to the
- * camera are alive; farther than `ALIVE.near` a fire is a small tongue of a few such blocks, all of them one call to the screen.
+ * camera are alive; farther than `ALIVE.near` a fire is a small tongue of a few such blocks, all of them one call to the screen. one gives way to the other in `seconds`, the one growing
+ * as the other shrinks, never in a frame; and a living fire stays alive until it is `keep` blocks farther than one that would take its place, so nothing goes to and fro at the border.
+ * `spare`: how many more may be there while they go out
  */
-const ALIVE = { near: 32, most: 6 } as const;
+const ALIVE = { near: 32, most: 6, keep: 4, seconds: 0.7, spare: 2 } as const;
+
+/** which fires are to be alive, by how far each is from the eye and which are alive now */
+export function aliveAt(away: readonly number[], now: ReadonlySet<number>): number[] {
+  return away
+    .map((far, n) => ({ n, far: now.has(n) ? far - ALIVE.keep : far }))
+    .filter((f) => f.far < ALIVE.near)
+    .sort((a, b) => a.far - b.far)
+    .slice(0, ALIVE.most)
+    .map((f) => f.n);
+}
 /** the blocks of a far tongue, from its foot up: how far aside and how high, how wide, and which colour of the flame. together they are as wide and as high as the living fire, so the change is not seen */
 const TONGUE = [
   { x: -0.3, z: 0.1, up: 0.14, wide: 0.3, hue: 0 },
@@ -51,41 +63,46 @@ export function createDragonFires(): DragonFires {
   object.add(tongues);
 
   /* the living ones: made when the first is needed, one in a frame, and moved from fire to fire */
-  type Living = { live: Live; holder: THREE.Group; at: number | null };
+  // (`share`: how much of the fire is the living one, the rest is the tongue)
+  type Living = { live: Live; holder: THREE.Group; at: number | null; share: number };
   const living: Living[] = [];
-  const settle = (): void => {
-    const near = places
-      .map((p, n) => ({ n, away: p.distanceTo(eye) }))
-      .filter((f) => f.away < ALIVE.near)
-      .sort((a, b) => a.away - b.away)
-      .slice(0, ALIVE.most)
-      .map((f) => f.n);
-    for (const l of living) if (l.at !== null && !near.includes(l.at)) l.at = null;
+  const settle = (tick: Tick): void => {
+    const now = new Set(living.flatMap((l) => (l.at === null ? [] : [l.at])));
+    const near = aliveAt(places.map((p) => p.distanceTo(eye)), now);
+    const step = tick.still ? 1 : tick.dt / ALIVE.seconds;
+    for (const l of living) {
+      if (l.at === null) continue;
+      l.share = near.includes(l.at) ? Math.min(1, l.share + step) : Math.max(0, l.share - step);
+      if (l.share === 0) l.at = null;
+    }
     for (const n of near) {
       if (living.some((l) => l.at === n)) continue;
       let free = living.find((l) => l.at === null);
       if (!free) {
+        if (living.length >= ALIVE.most + ALIVE.spare) break;
         const live = makeHearthFire(THREE, 0, 0, 0);
         const holder = new THREE.Group();
         holder.add(live.object);
         object.add(holder);
-        free = { live, holder, at: null };
+        free = { live, holder, at: null, share: 0 };
         living.push(free);
       }
       free.at = n;
-      const f = FIRES[n];
+      free.share = tick.still ? 1 : 0;
       free.holder.position.copy(places[n]);
-      free.holder.rotation.y = f.turn;
-      free.holder.scale.setScalar(f.size);
+      free.holder.rotation.y = FIRES[n].turn;
       break;
     }
-    for (const l of living) l.holder.visible = l.at !== null;
+    for (const l of living) {
+      l.holder.visible = l.at !== null && l.share > 0;
+      if (l.at !== null) l.holder.scale.setScalar(Math.max(HIDDEN, l.share * FIRES[l.at].size));
+    }
   };
 
   const dummy = new THREE.Object3D();
   const lay = (time: number): void => {
     FIRES.forEach((f, n) => {
-      const out = living.some((l) => l.at === n);
+      const left = 1 - (living.find((l) => l.at === n)?.share ?? 0);
       TONGUE.forEach((t, k) => {
         const beat = Math.sin(time * SHIVER.rate + n * 2.4 + k * 1.3);
         dummy.position.copy(places[n]);
@@ -95,7 +112,7 @@ export function createDragonFires(): DragonFires {
         dummy.position.y += t.up * (1 + SHIVER.tall * beat) * f.size;
         dummy.position.z += (deep * Math.cos(f.turn) - across * Math.sin(f.turn)) * f.size;
         dummy.rotation.y = f.turn;
-        dummy.scale.setScalar(out ? HIDDEN : t.wide * f.size);
+        dummy.scale.setScalar(Math.max(HIDDEN, left * t.wide * f.size));
         dummy.updateMatrix();
         tongues.setMatrixAt(n * TONGUE.length + k, dummy.matrix);
       });
@@ -107,7 +124,7 @@ export function createDragonFires(): DragonFires {
   return {
     object,
     advance(tick) {
-      settle();
+      settle(tick);
       for (const l of living) if (l.at !== null) l.live.frame?.(tick);
       lay(tick.still ? 0 : tick.time);
     },

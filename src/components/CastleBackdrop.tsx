@@ -6,6 +6,7 @@ import type { TitleFrame } from "@/castle/plan/title";
 import { inIdleMoments, whenIdle } from "@/lib/idle";
 import { copyCanvas, openEarly, readNearest, sceneVersion, SIZE_STEP, sizeStep, snapshotKey, villageOf, writeSnapshot, type Look, type NearReading } from "@/lib/titleSnapshot";
 import { webglAvailable } from "@/lib/webgl";
+import { lookMode, type LookMode } from "@/look/mode";
 import { currentBand } from "@/world/band";
 import type { Picture } from "@/world/vocabulary";
 
@@ -39,20 +40,23 @@ const LEAVE_NEAR_MS = 800;
  */
 const KEPT_WAIT_MS = 120;
 
-/** the pictures built into the game, by night and window: src/assets/title/<day|night>-<width>x<height>.webp */
-type Base = { night: boolean; width: number; height: number; url: string };
+/**
+ * the pictures built into the game, by look, night and window: src/assets/title/<day|night>-<width>x<height>.webp of the old look, new-<day|night>-... of the new one. a look that has none
+ * shows the ground of the cover until the live picture is drawn, never the castle of the other look
+ */
+type Base = { mode: LookMode; night: boolean; width: number; height: number; url: string };
 const BASE_FILES = import.meta.glob<string>("/src/assets/title/*.webp", { eager: true, query: "?url", import: "default" });
 const BASES: Base[] = Object.entries(BASE_FILES).flatMap(([name, url]) => {
-  const m = /\/(day|night)-(\d+)x(\d+)\.webp$/.exec(name);
-  return m ? [{ night: m[1] === "night", width: Number(m[2]), height: Number(m[3]), url }] : [];
+  const m = /\/(new-)?(day|night)-(\d+)x(\d+)\.webp$/.exec(name);
+  return m ? [{ mode: m[1] ? "new" : "classic", night: m[2] === "night", width: Number(m[3]), height: Number(m[4]), url }] : [];
 });
 
-/** the built-in picture of this night whose shape is nearest to the window's; null when the game has none */
-function basePicture(night: boolean, width: number, height: number): string | null {
+/** the built-in picture of this look and night whose shape is nearest to the window's; null when the game has none */
+function basePicture({ mode, night, width, height }: Look): string | null {
   let best: Base | null = null;
   let far = Infinity;
   for (const b of BASES) {
-    if (b.night !== night) continue;
+    if (b.mode !== mode || b.night !== night) continue;
     const d = Math.abs(Math.log(b.width / b.height / (width / height)));
     if (d < far) [best, far] = [b, d];
   }
@@ -143,7 +147,7 @@ export function CastleBackdrop({ picture, night, reducedMotion, at }: CastleBack
   const stepW = sizeStep(frame.width);
   const stepH = sizeStep(frame.height);
   const look = useMemo<Look | null>(
-    () => (stepW > 0 && stepH > 0 ? { night, width: stepW * SIZE_STEP, height: stepH * SIZE_STEP, ratio, village } : null),
+    () => (stepW > 0 && stepH > 0 ? { mode: lookMode(), night, width: stepW * SIZE_STEP, height: stepH * SIZE_STEP, ratio, village } : null),
     [night, stepW, stepH, ratio, village],
   );
 
@@ -190,7 +194,7 @@ export function CastleBackdrop({ picture, night, reducedMotion, at }: CastleBack
   const key = useMemo(
     () =>
       scene !== null && frame.width > 0 && frame.height > 0
-        ? snapshotKey({ scene, picture, night, width: frame.width, height: frame.height, ratio, band: currentBand() })
+        ? snapshotKey({ scene, mode: lookMode(), picture, night, width: frame.width, height: frame.height, ratio, band: currentBand() })
         : null,
     [scene, picture, night, frame.width, frame.height, ratio],
   );
@@ -206,7 +210,7 @@ export function CastleBackdrop({ picture, night, reducedMotion, at }: CastleBack
     if (look === null || handed) return;
     let gone = false;
     // the built-in picture is asked of the wire while the kept ones are read, so that on a first visit it is not asked for only after (once there, the browser keeps it)
-    const warm = basePicture(look.night, look.width, look.height);
+    const warm = basePicture(look);
     if (warm !== null && typeof Image !== "undefined") new Image().src = warm;
     // the first of the reading and the end of the wait chooses the image; a reading that comes after only says whether the browser keeps pictures
     let chosen = false;
@@ -219,7 +223,7 @@ export function CastleBackdrop({ picture, night, reducedMotion, at }: CastleBack
           if (was && was.key === found) return was;
           return { key: found, url: URL.createObjectURL(image), own: true, leaving: false };
         }
-        const base = basePicture(look.night, look.width, look.height);
+        const base = basePicture(look);
         if (base === null || broken.includes(base)) return was && was.key === null ? null : was;
         if (was && was.url === base) return was;
         return { key: null, url: base, own: false, leaving: false };
@@ -300,7 +304,7 @@ export function CastleBackdrop({ picture, night, reducedMotion, at }: CastleBack
         void Promise.all([copying, sceneVersion(import.meta.url)]).then(([image, v]) =>
           image
             ? writeSnapshot(
-                snapshotKey({ scene: v, picture: drawnFor.picture, night: drawnFor.night, width: drawnFor.frame.width, height: drawnFor.frame.height, ratio: drawnFor.ratio, band: currentBand() }),
+                snapshotKey({ scene: v, mode: lookMode(), picture: drawnFor.picture, night: drawnFor.night, width: drawnFor.frame.width, height: drawnFor.frame.height, ratio: drawnFor.ratio, band: currentBand() }),
                 image,
                 lookOf,
               )

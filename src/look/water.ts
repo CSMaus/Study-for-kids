@@ -328,6 +328,25 @@ export function bedStuff(beach: number): THREE.MeshLambertMaterial {
 
 /* ---------- the beach ---------- */
 
+/** the sand of the beach as a bed things stand on (the examples of the sandbox): the same sand, with a soft furrow between two blocks; far off, where a furrow is thinner than a point, there is none */
+export function sandBedStuff(): THREE.MeshLambertMaterial {
+  const material = new THREE.MeshLambertMaterial();
+  dress(
+    material,
+    "look-sand-bed",
+    newUniforms({}),
+    "",
+    /* glsl */ `
+{
+  // (a block stands with its middle on a whole number, so its edges are at the halves)
+  vec2 off = abs(fract(lwAt + 0.5) - 0.5);
+  float furrow = smoothstep(0.44, 0.5, max(off.x, off.y)) * (1.0 - smoothstep(0.03, 0.12, max(fwidth(lwAt.x), fwidth(lwAt.y))));
+  diffuseColor.rgb = mix(lwSandAt(lwAt), lwSandDark, 0.45 * furrow);
+}`,
+  );
+  return material;
+}
+
 /** the sand of the beach, laid over the meadow: from `from` (x) it comes out of the grass in patches and is whole sand `over` blocks on; damp before the water at `sea` */
 export function beachStuff(from: number, over: number, sea: number): THREE.MeshLambertMaterial {
   const material = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false });

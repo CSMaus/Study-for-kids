@@ -4,6 +4,8 @@ import { makeRng } from "../rng";
 import type { Part } from "../shapes";
 import type { Guest, Rect, Tick } from "../guest";
 import { pixelTextureOf } from "../faces";
+import { lookMode } from "../../look/mode";
+import { sandBedStuff } from "../../look/water";
 import { cssOf } from "../palette";
 import { pixelTexture } from "../shared";
 import type { Vec3 } from "../vocabulary";
@@ -449,7 +451,8 @@ export function createExampleStage(): ExampleStage {
   const sand = pixelTextureOf("sand");
   sand.wrapS = THREE.RepeatWrapping;
   sand.wrapT = THREE.RepeatWrapping;
-  const bed = new THREE.Mesh(new THREE.BoxGeometry(1, PLATFORM_HIGH, 1), new THREE.MeshLambertMaterial({ map: sand }));
+  // (in the new look it is the sand of the beach; the numbers cut into sand keep the old picture)
+  const bed = new THREE.Mesh(new THREE.BoxGeometry(1, PLATFORM_HIGH, 1), lookMode() === "new" ? sandBedStuff() : new THREE.MeshLambertMaterial({ map: sand }));
   bed.visible = false;
   bed.raycast = () => {};
   group.add(bed);

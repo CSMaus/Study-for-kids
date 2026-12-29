@@ -345,7 +345,8 @@ const VILLAGE_ROUND = 7;
  */
 function groundsOf(picture: Picture): Ground[] {
   const out: Ground[] = [{ name: "camp", zone: CAMP_GROUND }];
-  if (dragonsHere()) out.push({ name: "dragons", zone: DRAGONS });
+  // (it begins some steps before the gate: who stands before it, as one does who comes by the atlas, is no longer by the castle)
+  if (dragonsHere()) out.push({ name: "dragons", zone: { ...DRAGONS, x1: DRAGONS.x1 + 12 } });
   const items = describe(picture).items;
   /** the box round some things of the picture, with a margin */
   const round = (list: readonly { at: readonly number[]; size: readonly number[] }[], by: number): Zone => {

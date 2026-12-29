@@ -12,7 +12,7 @@ import { FALL, MOUNTAIN_FRONT, PADS, hash, outside } from "./mountain";
 /** how high the water stands over the bottom of the pool; how thick the stream is, on its bed and as it falls */
 const WATER = { deep: 0.72, thin: 0.06, thick: 0.4 } as const;
 const STEAM = { puffs: 22, rise: 3.6, rate: 0.11, size: [0.7, 2] as const, round: 0.8, opacity: 0.34, points: 32 } as const;
-const FOAM = { blocks: 16, out: 1.3, high: 0.8, rate: 0.9, size: 0.26, opacity: 0.85 } as const;
+const FOAM = { blocks: 16, out: 1.3, high: 0.8, rate: 0.9, size: 0.26, opacity: 0.85, swell: 5 } as const;
 const GOLDEN = 2.39996;
 
 export type Springs = { object: THREE.Group; advance(tick: Tick): void; dispose(): void };
@@ -116,7 +116,8 @@ export function createSprings(): Springs {
       const t = (time * FOAM.rate + hash(n, 2)) % 1;
       const out = WATER.thick + hash(n, 3) * FOAM.out * t;
       dummy.position.set(cliff + out, ground + Math.sin(Math.PI * t) * FOAM.high * hash(n, 4), z0 + (z1 - z0) * hash(n, 5));
-      dummy.scale.setScalar(Math.max(0.001, FOAM.size * (0.5 + hash(n, 6)) * (1 - t)));
+      // (it swells out of the water and melts: a clot that came at its full size at once was a flicker)
+      dummy.scale.setScalar(Math.max(0.001, FOAM.size * (0.5 + hash(n, 6)) * (1 - t) * Math.min(1, t * FOAM.swell)));
       dummy.rotation.set(n, n * 2, 0);
       dummy.updateMatrix();
       foam.setMatrixAt(n, dummy.matrix);

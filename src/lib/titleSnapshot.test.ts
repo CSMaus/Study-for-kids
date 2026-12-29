@@ -4,7 +4,7 @@ import { SIZE_STEP, TITLE_SNAPSHOT_VERSION, lookDistance, sceneVersion, snapshot
 
 const village: Picture = [{ kind: "block", at: [0, 0, 0], material: "stone", key: "a" }] as unknown as Picture;
 const grown: Picture = [...village, { kind: "block", at: [1, 0, 0], material: "stone", key: "b" }] as unknown as Picture;
-const base: SnapshotInputs = { scene: "a", picture: village, night: false, width: 1280, height: 800, ratio: 1, band: "younger" };
+const base: SnapshotInputs = { scene: "a", mode: "new", picture: village, night: false, width: 1280, height: 800, ratio: 1, band: "younger" };
 
 describe("The key of the kept title picture", () => {
   it("is the same for the same inputs", () => {
@@ -26,9 +26,10 @@ describe("The key of the kept title picture", () => {
     expect(await sceneVersion("ignored in development")).toBe(one);
   });
 
-  it("changes with the village, the night, the size of the window, the density of pixels and the band", () => {
+  it("changes with the look of the game, the village, the night, the size of the window, the density of pixels and the band", () => {
     const keys = [
       snapshotKey(base),
+      snapshotKey({ ...base, mode: "classic" }),
       snapshotKey({ ...base, picture: grown }),
       snapshotKey({ ...base, night: true }),
       snapshotKey({ ...base, width: 844, height: 390 }),
@@ -46,10 +47,15 @@ describe("The key of the kept title picture", () => {
 });
 
 describe("The nearest kept title picture", () => {
-  const wide: Look = { night: false, width: 1280, height: 800, ratio: 1, village: villageOf(village, "younger") };
+  const wide: Look = { mode: "new", night: false, width: 1280, height: 800, ratio: 1, village: villageOf(village, "younger") };
 
   it("is never of the other night", () => {
     expect(lookDistance({ ...wide, night: true }, wide)).toBeNull();
+  });
+
+  it("is never of the other look of the game, nor one kept before the look was told", () => {
+    expect(lookDistance({ ...wide, mode: "classic" }, wide)).toBeNull();
+    expect(lookDistance({ ...wide, mode: undefined }, wide)).toBeNull();
   });
 
   it("is the same look first, then the same shape of window, then the same village", () => {

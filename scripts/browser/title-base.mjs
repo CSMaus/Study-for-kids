@@ -1,4 +1,4 @@
-// bakes the pictures built into the game for the start screen (src/assets/title/<day|night>-<width>x<height>.webp, shown by CastleBackdrop.tsx on a first visit, when nothing is kept):
+// bakes the pictures built into the game for the start screen (src/assets/title/new-<day|night>-<width>x<height>.webp: the new look, which a new player has; the files with no "new-" are the old look's, baked before it; shown by CastleBackdrop.tsx on a first visit, when nothing is kept):
 // for 1280x800 and 844x390, by day and by night, a new player's start page is opened in Chrome with no window, the live picture is drawn and kept by the page itself (its first moment,
 // the canvas alone, without the menu and the dusk over it), and that kept picture is written as WebP of at most ~100 KB (the quality, then the scale, lowered until it fits).
 //   node scripts/browser/title-base.mjs        (the server of development must answer on localhost:1273, SITE= another)
@@ -113,7 +113,7 @@ try {
         continue;
       }
       const [text, w, h, q, bytes] = baked;
-      const file = `${OUT}${time}-${size.name}.webp`;
+      const file = `${OUT}new-${time}-${size.name}.webp`;
       writeFileSync(file, Buffer.from(text, "base64"));
       console.log(`ok ${file}: ${w}x${h}, quality ${q}, ${Math.round(bytes / 1024)} KB`);
     }

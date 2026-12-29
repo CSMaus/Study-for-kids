@@ -19,7 +19,11 @@ const seen = vi.hoisted(() => ({
   // the drawn picture hands its canvas over at once, as the real one does when it is drawn whole; a case may keep it from doing so, to look at the time before
   hands: true,
   silent: false,
+  // the look the game is drawn in
+  mode: "classic" as "classic" | "new",
 }));
+
+vi.mock("@/look/mode", async (original) => ({ ...(await original<typeof import("@/look/mode")>()), lookMode: () => seen.mode }));
 
 vi.mock("@/castle/plan/TitleView", () => {
   seen.imported++;
@@ -62,7 +66,7 @@ vi.mock("@/lib/titleSnapshot", async (original) => ({
 const village: Picture = [];
 const kept = () => new Blob(["kept"], { type: "image/webp" });
 /** the key of the picture the component asks for in these cases (a window of 1280 by 800, by day) */
-const exactKey = () => snapshotKey({ scene: "scene", picture: village, night: false, width: 1280, height: 800, ratio: window.devicePixelRatio || 1, band: currentBand() });
+const exactKey = () => snapshotKey({ scene: "scene", mode: "classic", picture: village, night: false, width: 1280, height: 800, ratio: window.devicePixelRatio || 1, band: currentBand() });
 
 /** the component afresh: the answer about WebGL is kept for the page, so each case loads it anew */
 async function backdrop(reducedMotion = false, night = false) {
@@ -81,7 +85,7 @@ const wait = (ms: number) => act(() => new Promise((r) => setTimeout(r, ms)));
 
 describe("The picture behind the start screen", () => {
   beforeEach(() => {
-    Object.assign(seen, { imported: 0, webgl: true, asked: 0, reading: { image: null, usable: true, key: null }, looks: [], written: [], props: [], hands: true, silent: false });
+    Object.assign(seen, { imported: 0, webgl: true, asked: 0, reading: { image: null, usable: true, key: null }, looks: [], written: [], props: [], hands: true, silent: false, mode: "classic" });
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue({ x: 0, y: 0, top: 0, left: 0, right: 1280, bottom: 800, width: 1280, height: 800, toJSON: () => ({}) });
     vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:kept", revokeObjectURL: () => {} }));
   });
@@ -175,6 +179,22 @@ describe("The picture behind the start screen", () => {
     await waitFor(() => expect(live()).not.toBeNull());
     await waitFor(() => expect(seen.written).toHaveLength(1));
     expect(seen.written[0].key).toMatch(/^v\d+-/);
+  });
+
+  it("in the new look never shows the built-in picture of the old castle, however long the live one takes, and keeps the live one as the new look's", async () => {
+    seen.mode = "new";
+    seen.silent = true;
+    const { image, live } = await backdrop();
+    // past the wait for the kept pictures: a picture of the new look, or none
+    await wait(300);
+    const src = image()?.getAttribute("src");
+    if (src) {
+      expect(src).toMatch(/new-day-/);
+      fireEvent.load(image() as HTMLImageElement);
+    }
+    await waitFor(() => expect(live()).not.toBeNull(), { timeout: 2000 });
+    expect(seen.looks[0].mode).toBe("new");
+    await waitFor(() => expect(seen.written[0]?.look?.mode).toBe("new"));
   });
 
   it("when the base of kept pictures never answers shows the built-in picture all the same, soon, and makes the live one behind it", async () => {

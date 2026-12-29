@@ -45,6 +45,7 @@ async function intoWalk(tab, night) {
     await until(tab, `(${STATE}).startsWith("walk")`, 30000);
   }
   await until(tab, `window.__walk && window.__walk.where().phase === "walk"`, 30000);
+  await tab.evaluate(`document.head.insertAdjacentHTML("beforeend", '<style>[data-slot="walk-pad"][data-part="hint"] { display: none }</style>'); "ok"`);
   await pause(3000);
 }
 
@@ -66,27 +67,39 @@ async function menuShot() {
   }
 }
 try {
-  if (!process.env.ONLY_SANDBOX) await menuShot();
-  for (const night of process.env.ONLY_SANDBOX || process.env.ONLY_MENU ? [] : [false, true]) {
+  // ONLY_WALK=1: the walk, the atlas and the far places only
+  if (!process.env.ONLY_SANDBOX && !process.env.ONLY_WALK) await menuShot();
+  for (const night of process.env.ONLY_SANDBOX || process.env.ONLY_MENU ? [] : [true, false]) {
+    // (the night first: the day ends by the sea, and the game remembers where the hero stands)
     const tab = await openTab(1280, 800);
     try {
       await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: startScript("en") });
       await intoWalk(tab, night);
       await shot(tab, night ? "readme-walk-night.png" : "readme-walk-day.png");
+      // the atlas: the whole map is the picture of the readme, the page of the dragons is looked at in shots/readme-steps/
+      await key(tab, "m", "KeyM", 77);
+      await until(tab, `document.querySelector('[data-slot="castle-atlas"] [data-tab="mountain"]')`, 15000);
+      await pause(5000);
+      const steps = new URL("../../shots/readme-steps/", import.meta.url).pathname;
+      await shot(tab, night ? "readme-atlas-night.png" : "readme-atlas.png");
+      await tab.evaluate(`document.querySelector('[data-slot="castle-atlas"] [data-tab="mountain"]')?.click(); "ok"`);
+      await pause(4000);
+      await tab.shoot(`${steps}atlas-${night ? "night" : "day"}-dragons.png`);
       if (!night) {
-        await key(tab, "m", "KeyM", 77);
-        await until(tab, `document.querySelector('[data-slot="castle-atlas"] [data-part="layer"]')?.getAttribute("data-phase") === "open"`, 15000);
-        await tab.evaluate(`document.querySelector('[data-slot="castle-atlas"] [data-tab="village"]')?.click(); "ok"`);
-        await until(tab, `!document.querySelector('[data-slot="castle-atlas"] [data-part="pages"][data-turning]')`, 15000);
-        await pause(1500);
-        await shot(tab, "readme-atlas.png");
+        // the two far places, by the teleports of the atlas itself
+        for (const place of ["dragons", "sea"]) {
+          await tab.evaluate(`window.__goPlace(${JSON.stringify(place)}); "ok"`);
+          await pause(12000);
+          console.log(place, JSON.stringify(await tab.evaluate(`window.__walk?.where()`)));
+          await shot(tab, `readme-${place}.png`);
+        }
       }
     } finally {
       await tab.close();
     }
   }
-  const tab = await openTab(1280, 800);
-  try {
+  const tab = process.env.ONLY_WALK ? null : await openTab(1280, 800);
+  if (tab) try {
     await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: startScript("en") });
     await tab.goto("/sandbox", 5000);
     await until(tab, `document.querySelector('[data-slot="example-pad"][data-part="field"]')`, 20000);
@@ -94,7 +107,7 @@ try {
     await tab.evaluate(`(() => { const field = [...document.querySelectorAll('[data-slot="example-pad"][data-part="field"]')].find((el) => el.offsetParent !== null); field.focus(); for (const key of ["5","2","-","2","7","Enter"]) field.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); return "ok"; })()`);
     await pause(3000);
     // STEP=n shoots the n-th step (0 is the task itself); STEPS=1 shoots every step into shots/readme-steps/ to choose from
-    const pick = Number(process.env.STEP ?? 0);
+    const pick = Number(process.env.STEP ?? 3);
     for (let n = 0; n <= (process.env.STEPS ? 8 : pick); n++) {
       if (n > 0) {
         await tab.evaluate(`document.querySelector('[data-part="step-button"][data-kind="next"]')?.click(); "ok"`);
