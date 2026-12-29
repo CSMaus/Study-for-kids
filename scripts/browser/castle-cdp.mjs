@@ -44,7 +44,7 @@ export async function openTab(width = 1200, height = 800, { mobile = false, redu
     if (m.id && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); return; }
     // a script may listen to the events of the tab itself (a trace)
     if (m.method) hook.onEvent?.(m);
-    if (m.method === "Runtime.consoleAPICalled" && ["error", "warning", "assert"].includes(m.params.type)) lines.push(`${m.params.type}: ${m.params.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 240)}`);
+    if (m.method === "Runtime.consoleAPICalled" && ["error", "warning", "assert"].includes(m.params.type)) lines.push(`${m.params.type}: ${m.params.args.map((a) => a.value ?? a.description ?? "").join(" ").slice(0, 240)}${m.params.type === "error" ? ` | from ${(m.params.stackTrace?.callFrames ?? []).slice(0, 14).map((f) => `${f.functionName}@${f.url.split("?")[0].split("/").pop()}:${f.lineNumber + 1}`).join(" < ")}` : ""}`);
     if (m.method === "Runtime.exceptionThrown") lines.push(`exception: ${(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text).slice(0, 240)}`);
   });
   const send = (method, params = {}) => new Promise((res, rej) => {

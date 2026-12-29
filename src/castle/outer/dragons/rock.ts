@@ -5,7 +5,7 @@ import { GROUND_TOP } from "@/world/vocabulary";
 import { WORLD_SEED } from "../site/data";
 import * as P from "../site/palette";
 import { LAND, MINE, MOUNTAIN_FRONT, PADS, SHAFT, fromWalked, hash, mountainHigh, noise, outside, rockAt, roofAt, walkedHigh } from "./mountain";
-import { ROADS_TO } from "./plan";
+import { ROADS_TO, onRoad } from "./plan";
 
 /**
  * the mountain of the dragons as it is drawn: columns of blocks with only the faces that are seen, painted as the far mountains of the world are (world/farRock.ts: the layers of the rock,
@@ -15,13 +15,20 @@ import { ROADS_TO } from "./plan";
 
 /** a column is one block wide as far as `one` blocks from what is walked, two as far as `two`, four beyond; the mountain is drawn by pieces `piece` blocks wide */
 const COLUMN = { one: 9, two: 26, most: 4, piece: 32 } as const;
-const SNOW = { from: 31, tongue: 13, rough: 5, grain: 5, own: 2, side: 0.5, cliff: 9, shift: 40 } as const;
+const SNOW = { from: 31, tongue: 13, rough: 5, grain: 7, own: 0.8, side: 0.5, cliff: 9, shift: 40, warm: 30, higher: 6 } as const;
 const LAYER = { high: 5, tilt: [0.22, 0.13] } as const;
 /** a gully deeper than this is dark; the wood of the foot in patches; the grass and the earth of the foot */
 const CLEFT = 0.42;
 const FOOT = { wood: 14, grain: 9, part: 0.4, thin: 40, grass: 7, earth: 2.5 } as const;
-/** the paving: which share of the blocks of a way has a stone, and how high a stone lies over the ground of the world */
-const PAVED = { share: 0.74, over: 0.05 } as const;
+/** a gully is darker than the rock beside it by this much at the most: one tone of the rock goes over into the other, and no dark post stands in a light wall */
+const CLEFT_MOST = 0.5;
+/** the frost: from so many blocks under the line of the snow the tops are white here and there, more of them with every block up; the bare cliffs over it are paler, at the least and at the most by so much, over `over` blocks */
+const FROST = { under: 7, grain: 6, cliff: [0.3, 0.62], over: 16 } as const;
+/**
+ * the paving: which share of the blocks of a way over the rock has a stone, and how high a stone lies over the ground of the world. on the ground of the world a road is whole, only its
+ * two edges miss a stone here and there (`edge` of them are there), and a yard is whole but for a few patches of grass (`grain` wide, where the noise is under `patch`)
+ */
+const PAVED = { share: 0.74, over: 0.05, edge: 0.62, grain: 4.5, patch: 0.24 } as const;
 /** the patches of moss on the flat places */
 const MOSS = { grain: 3, from: 0.68 } as const;
 /** how light a side is by the way it looks, and the least piece of a side */
@@ -40,35 +47,50 @@ const flat = (u: number, z: number): boolean => PADS.some((p) => outside(p, u, z
 const onGround = (u: number, z: number): boolean => PADS.some((p) => p.high === 0 && outside(p, u, z) < 0);
 /** whether a stone of the paving lies on a block of what is walked */
 function paved(u: number, z: number): boolean {
+  if (onGround(u, z)) return walkedHigh(u, z) !== null && noise(Math.floor(u) / PAVED.grain, Math.floor(z) / PAVED.grain) > PAVED.patch;
   if (hash(Math.floor(u), Math.floor(z), 4) >= PAVED.share || walkedHigh(u, z) === null) return false;
-  return !flat(u, z) || onGround(u, z) || LANES.some((l) => u > l.u0 && u < l.u1 && z > l.z0 && z < l.z1);
+  return !flat(u, z) || LANES.some((l) => u > l.u0 && u < l.u1 && z > l.z0 && z < l.z1);
 }
 const either = (u: number, z: number): 0 | 1 => (hash(Math.floor(u), Math.floor(z), 8) < 1 / 2 ? 0 : 1);
 const stoneOf = (a: number, b: number): Painted => [P.DRAGON_PAVING[Math.floor(hash(Math.floor(a), Math.floor(b), 5) * P.DRAGON_PAVING.length)], SKINS.top];
-const snowAt = (u: number, z: number, cut: number): number => SNOW.from - SNOW.tongue * cut + (noise(u / SNOW.grain + SNOW.shift, z / SNOW.grain) - 1 / 2) * SNOW.rough + (hash(Math.floor(u), Math.floor(z), 9) - 1 / 2) * SNOW.own;
-const leanOf = (u: number, z: number): number => -u * LAYER.tilt[0] + z * LAYER.tilt[1];
+/** 1 beside what is walked, 0 from `warm` blocks off: the walls of the yard are bare, the snow of the peaks comes down no gully to them */
+const warmAt = (u: number, z: number): number => Math.max(0, 1 - Math.max(0, fromWalked(u, z)) / SNOW.warm);
+const snowAt = (u: number, z: number, cut: number): number => SNOW.from + SNOW.higher * warmAt(u, z) - SNOW.tongue * cut * (1 - warmAt(u, z)) + (noise(u / SNOW.grain + SNOW.shift, z / SNOW.grain) - 1 / 2) * SNOW.rough + (hash(Math.floor(u), Math.floor(z), 9) - 1 / 2) * SNOW.own;
+/** where the first patches of snow lie: they are some blocks wide, no white square lies alone on the rock */
+const frostAt = (u: number, z: number, cut: number): number => snowAt(u, z, cut) - FROST.under * noise(u / FROST.grain, z / FROST.grain + SNOW.shift);
+const leanOf =(u: number, z: number): number => -u * LAYER.tilt[0] + z * LAYER.tilt[1];
+const [one, other] = [new THREE.Color(), new THREE.Color()];
+/** a colour that goes over into another by a share */
+const between = (from: number, to: number, share: number): number => (share <= 0 ? from : one.setHex(from).lerp(other.setHex(to), Math.min(1, share)).getHex());
+/** the rock in a gully: darker the deeper it is, never all at once */
+const inGully = (colour: number, cleft: number, cut: number): number => between(colour, cleft, (Math.max(0, cut - CLEFT) / (1 - CLEFT)) * CLEFT_MOST);
 
 function paintTop(u: number, z: number, y: number, cut: number): Painted {
   const tone = either(u, z);
   if (paved(u, z)) return stoneOf(u, z);
   // (moss lies on a stone here and there, in patches, and not on every one)
   if (walkedHigh(u, z) !== null) return [W.PEAK_SHELF[tone], noise(u / MOSS.grain, z / MOSS.grain) > MOSS.from ? SKINS.ledge : SKINS.top];
-  if (y > snowAt(u, z, cut)) return [W.MOUNTAIN_SNOW, SKINS.snow];
+  // (the snow begins by patches, more of them the higher it is)
+  if (y > frostAt(u, z, cut)) return [W.MOUNTAIN_SNOW, SKINS.snow];
   if (y < FOOT.wood && noise(u / FOOT.grain, z / FOOT.grain) > FOOT.part + y / FOOT.thin) return [W.PEAK_WOOD[tone], SKINS.green];
   if (y < FOOT.grass) return [W.MOUNTAIN_HILL[tone], SKINS.green];
-  return [cut > CLEFT ? W.PEAK_CLEFT[tone] : W.PEAK_SHELF[tone], SKINS.top];
+  return [inGully(W.PEAK_SHELF[tone], W.PEAK_CLEFT[tone], cut), SKINS.top];
 }
 function paintSide(u: number, z: number, y: number, drop: number, cut: number): Painted {
   const tone = either(u, z);
   // (the edge of a stone of the paving is of its own colour)
   if (y < PAVED.over) return stoneOf(u, z);
   // (a cliff too steep for snow shows the layers of the rock)
-  if (y > snowAt(u, z, cut) + SNOW.side && drop <= SNOW.cliff) return [W.PEAK_SNOW_SHADE[tone], SKINS.snow];
+  const over = y - snowAt(u, z, cut) - SNOW.side;
+  if (over > 0 && drop <= SNOW.cliff) return [W.PEAK_SNOW_SHADE[tone], SKINS.snow];
   const walked = walkedHigh(u, z) !== null;
-  if (cut > CLEFT && !walked) return [W.PEAK_CLEFT[tone], SKINS.side];
   if (y < FOOT.earth && !walked) return [W.PEAK_EARTH[tone], SKINS.side];
   const many = W.PEAK_LAYERS.length;
-  return [W.PEAK_LAYERS[((Math.floor((y + leanOf(u, z)) / LAYER.high) % many) + many) % many], SKINS.side];
+  const layer = W.PEAK_LAYERS[((Math.floor((y + leanOf(u, z)) / LAYER.high) % many) + many) % many];
+  const rock = walked ? layer : inGully(layer, W.PEAK_CLEFT[tone], cut);
+  if (over <= 0) return [rock, SKINS.side];
+  // (over the line of the snow the bare cliff has rime on it, thicker the higher it is)
+  return [between(rock, W.PEAK_SNOW_SHADE[tone], FROST.cliff[0] + (FROST.cliff[1] - FROST.cliff[0]) * Math.min(1, over / FROST.over)), SKINS.side];
 }
 
 /* ---------- the shape ---------- */
@@ -194,7 +216,9 @@ function pieces(): Map<string, Piece> {
   for (const r of ROADS_TO)
     for (let x = r.x0; x < r.x1; x++)
       for (let z = r.z0; z < r.z1; z++) {
-        if (hash(x, z, 4) >= PAVED.share) continue;
+        // (the road is whole; only its two edges miss a stone here and there)
+        const edge = [[-1, 0], [1, 0], [0, -1], [0, 1]].some(([dx, dz]) => !onRoad(x + dx + 1 / 2, z + dz + 1 / 2));
+        if (edge && hash(x, z, 4) >= PAVED.edge) continue;
         open(x, z);
         topFace(x, z, 1, GROUND_TOP + PAVED.over, stoneOf(x, z));
       }
@@ -234,13 +258,32 @@ export function rockMaterial(): RockStuff {
   const [dark, light] = W.FAR_ROCK_MOSS.map(glsl);
   material.onBeforeCompile = (shader) => {
     shader.uniforms.rockFill = fill;
-    shader.fragmentShader = `uniform float rockFill;\n${shader.fragmentShader}`
+    // (near, the picture is read with a seam one point of the screen wide between its points: read point by point, the points sprang from place to place while the hero crept. farther, where
+    // a point of it is less than one of the screen, the smaller copies of the picture are read)
+    shader.fragmentShader = `uniform float rockFill;
+${shader.fragmentShader}`
       .replace(
-        "#include <map_fragment>",
-        `vec4 fine = texture2D(map, vMapUv);
-diffuseColor.rgb = mix(diffuseColor.rgb, fine.a > 0.75 ? ${dark} : ${light}, step(0.25, fine.a));
-diffuseColor.rgb *= fine.r * ${ONE.toFixed(4)};`,
+        "#include <map_pars_fragment>",
+        `#include <map_pars_fragment>
+vec3 rockOf(vec4 fine, vec3 own) { return mix(own, fine.a > 0.75 ? ${dark} : ${light}, step(0.25, fine.a)) * fine.r * ${ONE.toFixed(4)}; }
+vec3 rockSeen(vec3 own) {
+  vec2 p = vMapUv * vec2(${(TILES * TILE).toFixed(1)}, ${TILE.toFixed(1)});
+  vec2 wide = max(fwidth(p), vec2(0.0001));
+  int first = int(floor(p.x / ${TILE.toFixed(1)})) * ${TILE};
+  vec2 low = floor(p - 0.5);
+  vec2 f = clamp((p - 1.0 - low) / wide + 0.5, 0.0, 1.0);
+  vec3 sum = vec3(0.0);
+  for (int n = 0; n < 4; n++) {
+    ivec2 aside = ivec2(n & 1, n >> 1);
+    ivec2 at = ivec2(low) + aside;
+    at.x = clamp(at.x, first, first + ${TILE - 1});
+    at.y = ((at.y % ${TILE}) + ${TILE}) % ${TILE};
+    sum += rockOf(texelFetch(map, at, 0), own) * (aside.x == 1 ? f.x : 1.0 - f.x) * (aside.y == 1 ? f.y : 1.0 - f.y);
+  }
+  return mix(sum, rockOf(texture2D(map, vMapUv), own), smoothstep(0.7, 1.3, max(wide.x, wide.y)));
+}`,
       )
+      .replace("#include <map_fragment>", "diffuseColor.rgb = rockSeen(diffuseColor.rgb);")
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * rockFill;");
   };
   material.customProgramCacheKey = () => "dragon-rock";

@@ -4,8 +4,8 @@
  * numbers and heights alone: plan.ts tells what stands there and what is a body, view.ts draws.
  */
 
-/** where the gate stands along x: past the village's exit and a stretch of road through the wood */
-export const MOUNTAIN_FRONT = -96;
+/** where the gate stands along x: past the wicket gate of the village and a long winding road through the wood, so from the village the gate is not seen */
+export const MOUNTAIN_FRONT = -144;
 /** the ground of the mountain: how deep it goes from the gate, and half its width */
 export const LAND = { deep: 184, half: 104 } as const;
 

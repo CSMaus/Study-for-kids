@@ -193,6 +193,30 @@ varying float vFarUp;
 varying vec2 vFarUv;
 varying vec3 vFarTile;
 float farLuck(vec2 c) { return fract(sin(dot(c, vec2(12.9898, 78.233))) * 43758.5453); }
+// the picture of the backdrop with a seam one point of the screen wide between its points: read point by point, its points sprang from one point of the screen to the next while the hero
+// crept or turned slowly. (the mark of its edge stays that of the point itself, and what is clear gives no colour. \`farThere\` is how much of the point of the screen is not clear)
+float farThere = 1.0;
+vec4 farPainted(vec2 at) {
+  vec2 size = vec2(textureSize(farBack, 0));
+  vec2 p = at * size - 0.5;
+  vec2 low = floor(p);
+  vec2 f = clamp((p - low - 0.5) / max(fwidth(p), vec2(0.0001)) + 0.5, 0.0, 1.0);
+  ivec2 last = ivec2(size) - 1;
+  vec4 own = texelFetch(farBack, clamp(ivec2(floor(p + 0.5)), ivec2(0), last), 0);
+  vec4 sum = vec4(0.0);
+  float edge = 0.0;
+  for (int n = 0; n < 4; n++) {
+    ivec2 aside = ivec2(n & 1, n >> 1);
+    vec4 t = texelFetch(farBack, clamp(ivec2(low) + aside, ivec2(0), last), 0);
+    float part = step(${glsl(BACK_LOOK.clear)}, t.a) * (aside.x == 1 ? f.x : 1.0 - f.x) * (aside.y == 1 ? f.y : 1.0 - f.y);
+    sum += vec4(t.rgb, 1.0) * part;
+    edge = max(edge, t.a * step(0.001, part));
+  }
+  farThere = sum.a;
+  // (just over the outline the point itself is clear: it has the mark of what stands beside it)
+  if (own.a < ${glsl(BACK_LOOK.clear)}) own.a = edge;
+  return vec4(sum.a > 0.001 ? sum.rgb / sum.a : own.rgb, own.a);
+}
 `;
 /**
  * the fine picture of the stone over the colour of a face: the block the point is in takes one of the face's tiles by its place (and turns it about or not), the point of the tile
@@ -216,14 +240,16 @@ const LAND_COLOUR = `#include <color_fragment>
 // a piece of the backdrop of the mountains (farBack.ts; its first tile is told under zero): its picture point by point, clear over the outline; no light of the scene falls on it,
 // it shines with its own colours by day, and by night it is a dark shape (a pale point a little paler) with the moon on the marked edge
 float farIsBack = step(vFarTile.x, -0.5);
-vec4 farPaint = texture2D(farBack, vFarUv);
-if (farIsBack > 0.5 && farPaint.a < ${glsl(BACK_LOOK.clear)}) discard;
+vec4 farPaint = farPainted(vFarUv);
+if (farIsBack < 0.5) farThere = 1.0;
+if (farThere < 0.02) discard;
 vec3 farShape = farBackNight * (${glsl(BACK_LOOK.dark)} + ${glsl(BACK_LOOK.pale)} * dot(farPaint.rgb, vec3(0.3, 0.5, 0.2)));
 farShape = mix(farShape, farRim, ${glsl(BACK_LOOK.rim)} * step(farPaint.a, ${glsl(BACK_LOOK.edge)}));
 vec3 farGlow = farIsBack * vColor.rgb * mix(farPaint.rgb, farShape, farNight);
 diffuseColor.rgb *= 1.0 - farIsBack;`;
 /** (where the second number of a tile is under one, the thing stands that much farther than the haze is to know: the west of the backdrop and its firs, farBack.ts, `spreadAt`.) the haze of the scene takes the backdrop as if it stood `BACK_LOOK.haze` of its way off: by day it is clear (its own air is painted), and in a passage, when the haze closes in, it goes into it with the rest */
-const LAND_FOG = `#ifdef USE_FOG
+const LAND_FOG = `gl_FragColor.a = farThere;
+#ifdef USE_FOG
 gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(fogNear, fogFar, vFogDepth * min(vFarTile.y, 1.0) * mix(1.0, ${glsl(BACK_LOOK.haze)}, farIsBack)));
 #endif`;
 const LAND_FRAGMENT = `#include <emissivemap_fragment>
@@ -446,7 +472,16 @@ export function createFar(seed: number): FarView {
   landGeometry.setAttribute("farUv", new THREE.Float32BufferAttribute(fine, 2));
   landGeometry.setAttribute("farTile", new THREE.Float32BufferAttribute(tile, 3));
   landGeometry.setIndex(index);
-  const landMaterial = new THREE.MeshLambertMaterial({ vertexColors: true });
+  // the cut outlines of the backdrop have a soft edge: a point of the screen is covered as much as the outline covers it (the blending only keeps that number out of the picture itself)
+  const landMaterial = new THREE.MeshLambertMaterial({
+    vertexColors: true,
+    alphaToCoverage: true,
+    blending: THREE.CustomBlending,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.ZeroFactor,
+    blendSrcAlpha: THREE.ZeroFactor,
+    blendDstAlpha: THREE.OneFactor,
+  });
   const rock = new THREE.DataTexture(rockTiles(seed), TILES * TILE, TILE, THREE.RGBAFormat);
   rock.magFilter = THREE.NearestFilter;
   rock.minFilter = THREE.NearestFilter;

@@ -77,7 +77,7 @@ export const RIVER: readonly Rect[] = [
  * these stretches are drawn with the river; the walk does not know them yet (walk/world.ts)
  */
 export const RIVER_BEYOND: readonly Rect[] = [
-  { x0: -98.5, x1: -70.5, z0: -28.5, z1: -25.5 },
+  { x0: -146.5, x1: -70.5, z0: -28.5, z1: -25.5 },
   { x0: 42.5, x1: 54, z0: -26.5, z1: -23.5 },
 ];
 /** the bank of the river: the block of lawn beside the water, on which no tree, bush, flower, bench or lantern stands */
@@ -228,6 +228,11 @@ export const FENCE = {
   bloom: { every: 4, count: 2 },
   /** the arch over the river: its piers stand this far outside the water, this wide and high; the stones of its vault are this thick and their undersides this high over the ground; the roots */
   arch: { bank: 0.55, pier: [1, 1.5, 1] as Vec3, cap: [1.16, 0.3, 1.16] as Vec3, under: [0.8, 1.05, 1.2, 1.05, 0.8] as readonly number[], thick: 0.8, deep: 0.9, roots: 6, root: [0.1, 0.17] as Vec2, glow: { day: 0, night: 0.5 } },
+  /**
+   * the wicket gate, the one way out of the village (the new look only: behind it goes the road to the dragons): where the line is open (at `z`, `half` to either side), its two posts, the
+   * beam over them, and its two leaves of pales, which open outward by themselves when the hero comes `near`, in `seconds`, and shut behind it. an open leaf is a body
+   */
+  wicket: { x: -70, z: 0, half: 2.2, post: [0.5, 5, 0.5] as Vec3, beam: [0.42, 0.34] as Vec2, over: 0.7, leaf: { high: 1.75, foot: 0.14, thick: 0.1, pales: 7, play: 0.05 }, near: 4.6, seconds: 0.55 },
   /** the light of a jar: this strong by day and by night */
   shine: { day: 0.07, night: 0.62 },
   /**
@@ -237,8 +242,8 @@ export const FENCE = {
   /** the ground that was walked before the fence was put (walk/world.ts, BOUNDS, and a block round it): the village and the site have their things on it, so no tree of the edge is put there */
   walked: { x0: -61, x1: 43, z0: -87, z1: 63 },
   wood: { seed: 41, inner: { near: 2.5, far: 9, every: 16 }, outer: { near: 2.5, far: 10.5, every: 8 }, heights: [3, 4] as readonly number[], tries: 6 },
-  /** the wood on both sides of the road to the gate of the dragons: rows along the road, so far from its middle, a tree in every `every` blocks of a row, moved by up to `stray` */
-  grove: { seed: 7, rows: [8.5, 13.5] as readonly number[], every: 4.5, stray: 0.9 },
+  /** the wood along the road to the gate of the dragons: a row on either side, `row` from its middle, a tree in every `every` blocks, moved by up to `stray` */
+  grove: { seed: 7, row: 6.9, every: 5, stray: 0.5, /** and the wood outside its fence, thick, so the two gates do not see one another */ behind: { near: 2.5, far: 10.5, every: 3.4, heights: [4, 5, 6] as readonly number[] }, /** tall trees that stand where the road turns, right in the line from one gate to the other */ screen: { height: 7, at: [[-91, -7], [-96, -2], [-98, -9], [-102, 1], [-104, -6]] as readonly Vec2[] } },
 } as const;
 
 /* ---------- the benches and the lanterns of the path ---------- */

@@ -392,11 +392,14 @@ export const DRAGONS = {
     { at: [-108, 44], radius: 15, high: 38, period: -31, size: 0.72, from: 2.6 },
     { at: [-95, -82], radius: 16, high: 46, period: 47, size: 0.95, from: 4.4 },
   ] as const,
-  /** the rounds of the new look, over the mountain the dragons live in (castle/outer/dragons): one round its main peak, one round the north one, and one low over the terraces */
+  /**
+   * the pair of the new look, over the mountain the dragons live in (castle/outer/dragons): both fly high round its peaks, far from everything that is walked. every `every` rounds each comes
+   * down to a crag of its own (`sit`: its feet there, the way it looks, how many seconds it comes down and goes up), sits there for a round, and flies on; the crags are the tops of the
+   * main peak and of the south one. `lands` is when in its time a round that ends in a landing begins
+   */
   home: [
-    { at: [-196, 0], radius: 62, high: 92, period: 42, size: 1.7, from: 0 },
-    { at: [-174, -50], radius: 36, high: 64, period: -30, size: 1.3, from: 2 },
-    { at: [-138, 0], radius: 32, high: 36, period: 28, size: 1.5, from: 4 },
+    { at: [-290, 0], radius: 55, high: 92, period: 42, size: 1.7, from: 5.4, sit: { at: [-254.5, 74.5, 0.5], yaw: 1.55, ramp: 12, every: 4, lands: 72 } },
+    { at: [-300, 0], radius: 72, high: 80, period: -48, size: 1.5, from: 0.55, sit: { at: [-224.5, 51.5, 56.5], yaw: 2.3, ramp: 12, every: 5, lands: 132 } },
   ] as const,
   bob: [1.4, 0.3] as const,
   flap: { rate: 3.9, wide: 0.55, rest: 0.12, tip: 1.5, lag: 0.5, glide: 0.21 },
@@ -519,29 +522,66 @@ export function farLife(seed: number, time: number, still: boolean, put: Put, ey
   if (sea) dragons(time, still, put);
 }
 
-/** a dragon of the air at a time, for the look that draws it as a model: where it is, the way it flies, how it leans into its round, how its wings are lifted (by the body and at the tip), and
- * how far through its flame it is (0 to 1; null: it breathes none) */
-export type FlyerAt = { x: number; y: number; z: number; yaw: number; lean: number; size: number; wing: number; tip: number; flame: number | null };
+/** a dragon of the air at a time, for the look that draws it as a model: where it is, the way it flies, how its nose is lifted, how it leans into its round, how its wings are lifted (by the
+ * body and at the tip), how far through its flame it is (0 to 1; null: it breathes none), and how much it sits on its crag (0: it flies, 1: it sits) */
+export type FlyerAt = { x: number; y: number; z: number; yaw: number; nose: number; lean: number; size: number; wing: number; tip: number; flame: number | null; sits: number };
 const LEAN = 0.32;
+/** how far ahead in time a flyer looks to know its way, in seconds */
+const FLYER_AHEAD = 0.1;
+/**
+ * how a flyer comes down: how high its middle is over its feet (for a dragon of the size 1), how much higher than the straight way it goes in the middle of it, for the last (and the first) part of the
+ * way (`fold`) it folds its wings (by the body and at the tip), over which part it turns to the way it sits (`turn`), and that it lifts its nose as it brakes
+ */
+const LANDS = { feet: 1.15, over: 9, fold: [0.9, 1], turn: [0.5, 0.96], wing: 1.05, tip: -1.35, nose: 0.5, brake: [0.55, 0.95] } as const;
+/** how much of the way down to its crag a flyer has come: 0 on its round, 1 on the crag */
+function downOf(n: number, now: number): number {
+  const { period, sit } = DRAGONS.home[n];
+  // (a round may go the other way: its time is told under zero)
+  const round = Math.abs(period);
+  const t = now % (round * sit.every);
+  return ramp(sit.lands, sit.lands + sit.ramp, t) * (1 - ramp(sit.lands + sit.ramp + round, sit.lands + sit.ramp * 2 + round, t));
+}
+function flyerPlace(n: number, now: number): readonly [number, number, number] {
+  const D = DRAGONS;
+  const { at, radius, high, period, from, size, sit } = D.home[n];
+  const turn = from + (now * TURN) / period;
+  const down = downOf(n, now);
+  const mixed = (a: number, b: number): number => a + (b - a) * down;
+  return [
+    mixed(at[0] + radius * Math.cos(turn), sit.at[0]),
+    mixed(high + D.bob[0] * Math.sin(now * D.bob[1] + n), sit.at[1] + LANDS.feet * size) + LANDS.over * Math.sin(Math.PI * down),
+    mixed(at[1] + radius * Math.sin(turn), sit.at[2]),
+  ];
+}
 export function flyerNow(n: number, time: number, still: boolean): FlyerAt {
   const D = DRAGONS;
   const r = D.home[n];
   const now = still ? 0 : time;
-  const way = Math.sign(r.period);
-  const turn = r.from + (now * TURN) / r.period;
+  const down = downOf(n, now);
+  const sits = ramp(LANDS.fold[0], LANDS.fold[1], down);
+  // (it looks where it flies; on the crag it is turned the way it sits)
+  const [x, y, z] = flyerPlace(n, now);
+  const [x1, , z1] = flyerPlace(n, now + FLYER_AHEAD);
+  const flies = Math.atan2(x1 - x, z1 - z);
+  const aside = Math.atan2(Math.sin(r.sit.yaw - flies), Math.cos(r.sit.yaw - flies));
+  const yaw = flies + aside * ramp(LANDS.turn[0], LANDS.turn[1], down);
   const beat = now * D.flap.rate + n;
-  const strength = still ? 0 : 1 - D.flap.glide * (1 + Math.sin(now * D.flap.glide + n));
+  const brakes = ramp(LANDS.brake[0], LANDS.brake[1], down) * (1 - sits);
+  const strength = still ? 0 : (1 - D.flap.glide * (1 + Math.sin(now * D.flap.glide + n))) * (1 - brakes) + brakes * 1.25;
   const burst = Math.floor(now / D.fire.every);
   const since = now - burst * D.fire.every - D.fire.at;
+  const folded = (open: number, shut: number): number => open + (shut - open) * sits;
   return {
-    x: r.at[0] + r.radius * Math.cos(turn),
-    y: r.high + D.bob[0] * Math.sin(now * D.bob[1] + n),
-    z: r.at[1] + r.radius * Math.sin(turn),
-    yaw: Math.atan2(-Math.sin(turn) * way, Math.cos(turn) * way),
-    lean: LEAN * way,
+    x,
+    y,
+    z,
+    yaw,
+    nose: LANDS.nose * brakes,
+    lean: LEAN * Math.sign(r.period) * (1 - ramp(0, LANDS.brake[0], down)),
     size: r.size,
-    wing: D.flap.rest + D.flap.wide * Math.sin(beat) * strength,
-    tip: D.flap.rest + D.flap.wide * D.flap.tip * Math.sin(beat - D.flap.lag) * strength,
+    sits,
+    wing: folded(D.flap.rest + D.flap.wide * Math.sin(beat) * strength, LANDS.wing),
+    tip: folded(D.flap.rest + D.flap.wide * D.flap.tip * Math.sin(beat - D.flap.lag) * strength, LANDS.tip),
     flame: !still && burst % D.home.length === n && since > 0 && since < D.fire.lasts ? since / D.fire.lasts : null,
   };
 }

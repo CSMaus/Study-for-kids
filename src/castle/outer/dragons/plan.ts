@@ -7,24 +7,44 @@ import { LAND, MINE, MOUNTAIN_FRONT, SHAFT, fromWalked, mountainHigh, roofAt, wa
 
 /**
  * the dwelling of the dragons (the new look only): a mountain in the west (mountain.ts) with a gate, a court, three terraces, ledges and paths between them cut into its east face. one
- * leaves the village by the passage in the wattle fence, goes along a road through the wood, and comes to the gate. everything here is told in two numbers: `u`, how deep one is in from
- * the gate (west), and `z`, along the front. this file tells where the things stand and what is a body; rock.ts and view.ts draw.
+ * leaves the village by the wicket gate in its wattle fence, goes along a winding road through the wood, and comes to the gate. everything here is told in two numbers: `u`, how deep one
+ * is in from the gate (west), and `z`, along the front. this file tells where the things stand and what is a body; rock.ts and view.ts draw.
  */
 
 /** the front of the mountain along x, and the ground it takes */
 export const FRONT = MOUNTAIN_FRONT;
 export const DRAGONS: Rect = { x0: FRONT - LAND.deep, x1: FRONT, z0: -LAND.half, z1: LAND.half };
-/** where one leaves the village: the west side of the wattle fence (site/data.ts, FENCE) */
+/** where one leaves the village: the wicket gate in the west side of its wattle fence (site/data.ts, FENCE.wicket) */
 const EXIT = -70;
-/** the road from the gate through the wood toward the village, and the glade along it where no tree stands, so the gate is seen from afar */
-export const ROAD: Rect = { x0: FRONT, x1: EXIT + 20, z0: -2, z1: 2 };
+/**
+ * the way through the wood from the wicket gate to the gate of the dragons: straight at both its ends, and between `from` and `to` it goes round to the south by `aside` blocks, so the
+ * wood stands between the two gates and the one is not seen from the other. `half` is half its width
+ */
+const BEND = { from: -74, to: -134, aside: 16, half: 2 } as const;
+/** the middle of the way at a place along x, and how much it goes aside for a block forward */
+export function wayAt(x: number): { z: number; slope: number } {
+  const t = (BEND.from - x) / (BEND.from - BEND.to);
+  if (t <= 0 || t >= 1) return { z: 0, slope: 0 };
+  return { z: BEND.aside * Math.sin(Math.PI * t) ** 2, slope: ((-BEND.aside * Math.PI) / (BEND.from - BEND.to)) * Math.sin(2 * Math.PI * t) };
+}
+/** the way by strips a block wide along x, `round` blocks wider on either side of it */
+const strips = (from: number, to: number, round: number): Rect[] =>
+  Array.from({ length: from - to }, (_, n): Rect => {
+    const x = from - n - 1;
+    const { z, slope } = wayAt(x + 1 / 2);
+    const half = (BEND.half + round) * Math.hypot(1, slope);
+    return { x0: x, x1: x + 1, z0: Math.round(z - half), z1: Math.round(z + half) };
+  });
+/** the road of the village's side of the fence, up to the wicket gate and a step past it */
+export const ROAD: Rect = { x0: BEND.from, x1: EXIT + 20, z0: -2, z1: 2 };
 /** near the village it turns south, goes round the lawn beside the first site (lessons/topics/plots.ts), and comes between the two lawns to the end of the village's road of the west (lib/villageMap.ts, ROADS) */
 const TURN: Rect = { x0: ROAD.x1 - 3, x1: ROAD.x1, z0: ROAD.z1, z1: 19 };
-export const ROADS_TO: readonly Rect[] = [ROAD, TURN, { x0: TURN.x1, x1: -42, z0: TURN.z1 - 2, z1: TURN.z1 }];
-/** (`on`: the glade goes on past the turn, so the gate is seen from the village) */
-const GLADE = { gate: 4, turn: 2, on: 14 } as const;
+export const ROADS_TO: readonly Rect[] = [...strips(BEND.from, FRONT, 0), ROAD, TURN, { x0: TURN.x1, x1: -42, z0: TURN.z1 - 2, z1: TURN.z1 }];
+/** the open ground along the road, where no tree stands */
+const GLADE = { gate: 4, turn: 2, wood: 2 } as const;
 export const ROADSIDES: readonly Rect[] = [
-  { x0: ROAD.x0, x1: ROAD.x1 + GLADE.on, z0: ROAD.z0 - GLADE.gate, z1: ROAD.z1 + GLADE.gate },
+  ...strips(BEND.from, FRONT, GLADE.wood),
+  { x0: ROAD.x0, x1: ROAD.x1, z0: ROAD.z0 - GLADE.gate, z1: ROAD.z1 + GLADE.gate },
   { x0: TURN.x0 - GLADE.turn, x1: -42, z0: TURN.z0, z1: TURN.z1 + GLADE.turn },
 ];
 const within = (r: Rect, x: number, z: number, round: number): boolean => x > r.x0 - round && x < r.x1 + round && z > r.z0 - round && z < r.z1 + round;
@@ -37,21 +57,31 @@ export const dragonsHere = (): boolean => lookMode() === "new";
 export const inDragons = (x: number, z: number, round = 0): boolean => dragonsHere() && within(DRAGONS, x, z, round);
 
 /**
- * the way the line of the world's edge goes after its last corner: out through the passage, along both sides of the wood road, and round the walked part of the mountain, through rock that
- * no one can climb ([x, z, the radius of the corner], as FENCE.corners)
+ * the line round the ground outside the village (the village itself is what its own fence goes round, whole): from the village's fence along both sides of the wood road, and round the walked
+ * part of the mountain, through rock that no one can climb ([x, z, the radius of the corner], as FENCE.corners). it begins `into` blocks inside the village, where nothing of it stands. it
+ * keeps `wood` blocks from the middle of the road, by points `every` blocks apart, and opens to `road` before the gate
  */
-const EDGE = { road: 17, front: 0.2, side: 52, deep: 104 } as const;
+const EDGE = { road: 17, front: 0.2, side: 52, deep: 104, into: 3, wood: 10.5, every: 5 } as const;
+const beside = (side: -1 | 1): (readonly [number, number, number])[] =>
+  Array.from({ length: (BEND.from - BEND.to) / EDGE.every + 1 }, (_, n) => {
+    const x = BEND.from - n * EDGE.every;
+    const { z, slope } = wayAt(x);
+    const across = Math.hypot(1, slope);
+    return [x - (side * EDGE.wood * slope) / across, z + (side * EDGE.wood) / across, 1] as const;
+  });
 export const ROUND_DRAGONS: readonly (readonly [number, number, number])[] = [
-  [EXIT, -EDGE.road, 2],
+  [EXIT + EDGE.into, -EDGE.wood, 1],
+  ...beside(-1),
   [FRONT + EDGE.front, -EDGE.road, 1],
   [FRONT + EDGE.front, -EDGE.side, 1],
   [FRONT - EDGE.deep, -EDGE.side, 2],
   [FRONT - EDGE.deep, EDGE.side, 2],
   [FRONT + EDGE.front, EDGE.side, 1],
   [FRONT + EDGE.front, EDGE.road, 1],
-  [EXIT, EDGE.road, 2],
+  ...beside(1).reverse(),
+  [EXIT + EDGE.into, EDGE.wood, 1],
 ];
-/** where the wattle fence is left out: along the front of the mountain and inside it, where the rock is the edge. the fence of the road goes on until it touches the rock */
+/** where the fence of the road is left out: along the front of the mountain and inside it, where the rock is the edge. it goes on until it touches the rock */
 const OUT = { touch: 0.15, along: 0.9, corner: 1.2 } as const;
 export const fenceOut = (p: readonly [number, number]): boolean => dragonsHere() && Math.abs(p[1]) < LAND.half && p[0] < FRONT + (Math.abs(p[1]) > EDGE.road + OUT.corner ? OUT.along : OUT.touch);
 
@@ -103,7 +133,8 @@ export const CAVES: readonly Turned[] = [
   { u: 35.5, z: 7.5, turn: QUARTER },
 ];
 type Spot = readonly [u: number, z: number];
-const PERCHES: readonly Spot[] = [[6, -8], [6, 8], [47.6, 0], [71.5, -12], [71.5, 12], [41.5, 31.5]];
+/** three dragons sit in the whole dwelling, each in a place of its own: on the second terrace, on the third, by the hot springs; none by the gate */
+const PERCHES: readonly Spot[] = [[47.6, 0], [71.5, 12], [41.5, 31.5]];
 export const BOWLS: readonly Spot[] = [[5, -5.5], [5, 5.5], [18.5, -4.5], [18.5, 4.5], [27.5, -4.5], [27.5, 4.5], [58.5, -4], [58.5, 4], [71.5, -4], [71.5, 4], [88.5, 9], [57, -37]];
 export const FLAGS: readonly Spot[] = [[1.5, -9.7], [1.5, 9.7], [1.5, -17], [1.5, 17], [1.5, -27], [1.5, 27], [1.5, -37], [1.5, 37]];
 const GATE_U = 1;

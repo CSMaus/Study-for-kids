@@ -12,7 +12,7 @@ import { TY, type PartId } from "../outer/castle/data";
 import { BANK, BENCH, CAMP_GROUND, FOOTPRINT, LANTERN, RIVER, RIVER_BEYOND, WORLD_SEED } from "../outer/site/data";
 import { RIDGE, SEA, inSea, ridgeOf } from "@/world/far";
 import { DRAGONS, ROADSIDES,dragonBodies, dragonsHere } from "../outer/dragons/plan";
-import { fenceLine, fenceOf, onShore } from "../outer/site/fence";
+import { fenceLine, fenceOf, inWicket, insideLine, onShore, wicketBodies, woodLine } from "../outer/site/fence";
 import { riverGround } from "../outer/site/river";
 import { lifted, standing } from "../outer/site/marks";
 import { sitePlan } from "../outer/site/scatter";
@@ -52,13 +52,17 @@ function walkedOf(): Walked {
   const whole = fenceLine();
   const after = whole.findIndex((p, i) => !onShore(p) && onShore(whole[(i + whole.length - 1) % whole.length]));
   const wattle = after < 0 ? whole : whole.map((_, k) => whole[(after + k) % whole.length]).filter((p) => !onShore(p));
-  const line: (readonly [number, number])[] = after < 0 ? whole : [...wattle, ...[...RIDGE.line].reverse()];
-  const xs = line.map((p) => p[0]);
-  const zs = line.map((p) => p[1]);
+  const village: (readonly [number, number])[] = after < 0 ? whole : [...wattle, ...[...RIDGE.line].reverse()];
+  // behind the wicket gate of the village lies the ground of the road to the dragons with their mountain, inside a line of its own, which begins inside the village
+  const wood = woodLine();
+  const lines = wood ? [village, wood] : [village];
+  const fences = [...wattle.filter((p) => !inWicket(p)), ...(wood ?? []).filter((p) => !insideLine(whole, p[0], p[1]))];
+  const xs = lines.flat().map((p) => p[0]);
+  const zs = lines.flat().map((p) => p[1]);
   const [x0, z0] = [Math.min(...xs) - EDGE_MARGIN, Math.min(...zs) - EDGE_MARGIN];
   const [w, h] = [Math.ceil((Math.max(...xs) + EDGE_MARGIN - x0) / CELL), Math.ceil((Math.max(...zs) + EDGE_MARGIN - z0) / CELL)];
   const inside = new Uint8Array(w * h);
-  for (let j = 0; j < h; j++) {
+  for (const line of lines) for (let j = 0; j < h; j++) {
     const z = z0 + (j + 1 / 2) * CELL;
     const cuts: number[] = [];
     for (let i = 0, k = line.length - 1; i < line.length; k = i++) {
@@ -73,7 +77,7 @@ function walkedOf(): Walked {
     }
   }
   const span = Math.ceil(FENCE_CLEAR / CELL);
-  for (const [px, pz] of wattle) {
+  for (const [px, pz] of fences) {
     const [pi, pj] = [Math.floor((px - x0) / CELL), Math.floor((pz - z0) / CELL)];
     for (let i = Math.max(0, pi - span); i <= Math.min(w - 1, pi + span); i++) {
       for (let j = Math.max(0, pj - span); j <= Math.min(h - 1, pj + span); j++) {
@@ -168,7 +172,10 @@ function siteSolids(built: readonly PartId[]): Solid[] {
   const out: Solid[] = [];
   for (const t of plan.trees) for (const b of treeBlocks(t)) out.push(boxAt(b.at[0], b.at[1] - 1, b.at[2], 1, 1, 1, "site.tree"));
   // the trees that stand before the fence are trees as the others are: their trunks stop the hero (the owner's rule of 27.12.2026: what is seen is a body)
-  for (const t of fenceOf(plan.trees).trees.inner) for (const b of treeBlocks(t)) out.push(boxAt(b.at[0], b.at[1] - 1, b.at[2], 1, 1, 1, "site.tree.edge"));
+  const fence = fenceOf(plan.trees);
+  for (const t of fence.trees.inner) for (const b of treeBlocks(t)) out.push(boxAt(b.at[0], b.at[1] - 1, b.at[2], 1, 1, 1, "site.tree.edge"));
+  // the wicket gate: its two posts, and its leaves as they stand open (they open before the hero comes to them)
+  for (const b of wicketBodies(fence)) out.push(solid(b.min, b.max, "site.wicket"));
   for (const bench of plan.benches) for (const p of bench.pieces) out.push(boxAt(p.at[0], p.at[1], p.at[2], p.size[0], p.size[1], p.size[2], `site.bench`));
   for (const l of plan.lanterns) out.push(boxAt(l.at[0], 0, l.at[1], LANTERN.post[0], LANTERN.post[1], LANTERN.post[2], "site.lantern"));
   // a bridge over the river: its deck is a floor a step above the ground, from bank to bank, and its rails stop the walker over the water

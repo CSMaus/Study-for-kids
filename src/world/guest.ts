@@ -40,6 +40,12 @@ export function touchesRects(rects: readonly Rect[], f: Rect): boolean {
 export function overRects(rects: readonly Rect[], x: number, z: number, w: number, d: number): boolean {
   return touchesRects(rects, { x0: x - w / 2, x1: x + w / 2, z0: z - d / 2, z1: z + d / 2 });
 }
+/** how far a flat thing with its middle at x, z is from the nearest of the rects: 0 when it is over one */
+export function awayFromRects(rects: readonly Rect[], x: number, z: number, w: number, d: number): number {
+  let least = Infinity;
+  for (const r of rects) least = Math.min(least, Math.hypot(Math.max(0, r.x0 - x - w / 2, x - w / 2 - r.x1), Math.max(0, r.z0 - z - d / 2, z - d / 2 - r.z1)));
+  return least;
+}
 
 /** the least box that holds all the boxes given (none left out); null when none is given */
 export function unionBoxes(boxes: readonly (Box3 | null | undefined)[]): Box3 | null {

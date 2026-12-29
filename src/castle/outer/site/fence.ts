@@ -2,7 +2,7 @@ import { between, makeRng } from "@/world/rng";
 import { mountains } from "@/world/sky";
 import { treeBlocks } from "@/world/layout";
 import { SEA, inFarShore } from "@/world/far";
-import { ROAD, ROUND_DRAGONS, dragonsHere, fenceOut, inDragons, onRoadside } from "../dragons/plan";
+import { FRONT, ROUND_DRAGONS, dragonsHere, fenceOut, inDragons, onRoadside, wayAt } from "../dragons/plan";
 import { CROWN, FENCE, RIVER, RIVER_BEYOND, TREES_APART, WORLD_SEED, type Vec2, type Vec3 } from "./data";
 import * as P from "./palette";
 import type { Tree } from "./scatter";
@@ -12,6 +12,9 @@ import type { Tree } from "./scatter";
  * along it, and between two posts a span: a woven sheet with stakes (every second a body, the others painted on the sheet). where the line crosses the river an arch of stone stands
  * over the water, roots hanging from its vault. on the posts hang jars with fireflies and birds' houses; ivy lies on some spans and flowers stand at their feet. a wood stands before
  * the fence and a thicker one behind it. the same seed gives the same fence. heights are from the ground (0).
+ *
+ * the village is all that its fence goes round, and the fence is whole: the one way out of it is the wicket gate in its west side (FENCE.wicket). behind the gate the road to the dragons
+ * goes through the wood between fences of its own, whose line (`woodLine`) is another one (outer/dragons/plan.ts, ROUND_DRAGONS).
  */
 
 /** a stake or a post: its foot on the ground, how wide and high, how it is turned and leans (across the fence, along it), its tone, whether its top is cut the other way */
@@ -23,9 +26,12 @@ export type Ivy = { a: Vec2; b: Vec2; from: number };
 /** a box: its middle, its size, the turn about the upright, the tilt (about its own depth), its colour */
 export type Piece = { at: Vec3; size: Vec3; yaw: number; roll: number; colour: number };
 export type Arch = { a: Vec2; b: Vec2; middle: Vec2 };
+/** the wicket gate: the feet of its two posts, the way from the first to the second, the way out of the village, and for each leaf its hinge and how long it is */
+export type Wicket = { posts: [Vec2, Vec2]; along: Vec2; out: Vec2; hinges: [Vec2, Vec2]; long: number };
 export type Fence = {
   /** the line itself, a point every quarter of a block, closed (the last is next to the first); and the line's posts and the piers of its arches in their order: what stops the walk is put by these */
   line: Vec2[];
+  wicket: Wicket | null;
   knots: Vec2[];
   stakes: Stake[];
   spans: Span[];
@@ -76,10 +82,16 @@ export function insideLine(line: readonly Vec2[], x: number, z: number): boolean
   return inside;
 }
 
-/** the line of the fence: the corners rounded, then swayed to either side by two slow waves that close on themselves */
-export function fenceLine(): Vec2[] {
-  // (in the new look the edge of the world goes round the settlement of the dragons in the west: outer/dragons/plan.ts)
-  const corners: readonly Vec3[] = dragonsHere() ? [...FENCE.corners, ...ROUND_DRAGONS] : FENCE.corners;
+/** the line of the village's fence, closed */
+export const fenceLine = (): Vec2[] => lineOf(FENCE.corners);
+/** the line round the wood road and the walked part of the dragons' mountain, closed (the new look only): it begins inside the village's fence, which it meets on both sides of the wicket gate */
+export const woodLine = (): Vec2[] | null => (dragonsHere() ? lineOf(ROUND_DRAGONS) : null);
+/** whether a point of the village's fence is in the opening of the wicket gate */
+export const inWicket = (p: Vec2): boolean => dragonsHere() && Math.abs(p[0] - FENCE.wicket.x) < WICKET_DEEP && Math.abs(p[1] - FENCE.wicket.z) < FENCE.wicket.half;
+const WICKET_DEEP = 2;
+
+/** a closed line by its corners: they are rounded, then it is swayed to either side by two slow waves that close on themselves */
+function lineOf(corners: readonly Vec3[]): Vec2[] {
   const rough: Vec2[] = [];
   corners.forEach(([x, z, r], i) => {
     const prev = corners[(i + corners.length - 1) % corners.length];
@@ -120,26 +132,70 @@ const onMountain = (p: Vec2, round: number): boolean => SLABS.some((s) => p[0] >
 /** the feet of the mountains (the lowest step of each range), for whoever asks where the grey slopes begin */
 export const mountainFeet = (): { x0: number; x1: number; z0: number; z1: number }[] => mountains(WORLD_SEED).filter((s) => s.y < s.h).map((s) => ({ x0: s.x - s.w / 2, x1: s.x + s.w / 2, z0: s.z - s.d / 2, z1: s.z + s.d / 2 }));
 
-/** the fence for a seed. `standing` are the trees that stand already (the site's): a tree of the edge keeps its crown clear of theirs */
-export function fenceOf(standing: readonly Tree[] = [], seed: number = FENCE.seed): Fence {
-  const rng = makeRng(seed);
-  const line = fenceLine();
-  const n = line.length;
-  const at = (i: number): Vec2 => line[((i % n) + n) % n];
-  /** the way inward at a point of the line: across it, to the side that is inside */
+/** a line of the fence with what is asked of it: a point by its number, the way inward at it (across the line, to the side that is inside), and where the fence is left out */
+type Line = { points: Vec2[]; at: (i: number) => Vec2; inward: (i: number) => Vec2; shore: boolean[] };
+function told(points: Vec2[], left: (p: Vec2) => boolean): Line {
+  const n = points.length;
+  const at = (i: number): Vec2 => points[((i % n) + n) % n];
   const inward = (i: number): Vec2 => {
     const [a, b] = [at(i - 2), at(i + 2)];
     const d = far(a, b) || 1;
     const across: Vec2 = [-(b[1] - a[1]) / d, (b[0] - a[0]) / d];
     const p = at(i);
-    return insideLine(line, p[0] + across[0], p[1] + across[1]) ? across : [-across[0], -across[1]];
+    return insideLine(points, p[0] + across[0], p[1] + across[1]) ? across : [-across[0], -across[1]];
   };
-  const out: Fence = { line, knots: [], stakes: [], spans: [], ivy: [], pieces: [], glows: [], jars: [], houses: [], arches: [], trees: { inner: [], outer: [] } };
+  return { points, at, inward, shore: points.map(left) };
+}
+
+/** the posts of the wicket gate as they stand in the line of the village's fence, on both sides of its opening; the beam over them, and on it a board with the paw of a dragon: the way goes to them */
+function wicketOf(out: Fence, [a, b]: readonly [Vec2, Vec2], inn: Vec2): Wicket {
+  const { post, beam, over, leaf } = FENCE.wicket;
+  const long = far(a, b);
+  const along: Vec2 = [(b[0] - a[0]) / long, (b[1] - a[1]) / long];
+  const away: Vec2 = [-inn[0], -inn[1]];
+  const yaw = yawOf(along);
+  const middle = mix(a, b, 1 / 2);
+  /** a box by its place in the gate: along it from its middle, how high, how far to the inside */
+  const box = (t: number, y: number, d: number, size: Vec3, colour: number, roll = 0): void =>
+    void out.pieces.push({ at: [middle[0] + along[0] * t + inn[0] * d, y, middle[1] + along[1] * t + inn[1] * d], size, yaw, roll, colour });
+  for (const p of [a, b]) out.stakes.push({ at: p, wide: post[0], high: post[1], yaw, lean: [0, 0], tone: P.FENCE.tones[0], post: true });
+  const top = post[1] + beam[1] / 2 - FENCE.stake.cut;
+  box(0, top, 0, [long + over * 2, beam[1], beam[0]], P.FENCE.knob);
+  box(0, top + beam[1] / 2 + 0.05, 0, [long + over * 2 + 0.24, 0.1, beam[0] + 0.2], P.FENCE.cap);
+  // a brace in either corner, and the board, which stands over the beam on two feet: nothing hangs in the opening, where the camera goes behind the hero
+  for (const s of [-1, 1]) box(s * (long / 2 - 0.5), post[1] - 0.5, 0, [0.95, 0.16, 0.16], P.FENCE.cap, (-s * Math.PI) / 4);
+  const roof = top + beam[1] / 2 + 0.1;
+  const B = { wide: 1.3, high: 0.62, y: roof + 0.2 + 0.62 / 2 };
+  for (const s of [-1, 1]) box((s * B.wide) / 3, roof + 0.12, 0, [0.12, 0.24, 0.08], P.FENCE.lid);
+  box(0, B.y, 0, [B.wide, B.high, 0.1], P.FENCE.rodLight);
+  for (const side of [-1, 1]) {
+    box(0, B.y - 0.1, side * 0.06, [0.3, 0.22, 0.05], P.FENCE.stakeDark);
+    for (const [t, y] of [[-0.24, 0.1], [0, 0.17], [0.24, 0.1]] as const) box(t, B.y + y, side * 0.06, [0.12, 0.16, 0.05], P.FENCE.stakeDark);
+  }
+  const hinge = post[0] / 2 + leaf.play;
+  return { posts: [a, b], along, out: away, hinges: [mix(a, b, hinge / long), mix(b, a, hinge / long)], long: long / 2 - hinge - leaf.play / 2 };
+}
+
+/** what of the wicket gate stops the hero: the posts, and the leaves as they stand open. they shut only when no one is near, so a shut leaf needs no body */
+export function wicketBodies({ wicket }: Fence): { min: Vec3; max: Vec3 }[] {
+  if (!wicket) return [];
+  const { post, leaf } = FENCE.wicket;
+  const box = (from: Vec2, to: Vec2, half: number, high: number): { min: Vec3; max: Vec3 } => ({
+    min: [Math.min(from[0], to[0]) - half, 0, Math.min(from[1], to[1]) - half],
+    max: [Math.max(from[0], to[0]) + half, high, Math.max(from[1], to[1]) + half],
+  });
+  const end = (p: Vec2): Vec2 => [p[0] + wicket.out[0] * wicket.long, p[1] + wicket.out[1] * wicket.long];
+  return [...wicket.posts.map((p) => box(p, p, post[0] / 2, post[1])), ...wicket.hinges.map((p) => box(p, end(p), leaf.thick / 2, leaf.high))];
+}
+
+/** the fence raised along one line: its posts and spans, and its arches over the river. the answer is the posts of the opening of the wicket gate, where the line has one */
+function raise(out: Fence, rng: () => number, { points: line, at, inward, shore }: Line): Vec2[] {
+  const n = line.length;
+  const gateposts: Vec2[] = [];
   const tone = (): number => P.FENCE.tones[Math.floor(rng() * P.FENCE.tones.length)];
   const box = (x: number, y: number, z: number, size: Vec3, colour: number, yaw = 0, roll = 0): void => void out.pieces.push({ at: [x, y, z], size, yaw, roll, colour });
 
-  /* ---------- where the line is over the water: the runs of its points, each an arch; and where it is left out, along the shore of the sea ---------- */
-  const shore = line.map((p) => onShore(p) || fenceOut(p));
+  /* ---------- where the line is over the water: the runs of its points, each an arch; and where it is left out ---------- */
   const wet = line.map((p, i) => shore[i] || inWater(p, FENCE.arch.bank));
   const start = wet.findIndex((w, i) => !w && wet[(i + n - 1) % n]);
   const first = start < 0 ? 0 : start;
@@ -168,6 +224,11 @@ export function fenceOf(standing: readonly Tree[] = [], seed: number = FENCE.see
       out.knots.push(p);
       // a pier of an arch stands at the ends of a stretch that ends at the river; a post everywhere else, and at the end of the fence by the sea
       if (start >= 0 && (k === 0 || k === count) && !shore[((i % n) + n) % n]) return;
+      // (the posts of the wicket gate stand on both sides of its opening, and carry no jar and no house)
+      if (inWicket(p)) {
+        gateposts.push(p);
+        return;
+      }
       const inn = inward(i);
       const along: Vec2 = [-inn[1], inn[0]];
       out.stakes.push({ at: p, wide: FENCE.post.wide, high: FENCE.post.high + between(rng, -0.08, 0.1), yaw: yawOf(along), lean: [between(rng, -0.02, 0.02), between(rng, -0.02, 0.02)], tone: tone(), post: true });
@@ -297,17 +358,45 @@ export function fenceOf(standing: readonly Tree[] = [], seed: number = FENCE.see
       out.glows.push({ at: [middle[0], -0.1, middle[1]], size: [inner, 0.05, 2.6], yaw, roll: 0, colour: P.FENCE.water });
     });
   }
+  return gateposts;
+}
 
-  /* ---------- the wood of the edge: a band before the fence, a thicker one behind it ---------- */
+/** the fence for a seed. `standing` are the trees that stand already (the site's): a tree of the edge keeps its crown clear of theirs */
+export function fenceOf(standing: readonly Tree[] = [], seed: number = FENCE.seed): Fence {
+  const rng = makeRng(seed);
+  const village = fenceLine();
+  const wood = woodLine();
+  const out: Fence = { line: village, wicket: null, knots: [], stakes: [], spans: [], ivy: [], pieces: [], glows: [], jars: [], houses: [], arches: [], trees: { inner: [], outer: [] } };
+  // the village's fence is left out along the shore of the sea and in the opening of its wicket gate; the road's one where it is inside the village's, and along the rock
+  const round = told(village, (p) => onShore(p) || inWicket(p));
+  const road = wood && told(wood, (p) => fenceOut(p) || insideLine(village, p[0], p[1]));
+  const [a, b] = raise(out, rng, round);
+  if (a && b) out.wicket = wicketOf(out, [a, b], round.inward(village.indexOf(a)));
+  if (road) raise(out, rng, road);
+
+  /* ---------- the wood of the edge: a band before the fence, a thicker one behind it, and the thick wood on both sides of the road to the dragons ---------- */
   const woodRng = makeRng(FENCE.wood.seed);
   const taken: Vec2[] = standing.map((t) => t.at);
   const apart = (p: Vec2): boolean => taken.every((t) => Math.abs(t[0] - p[0]) >= TREES_APART || Math.abs(t[1] - p[1]) >= TREES_APART);
-  const nearLine = (p: Vec2, least: number): boolean => {
-    for (let i = 0; i < n; i += 2) if (far(line[i], p) < least) return true;
-    return false;
-  };
+  const lines = road ? [round, road] : [round];
+  const nearLine = (p: Vec2, least: number): boolean => lines.some(({ points }) => points.some((q, i) => i % 2 === 0 && far(q, p) < least));
+  /** (a tree that the walk may come to is a body, whichever fence it stands behind) */
+  const home = (p: Vec2): Tree[] => (lines.some(({ points }) => insideLine(points, p[0], p[1])) ? out.trees.inner : out.trees.outer);
   const walked = FENCE.walked;
-  for (const [band, list, inside] of [[FENCE.wood.inner, out.trees.inner, true], [FENCE.wood.outer, out.trees.outer, false]] as const) {
+  if (road) {
+    const { screen } = FENCE.grove;
+    for (const at of screen.at) {
+      taken.push(at);
+      home(at).push({ at, height: screen.height, pink: false, ring: false });
+    }
+  }
+  const bands = [
+    [FENCE.wood.inner, round, true],
+    [FENCE.wood.outer, round, false],
+    ...(road ? [[FENCE.grove.behind, road, false] as const] : []),
+  ] as const;
+  for (const [band, { points: line, at, inward, shore }, inside] of bands) {
+    const n = line.length;
     const each = Math.round(band.every / STEP);
     for (let i = 0; i < n; i += each) {
       for (let k = 0; k < FENCE.wood.tries; k++) {
@@ -318,29 +407,31 @@ export function fenceOf(standing: readonly Tree[] = [], seed: number = FENCE.see
         if (insideLine(line, spot[0], spot[1]) !== inside || nearLine(spot, band.near - 0.5)) continue;
         // a tree before the fence stands on the ground that was not walked before the fence was put: nothing of the village or of the site is there
         if (inside && spot[0] > walked.x0 && spot[0] < walked.x1 && spot[1] > walked.z0 && spot[1] < walked.z1) continue;
-        if (onMountain(spot, 2) || inWater(spot, 2) || !apart(spot) || inDragons(spot[0], spot[1], DRAGONS_CLEAR) || onRoadside(spot[0], spot[1], 1)) continue;
+        // (the old steps of the western range are not there where the dragons' mountain is, so the wood of its road does not keep off them)
+        if ((line !== wood && onMountain(spot, 2)) || inWater(spot, 2) || !apart(spot) || inDragons(spot[0], spot[1], DRAGONS_CLEAR) || onRoadside(spot[0], spot[1], 1)) continue;
         // no tree of the edge stands where the fence is left out, nor on the beach, nor in the sea
         if (shore[((j % n) + n) % n] || [-CROWN, CROWN].some((dx) => [-CROWN, CROWN].some((dz) => inFarShore(WORLD_SEED, spot[0] + dx, spot[1] + dz)))) continue;
         taken.push(spot);
-        list.push({ at: spot, height: FENCE.wood.heights[Math.floor(woodRng() * FENCE.wood.heights.length)], pink: false, ring: false });
+        const heights = "heights" in band ? band.heights : FENCE.wood.heights;
+        home(spot).push({ at: spot, height: heights[Math.floor(woodRng() * heights.length)], pink: false, ring: false });
         break;
       }
     }
   }
-  /* the wood the road to the dragons goes through: from the village's edge to the rock, off the road and its glade */
-  if (dragonsHere()) {
+  /* the trees that stand along the road to the dragons, inside its fence: a row on either side, off the road and its glade */
+  if (road) {
     const { grove } = FENCE;
     const groveRng = makeRng(grove.seed);
-    const middle = (ROAD.z0 + ROAD.z1) / 2;
+    const stray = (): number => between(groveRng, -grove.stray, grove.stray);
     for (const side of [-1, 1]) {
-      for (const [r, row] of grove.rows.entries()) {
-        // (the trees of one row stand against the gaps of the other)
-        for (let x = walked.x0 - ((r + 1) * grove.every) / grove.rows.length; x > ROAD.x0; x -= grove.every) {
-          const spot: Vec2 = [Math.round(x + between(groveRng, -grove.stray, grove.stray)), Math.round(middle + side * (row + between(groveRng, -grove.stray, grove.stray)))];
-          if (!insideLine(line, spot[0], spot[1]) || nearLine(spot, CROWN + 0.5) || !apart(spot) || inDragons(spot[0], spot[1], DRAGONS_CLEAR) || onRoadside(spot[0], spot[1], 1)) continue;
-          taken.push(spot);
-          out.trees.inner.push({ at: spot, height: FENCE.wood.heights[Math.floor(groveRng() * FENCE.wood.heights.length)], pink: false, ring: false });
-        }
+      // (the trees of one side stand against the gaps of the other)
+      for (let x = FENCE.wicket.x - grove.every * (side > 0 ? 1 : 3 / 2); x > FRONT; x -= grove.every) {
+        const { z, slope } = wayAt(x);
+        const across = Math.hypot(1, slope);
+        const spot: Vec2 = [Math.round(x - (side * grove.row * slope) / across + stray()), Math.round(z + (side * grove.row) / across + stray())];
+        if (!insideLine(road.points, spot[0], spot[1]) || nearLine(spot, CROWN + 0.5) || !apart(spot) || inDragons(spot[0], spot[1], DRAGONS_CLEAR) || onRoadside(spot[0], spot[1], 1)) continue;
+        taken.push(spot);
+        out.trees.inner.push({ at: spot, height: FENCE.wood.heights[Math.floor(groveRng() * FENCE.wood.heights.length)], pink: false, ring: false });
       }
     }
   }

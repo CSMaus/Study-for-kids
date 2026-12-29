@@ -24,8 +24,8 @@ export type Stood = { at: readonly [number, number, number]; scale: number; turn
 /** the models that have a shape for afar (farShape.ts), the shape of each part, and how far a piece of the ground is from the camera when it takes it, and when it takes the full one again */
 const PLANTS = /^(tree|bush)-.*leafy$|^bush-leafy$|^(bed|bunch)-/;
 const FAR = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry[]>();
-/** (the second is made of the first in the same way: a tree there is less than forty points of the screen high) */
-const FAR_FROM = [55, 95] as const;
+/** (the second is made of the first in the same way. nearer than these the change is seen as one walks: a tree fifty blocks off is still a hundred points of the screen high) */
+const FAR_FROM = [90, 140] as const;
 /** a crown of thousands of leaves throws its shadow in its shape for afar: as full, of a third of the leaves. the picture near is the full one as before */
 const CROWNS = /^tree-.*leafy$/;
 const SHADES = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();

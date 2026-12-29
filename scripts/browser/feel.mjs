@@ -232,10 +232,78 @@ try {
         console.log(`${came ? "ok " : "RED"} ${name} (put ${put}): at u ${(front - h.x).toFixed(1)} z ${h.z.toFixed(1)} floor ${h.floor.toFixed(1)}`);
       }
   }
+  // PARTS=breaks: what breaks off while the hero goes or turns, at a crawl and at a walk (SPEEDS=0.15,0.6,2,5 blocks a second): every frame is laid beside the ones before and after it,
+  // by small squares of the screen. `blink`: a square that is other for one frame and comes back; `jump`: a square that changes at once, much more than in the frames round it. the worst
+  // are told with their place on the screen, and the three frames of each are kept (shots/feel/break-*.jpg). ONLY= the places whose name begins so
+  if (parts.includes("breaks")) {
+    const W = -Math.PI / 2;
+    const PLACES = [["village", -20, 18, W], ["gate", -58, 0, W], ["road", -76, 0, W], ["castle", 4, -20, Math.PI], ["square", 0, 32, Math.PI], ["dragons", -147, 0, W], ["bend", -110, 14, W]];
+    const speeds = (process.env.SPEEDS ?? "0.15,0.6,2,5").split(",").map(Number);
+    for (const [name, x, z, yaw] of PLACES.filter((p) => p[0].startsWith(process.env.ONLY ?? "")))
+      for (const speed of speeds)
+        for (const way of (process.env.HOW ?? "walk,turn").split(",")) {
+          await tab.evaluate(`window.__walk.put(${x}, ${z}, ${yaw}, -0.05, 0)`);
+          await pause(1200);
+          const told = JSON.parse(await tab.evaluate(`(async () => {
+            const canvas = [...document.querySelectorAll("canvas")].find((c) => c.__camera);
+            // (the very points of the screen: a picture made smaller loses some of them, and an edge that creeps seemed to jump. give a small SIZE, as 960x540, with DPR=1)
+            const [w, h, cell] = [canvas.width - (canvas.width % 10), canvas.height - (canvas.height % 10), 10];
+            const small = Object.assign(document.createElement("canvas"), { width: w, height: h });
+            const pen = small.getContext("2d", { willReadFrequently: true });
+            const [cols, rows] = [w / cell, h / cell];
+            const frames = [];
+            const events = [];
+            const from = performance.now();
+            let last = from;
+            let gone = 0;
+            const far = (a, b) => { const out = new Float32Array(cols * rows); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const p = (y * w + x) * 4; out[Math.floor(y / cell) * cols + Math.floor(x / cell)] += Math.abs(a[p] - b[p]) + Math.abs(a[p + 1] - b[p + 1]) + Math.abs(a[p + 2] - b[p + 2]); } for (let i = 0; i < out.length; i++) out[i] /= cell * cell * 3; return out; };
+            await new Promise((done) => {
+              const tick = () => {
+                const now = performance.now();
+                pen.drawImage(canvas, 0, 0);
+                const data = pen.getImageData(0, 0, w, h);
+                const f = { data, at: now - from, gone, step: frames.length ? far(data.data, frames[frames.length - 1].data.data) : new Float32Array(cols * rows) };
+                frames.push(f);
+                if (frames.length > 6) frames.shift();
+                if (frames.length === 6) {
+                  // (the frame looked at is the fourth: two steps before it and two after)
+                  const [, b, c, d, e, g] = frames;
+                  const over = far(e.data.data, c.data.data);
+                  for (let i = 0; i < d.step.length; i++) {
+                    const blink = Math.min(d.step[i], e.step[i]) - over[i];
+                    const jump = d.step[i] - 2 * Math.max(b.step[i], c.step[i], e.step[i], g.step[i]);
+                    const [kind, worth] = blink > jump ? ["blink", blink] : ["jump", jump];
+                    if (worth > 5) events.push({ kind, worth, x: (i % cols) * cell, y: Math.floor(i / cols) * cell, at: d.at, gone: d.gone, shots: [c, d, e] });
+                  }
+                  // (only the worst keep their pictures)
+                  if (events.length > 400) { events.sort((p, q) => q.worth - p.worth); events.length = 200; }
+                }
+                const dt = Math.min(0.05, (now - last) / 1000);
+                last = now;
+                gone += ${speed} * dt;
+                ${way === "walk" ? `window.__walk.put(${x} + ${Math.sin(yaw)} * gone, ${z} + ${Math.cos(yaw)} * gone, ${yaw}, -0.05, 0);` : `window.__walk.turn(${yaw} + gone * 0.2, -0.05);`}
+                now - from > ${Number(process.env.LASTS ?? 3500)} ? done() : requestAnimationFrame(tick);
+              };
+              requestAnimationFrame(tick);
+            });
+            events.sort((p, q) => q.worth - p.worth);
+            const kept = [];
+            for (const e of events) { if (kept.length >= 5) break; if (!kept.some((k) => Math.abs(k.at - e.at) < 60 && Math.hypot(k.x - e.x, k.y - e.y) < 60)) kept.push(e); }
+            const picture = (e) => { const c = Object.assign(document.createElement("canvas"), { width: w * 3, height: h }); const p = c.getContext("2d"); e.shots.forEach((s, n) => p.putImageData(s.data, n * w, 0)); p.strokeStyle = "yellow"; for (let n = 0; n < 3; n++) p.strokeRect(n * w + e.x - 4, e.y - 4, cell + 8, cell + 8); return c.toDataURL("image/jpeg", 0.85); };
+            return JSON.stringify({ many: events.length, times: new Set(events.map((e) => e.at)).size, kept: kept.map((e) => ({ kind: e.kind, worth: e.worth, x: e.x, y: e.y, at: e.at, gone: e.gone, picture: picture(e) })) });
+          })()`));
+          console.log(`${name}, ${way} ${speed}: ${told.many} squares in ${told.times} frames`);
+          told.kept.forEach((e, n) => {
+            const file = `${DIR}break-${name}-${way}-${speed}-${n}.jpg`;
+            writeFileSync(file, Buffer.from(e.picture.split(",")[1], "base64"));
+            console.log(`   ${e.kind} ${e.worth.toFixed(1)} at ${e.x},${e.y},${e.at.toFixed(0)} ms, gone ${e.gone.toFixed(2)}`);
+          });
+        }
+  }
   // PARTS=places: the hero goes forward by the key in the dearest places of the world; where it came to is told (the stairs of the dragons are climbed: the floor goes up)
   if (parts.includes("places")) {
     const W = -Math.PI / 2;
-    const PLACES = [["beach", 40, 10, -W, 0], ["court", -14, -44, Math.PI, 2], ["castle, the bridge", -11, -23, Math.PI, 0.3], ["castle, the south meadow", 8, -22, Math.PI + 0.5, 0], ["castle, the east side", 26, -40, Math.PI + 0.4, 0], ["castle, the north side", -10, -80, 0, 0], ["village", 0, 32, Math.PI, 0], ["dragons, the road", -72, 0, W, 0], ["dragons, the first stair", -108, 0.5, W, 0], ["dragons, the second stair", -132, 14.5, W, 3], ["dragons, the third stair", -154, 0, W, 7], ["dragons, the summit", -184.2, 3.5, -W, 18], ["dragons, springs", -137, 36, 4.9, 2], ["dragons, mine", -149, -22, Math.PI, 7], ["dragons, ledge", -154, -37, -W, 11]];
+    const PLACES = [["beach", 40, 10, -W, 0], ["court", -14, -44, Math.PI, 2], ["castle, the bridge", -11, -23, Math.PI, 0.3], ["castle, the south meadow", 8, -22, Math.PI + 0.5, 0], ["castle, the east side", 26, -40, Math.PI + 0.4, 0], ["castle, the north side", -10, -80, 0, 0], ["village", 0, 32, Math.PI, 0], ["the wicket gate", -60, 0, W, 0], ["dragons, the road", -78, 1, W, 0], ["dragons, the first stair", -156, 0.5, W, 0], ["dragons, the second stair", -180, 14.5, W, 3], ["dragons, the third stair", -202, 0, W, 7], ["dragons, the summit", -232.2, 3.5, -W, 18], ["dragons, springs", -185, 36, 4.9, 2], ["dragons, mine", -197, -22, Math.PI, 7], ["dragons, ledge", -202, -37, -W, 11]];
     // every title shown over the walk is written down (the name of a place, the whale seen from the shore). ONLY=beach takes the places whose name begins so
     await tab.evaluate(`(() => { window.__titles = []; new MutationObserver(() => { const t = document.querySelector('[data-game="place.title"]')?.textContent; if (t && !window.__titles.includes(t)) window.__titles.push(t); }).observe(document.body, { childList: true, subtree: true, characterData: true }); return "ok"; })()`);
     for (const [name, x, z, yaw, floor] of PLACES.filter((p) => p[0].startsWith(process.env.ONLY ?? ""))) {

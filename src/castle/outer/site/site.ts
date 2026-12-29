@@ -64,6 +64,8 @@ export type Site = Guest & {
    * the mouth of its open slit, and looks into it (`peek`: sparks fly out; false when the hero does not stand there)
    */
   readonly stump: { lead(at: StumpHero | null): void; heard(): StumpEvent[]; mouth(): boolean; front(): boolean; peek(): boolean; state(): StumpState };
+  /** what the wicket gate of the village has done since it was asked last (fenceView.ts): it opens by itself before the hero that `stump.lead` tells of */
+  wicket(): ("open" | "shut")[];
 };
 
 const TRIANGLES_OF_A_BOX = 12;
@@ -391,6 +393,7 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
       peek: () => stump.peek(),
       state: () => stump.state(),
     },
+    wicket: () => fence.heard(),
     setBuilt(list, animate = false) {
       built = list;
       for (const part of standingBy.keys()) {
@@ -443,7 +446,8 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
       // the old stump lives by the same frames: its light breathes, and it answers the hero
       const stirred = stump.advance(tick, hero);
       const sparked = dragons?.advance(tick) ?? false;
-      return moving || flowed || stirred || sparked || (!tick.still && diamond.visible);
+      const swung = fence.advance(tick, hero);
+      return swung || moving || flowed || stirred || sparked || (!tick.still && diamond.visible);
     },
     dispose() {
       stump.dispose();

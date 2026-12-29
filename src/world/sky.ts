@@ -126,6 +126,14 @@ export function drift(x: number, time: number): number {
   return ((((x + CLOUD_RANGE + time * CLOUD_SPEED) % span) + span) % span) - CLOUD_RANGE;
 }
 
+/** over how many blocks of its way a puff melts before the ground it may not hang over, and a cloud before the end of its way, where it goes over to the other end */
+const MELTS = 10;
+/** how much of a puff is there (0 to 1): the cloud is at x, the puff is `away` blocks from the ground it may not hang over. nothing of a cloud ever comes or goes at once */
+export function puffShare(x: number, away: number): number {
+  const t = Math.min(1, Math.max(0, Math.min(CLOUD_RANGE - Math.abs(x), away) / MELTS));
+  return t * t * (3 - 2 * t);
+}
+
 /** the stars crowd the part of the sky the cameras see, a little above the horizon */
 export const STARS = 900;
 /** farther than every mountain (farBack.ts), so none shines through one */

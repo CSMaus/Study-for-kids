@@ -37,7 +37,7 @@ export function ofFountain(item: { kind: string; material?: string; at: readonly
 
 export const HOUSE_MODEL = { pink: "house-game-pink-mid", blue: "house-game-blue-mid" } as const;
 /** the same houses with an eighth of the triangles, and how far from the camera they are taken, in blocks; near the camera too they throw the shadow of the house, at this share of its size */
-export const HOUSE_FAR = { pink: "house-game-pink", blue: "house-game-blue", from: 55, shade: 0.985 } as const;
+export const HOUSE_FAR = { pink: "house-game-pink", blue: "house-game-blue", from: 90, shade: 0.985 } as const;
 /**
  * the wall of the light model, painted again: its file has red bricks and the near house pale ones, so a house changed its colour as one came to it. the picture is one block of the wall,
  * four rows of two bricks, in the tones of the wall of the near house; it is laid once for all the houses

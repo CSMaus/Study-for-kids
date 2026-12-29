@@ -1,9 +1,9 @@
 import * as THREE from "three";
-import { blockBeasts, type BlockBeast, type BlockBeasts } from "@/look/blockBeast";
 import { warmed, type Fires } from "@/look/firelight";
 import { byHeight } from "@/look/forms";
 import { clearOfHaze } from "@/look/haze";
 import { fitTo, model, stand, type Model } from "@/look/models";
+import { scaleBeasts, type ScaleBeast } from "@/look/scaleBeast";
 import { finer, inWind } from "@/look/wind";
 import type { Tick } from "@/world/guest";
 import { GROUND_TOP } from "@/world/vocabulary";
@@ -36,7 +36,7 @@ const LANTERN = { high: 2.2, wide: 1.2 } as const;
 const HALF = 1 / 2;
 const LIGHT = { day: 0.12, night: 1.7, flicker: 0.12 } as const;
 /** a sitting dragon: where its neck begins and becomes its head (blocks of its model), how far and how fast it looks about, how deep it breathes */
-const LIVING = { from: 4.2, to: 6.2, x: 0.6, turn: 0.45, rate: 0.35, breath: 0.006 } as const;
+const LIVING = { from: 4.2, to: 6.2, x: 0.6, turn: 0.45, rate: 0.35, breath: 0.018, breast: [2.6, 1.3] } as const;
 
 export type DragonsView = { object: THREE.Group; advance(tick: Tick): boolean; dispose(): void };
 
@@ -94,11 +94,10 @@ export function createDragons(): DragonsView {
     });
 
   // the dragons on the perches: they sit still, breathe and look about
-  const sitting: BlockBeast[] = [];
-  let kind: BlockBeasts | null = null;
-  model("dragon-sit", (m) => {
+  const sitting: ScaleBeast[] = [];
+  model("dragon-perched", (m) => {
     if (gone) return;
-    kind = own(blockBeasts(m, LIVING, (stuff) => clearOfHaze(warmed(stuff, fires))));
+    const kind = own(scaleBeasts(m, LIVING, (stuff) => clearOfHaze(warmed(stuff, fires))));
     for (const [n, { u, y, z, turn }] of SEATS.entries()) {
       const beast = kind.stand([xOf(u), GROUND_TOP + y, z], SEAT_SIZE, turn, n * 2.1);
       sitting.push(beast);
@@ -145,8 +144,6 @@ export function createDragons(): DragonsView {
   return {
     object,
     advance(tick) {
-      // (the forms of the sitting dragons for afar are made one in a frame)
-      kind?.lighten();
       stone.shine(tick.night);
       for (const e of embers) e.emissiveIntensity = SMOULDER.day + (SMOULDER.night - SMOULDER.day) * tick.night;
       // the light of the fires is seen by night, and it flickers

@@ -5,24 +5,27 @@ import type { Model } from "./models";
 
 /**
  * the lighter forms of a thing, made by code from its own shape, and chosen by how tall the thing is on the screen. nothing has numbers of its own: a form is a grid whose cell is a share
- * of the thing, set so that a cell is never more than about four points of the screen, so the change of form is not seen.
+ * of the thing, set so that a cell is never more than about two points of the screen, so the change of form is not seen (at four it was).
  */
 
 /** the whole shape while the thing is taller than the first number (points of the screen), then the forms; a thing smaller than the last is not drawn */
 const FORMS = [
-  { cell: 0, taller: 320 },
-  { cell: 1 / 80, taller: 136 },
-  { cell: 1 / 34, taller: 48 },
-  { cell: 1 / 12, taller: 16 },
-  { cell: 1 / 5, taller: 5 },
+  { cell: 0, taller: 170 },
+  { cell: 1 / 80, taller: 72 },
+  { cell: 1 / 34, taller: 26 },
+  { cell: 1 / 12, taller: 11 },
+  { cell: 1 / 5, taller: 2 },
 ] as const;
 /** a form is left only when the thing is this much past its bound, so it does not change to and fro */
 const HOLD = 1.08;
 /** a shape laid of loose pieces (leaves, dots) is known by its points, about as many as its triangles, or by its surface: joined, it would keep less than this share of it (`keep`: the
  *  share a part of an animal must keep) */
 const LOOSE = { points: 0.9, surface: 0.55, weld: 0.02, keep: 0.8 } as const;
-/** such a shape keeps one piece of so many (by the cell), each larger, so it stays as full as it was */
-const THIN = { by: 160, least: 2, most: 12, grow: 0.85 } as const;
+/** such a shape keeps one piece of so many (by the cell), each larger, so it stays as full as it was; while the cell is under
+ *  `seen`, at least `leave` pieces are left, and a tuft of a few blades stays whole: each is seen there */
+const THIN = { by: 160, least: 2, most: 12, grow: 0.85, leave: 40, seen: 1 / 10 } as const;
+/** a piece is two triangles that follow one another, as a leaf is */
+const PIECE = 6;
 
 const pointOf = (g: THREE.BufferGeometry, k: number): number => (g.index ? g.index.getX(k) : k);
 const cornersOf = (g: THREE.BufferGeometry): number => g.index?.count ?? g.attributes.position.count;
@@ -49,48 +52,84 @@ function gridOf(position: THREE.BufferAttribute | THREE.InterleavedBufferAttribu
   return (i) => ((Math.round(position.getX(i) / cell) - x) * ROW + Math.round(position.getY(i) / cell) - y) * ROW + Math.round(position.getZ(i) / cell) - z;
 }
 
-/** the points that fall in one cell of a grid become one, in the middle of them; a triangle whose corners have met is dropped */
+/**
+ * two points of one cell lie on one side of an edge when their normals are no farther apart than this (the cosine): `fine` for the smallest cells, less by `by` of the cell's share of the
+ * shape (a round thing turns more in a larger cell), never under `least`
+ */
+const SAME_SIDE = { fine: 0.97, by: 1.5, least: 0.7 } as const;
+/**
+ * the points that fall in one cell of a grid come to one place, in the middle of them; a triangle whose corners have met is dropped. the sides of a sharp edge keep each its own normal
+ * and colour, those of the whole shape: with one normal for both, a cut stone was seen to turn from smooth to cut in one frame when its form changed
+ */
 function joined(g: THREE.BufferGeometry, cell: number): THREE.BufferGeometry {
-  const names = Object.keys(g.attributes).filter((name) => name !== "normal");
-  const count = g.attributes.position.count;
+  const { position, normal } = g.attributes;
+  const count = position.count;
   const cells = new Map<number, number>();
-  const many: number[] = [];
+  /** the cell of each point, and its side in that cell */
   const of = new Uint32Array(count);
-  const { position } = g.attributes;
+  const sideOf = new Uint32Array(count);
+  /** the sides of each cell; the cell, the number of points and the first normal of each side */
+  const sides: number[][] = [];
+  const cellOfSide: number[] = [];
+  const many: number[] = [];
+  const firsts: THREE.Vector3[] = [];
   const cellOf = gridOf(position, cell);
+  const way = new THREE.Vector3();
+  if (!g.boundingSphere) g.computeBoundingSphere();
+  const alike = Math.max(SAME_SIDE.least, SAME_SIDE.fine - (SAME_SIDE.by * cell) / Math.max(cell, 2 * (g.boundingSphere?.radius ?? 0)));
   for (let i = 0; i < count; i++) {
     const key = cellOf(i);
     const n = cells.get(key) ?? cells.size;
     cells.set(key, n);
     of[i] = n;
-    many[n] = (many[n] ?? 0) + 1;
+    if (normal) way.fromBufferAttribute(normal, i).normalize();
+    const there = (sides[n] ??= []);
+    let side = there.find((s) => !normal || firsts[s].dot(way) >= alike);
+    if (side === undefined) {
+      side = many.length;
+      there.push(side);
+      cellOfSide.push(n);
+      many.push(0);
+      firsts.push(way.clone());
+    }
+    sideOf[i] = side;
+    many[side]++;
   }
   const corners: number[] = [];
   const seen = new Set<number>();
   for (let t = 0; t < cornersOf(g); t += 3) {
-    const [a, b, c] = [of[pointOf(g, t)], of[pointOf(g, t + 1)], of[pointOf(g, t + 2)]];
+    const points = [pointOf(g, t), pointOf(g, t + 1), pointOf(g, t + 2)];
+    const [a, b, c] = points.map((i) => of[i]);
     if (a === b || b === c || a === c) continue;
     const [low, high] = [Math.min(a, b, c), Math.max(a, b, c)];
-    const key = (low * many.length + (a + b + c - low - high)) * many.length + high;
+    const key = (low * cells.size + (a + b + c - low - high)) * cells.size + high;
     if (seen.has(key)) continue;
     seen.add(key);
-    corners.push(a, b, c);
+    for (const i of points) corners.push(sideOf[i]);
   }
   const out = new THREE.BufferGeometry();
-  for (const name of names) {
-    const from = g.attributes[name];
+  for (const [name, from] of Object.entries(g.attributes)) {
     const sums = new Float32Array(many.length * from.itemSize);
-    for (let i = 0; i < count; i++) for (let k = 0; k < from.itemSize; k++) sums[of[i] * from.itemSize + k] += from.getComponent(i, k) / many[of[i]];
+    for (let i = 0; i < count; i++) for (let k = 0; k < from.itemSize; k++) sums[sideOf[i] * from.itemSize + k] += from.getComponent(i, k) / many[sideOf[i]];
     out.setAttribute(name, new THREE.BufferAttribute(sums, from.itemSize));
   }
+  // (the place is one for all the sides of a cell, so no gap opens between them)
+  const places = new Float32Array(cells.size * 3);
+  const points = new Uint32Array(cells.size);
+  for (let i = 0; i < count; i++) {
+    points[of[i]]++;
+    for (let k = 0; k < 3; k++) places[of[i] * 3 + k] += position.getComponent(i, k);
+  }
+  const at = out.attributes.position;
+  cellOfSide.forEach((n, side) => at.setXYZ(side, places[n * 3] / points[n], places[n * 3 + 1] / points[n], places[n * 3 + 2] / points[n]));
   out.setIndex(corners);
-  out.computeVertexNormals();
+  if (normal) out.normalizeNormals();
+  else out.computeVertexNormals();
   return out;
 }
 
-/** one piece of every `rare` is left (a piece is two triangles that follow one another, as a leaf is), larger about its middle */
+/** one piece of every `rare` is left, larger about its middle */
 function thinned(g: THREE.BufferGeometry, rare: number): THREE.BufferGeometry {
-  const PIECE = 6;
   const grow = Math.sqrt(rare) * THIN.grow;
   const kept: number[] = [];
   for (let t = 0; t + PIECE <= cornersOf(g); t += PIECE * rare) for (let k = 0; k < PIECE; k++) kept.push(pointOf(g, t + k));
@@ -123,14 +162,16 @@ export function lighter(g: THREE.BufferGeometry, share: number, size: number): T
     const out = joined(g, cell);
     if (surface(out) > LOOSE.surface * surface(g)) return out;
   }
-  return thinned(g, Math.max(THIN.least, Math.min(THIN.most, Math.round(THIN.by * share))));
+  const most = share < THIN.seen ? Math.floor(cornersOf(g) / PIECE / THIN.leave) : THIN.most;
+  const rare = Math.min(most, Math.max(THIN.least, Math.round(THIN.by * share)));
+  return rare < THIN.least ? g : thinned(g, Math.min(THIN.most, rare));
 }
 
 /** a lighter form of a small shape that must stay itself (a part of an animal): null when it would lose its look, or would save less than `LESS` of what it is drawn with */
 const LESS = 0.6;
 export function plainer(g: THREE.BufferGeometry, cell: number): THREE.BufferGeometry | null {
   const out = joined(g, cell);
-  if (cornersOf(out) > LESS * cornersOf(g) || out.attributes.position.count > LESS * g.attributes.position.count) return null;
+  if (cornersOf(out) > LESS * cornersOf(g) || out.attributes.position.count > g.attributes.position.count) return null;
   return surface(out) > LOOSE.keep * surface(g) ? out : null;
 }
 

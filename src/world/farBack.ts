@@ -35,7 +35,7 @@ const WIDE = Math.round((BACK.to - BACK.from) / BACK.point);
  * from the middle and as many times larger, so from the middle of the world it is the same picture, whole, only farther. it goes over from one to the other between the turns `rise`
  * (past the pass of the sun, before the north shoulder's foot) and `fall` (the low place between the west and the hills of the south), in degrees
  */
-const WEST = { times: 2, rise: [27, 40], fall: [138, 152] } as const;
+const WEST = { times: 2.2, rise: [27, 40], fall: [138, 152] } as const;
 /** how many times farther (and larger) the backdrop is at a turn of the round */
 export function spreadAt(turn: number): number {
   const round = Math.PI * 2;
@@ -431,7 +431,8 @@ export function backFields(seed: number): BackField[] {
       return most;
     });
     // (a part of the small columns reaches as far as the backdrop does where it goes over to the large ones)
-    const side = Math.ceil(((b.radius + (deep - L.ridge) * L.step) * WEST.times + large) / large) * (large / L.cell) * 2;
+    // (a whole number of columns, whatever `times` is)
+    const side = Math.ceil((Math.ceil(((b.radius + (deep - L.ridge) * L.step) * WEST.times + large) / large) * large) / L.cell) * 2;
     const [x0, z0] = [cx - (side * L.cell) / 2, cz - (side * L.cell) / 2];
     const high = new Float32Array(side * side).fill(FOOT_Y);
     for (let j = 0; j < side; j++) {

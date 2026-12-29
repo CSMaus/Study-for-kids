@@ -2,15 +2,14 @@ import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { describe, expect, it } from "vitest";
-import { blockBeasts } from "@/look/blockBeast";
 import { lighter, plainer } from "@/look/forms";
 import type { Model } from "@/look/models";
-import { NO_SHADE } from "@/look/light";
+import { scaleBeasts, sunkAt } from "@/look/scaleBeast";
 
 /** how many triangles the heavy things of the dwelling are drawn with, near and far: a model made heavier later is caught here */
 
 /** the distance (blocks), and the most triangles of one sitting dragon at it */
-const BEAST: readonly (readonly [number, number])[] = [[5, 160_000], [30, 50_000], [60, 25_000], [110, 14_000], [200, 6_000]];
+const BEAST: readonly (readonly [number, number])[] = [[5, 46_000], [60, 46_000], [100, 33_000], [200, 15_000]];
 /** the most triangles of an empty nest in its middle form and its far one (look/forms.ts, `FORMS`: the cells of 1/34 and 1/12) */
 const NEST = { cells: [1 / 34, 1 / 12], most: [2600, 600] } as const;
 
@@ -36,20 +35,24 @@ async function modelOf(name: string): Promise<Model> {
 const trianglesOf = (g: THREE.BufferGeometry): number => (g.index?.count ?? g.getAttribute("position").count) / 3;
 
 describe("The heavy things of the dwelling of the dragons", () => {
-  it("draw a sitting dragon with fewer triangles the farther it is", async () => {
-    const kind = blockBeasts(await modelOf("dragon-sit"), { from: 4.2, to: 6.2, x: 0.6, turn: 0, rate: 1, breath: 0 });
+  it("draw a sitting dragon with fewer triangles the farther it is, and its scales sink little by little before they are left out", async () => {
+    const kind = scaleBeasts(await modelOf("dragon-perched"), { from: 4.2, to: 6.2, x: 0.6, turn: 0, rate: 1, breath: 0, breast: [2.6, 1.3] });
     const beast = kind.stand([0, 0, 0], 1, 0, 0);
-    while (kind.lighten());
-    const lod = beast.object.children.find((o): o is THREE.LOD => (o as THREE.LOD).isLOD);
-    if (!lod) throw new Error("a beast has no forms");
+    beast.object.updateMatrixWorld(true);
+    const camera = new THREE.PerspectiveCamera();
     const drawn = BEAST.map(([away]) => {
+      camera.position.set(away, 0, 0);
       let sum = 0;
-      lod.getObjectForDistance(away)?.traverse((o) => {
-        const mesh = o as THREE.InstancedMesh;
-        if (mesh.isInstancedMesh && mesh.userData[NO_SHADE]) sum += mesh.count * trianglesOf(mesh.geometry);
+      beast.object.traverse((o) => {
+        const mesh = o as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        mesh.onBeforeRender(null as never, null as never, camera, null as never, null as never, null as never);
+        sum += trianglesOf(mesh.geometry);
       });
       return sum;
     });
+    // a step of a block never takes more than a small part of a scale away
+    for (let away = 0; away < 200; away++) expect(sunkAt(away + 1) - sunkAt(away)).toBeLessThan(0.04);
     console.log("a sitting dragon:", BEAST.map(([away], i) => `${away} blocks: ${drawn[i]}`).join(", "));
     BEAST.forEach(([away, most], i) => {
       expect(drawn[i], `${away} blocks`).toBeGreaterThan(0);

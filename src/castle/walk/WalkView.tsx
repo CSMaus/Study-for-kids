@@ -685,6 +685,7 @@ function watch(made: Runtime, s: Session, bring: (made: Runtime, to: PlaceId, by
   hearWhere(made, s, page.heard);
   // what the old stump did that is heard (its breath, its rootlets, its mushrooms): said as the doors of the houses are
   for (const e of made.site.stump.heard()) page.heard({ type: "stump", ...e });
+  for (const what of made.site.wicket()) page.heard({ type: "door", id: "wicket", ...(what === "shut" && { closed: true }) });
   // what the boards of the hall's bridge did that is heard (lifted, put down, seated in the poles, too long, the bridge built): the drawing of the hall leaves it in the riddle
   for (const e of riddle.heard.splice(0)) page.heard({ type: "plank", ...e });
   // the cats and rabbits are told where the hero is and the way it looks (nowhere while it is in a room or a passage goes); when the world's place was made again, those that had no

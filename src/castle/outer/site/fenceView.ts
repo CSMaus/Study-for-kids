@@ -3,6 +3,7 @@ import { WHITE } from "@/world/palette";
 import { pixelTexture } from "@/world/shared";
 import { GROUND_TOP } from "@/world/vocabulary";
 import { FENCE } from "./data";
+import * as P from "./palette";
 import { treeFaces, type Fence } from "./fence";
 import { crownMaterial, crownsGeometry } from "@/look/crown";
 import { lookMode } from "@/look/mode";
@@ -12,6 +13,8 @@ import { fitTo, hasModel, model, stand } from "@/look/models";
 const EDGE_TREE = "tree-round-leafy";
 const EDGE_OVER = 3.3;
 const EDGE_WIDE = 4.6;
+/** (a tree with a taller trunk than this is as many times wider as it is taller) */
+const EDGE_TALL = 4;
 const EDGE_TURN = 2.399;
 import { SHEET, STAKE_CUT, STAKE_HIGH, STAKE_WIDE, sheetPixels, stakePixels } from "./fencePaint";
 
@@ -22,7 +25,21 @@ import { SHEET, STAKE_CUT, STAKE_HIGH, STAKE_WIDE, sheetPixels, stakePixels } fr
  * the water under an arch) is one batch laid by addition, faint by day and warm by night. the trees before and behind the fence are two shapes of the world's own log and leaves, only the faces that are seen.
  */
 
-export type FenceView = { object: THREE.Object3D; /** the night, 0 to 1: the fireflies and the water under the arches shine by it */ shine(night: number): void; dispose(): void };
+export type FenceView = {
+  object: THREE.Object3D;
+  /** the night, 0 to 1: the fireflies and the water under the arches shine by it */
+  shine(night: number): void;
+  /** the wicket gate opens before the hero and shuts behind it (`hero` null: no one walks here); whether anything moved */
+  advance(tick: { dt: number; still: boolean }, hero: { x: number; z: number } | null): boolean;
+  /** what the wicket gate has done since it was asked last */
+  heard(): ("open" | "shut")[];
+  dispose(): void;
+};
+
+const HALF_TURN = Math.PI / 2;
+/** the gate is let go when the hero is this much farther than where it opened, so it does not flap at the edge */
+const LET_GO = 1.2;
+const smooth = (t: number): number => t * t * (3 - 2 * t);
 
 const CORNERS = 3;
 /** how much lower the low edge of a stake's top is, of its height (a stake two blocks high is cut by FENCE.stake.cut) */
@@ -188,11 +205,56 @@ export function createFenceView(fence: Fence, wood: { log: THREE.Material; leave
     dummy.updateMatrix();
     solids.add(blank, dummy.matrix, colour.set(p.colour));
   }
-  stake.dispose();
-  blank.dispose();
-  const solid = new THREE.Mesh(keep(solids.geometry()), keep(new THREE.MeshLambertMaterial({ map: solidMap, vertexColors: true })));
+  const solidStuff = keep(new THREE.MeshLambertMaterial({ map: solidMap, vertexColors: true }));
+  const solid = new THREE.Mesh(keep(solids.geometry()), solidStuff);
   solid.name = "fence.solid";
   root.add(solid);
+
+  /* ---------- the two leaves of the wicket gate: pales on two rails with a brace, each turning about its hinge ---------- */
+  const leaves: { mesh: THREE.Mesh; shut: number; way: number }[] = [];
+  const { wicket } = fence;
+  if (wicket) {
+    const { leaf } = FENCE.wicket;
+    const wide = wicket.long / leaf.pales;
+    // (a leaf is made along its own x from the hinge)
+    const leafOf = (side: number): THREE.BufferGeometry => {
+      const made = new Solids();
+      const put = (shape: THREE.BufferGeometry, at: readonly [number, number, number], size: readonly [number, number, number], tone: number, roll = 0): void => {
+        dummy.position.set(...at);
+        dummy.rotation.set(0, 0, roll, "YXZ");
+        dummy.scale.set(...size);
+        dummy.updateMatrix();
+        made.add(shape, dummy.matrix, colour.set(tone));
+      };
+      for (let k = 0; k < leaf.pales; k++) {
+        // the pales are higher toward the middle of the gate, so the two leaves make one soft arch
+        const t = (k + 1 / 2) / leaf.pales;
+        put(stake, [t * wicket.long, leaf.foot, 0], [wide * 0.8, leaf.high * (0.72 + 0.28 * Math.sin(t * HALF_TURN)) - leaf.foot, leaf.thick * 0.7], P.FENCE.tones[(k + (side > 0 ? 0 : 2)) % P.FENCE.tones.length]);
+      }
+      const back = leaf.thick * 0.6;
+      const [low, high] = [leaf.foot + 0.24, leaf.high * 0.62];
+      for (const y of [low, high]) put(blank, [wicket.long / 2, y, back], [wicket.long, 0.13, leaf.thick * 0.6], P.FENCE.knob);
+      put(blank, [wicket.long / 2, (low + high) / 2, back], [Math.hypot(wicket.long - 0.2, high - low - 0.1), 0.11, leaf.thick * 0.5], P.FENCE.knob, Math.atan2(high - low - 0.1, wicket.long - 0.2));
+      // a knob on the free end, on both its faces
+      for (const s of [-1, 1]) put(blank, [wicket.long - wide / 2, leaf.high * 0.55, s * leaf.thick], [0.1, 0.1, leaf.thick], P.FENCE.stoneLight);
+      return made.geometry();
+    };
+    wicket.hinges.forEach(([x, z], n) => {
+      const side = n === 0 ? 1 : -1;
+      const mesh = new THREE.Mesh(keep(leafOf(side)), solidStuff);
+      mesh.name = "fence.wicket";
+      mesh.position.set(x, 0, z);
+      const [ax, az] = [wicket.along[0] * side, wicket.along[1] * side];
+      const shut = Math.atan2(-az, ax);
+      // it turns the way that brings its free end out of the village
+      const way = Math.cos(shut + HALF_TURN) * wicket.out[0] - Math.sin(shut + HALF_TURN) * wicket.out[1] > 0 ? 1 : -1;
+      mesh.rotation.y = shut;
+      leaves.push({ mesh, shut, way });
+      root.add(mesh);
+    });
+  }
+  stake.dispose();
+  blank.dispose();
 
   /* ---------- the woven sheets and the ivy ---------- */
   const half = 0.5;
@@ -239,7 +301,7 @@ export function createFenceView(fence: Fence, wood: { log: THREE.Material; leave
   const whole = round && hasModel(EDGE_TREE);
   if (whole)
     model(EDGE_TREE, (m) => {
-      for (const mesh of stand(m, edgeTrees.map((t, n) => ({ at: [t.at[0], 0, t.at[1]] as const, scale: fitTo(m, t.height + EDGE_OVER, EDGE_WIDE), turn: n * EDGE_TURN })))) {
+      for (const mesh of stand(m, edgeTrees.map((t, n) => ({ at: [t.at[0], 0, t.at[1]] as const, scale: fitTo(m, t.height + EDGE_OVER, (EDGE_WIDE * Math.max(EDGE_TALL, t.height)) / EDGE_TALL), turn: n * EDGE_TURN })))) {
         mesh.name = "fence.wood.model";
         owned.push(mesh);
         root.add(mesh);
@@ -275,10 +337,34 @@ export function createFenceView(fence: Fence, wood: { log: THREE.Material; leave
   dummy.rotation.set(0, 0, 0);
   dummy.scale.set(1, 1, 1);
 
+  /** how far the wicket gate is open, 0 to 1, whether it is to be open, and what it has done that no one has asked of yet */
+  let open = 0;
+  let wanted = false;
+  let done: ("open" | "shut")[] = [];
+
   return {
     object: root,
     shine(night) {
       glowMaterial.opacity = FENCE.shine.day + (FENCE.shine.night - FENCE.shine.day) * night;
+    },
+    advance(tick, hero) {
+      if (!wicket) return false;
+      const [a, b] = wicket.posts;
+      const away = hero ? Math.hypot(hero.x - (a[0] + b[0]) / 2, hero.z - (a[1] + b[1]) / 2) : Infinity;
+      const want = away < FENCE.wicket.near + (wanted ? LET_GO : 0);
+      if (want !== wanted) done.push(want ? "open" : "shut");
+      wanted = want;
+      const goal = want ? 1 : 0;
+      if (open === goal) return false;
+      const step = tick.still ? 1 : tick.dt / FENCE.wicket.seconds;
+      open = goal > open ? Math.min(goal, open + step) : Math.max(goal, open - step);
+      for (const { mesh, shut, way } of leaves) mesh.rotation.y = shut + way * HALF_TURN * smooth(open);
+      return true;
+    },
+    heard() {
+      const said = done;
+      done = [];
+      return said;
     },
     dispose() {
       root.removeFromParent();

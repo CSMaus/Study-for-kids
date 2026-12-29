@@ -18,14 +18,14 @@ import { lensAllowed, type Lens } from "./lens";
 import { createLensPass, type LensPass } from "./lensPass";
 import { BADGE, GROW, LEAVE_PAUSE, STAGGER, glowAt, opacityAt, planLabels, shownAt, stillTime, tagsOf, type Planned } from "./labels";
 import { Hidden } from "./hidden";
-import { insideRects, overRects, touchesRects, unionBoxes, type Driver, type Guest, type Rect, type Stage, type Tick } from "./guest";
+import { awayFromRects, insideRects, overRects, touchesRects, unionBoxes, type Driver, type Guest, type Rect, type Stage, type Tick } from "./guest";
 import { popScale, popping } from "./example/motion";
 import { PLATFORM, plantFootprints, plants, treeBlocks, visiblePlants, wildflowers, type Bush } from "./layout";
 import { faceMaterial, faceTexture } from "./faces";
 import { crownMaterial, crownsGeometry } from "../look/crown";
 import { fountainStuff } from "../look/water";
 import { lookMode } from "../look/mode";
-import { NO_SHADE, SHADOW_EVERY, SHADOW_MARGIN, SHADOW_PLACE_STEPS, SHADOW_STEP, SHADOW_TURN_STEPS, SUN_FROM, SUN_SHADOW, lookLightAt, mixHex, onlyInShade } from "../look/light";
+import { NO_SHADE, SHADOW_MARGIN, SHADOW_PLACE_STEPS, SHADOW_STEP, SHADOW_TURN_STEPS, SUN_FROM, SUN_SHADOW, fadingSunShadow, lookLightAt, mixHex, onlyInShade } from "../look/light";
 import { BED_MODELS, bedModel, bedStands, bunchModel, bunchStands, inBed, ofBeds } from "../look/beds";
 import { takeAgain } from "../look/again";
 import { byHeight, shadeTwin } from "../look/forms";
@@ -70,7 +70,7 @@ import { layStanding, standingOf, type Standing } from "./standing";
 import * as P from "./palette";
 import { cssOf } from "./palette";
 import { BUNNY, flowerParts, petParts, wildParts, type Part } from "./shapes";
-import { SKY_BODY_SIZE, clouds, drift, skyBodyAt, stars } from "./sky";
+import { SKY_BODY_SIZE, clouds, drift, puffShare, skyBodyAt, stars } from "./sky";
 import { createFar } from "./farView";
 import { CHEST_BASE, CHEST_LOCK, CHEST_LOCK_FRONT, CHEST_LOCK_RISE, CHEST_TOP, CHEST_TOP_RISE, GLOW_GROWTH, KNOB_SIZE, LAMP_BULB_RISE, LAMP_BULB_SIZE, LAMP_POST_RISE, LAMP_POST_SIZE, POST_SIZE, SIGN_BOARD_SIZE, SIGN_POST, SLAB_SIZE, boxesOf, highlightBoxes, middleOf } from "./solids";
 import { FLOWER_VARIETIES, GROUND_TOP, LID_KNOB_HEIGHT, PLATE_SIZE, SIGN_HEIGHT, describe, extentOf, leaveWaves, sameTap, yardOf, yardsOf, type Anchor, type AnchorSpot, type Footprint, type Highlight, type Item, type Picture, type PlotWord, type Scene, type Tap, type Vec3 } from "./vocabulary";
@@ -409,6 +409,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   const NEW_LOOK = lookMode() === "new";
   const hemi = new THREE.HemisphereLight(P.WHITE, P.WHITE, 0);
   if (NEW_LOOK) {
+    fadingSunShadow();
     scene.add(hemi, sun.target);
     sun.shadow.mapSize.set(SUN_SHADOW.map, SUN_SHADOW.map);
     Object.assign(sun.shadow.camera, { left: -SUN_SHADOW.reach, right: SUN_SHADOW.reach, top: SUN_SHADOW.reach, bottom: -SUN_SHADOW.reach, near: SUN_SHADOW.near, far: SUN_SHADOW.far });
@@ -604,11 +605,12 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       for (const b of c.boxes) {
         dummy.position.set(x + b.dx, c.y + b.dy, c.z + b.dz);
         // a puff over the ground of a guest is not there: the cloud passes through a tower no more
-        const over = overRects(guestRects, x + b.dx, c.z + b.dz, b.w, b.d);
+        // (in the new look it melts little by little before that ground: a puff that went at once was seen to break off)
+        const share = roundClouds ? puffShare(x, awayFromRects(guestRects, x + b.dx, c.z + b.dz, b.w * CLOUD_PUFF[0], b.d * CLOUD_PUFF[1])) : overRects(guestRects, x + b.dx, c.z + b.dz, b.w, b.d) ? 0 : 1;
         // (a round puff is nearly as high as it is wide, and the middle ones are the highest: a heap, not a sheet)
         const heap = roundClouds ? b.w * (0.5 + 0.35 * Math.max(0, 1 - Math.abs(b.dx) / 9)) : b.h;
         if (roundClouds) dummy.position.y += heap * 0.3;
-        dummy.scale.set(over ? GONE : b.w * CLOUD_PUFF[0], over ? GONE : heap, over ? GONE : b.d * CLOUD_PUFF[1]);
+        dummy.scale.set(Math.max(GONE, share * b.w * CLOUD_PUFF[0]), Math.max(GONE, share * heap), Math.max(GONE, share * b.d * CLOUD_PUFF[1]));
         dummy.updateMatrix();
         cloudMesh.setMatrixAt(i++, dummy.matrix);
       }
@@ -990,11 +992,6 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   let shadeFresh = false;
   let shadeSum = 0;
   let shadeDraws = 0;
-  let shadeFrame = 0;
-  let shadeLast = -Infinity;
-  /** when the map of shadows was last drawn, and the least time between two drawings of it, in milliseconds */
-  let shadeWhen = -Infinity;
-  const SHADOW_REST = 30;
   /** how many times the sun has been moved to a new place: what a batch's sum was counted about */
   let shadeMoves = 0;
   /**
@@ -1103,15 +1100,9 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     }
     shadeSum = 0;
     shade(scene, true, true);
-    shadeFrame++;
-    // (what moves on every frame has its shadow counted on every second one: the mark is kept as it was until then, so the count is not lost)
-    // (and no oftener than the eye asks for: a screen of 120 frames a second and more does not draw the map of shadows for every second of them)
-    const shadeNow = lastNow ?? 0;
-    if ((shadeFresh || shadeSum !== shadeMark) && shadeFrame - shadeLast >= SHADOW_EVERY && (shadeNow - shadeWhen >= SHADOW_REST || shadeNow < shadeWhen)) {
-      shadeWhen = shadeNow;
+    if (shadeFresh || shadeSum !== shadeMark) {
       shadeMark = shadeSum;
       shadeFresh = false;
-      shadeLast = shadeFrame;
       sun.shadow.needsUpdate = true;
       shadeDraws++;
     }

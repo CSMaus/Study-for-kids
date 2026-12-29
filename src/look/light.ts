@@ -1,4 +1,4 @@
-import type * as THREE from "three";
+import * as THREE from "three";
 
 /**
  * the light of the new look out of doors, as the page of prototypes has it (.local/look/kit.ts `MODES`, .local/look/show.ts): the sky lights every thing from above in its own colour and
@@ -45,10 +45,21 @@ export function lookLightAt(night: number): LookLight {
 /** where the sun stands against what it lights: to the left, high, and in front (the page of prototypes: x − 7, 12, z + 7.5) */
 export const SUN_FROM = [-7, 12, 7.5] as const;
 /**
- * the shadow of the sun: the points of its map each way, how far from the hero it reaches each way in blocks (so about 40 by 40 blocks are shaded), how far off the lamp stands and how
- * deep it looks, and the numbers that keep a lit face free of its own shadow
+ * the shadow of the sun: the points of its map each way, how far from the hero it reaches each way in blocks, how far off the lamp stands and how deep it looks, and the numbers that keep
+ * a lit face free of its own shadow. from `fades` of its reach on it grows weaker, and is none where the map ends (`fadingSunShadow`)
  */
-export const SUN_SHADOW = { map: 2048, reach: 20, away: 36, near: 1, far: 80, radius: 2.5, bias: -0.0004, normalBias: 0.03 } as const;
+export const SUN_SHADOW = { map: 2048, reach: 30, away: 44, near: 1, far: 100, radius: 1.8, bias: -0.0004, normalBias: 0.03, fades: 0.6 } as const;
+/**
+ * a shadow of the sun that ends at once where its map ends was cut off under a tree, and came and went by whole pieces as the hero crept on (29.12.2026): every stuff lit by the sun is
+ * told to let it go little by little toward the edge. the lamps of the burrow keep theirs as it is
+ */
+export function fadingSunShadow(): void {
+  const call = "directionalLightShadow.shadowIntensity";
+  const chunk = THREE.ShaderChunk.lights_fragment_begin;
+  if (chunk.includes("sunFade")) return;
+  const fade = `( 1.0 - smoothstep( ${SUN_SHADOW.fades.toFixed(2)}, 1.0, length( vDirectionalShadowCoord[ i ].xy * 2.0 - 1.0 ) ) /* sunFade */ )`;
+  THREE.ShaderChunk.lights_fragment_begin = chunk.replace(call, `${call} * ${fade}`);
+}
 /** the word in the `userData` of a thing that throws no shadow of the sun though it is lit: a blade, a fringe, or a shape of many small faces that has a plain one for its shadow */
 export const NO_SHADE = "noShade";
 /**
@@ -72,11 +83,12 @@ export function onlyInShade(mesh: THREE.Mesh): void {
   mesh.onAfterRender = () => void (range.count = whole);
 }
 /** how far the hero goes before the shadow is laid about its new place, in blocks */
-export const SHADOW_STEP = 1;
+export const SHADOW_STEP = 0.25;
 /** a thing that moves this far beyond the reach of the shadow still has it counted again (its shadow may fall inside) */
 export const SHADOW_MARGIN = 6;
-/** the shadow is counted again on every second frame at the most */
-export const SHADOW_EVERY = 2;
-/** what counts as a move of a thing that throws a shadow: a 12th of a block of its place, an 8th of its turn (less than that is breathing and wagging, and the shadow stays) */
-export const SHADOW_PLACE_STEPS = 12;
-export const SHADOW_TURN_STEPS = 8;
+/**
+ * what counts as a move of a thing that throws a shadow, as parts of a block and of a whole turn. it is less than a point of the screen: with a 12th of a block the shadow of whoever crept
+ * went by jerks apart from the body, and so it did when it was counted on every second frame only (29.12.2026). a shadow is counted in the frame in which its thing moves
+ */
+export const SHADOW_PLACE_STEPS = 200;
+export const SHADOW_TURN_STEPS = 100;

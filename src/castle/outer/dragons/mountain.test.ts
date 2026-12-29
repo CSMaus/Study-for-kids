@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DRAGONS } from "@/world/far";
+import { DRAGONS, flyerNow } from "@/world/far";
 import { peakTop } from "@/world/farBack";
 import { GROUND_TOP } from "@/world/vocabulary";
 import { STEP_MOST } from "../../kit/reach";
@@ -69,12 +69,39 @@ describe("the mountain of the dragons", () => {
     expect(RIM.high).toBeGreaterThan((JUMP_SPEED * JUMP_SPEED) / (2 * GRAVITY));
   });
 
-  it("the dragons of the air go round over its rock, clear of it by a wing", () => {
-    for (const r of DRAGONS.home)
-      for (let a = 0; a < Math.PI * 2; a += 0.05) {
-        const [x, z] = [r.at[0] + r.radius * Math.cos(a), r.at[1] + r.radius * Math.sin(a)];
-        for (const [dx, dz] of [[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]]) expect(r.high - DRAGONS.bob[0] - mountainHigh(MOUNTAIN_FRONT - x - dx, z + dz), `${r.at} ${a.toFixed(2)}`).toBeGreaterThan(5);
+  it("the pair of the air flies over its rock clear of it, comes down to its crags, turns with no jerk, and is always far from what is walked", () => {
+    const walked: [number, number, number][] = [];
+    everyBlock((u, z) => {
+      const high = walkedHigh(u, z);
+      if (high !== null && Math.floor(u) % 3 === 0 && Math.floor(z) % 3 === 0) walked.push([MOUNTAIN_FRONT - u, high, z]);
+    });
+    DRAGONS.home.forEach((r, n) => {
+      const all = Math.abs(r.period) * r.sit.every;
+      let [sat, flew, low, near, jerk] = [0, 0, Infinity, Infinity, 0];
+      let last = flyerNow(n, 0, false);
+      for (let t = 0.1; t < all; t += 0.1) {
+        const f = flyerNow(n, t, false);
+        if (f.sits === 1) sat++;
+        else if (f.sits === 0) {
+          flew++;
+          for (const [dx, dz] of [[0, 0], [4, 0], [-4, 0], [0, 4], [0, -4]]) low = Math.min(low, f.y - GROUND_TOP - mountainHigh(MOUNTAIN_FRONT - f.x - dx, f.z + dz));
+        }
+        // from the wicket gate (3 is the height of the camera there) the whole of it is under the upper edge of the picture
+        expect((f.y + 6 - 3) / (-66 - f.x), `${n} at ${t.toFixed(1)} over the road`).toBeLessThan(0.68);
+        for (const [x, y, z] of walked) near = Math.min(near, Math.hypot(f.x - x, f.y - y, f.z - z));
+        jerk = Math.max(jerk, Math.abs(Math.atan2(Math.sin(f.yaw - last.yaw), Math.cos(f.yaw - last.yaw))));
+        expect(Math.hypot(f.x - last.x, f.y - last.y, f.z - last.z) / 0.1, `${n} at ${t.toFixed(1)}`).toBeLessThan(24);
+        last = f;
       }
+      expect(sat / (sat + flew), `${n} sits`).toBeGreaterThan(0.12);
+      expect(sat / (sat + flew), `${n} sits`).toBeLessThan(0.35);
+      expect(low, `${n} over the rock`).toBeGreaterThan(3);
+      expect(near, `${n} from what is walked`).toBeGreaterThan(50);
+      expect(jerk, `${n} turns`).toBeLessThan(0.2);
+      // on its crag its feet are on the rock
+      const [x, y, z] = r.sit.at;
+      expect(y - GROUND_TOP).toBe(mountainHigh(MOUNTAIN_FRONT - x, z));
+    });
   });
 
   it("is walked from the gate to every flat place by steps of half a block", () => {

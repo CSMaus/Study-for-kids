@@ -6,7 +6,8 @@ import { DRAGONS, flyerNow } from "./far";
 import * as P from "./palette";
 
 /**
- * the dragons that circle over the mountains in the new look: one model by its joints (`dragon-flyer`, made by .local/look/flyerParts.ts), three of it at once. they fly far apart, so each
+ * the pair of dragons that circle over the mountains in the new look, and now and then come down to a crag and sit there (far.ts, DRAGONS.home): one model by its joints
+ * (`dragon-flyer`, made by .local/look/flyerParts.ts). they fly far apart, so each
  * has meshes of its own: it takes the form that suits its own distance (look/forms.ts), and is not drawn when it is behind the camera. where each flies, how its wings beat and when it
  * breathes a flame is told by far.ts, as for the boxes of the old look.
  */
@@ -28,7 +29,7 @@ const SWAY = { wide: 0.16, rate: 1.9, lag: 0.9 } as const;
 const FLAME = { puffs: 14, at: [0, 1.5, 7.2], far: 5.5, size: [0.25, 1.15], rate: 1.7, wide: 0.6 } as const;
 const GOLDEN = 2.39996;
 /** the ball that holds the rounds of all of them */
-const AROUND = { at: [-182, 64, -12], radius: 105 } as const;
+const AROUND = { at: [-300, 75, 0], radius: 115 } as const;
 
 export type Flyers = { object: THREE.Group; update(time: number, still: boolean): void; dispose(): void };
 
@@ -80,7 +81,7 @@ export function createFlyers(): Flyers {
       let burns = false;
       for (let n = 0; n < many; n++) {
         const f = flyerNow(n, time, still);
-        compose(root, [f.x, f.y, f.z], 0, f.yaw, f.lean, f.size);
+        compose(root, [f.x, f.y, f.z], -f.nose, f.yaw, f.lean, f.size);
         for (const [id, j] of Object.entries(JOINTS)) {
           const own = placed.get(id) as THREE.Matrix4;
           const tail = id.startsWith("tail") ? SWAY.wide * Math.sin((still ? 0 : time) * SWAY.rate - Number(id.slice(4)) * SWAY.lag + n) : 0;
