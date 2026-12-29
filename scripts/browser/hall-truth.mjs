@@ -82,6 +82,8 @@ async function down(tab) {
   await pause(2500);
   const began = await tab.evaluate(`window.__walk.where().place`);
   console.log(`the walk began in: ${began}`);
+  // (LIGHT=form: the world before the way down, to see that it is as light as it was)
+  if (process.env.LIGHT === "form" && began !== "hall") await tab.shoot(`${OUT}form-world.png`);
   // (a walk that is continued may begin in the hall itself: then there is no way down to go)
   if (began !== "hall") {
     await put(tab, -14.2, -18.5, WEST);
@@ -215,13 +217,15 @@ try {
       { id: "arch", at: [5.2, -7.6, NORTH - 0.12, 0.1, 0], words: "арка — один корень, гриб-фонарь" },
       { id: "ledge", at: [-3, -7, NORTH - 0.1, 0.3, 0], words: "уступ с сундуком, корни под ним" },
     ];
-    for (const p of POINTS) {
+    // (PLACES=first,arch: these places only)
+    const places = process.env.PLACES?.split(",");
+    for (const p of POINTS.filter((q) => !places || places.includes(q.id))) {
       if (p.at) {
         say((await put(tab, ...p.at)) === true, `put for ${p.id}`);
-        await pause(2200);
+        await pause(1200);
       } else {
         await put(tab, -10, 9, NORTH - 0.9, -0.3, 9);
-        await pause(2200);
+        await pause(1200);
       }
       const file = `${OUT}look-${p.id}.png`;
       await tab.shoot(file);
@@ -349,6 +353,92 @@ try {
     end = await strip("back-jump", "У своего берега: вперёд и прыжок", 3, 400, [...W, ["Space", " "]], groups.planks);
     say(end.z > 9 && Math.abs(end.floor - 1) < 0.05, `back: on the near bank (floor ${end.floor}, z ${end.z})`);
   }
+  // (ONLY=ramp: the ramp to the ledge with the chest (.local/tasks/hall-chest.md). the bridge is built of the 1, the 2 and the 4 by the key of action; the two boards it left over,
+  // the 2 and the 3, are taken where they lie and laid into the ramp, from before its foot and from the end of the first; the whole ramp is walked up and the ledge is stepped onto.
+  // the frames ramp-*.png)
+  if (wanted?.includes("ramp")) {
+    const riddle = async () => JSON.parse(await tab.evaluate(`${STAGE}.then((m) => JSON.stringify({ held: m.stage.bridge.held, laid: m.stage.bridge.laid, ramp: m.stage.bridge.ramp ?? [] }))`));
+    const line = () => tab.evaluate(`${GO}?.getAttribute("data-go") ?? null`);
+    /** the hero is put, the line of the key is the one wanted, and it is pressed; a frame after when it is named */
+    const act = async (at, wantLine, id) => {
+      await put(tab, ...at);
+      await pause(1200);
+      const got = await line();
+      say(got === wantLine, `the key says ${got} (wanted ${wantLine})`);
+      if (id) await tab.shoot(`${OUT}ramp-${id}-a.png`);
+      await tab.evaluate(`${GO}?.click(); "ok"`);
+      await pause(900);
+      if (id) await tab.shoot(`${OUT}ramp-${id}-b.png`);
+      return riddle();
+    };
+    // the bridge, by the places of ONLY=planks
+    await act([3.6, 10, EAST, -0.3, 1], "walk.burrow.take1");
+    await act([-1, 9.7, NORTH, -0.45, 1], "walk.burrow.lay");
+    await act([14.6, 10, WEST, -0.3, 1], "walk.burrow.take2");
+    await act([-1, 8.2, NORTH, -0.45, 0.02], "walk.burrow.lay");
+    await act([13.5, 10.7, SOUTH, -0.3, 1], "walk.burrow.take4");
+    let r = await act([-1, 4.2, NORTH, -0.45, 0.02], "walk.burrow.lay");
+    say(r.laid.join() === "0,4,2", `the bridge is built (${JSON.stringify(r)})`);
+    // the bare poles of the ramp, from the far bank by the end of the bridge and from before their foot
+    await put(tab, 2.5, -6.2, WEST, -0.05, 0);
+    await pause(1200);
+    await tab.shoot(`${OUT}ramp-bare.png`);
+    await put(tab, -12.6, -8.45, EAST, 0, 0);
+    await pause(1200);
+    await tab.shoot(`${OUT}ramp-bare-foot.png`);
+    // the second 2 (it lay on the 3), taken on the near bank and laid from before the foot of the ramp
+    r = await act([13.3, 10, WEST, -0.3, 1], "walk.burrow.take2");
+    say(r.held === 3, `the second 2 is on the shoulder (${JSON.stringify(r)})`);
+    r = await act([-10.4, -8.45, EAST, -0.1, 0], "walk.burrow.lay", "lay2");
+    say(r.ramp.join() === "3" && r.held === null, `the 2 is laid into the ramp (${JSON.stringify(r)})`);
+    say((await line()) === "walk.burrow.takeoff", "with a free shoulder there the key takes the board off the ramp");
+    // the 3, laid from the end of the 2: the ramp is whole
+    r = await act([5.6, 10, EAST, -0.3, 1], "walk.burrow.take3");
+    say(r.held === 1, `the 3 is on the shoulder (${JSON.stringify(r)})`);
+    r = await act([-6.3, -8.45, EAST, -0.1, 1.6], "walk.burrow.lay", "lay3");
+    say(r.ramp.join() === "3,1", `the ramp is whole (${JSON.stringify(r)})`);
+    say((await line()) === null, "on the whole ramp the key does nothing");
+    await put(tab, 2.5, -6.2, WEST, -0.05, 0);
+    await pause(1200);
+    await tab.shoot(`${OUT}ramp-whole.png`);
+    // up the ramp from before its foot, and from its top north onto the ledge
+    await put(tab, -11, -8.45, EAST, -0.1, 0);
+    await pause(1200);
+    await key("keyDown", "KeyW", "w");
+    await pause(1000);
+    await tab.shoot(`${OUT}ramp-up.png`);
+    await pause(600);
+    await key("keyUp", "KeyW", "w");
+    await pause(500);
+    let end = await where();
+    say(end.floor > 1.5 && Math.abs(end.z + 8.45) < 1, `up the ramp: on its boards (floor ${end.floor}, x ${end.x})`);
+    await put(tab, -0.3, -8.45, NORTH, -0.3, 3.95);
+    await pause(1200);
+    await key("keyDown", "KeyW", "w");
+    await pause(450);
+    await key("keyUp", "KeyW", "w");
+    await pause(700);
+    end = await where();
+    say(Math.abs(end.floor - 4) < 0.07 && end.z < -9.9, `on the ledge (floor ${end.floor}, z ${end.z})`);
+    await tab.evaluate(`window.__walk.turn(${WEST}, -0.35)`);
+    await pause(900);
+    await tab.shoot(`${OUT}ramp-ledge.png`);
+    // the chest from the eyes of the hero, who stands on the ledge where the ramp let them: shut, at two moments of the lid's turn, and open
+    const eyes = await where();
+    await tab.evaluate(`window.__game?.set("camera", "first"); import("/src/castle/burrow/hall/things.ts").then(({ CHEST }) => window.__walk.turn(Math.atan2(CHEST.x - ${eyes.x}, CHEST.z - ${eyes.z}), -0.75))`);
+    await pause(1200);
+    await tab.shoot(`${OUT}chest-shut.png`);
+    say((await line()) === "walk.burrow.chest", `by the chest the key says ${await line()}`);
+    await tab.evaluate(`${GO}?.click(); "ok"`);
+    for (const n of [1, 2]) {
+      await pause(350);
+      await tab.shoot(`${OUT}chest-turn-${n}.png`);
+    }
+    await pause(1800);
+    await tab.shoot(`${OUT}chest-open.png`);
+    say((await line()) !== "walk.burrow.chest", "the open chest is not opened again");
+    say(await tab.evaluate(`${STAGE}.then((m) => m.stage.chest === true)`), "the riddle of the hall has the chest open");
+  }
   // (ONLY=saved: the bridge is kept between visits. the 1, the 2 and the 4 are laid by the key of action, the browser's own record is read (kids_state, the castle's field `burrow`), the
   // page is loaded anew with nothing seeded, the hero goes down again: the riddle of the game is the built bridge, the hall has its light, the key does nothing on the bridge. one frame,
   // shots/hall-truth/saved.png, from the eyes of the hero on the near bank)
@@ -400,6 +490,155 @@ try {
     await tab.shoot(`${DIR}saved.png`);
     console.log(`frame ${DIR}saved.png`);
     await tab.evaluate(`window.__game?.set("camera", "third"); "ok"`);
+  }
+  // (ONLY=rails: the bridge is not lost and its railing is set, the way a child plays. two boards are laid; with a board on the shoulder the hero walks at the edge of the bank and
+  // stands (carry-edge.png); up by the root and down again, then the page anew and down: the two boards lie. the third is carried to the end of the laid boards (the hero stands there),
+  // laid; by the atlas to the square and back down: the bridge stands. then the key sets the railing pair by pair (rails.png), and the page anew keeps it)
+  if (wanted?.includes("rails")) {
+    const riddle = async () => JSON.parse(await tab.evaluate(`${STAGE}.then((m) => JSON.stringify({ held: m.stage.bridge.held, laid: m.stage.bridge.laid, rails: m.stage.bridge.rails ?? 0, bright: m.stage.bright }))`));
+    const stored = async () => JSON.parse(await tab.evaluate(`JSON.stringify(JSON.parse(localStorage.getItem("kids_state") ?? "{}")?.progress?.castle?.burrow ?? null)`));
+    const line = () => tab.evaluate(`${GO}?.getAttribute("data-go") ?? null`);
+    const press = async (wantLine, after = 700) => {
+      await pause(500);
+      const got = await line();
+      say(got === wantLine, `the key says ${got} (wanted ${wantLine})`);
+      await tab.evaluate(`${GO}?.click(); "ok"`);
+      await pause(after);
+    };
+    const takeLay = async (takeAt, takeLine, layAt, between) => {
+      await put(tab, ...takeAt);
+      await pause(1200);
+      await press(takeLine);
+      if (between) await between();
+      await put(tab, ...layAt);
+      await pause(1200);
+      await press("walk.burrow.lay");
+    };
+    /** down by the stump with no page loaded anew (the way of `down`) */
+    const descend = async () => {
+      await put(tab, -14.2, -18.5, WEST);
+      await pause(2000);
+      await put(tab, -15.7, -18.5, WEST);
+      await until(tab, `${GO} !== null`, 6000);
+      await tab.evaluate(`${GO}?.click(); "ok"`);
+      say(await until(tab, `window.__walk.where().place === "hall" && window.__walk.where().phase === "walk" && !window.__walk.busy()?.travelling`, 20000), "down in the hall again");
+      await pause(1800);
+    };
+    const edge = [];
+    const walkOn = async (file, words, at) => {
+      await put(tab, ...at);
+      await pause(800);
+      await key("keyDown", "KeyW", "w");
+      await pause(1500);
+      await key("keyUp", "KeyW", "w");
+      await pause(500);
+      const w = await where();
+      await tab.shoot(`${OUT}${file}.png`);
+      edge.push({ file: `${OUT}${file}.png`, words: `${words}: ${brief(w)}` });
+      return w;
+    };
+    await takeLay([3.6, 10, EAST, -0.3, 1], "walk.burrow.take1", [-1, 9.7, NORTH, -0.45, 1]);
+    // the 2 on the shoulder: toward the water from the bank east of the bridge, a second and a half of walking
+    await takeLay([14.6, 10, WEST, -0.3, 1], "walk.burrow.take2", [-1, 8.2, NORTH, -0.45, 0.02], async () => {
+      const w = await walkOn("carry-bank", "С доской 2 на плече шёл к воде 1,5 с с берега (x 2)", [2, 9.9, NORTH, -0.35, 1]);
+      say(w.z >= 9 && Math.abs(w.floor - 1) < 0.05 && !w.water, `with a board the hero stands on the bank (${brief(w)})`);
+    });
+    let r = await riddle();
+    say(r.laid.join() === "0,4", `two boards are laid (${JSON.stringify(r)})`);
+    // 1. up by the root and down again
+    await put(tab, -13.6, 12.2, WEST, 0, 9);
+    await pause(1200);
+    await press("walk.burrow.up", 300);
+    say(await until(tab, `window.__walk.where().place === "world" && window.__walk.where().phase === "walk"`, 20000), "up in the world");
+    await pause(2500);
+    await descend();
+    r = await riddle();
+    say(r.laid.join() === "0,4" && r.held === null, `case 1, up and down: the two boards lie (${JSON.stringify(r)})`);
+    // 2. the page anew
+    await down(tab);
+    r = await riddle();
+    say(r.laid.join() === "0,4" && r.held === null, `case 2, the page anew: the two boards lie (${JSON.stringify(r)})`);
+    // the 4 on the shoulder to the end of the laid boards (3 cells: z 3): it stands there; then it is laid
+    await takeLay([13.5, 10.7, SOUTH, -0.3, 1], "walk.burrow.take4", [-1, 4.2, NORTH, -0.45, 0.02], async () => {
+      const w = await walkOn("carry-deck", "С доской 4 на плече шёл 1,5 с по уложенным доскам к их концу (z 3)", [-1, 5.5, NORTH, -0.35, 0.02]);
+      say(w.z >= 3 && Math.abs(w.floor - 0.02) < 0.05 && !w.water, `with a board the hero stands on the end of the laid boards (${brief(w)})`);
+    });
+    r = await riddle();
+    say(r.laid.join() === "0,4,2", `the bridge is built (${JSON.stringify(r)})`);
+    await pause(2500);
+    // 3. by the atlas from the hall to the square of the village, back to the stump on foot, down
+    await key("keyDown", "KeyM", "m");
+    await key("keyUp", "KeyM", "m");
+    const atlas = await until(tab, `document.querySelector('[data-slot="castle-atlas"] [data-beacon]')`, 15000);
+    console.log(`the atlas opens in the hall: ${atlas}`);
+    if (atlas) {
+      await until(tab, `document.querySelector('[data-slot="castle-atlas"] [data-part="layer"]')?.getAttribute("data-phase") === "open"`, 10000);
+      await tab.evaluate(`document.querySelector('[data-slot="castle-atlas"] [data-tab="village"]')?.click(); "ok"`);
+      await until(tab, `!document.querySelector('[data-slot="castle-atlas"] [data-part="pages"][data-turning]') && document.querySelector('[data-slot="castle-atlas"] [data-spread]:not([inert]) [data-page="village"] [data-beacon="to-square"]')`, 10000);
+      await tab.evaluate(`document.querySelector('[data-slot="castle-atlas"] [data-spread]:not([inert]) [data-page="village"] [data-beacon="to-square"]')?.dispatchEvent(new MouseEvent("click", { bubbles: true })); "ok"`);
+      await pause(6000);
+    } else {
+      await put(tab, -13.6, 12.2, WEST, 0, 9);
+      await pause(1200);
+      await press("walk.burrow.up", 300);
+      await pause(4000);
+    }
+    const away = await where();
+    say(away.place === "world", `case 3: away in the world (${away.place}, ${brief(away)})`);
+    await descend();
+    r = await riddle();
+    say(r.laid.join() === "0,4,2" && r.bright === 1, `case 3, away and back: the bridge stands (${JSON.stringify(r)})`);
+    // the railing: from the head of the bridge the key sets a pair at a time; seen by the eyes of the hero from the bank
+    await tab.evaluate(`window.__game?.set("camera", "first"); "ok"`);
+    const HEAD = [0.4, 10.3];
+    const along = Math.atan2(-2.6 - HEAD[0], 2 - HEAD[1]) + Math.PI * 2;
+    await put(tab, HEAD[0], HEAD[1], along, -0.22, 1);
+    await pause(1200);
+    const rails = [];
+    for (let n = 1; n <= 8; n++) {
+      // (the light that runs along the whole railing is slowed for the frame)
+      if (n === 8) await tab.evaluate(`${STAGE}.then((m) => { m.stage.pace = 0.3; return "ok"; })`);
+      await press("walk.burrow.rail", n === 8 ? 2200 : 500);
+      if (n % 2 === 0) {
+        await tab.shoot(`${OUT}rails-${n}.png`);
+        rails.push({ file: `${OUT}rails-${n}.png`, words: n === 8 ? "После 8-го нажатия: перила целые, огонёк бежит по поручням (замедлено)" : `После ${n}-го нажатия: ${n} пар стоек` });
+      }
+    }
+    await tab.evaluate(`${STAGE}.then((m) => { m.stage.pace = 1; return "ok"; })`);
+    await pause(2500);
+    r = await riddle();
+    say(r.rails === 8, `eight pairs stand (${JSON.stringify(r)})`);
+    say((await line()) === null, "with the railing whole the key does nothing at the head of the bridge");
+    const kept = await stored();
+    say(JSON.parse(kept?.bridge ?? "{}").rails === 8, `the browser keeps the railing (${JSON.stringify(kept)})`);
+    for (const [id, words, at] of [
+      ["rails-bank", "Готовые перила с берега, восточнее моста", [3.2, 9.7, Math.atan2(-2 - 3.2, 4 - 9.7) + Math.PI * 2, -0.2, 1]],
+      ["rails-on", "С моста, между перилами", [-1, 7.5, NORTH, -0.15, 0.02]],
+      ["rails-far", "С того берега, на свой берег", [2.5, -6.5, Math.atan2(-1.5 - 2.5, 2 + 6.5), -0.1, 0]],
+      ["rails-near", "Стойка с набалдашником и стойка с фонариком вблизи", [0.45, 9.6, Math.atan2(0.2 - 0.45, 7.6 - 9.6) + Math.PI * 2, -0.25, 1]],
+    ]) {
+      await put(tab, ...at);
+      await pause(1200);
+      await tab.shoot(`${OUT}${id}.png`);
+      rails.push({ file: `${OUT}${id}.png`, words });
+    }
+    // on the railed bridge the hero walks to the west side and to the east one and stays on the boards
+    await tab.evaluate(`window.__game?.set("camera", "third"); "ok"`);
+    for (const [yaw, name] of [[WEST, "west"], [EAST, "east"]]) {
+      await put(tab, -1, 2, yaw, -0.2, 0.02);
+      await key("keyDown", "KeyW", "w");
+      await pause(1500);
+      await key("keyUp", "KeyW", "w");
+      await pause(500);
+      const w = await where();
+      say(Math.abs(w.floor - 0.02) < 0.05 && !w.water && w.x > -2 && w.x < 0, `to the ${name} the railing holds the hero (${brief(w)})`);
+    }
+    // the page anew: the bridge and its railing stand
+    await down(tab);
+    r = await riddle();
+    say(r.laid.join() === "0,4,2" && r.rails === 8, `after the page was loaded anew the bridge has its railing (${JSON.stringify(r)})`);
+    groups.rails = rails;
+    groups.edge = edge;
   }
   // (ONLY=built: step 5b. the thin poles with no board and with the bridge (thin.png), the moves of a board (planks-moves.png), a board too long (over.png), the built bridge
   // (built.png). the moves are slowed for the sheets by `stage.pace` (a shell takes a frame in a tenth of a second and more); each sheet says by how much)
@@ -734,7 +973,14 @@ try {
         { id: "west", at: [-1, -6.5, WEST, 0.1, 0], words: "западная стена над водой: мох по низу, жила кристалла" },
         { id: "stair", at: [2, 9.8, SOUTH, 0.2, 1], words: "кора лестницы вблизи, мох под лестницей справа" },
         { id: "root-up", at: [-11, 9.5, Math.atan2(-3.5, 3) + Math.PI * 2, 0.1, 9], words: "корень-выход на площадке (янтарная кора)" },
+        { id: "north3", at: [11, -9.5, NORTH, 0.05, 0], words: "северная стена с 3,5 блока" },
+        { id: "moss", at: [11.5, -10.8, NORTH + 0.5, -0.4, 0], words: "мох у подножия северной стены, с 2 блоков" },
+        { id: "far-bank", at: [9, -8, EAST, -0.45, 0], words: "тот берег под ногами" },
       ];
+      // the sheet match.png: the sample page the owner said yes to (shots/textures, «пещера», relief 2.4) beside the same stuff in the hall
+      const SAMPLE = `${process.cwd()}/shots/textures/`;
+      const pair = (kind, id, words) => [{ file: `${SAMPLE}${kind}-cave.png`, words: `ОБРАЗЕЦ: ${kind}` }, { file: `${OUT}soft-look-${id}.png`, words: `ЗАЛ: ${words}` }];
+      groups.match = [...pair("earth-wall", "north3", "северная стена с 3,5 блока"), ...pair("bank", "far-bank", "тот берег под ногами"), ...pair("moss", "moss", "мох у стены"), ...pair("bark", "stair", "кора лестницы")];
       for (const p of LOOK) {
         const file = `${OUT}soft-look-${p.id}.png`;
         await view(p, file);
@@ -754,6 +1000,175 @@ try {
     }
     await tab.evaluate(`window.__game?.set("camera", "third"); "ok"`);
   }
+  // (ONLY=light: the light of the hall (.local/tasks/hall-light.md): shadows, the dark of the joints, the light of the things that glow. LIGHT=before takes only the frames of
+  // «before» (frames/light-before-*.png) and the cost; with no LIGHT the frames of «after», the sheets light-compare.png and light-motion.png, and the cost of "full" and of "lite"
+  // (the level is given as the game gives a weak device: world/quality.ts). the cost: standing on the platform, and walking through the beam, the processor slowed 4 times)
+  if (wanted?.includes("light")) {
+    // (LIGHT=form: step 2 of the light, the dark hall and the stones as shapes. the frames of «after» of step 1 are «was» and are not taken anew; the new ones are
+    // frames/form-after-*.png, the sheet form-compare.png)
+    // (LIGHT=relief2: the walls and the vault as a relief with stones thick in it. the frames form-after-* are «was» and are not taken anew; the new ones are
+    // frames/relief2-after-*.png, the sheet relief2-compare.png)
+    // (LIGHT=edges: the sharp edges of the beds and the light along the walls. the frames relief2-after-* are «was» and are not taken anew; the new ones are
+    // frames/edges-after-*.png, the sheet edges-compare.png: every place beside what it was)
+    // (LIGHT=wood: the wood as shapes (round roots, swelling sides of the great roots, decks of boards), the clean floor with pebbles, the cut crystals. the frames
+    // edges-after-* are «was» and are not taken anew; the new ones are frames/wood-after-*.png, the sheet wood-compare.png, with two frames from near: a root and a deck)
+    const tag = ["before", "form", "relief2", "edges", "wood"].includes(process.env.LIGHT) ? process.env.LIGHT : "after";
+    // (STEM=roots2 with LIGHT=wood: the same places once more under another name, beside the frames wood-after-*, which are then «was» and are not written over)
+    const again = tag === "wood" && process.env.STEM ? process.env.STEM : null;
+    const stem = again ?? (tag === "form" ? "form-after" : tag === "relief2" ? "relief2-after" : tag === "edges" ? "edges-after" : tag === "wood" ? "wood-after" : `light-${tag}`);
+    const was = again ? "wood-after" : { form: "light-after", relief2: "form-after", edges: "relief2-after", wood: "edges-after" }[tag];
+    const view = async (p, file) => {
+      await tab.evaluate(`window.__game?.set("camera", "${p.third ? "third" : "first"}"); "ok"`);
+      say((await put(tab, ...p.at)) === true, `put for ${p.id}`);
+      await pause(2200);
+      await tab.shoot(file);
+    };
+    const PLATFORM = [-10, 9, NORTH - 0.9, -0.3, 9];
+    const BEAM = [3.2, 10.4, EAST, -0.45, 1];
+    const COMPARE = [
+      { id: "platform", at: PLATFORM, third: true, words: "с площадки входа" },
+      { id: "beam", at: BEAM, third: true, words: "свой берег, доски в луче" },
+      { id: "root", at: [-11.5, -9.6, NORTH, -0.3, 0], words: "корень у стены и его пятки" },
+      { id: "lantern", at: [6.6, -7.6, NORTH, -0.2, 0], third: true, words: "гриб и арка" },
+    ];
+    const WATER = { id: "water", at: [3.5, 6.5, WEST + 0.35, 0.15, -3], words: "у воды под мостом (доска «1» уложена)" };
+    groups.lightCompare = [];
+    const pair = (p) =>
+      was
+        ? groups.lightCompare.push({ file: `${OUT}${was}-${p.id}.png`, words: `БЫЛО: ${p.words}` }, { file: `${OUT}${stem}-${p.id}.png`, words: `СТАЛО: ${p.words}` })
+        : groups.lightCompare.push({ file: `${OUT}light-before-${p.id}.png`, words: `ДО: ${p.words}` }, { file: `${OUT}light-after-${p.id}.png`, words: `ПОСЛЕ: ${p.words}` });
+    for (const p of COMPARE) {
+      await view(p, `${OUT}${stem}-${p.id}.png`);
+      pair(p);
+    }
+    const singles = [];
+    if (tag === "relief2" || tag === "edges" || tag === "wood") {
+      // the three places of the step before, each beside what it was; then a wall from near, the light going along it
+      for (const p of [
+        { id: "stones", at: [-11.5, -9.6, NORTH, 0.35, 0], words: "камни северной стены вблизи, глазами героя" },
+        { id: "far", at: [-4, -6.5, EAST + 0.5, 0.2, 0], third: true, words: "с того берега на восток: дальняя стена" },
+        { id: "vault", at: [2, -8, SOUTH, 0.75, 0], words: "свод и южная стена с того берега" },
+      ]) {
+        await view(p, `${OUT}${stem}-${p.id}.png`);
+        pair(p);
+      }
+      for (const p of [
+        { id: "wall-north", at: [11, -10.4, WEST - 0.4, 0.2, 0], words: "северная стена вблизи, вдоль неё: свет гриба идёт по рельефу" },
+        { id: "wall-west", at: [-12.2, -6.4, WEST + 0.75, 0.22, 0], words: "западная стена вблизи, вдоль неё к речке" },
+        { id: "foot", at: [1.6, -9.6, NORTH - 0.35, -0.3, 0], words: "подножие северной стены: осыпь на полу" },
+      ]) {
+        await view(p, `${OUT}${stem}-${p.id}.png`);
+        if (tag === "edges" || tag === "wood") pair(p);
+        else singles.push({ file: `${OUT}${stem}-${p.id}.png`, words: p.words });
+      }
+    }
+    if (tag === "wood") {
+      // a great root of a far corner from near, and the deck of the platform under the feet
+      for (const p of [
+        { id: "near-root", at: [-11.2, -10.6, WEST + 0.5, 0.1, 0], words: "корень-столб северо-западного угла вблизи" },
+        { id: "near-deck", at: [-11.5, 10, EAST - 0.6, -0.75, 9], words: "настил площадки входа под ногами, край и лестница" },
+      ]) {
+        await view(p, `${OUT}${stem}-${p.id}.png`);
+        singles.push({ file: `${OUT}${stem}-${p.id}.png`, words: p.words });
+      }
+    }
+    if (tag === "form") {
+      // the stones from near, the far wall and the vault from the far bank, and the hero in the beam with its shadow on the boards
+      for (const p of [
+        { id: "stones", at: [-11.5, -9.6, NORTH, 0.35, 0], words: "камни северной стены вблизи, глазами героя" },
+        { id: "far", at: [-4, -6.5, EAST + 0.5, 0.2, 0], third: true, words: "с того берега на восток: дальняя стена в дымке" },
+        { id: "vault", at: [2, -8, SOUTH, 0.75, 0], words: "свод и южная стена с того берега" },
+      ]) {
+        await view(p, `${OUT}form-after-${p.id}.png`);
+        singles.push({ file: `${OUT}form-after-${p.id}.png`, words: p.words });
+      }
+      await tab.evaluate(`window.__game?.set("camera", "third"); "ok"`);
+      await put(tab, 2.2, 10.4, EAST, -0.5, 1);
+      await pause(1500);
+      await key("keyDown", "KeyW", "w");
+      await pause(750);
+      await tab.shoot(`${OUT}form-after-shadow.png`);
+      await key("keyUp", "KeyW", "w");
+      singles.push({ file: `${OUT}form-after-shadow.png`, words: "герой идёт через луч: тень на досках" });
+    }
+    const cost = async (name) => {
+      await tab.evaluate(`window.__game?.set("camera", "third"); "ok"`);
+      await put(tab, ...PLATFORM);
+      await tab.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+      await pause(1500);
+      const stood = await tab.measure(5000);
+      await tab.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+      console.log(`cost ${name} platform x4: calls ${stood.draws} (most ${stood.maxDraws}), triangles ${stood.tris} (most ${stood.maxTris}); gap mean ${stood.mean} ms, worst ${stood.worst}, over 50 ms: ${stood.slow}; ${stood.frames} frames`);
+      await put(tab, -2, 10.4, EAST, -0.45, 1);
+      await tab.send("Emulation.setCPUThrottlingRate", { rate: 4 });
+      await pause(1500);
+      await key("keyDown", "KeyW", "w");
+      const walked = await tab.measure(2500);
+      await key("keyUp", "KeyW", "w");
+      await tab.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+      console.log(`cost ${name} walking in the beam x4: calls ${walked.draws} (most ${walked.maxDraws}), triangles ${walked.tris} (most ${walked.maxTris}); gap mean ${walked.mean} ms, worst ${walked.worst}, over 50 ms: ${walked.slow}; ${walked.frames} frames`);
+    };
+    await cost(tag === "before" ? "before" : "full");
+    if (tag === "after") {
+      // the hero walks through the beam along the boards: 6 frames
+      await tab.evaluate(`window.__game?.set("camera", "third"); "ok"`);
+      await put(tab, 2.2, 10.4, EAST, -0.5, 1);
+      await pause(1500);
+      const list = [];
+      await key("keyDown", "KeyW", "w");
+      for (let n = 0; n < 6; n++) {
+        await pause(160);
+        const file = `${OUT}light-motion-${n}.png`;
+        await tab.shoot(file);
+        list.push({ file, words: `${n + 1}. ${brief(await where())}` });
+      }
+      await key("keyUp", "KeyW", "w");
+      groups.lightMotion = [{ title: "", list }];
+    }
+    // the 1 is taken where it lies and laid into the bridge by the key of action (the places of ONLY=planks), and looked at from the water
+    await tab.evaluate(`window.__game?.set("camera", "third"); "ok"`);
+    for (const at of [[3.6, 10, EAST, -0.3, 1], [-1, 9.7, NORTH, -0.45, 1]]) {
+      await put(tab, ...at);
+      await pause(1200);
+      await tab.evaluate(`${GO}?.click(); "ok"`);
+      await pause(1500);
+    }
+    await view(WATER, `${OUT}${stem}-${WATER.id}.png`);
+    pair(WATER);
+    if (tag === "before") groups.lightCompare = [];
+    else {
+      // the level of a weak device, as the game gives it (world/quality.ts): the hall reads it each frame
+      await tab.evaluate(`import("/src/world/quality.ts").then((q) => { q.setQualitySource(() => ({ pixelRatio: window.devicePixelRatio, clouds: 1, wildflowers: 1, blades: 0 })); return "lite"; })`);
+      await pause(1500);
+      await view({ id: "lite", at: BEAM, third: true }, `${OUT}${stem}-lite.png`);
+      groups.lightCompare.push({ file: `${OUT}${stem}-beam.png`, words: `"full": доски в луче` }, { file: `${OUT}${stem}-lite.png`, words: `"lite": то же место, без карты теней, пятно под героем${tag === "form" ? ", камней вдвое меньше" : ""}` });
+      await cost("lite");
+    }
+    await tab.evaluate(`window.__game?.set("camera", "third"); "ok"`);
+    if (tag === "relief2") {
+      groups.relief2 = [{ title: "", list: groups.lightCompare }, { title: "Стена вблизи под косым светом, подножие", list: singles }];
+      groups.lightCompare = [];
+    }
+    if (tag === "edges") {
+      groups.edges = [{ title: "", list: groups.lightCompare }];
+      groups.lightCompare = [];
+    }
+    if (tag === "wood") {
+      groups.wood = [{ title: "", list: groups.lightCompare }, { title: "Вблизи", list: singles }];
+      groups.lightCompare = [];
+    }
+    if (tag === "form") {
+      // a room of the castle, by its own page of the walk: the lamps of the stage of a room burn there as they did
+      const room = await openTab(844, 390, { mobile: true });
+      await room.goto("/castle-walk?place=bedroom", 3000);
+      await pause(7000);
+      await room.shoot(`${OUT}form-room.png`);
+      await room.close();
+      singles.push({ file: `${OUT}form-world.png`, words: "деревня до спуска: не потемнела" }, { file: `${OUT}form-room.png`, words: "комната замка: лампы сцены горят, как были" });
+      groups.formCompare = [{ title: "", list: groups.lightCompare }, { title: "Новые точки и проверка соседей", list: singles }];
+      groups.lightCompare = [];
+    }
+  }
   notes(tab, "hall-truth");
   await tab.close();
 
@@ -767,7 +1182,7 @@ try {
     const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
 body { margin: 16px; background: #1d1b2e; color: #eee; font: 12px/1.25 system-ui, sans-serif; width: ${width - 32}px; }
 h1 { font-size: 22px; margin: 0 0 10px; } h2 { font-size: 15px; margin: 14px 0 6px; color: #ffe2a8; }
-section { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; } figure { margin: 0; width: ${fw}px; } img { display: block; border: 1px solid #3b3760; } figcaption { margin-top: 3px; color: #d8d3f5; }
+section { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; } figure { margin: 0; width: ${fw}px; } img { display: block; border: 1px solid #3b3760; object-fit: contain; background: #000; } figcaption { margin-top: 3px; color: #d8d3f5; }
 </style></head><body><h1>${esc(heading)}</h1>${body}</body></html>`;
     const page = `${DIR}${name}.html`;
     writeFileSync(page, html);
@@ -793,7 +1208,15 @@ section { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; } fi
   if (groups.waterHero?.length) await sheet("water-hero", "Зал, шаг 4: герой в воде, круги и след (844×390, день)", groups.waterHero, 422, 195, 4);
   if (groups.waterStill?.length) await sheet("water-still", "Зал, шаг 4: «меньше движения» (844×390, день)", groups.waterStill, 640, 296, 2);
   if (groups.softCompare?.length) await sheet("soft-compare", "Зал: мягкие листы вместо пиксельных, до и после (844×390, день)", [{ title: "", list: groups.softCompare }], 640, 296, 2);
+  if (groups.lightCompare?.length) await sheet("light-compare", "Зал: тени, затенение стыков, свет от светящихся вещей — до и после (844×390, день)", [{ title: "", list: groups.lightCompare }], 640, 296, 2);
+  if (groups.formCompare?.length) await sheet("form-compare", "Зал, свет шаг 2: тёмный зал, кривая, дымка, камни формой — было и стало (844×390, день)", groups.formCompare, 640, 296, 2);
+  if (groups.relief2?.length) await sheet("relief2-compare", "Зал: стены и свод рельефом, камни гнёздами и полосами, осыпь у подножия: было и стало (844×390, день)", groups.relief2, 640, 296, 2);
+  if (groups.wood?.length && process.env.STEM) await sheet(`${process.env.STEM}-compare`, "Зал: корни с пиксельной корой, корни-столбы круглые с пятками: было и стало (844×390, день)", groups.wood, 640, 296, 2);
+  else if (groups.wood?.length) await sheet("wood-compare", "Зал: дерево формой (круглые корни, настилы из досок), чистый пол с голышами, гранёные кристаллы: было и стало (844×390, день)", groups.wood, 640, 296, 2);
+  if (groups.edges?.length) await sheet("edges-compare", "Зал: резкая кромка пластов, свет вдоль стен, камни светлее земли: было и стало (844×390, день)", groups.edges, 640, 296, 2);
+  if (groups.lightMotion?.length) await sheet("light-motion", "Зал: герой идёт через луч вдоль досок, 6 кадров (844×390, день)", groups.lightMotion, 560, 259, 3);
   if (groups.softLook?.length) await sheet("soft-look", "Зал: мягкие листы с рельефом (844×390, день)", [{ title: "", list: groups.softLook }], 560, 259, 3);
+  if (groups.match?.length) await sheet("match", "Образец (страница, «пещера», рельеф 2,4) слева, зал справа (844×390, день)", [{ title: "", list: groups.match }], 720, 450, 2);
   if (groups.motion?.length) await sheet("planks-motion", "Зал, шаг 5а: доска на плече (844×390, день), 12 кадров через 100 мс", groups.motion, 422, 195, 4);
   if (groups.planks?.length) {
     const [singles, strips] = [groups.planks.filter((g) => g.file), groups.planks.filter((g) => g.list)];
@@ -805,6 +1228,8 @@ section { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; } fi
     const [singles, strips] = [groups.built.filter((g) => g.file), groups.built.filter((g) => g.list)];
     await sheet("built", "Зал, шаг 5б: мост построен (844×390, день)", [...strips, { title: "После", list: singles }], 422, 195, 4);
   }
+  if (groups.rails?.length) await sheet("rails", "Зал: перила моста, пара стоек за нажатие (844×390, день, глазами героя)", [{ title: "", list: groups.rails }], 422, 195, 4);
+  if (groups.edge?.length) await sheet("carry-edge", "Зал: с доской на плече край держит (844×390, день)", [{ title: "", list: groups.edge }], 640, 296, 2);
   if (groups.thin?.length) await sheet("thin", "Зал, шаг 5б: тонкие жерди без досок и с мостом (844×390, день)", [{ title: "", list: groups.thin }], 422, 195, 3);
   if (groups.look.length) await sheet("look1", "Зал после правила «вещь не входит в вещь»: что перерисовано (844×390, день)", [{ title: "", list: groups.look }], 560, 259, 3);
 } catch (err) {

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ComponentType } from "react";
 import * as THREE from "three";
 import { World } from "@/world/World";
-import type { Guest } from "@/world/guest";
+import { insideRects, type Guest, type Rect } from "@/world/guest";
+import { createPets, type PetsGuest } from "@/world/petsView";
 import { createTravelLink, type TravelEvent, type TravelLink, type TravelTint } from "@/world/travel/link";
 import { seedOf, type PaceName } from "@/world/travel/plan";
 import type { HeroBody as HeroSpot } from "@/world/travel/voxels";
@@ -29,10 +30,17 @@ import { nestDragon } from "../rooms/nest/build-live";
 import { arrive, createSession, doorAt, goBy, goTo, landOn, retarget, sitOn, type Session } from "./session";
 import { burrowPlace } from "./burrow";
 import { keep, lengthOf, type Bridge } from "../burrow/hall/bridge";
-import { bridgeOf } from "../state/rules";
+import { CHEST } from "../burrow/hall/things";
+import { bridgeOf, burrowChestOpen } from "../state/rules";
 import { move, settle, stage as riddle } from "../burrow/hall/bridgeStage";
+import { hallGlow } from "../burrow/hall/glow";
 import type { BurrowModule } from "../burrow/types";
-import { doPlank, plankAct, plankLine, type PlankAct } from "./planks";
+import { answers, offered, tookCarrot } from "@/world/pets";
+import { CARROTS } from "../rooms/kitchen/data";
+import { CARROT_LINE, CARROT_REACH, EMPTY_HAND, FEED_LINE, beginTreat, canFeed, holdOut, letGo, piecesIn, stepTreat, takeCarrot, treatLook, type Hand, type Treat, type TreatLook } from "./carrot";
+import { createCarrotView, type CarrotView } from "./carrotView";
+import { CLOSE_TIME, PET_LINE, PET_SPOTS, closeUp, petGround } from "./pets";
+import { CHEST_LINE, chestNear, doPlank, plankAct, plankLine, type PlankAct } from "./planks";
 import { shutWays } from "./access";
 import type { Blocker } from "./camera";
 import { controlsOf, createWalkDriver, liftOf, newControl, type Control, type Controls, type WalkDriver } from "./driver";
@@ -43,7 +51,10 @@ import { createMapPicture, type MapPicture, type MapWant } from "./mapshot";
 import { createSplash } from "./splash";
 import { farRooms } from "./memory";
 import { MAP_LATEST, MAP_SPAN, frameOf, goalOf, groundAt, isStale, marksOf, shotAt, type MapFrame, type MapGoal, type MapMark, type MapShot } from "./minimap";
-import { markOf, pick, rayThrough } from "./pick";
+import { markOf, pick, rayThrough, screenOf } from "./pick";
+import { VILLAGER_PART, createVillagers, type VillagersGuest } from "./villagersView";
+import { lookMode } from "@/look/mode";
+import { tellTalk } from "@/world/talk";
 import { roomPlace, layerList, type Place, type PlaceId } from "./place";
 import { canStand, floorAtPoint } from "./grid";
 import { bodyOf, standUp, type WalkEvent, type WalkHeard } from "./walker";
@@ -53,6 +64,7 @@ import { claimWalk, takeWalk } from "./ahead";
 import { nextStep } from "../kit/pieces";
 import { gateNear, setGate, type Gate } from "./gates";
 import { gatesGuest, type GatesGuest } from "./gateLeaves";
+import { leadAbove, type AboveView } from "./above";
 
 /**
  * the walk through the castle on the page: the village's world with the site, the castle and the dragon as guests, the child walking on foot, and the rooms as the stage of the same world. the
@@ -72,7 +84,9 @@ export type WalkPose = { place: PlaceId; by: string; x: number; z: number; floor
 /** `gate` opens or shuts the door of a house of the village (gates.ts) */
 /** in the mouth of the open slit of the old stump (outer/site/stumpView.ts) `go` is the way down into the burrow, and at the root of the burrow the way up */
 /** (in the hall of the burrow a board of the bridge is taken, put down, laid into the bridge, taken off it: walk/planks.ts) */
-export type WalkAct = "sit" | "stand" | "open" | "go" | "gate" | PlankAct["kind"];
+/** `pet` strokes the cat or the rabbit the hero stands by and looks at (world/pets.ts): the last of all, when nothing else is near */
+/** `carrot` takes a carrot from the bunch on the table of the kitchen; `feed` holds it out to a rabbit; `dragon` strokes the dragon, or feeds it the carrot in the hand (walk/carrot.ts) */
+export type WalkAct = "sit" | "stand" | "open" | "go" | "gate" | "pet" | "carrot" | "feed" | "dragon" | PlankAct["kind"];
 
 /** what the walk gives the controls that lie over its picture (the castle may not import the app's components, so the page gives the walk the function that makes them) */
 export type WalkOverlay = {
@@ -142,6 +156,8 @@ export type WalkViewProps = {
    * riddle one comes down to is the one of the state; with a page that does not, it is the one of the page while it is open
    */
   onBurrow?: (bridge: Bridge) => void;
+  /** the chest on the ledge of the burrow's hall was opened */
+  onBurrowChest?: () => void;
   /** told where the child is, when it goes into another place and when the walk ends */
   onWhere?: (where: WalkWhere) => void;
   /** told what the hero did that others hear: a step (with the place, the point and whether it runs), a jump, a landing */
@@ -156,12 +172,21 @@ export type WalkViewProps = {
   /** the seats of the village (the benches of its square), besides those of the path (read once, when the walk is made) */
   seats?: readonly Seat[];
   /**
-   * every change of place is a passage of cubes (the owner's word of 24.12.2026: "для всего переход кубиками"): the place falls apart into its blocks and the next is put together. false
+   * every change of place is a passage of cubes (24.12.2026): the place falls apart into its blocks and the next is put together. false
    * keeps the fog of the doors and the cover of the long passages (a page that has no world to draw the passage)
    */
   cubes?: boolean;
   /** told what the passage does, for its sound: the crumble, the blocks that tore off and landed, the whirl, the end (world/travel/link.ts) */
   onTravel?: (event: TravelEvent) => void;
+  /**
+   * the camera is led to stand over a place of the world (the plot of sand the child builds on, above.ts): the hero stands and is seen, the key of action and the buttons of the walk are
+   * away, as in a passage; null or left out, the walk goes on
+   */
+  above?: AboveView | null;
+  /** more guests of the world, the page's own (what the child builds on a plot while it builds) */
+  guests?: readonly Guest[];
+  /** ground where the key of action is the page's own (round the plots the child builds on): no animal is stroked by a hero that stands there */
+  petsOff?: readonly Rect[];
 };
 
 type Ui = { sitting: boolean; canSit: boolean; canOpen: boolean; said: string | null; go: string | null; thick: boolean; cover: boolean; mark: Mark | null; act: WalkAct | null; travel: boolean };
@@ -189,6 +214,7 @@ const ALL_LAYERS = { always: true, set: true, finds: true } as const;
 const NO_GATES: readonly Gate[] = [];
 const NO_SEATS: readonly Seat[] = [];
 const NO_GUESTS: readonly Guest[] = [];
+const NO_RECTS: readonly Rect[] = [];
 const sameMark = (a: Mark | null, b: Mark | null): boolean => (a === null || b === null ? a === b : a.nx === b.nx && a.ny === b.ny && a.half === b.half && a.aspect === b.aspect);
 /** a mark is told to the page to the thousandth, so a picture that does not move is not drawn over and over */
 const round = (v: number): number => Math.round(v * 1000) / 1000;
@@ -201,6 +227,10 @@ type Runtime = {
   controls: Controls;
   session: Session;
   driver: WalkDriver;
+  /** the same driver as the world is given it: its camera is led over a plot while the child builds there (above.ts) */
+  lead: WalkDriver;
+  /** the driver with the near look only (at an animal, at the dragon): the camera of a room, where nothing is built */
+  near: WalkDriver;
   surround: Surround;
   lib: Library;
   stage: RoomStage;
@@ -256,7 +286,120 @@ type Runtime = {
   under: BurrowModule | null;
   /** the sheets of the hall under the old stump were asked to be counted ahead */
   ahead: boolean;
+  /** the cats and rabbits of the world that are stroked, the walking place they last looked for homes in, and the ground where none is stroked */
+  pets: PetsGuest;
+  /** the people of the village (villagersView.ts); none in the old look */
+  villagers: VillagersGuest | null;
+  petsPlace: Place | null;
+  petsOff: readonly Rect[];
+  /** the near look at the animal that is stroked now (pets.ts, `closeUp`), and which animal; null when none is */
+  close: AboveView | null;
+  closePet: number;
+  /** how long the near look still lasts, in seconds of the world: it is full while the animal is glad, and runs out a little after */
+  closeRest: number;
+  /** the carrot of the walk (carrot.ts): what is in the hand of the hero, what the dragon does with the hero now, and the drawing of both. kept nowhere: a walk made again has an empty hand */
+  hand: Hand;
+  treat: Treat | null;
+  carrot: CarrotView;
 };
+
+/** the room whose table the carrots lie on */
+const CARROT_ROOM: PlaceId = "kitchen";
+/** how near a body of the dragon the hero strokes it and feeds it, in blocks from its side */
+const DRAGON_TOUCH = 1.1;
+/** the dragon is stroked and fed while it rests: not in the air, not on its way, not while it breathes its own fire */
+const DRAGON_RESTS: ReadonlySet<string> = new Set(["alert", "stand", "look", "lie", "sleep", "stretch"]);
+
+/** the near look is at the dragon, not at an animal (in place of the number of an animal) */
+const AT_DRAGON = -1;
+/** the near look waits this long after the gladness is over, in seconds */
+const CLOSE_WAITS = 1.1;
+/**
+ * the look at the dragon while it is stroked or fed: the dragon of the nest is so large that from behind the hero only its paw is seen. the camera stands low, `back` behind the hero
+ * on the line from the head of the dragon and `aside` of it, `high` over the ground, and looks up over the hero at a point `ahead` of it toward the dragon and `up` over the ground: the
+ * hero with its hand is in the lower part of the picture, and the way from the hand up to the head (the flight of the carrot, the hearts) is over it. (the head of the dragon of the
+ * nest may be far over the picture: it is not looked at, or the hero would be out of it)
+ */
+const DRAGON_VIEW = { back: 5.5, aside: 2.4, high: 1.4, ahead: 2, up: 3, fov: 62, probes: 4 } as const;
+/** the camera is tried on each side of the hero, whole and at half the way back: the first place it can stand in with open ground all the way to the hero (no bale of the nest, no wall between) */
+const DRAGON_VIEW_TRIES: readonly (readonly [number, number])[] = [[1, 1], [-1, 1], [1, 1 / 2], [-1, 1 / 2]];
+/** (`open`: whether the camera may be over a point of the ground; null when it may stand nowhere: the walk's own camera stays) */
+function dragonView(hero: { x: number; z: number }, base: number, head: readonly [number, number, number], open: (x: number, z: number) => boolean): AboveView | null {
+  const v = DRAGON_VIEW;
+  const far = Math.hypot(hero.x - head[0], hero.z - head[2]) || 1;
+  const [dx, dz] = [(hero.x - head[0]) / far, (hero.z - head[2]) / far];
+  for (const [side, share] of DRAGON_VIEW_TRIES) {
+    const [ox, oz] = [(dx * v.back + dz * v.aside * side) * share, (dz * v.back - dx * v.aside * side) * share];
+    let clear = true;
+    for (let k = 1; k <= v.probes; k++) clear &&= open(hero.x + (ox * k) / v.probes, hero.z + (oz * k) / v.probes);
+    if (clear) return { position: [hero.x + ox, base + v.high, hero.z + oz], target: [hero.x - dx * v.ahead, base + v.up, hero.z - dz * v.ahead], fov: v.fov };
+  }
+  return null;
+}
+/**
+ * where the hearts of a glad dragon begin: before its face, on the way from its head to the head of the hero, clear of the head (`clear` blocks for a dragon of the size 1: its head
+ * is a ball of 1.9), and how large they are (`size` for a dragon of the size 0, `grows` more for one of the size 1)
+ */
+const DRAGON_GLAD = { clear: 2.3, size: 1.2, grows: 1.2 } as const;
+function gladAt(dragon: Dragon, hero: readonly [number, number, number], head: readonly [number, number, number]): { at: readonly [number, number, number]; size: number } {
+  const scale = dragon.root.scale.x;
+  const way = [hero[0] - head[0], hero[1] - head[1], hero[2] - head[2]] as const;
+  const far = Math.hypot(way[0], way[1], way[2]) || 1;
+  const step = Math.min(far / 2, DRAGON_GLAD.clear * scale) / far;
+  return { at: [head[0] + way[0] * step, head[1] + way[1] * step, head[2] + way[2] * step], size: DRAGON_GLAD.size + DRAGON_GLAD.grows * scale };
+}
+
+/** a body of the dragon, not of a villager: it is touched, and the camera is kept out of it */
+const ofDragon = (c: Capsule): boolean => c.part !== VILLAGER_PART;
+
+/** the dragon the key of action would stroke or feed now: the one where the hero is, at rest, within the touch, when it is not being treated already */
+function dragonNear(made: Runtime, s: Session): Dragon | null {
+  const dragon = dragonHere(made, s);
+  if (!dragon || made.treat || !dragon.isPresent() || !DRAGON_RESTS.has(dragon.state())) return null;
+  return inBody(made.bodies.filter(ofDragon), s.walker.x, s.walker.z, RADIUS + DRAGON_TOUCH) ? dragon : null;
+}
+
+/**
+ * the carrot and the dragon, each frame: what the dragon does with the hero goes on (its sounds are said, its own breath of smoke is asked of it), the carrot it was held out to leaves
+ * the hand when it flies, and the hand, the flame, the flight and the hearts are drawn
+ */
+function treatFrame(made: Runtime, s: Session, dt: number, still: boolean, heard: (e: WalkHeard) => void): void {
+  let look: TreatLook | null = null;
+  let mouth: readonly [number, number, number] | null = null;
+  let glad: { at: readonly [number, number, number]; size: number } | null = null;
+  const dragon = made.treat ? dragonHere(made, s) : null;
+  if (made.treat && (!dragon || s.phase !== "walk")) {
+    // the hero went away from the dragon: the carrot it had not taken stays in the hand
+    made.treat = null;
+    made.hand = letGo(made.hand, false);
+  } else if (made.treat && dragon) {
+    const next = stepTreat(made.treat, dt, still);
+    for (const what of next.heard) {
+      if (what === "puff") dragon.puff();
+      else heard({ type: "pet", what });
+    }
+    look = treatLook(made.treat, still);
+    mouth = dragon.inspect().headAt;
+    glad = gladAt(dragon, [s.walker.x, s.walker.eye + liftOf(s), s.walker.z], mouth);
+    if (made.hand.to?.who === "dragon" && !look.inHand) made.hand = letGo(made.hand, true);
+    made.treat = next.treat;
+    if (!next.treat && s.place.id === "world") dragon.watch(null);
+  }
+  made.carrot.update({ pieces: piecesIn(made.hand, false), look, mouth, glad }, dt);
+}
+
+/** the seed of the homes and the days of the animals that are stroked */
+const PETS_SEED = "pets";
+const VILLAGERS_SEED = "villagers";
+/** the cloud of a villager's line is held this far from the edges of the picture (from -1 to 1), so it is read whole; at the left it stays under the small map */
+const TALK_EDGE = { x: 0.68, low: -0.4, high: 0.5, map: -0.2, underMap: 0.12 } as const;
+/** a villager's line is told to the page: what it is and where over the picture its cloud stands */
+function tellVillager(made: Runtime, s: Session): void {
+  const talk = s.place.id === "world" && s.phase === "walk" ? made.villagers?.talk() : null;
+  const view = made.driver.pose();
+  const at = talk ? screenOf(view.eye, view.yaw, view.pitch, view.fov, view.aspect, talk.at) : null;
+  tellTalk(talk && at ? { line: talk.line, x: Math.max(-TALK_EDGE.x, Math.min(TALK_EDGE.x, at.nx)), y: Math.max(TALK_EDGE.low, Math.min(at.nx < TALK_EDGE.map ? TALK_EDGE.underMap : TALK_EDGE.high, at.ny)) } : null);
+}
 
 /** how near the old stump the hero is, in blocks, when the soft sheets of the hall under it begin to be counted ahead */
 const BURROW_AHEAD = 14;
@@ -409,7 +552,8 @@ function dragonHere(made: Runtime, s: Session): Dragon | null {
 function keepOutOfDragon(made: Runtime, s: Session): void {
   const w = s.walker;
   const dragon = dragonHere(made, s);
-  made.bodies = dragon ? dragonCapsules(dragon) : [];
+  // (nor through a villager)
+  made.bodies = [...(dragon ? dragonCapsules(dragon) : []), ...(s.place.id === "world" ? (made.villagers?.bodies() ?? []) : [])];
   if (made.bodies.length > 0 && !w.sitting && inBody(made.bodies, w.x, w.z, RADIUS)) {
     const was = made.stood;
     const free = (x: number, z: number): boolean => !inBody(made.bodies, x, z, RADIUS) && canStand(s.place.cells, x, z, w.floor);
@@ -427,7 +571,7 @@ function keepOutOfDragon(made: Runtime, s: Session): void {
 /** a way on that the key of action takes: the door or the link it goes by, and the id of the line of the key */
 /** (`to` is the place of a way that is no door of the grid: the slit of the old stump, which leads down into the burrow) */
 type GoBy = { door: string; say: string; to?: PlaceId };
-type Act = { kind: WalkAct; seat?: Place["seats"][number]; go?: GoBy; gate?: { id: string; say: string }; plank?: PlankAct; say?: string };
+type Act = { kind: WalkAct; seat?: Place["seats"][number]; go?: GoBy; gate?: { id: string; say: string }; plank?: PlankAct; say?: string; pet?: number };
 
 /**
  * what the key of action does now: stand up; else go in by the door that is gone through with the key, when the hero stands in its doorway (the castle's entrance); else the sign, the seat
@@ -444,8 +588,12 @@ function actOf(made: Runtime, s: Session, opened: boolean): Act | null {
   // at the door of a house of the village the key opens it, or shuts it
   const gate = gateNear(s.place.gates, w.x, w.z, w.floor);
   if (gate) return { kind: "gate", gate: { id: gate.gate.id, say: gate.open ? GATE_SHUT_LINE : GATE_OPEN_LINE } };
+  // by the bunch of carrots on the table of the kitchen, with an empty hand, the key takes one (the chairs of the table are sat on by their own button)
+  if (s.place.id === CARROT_ROOM && !made.hand.carrot && Math.hypot(w.x - CARROTS.x, w.z - CARROTS.z) <= CARROT_REACH) return { kind: "carrot", say: CARROT_LINE };
   // in the hall of the burrow the key takes a board, puts it down, lays it into the bridge or takes the last one off
   if (hall) {
+    // (and on the ledge it opens the chest)
+    if (chestNear(riddle.bridge, riddle.chest, w)) return { kind: "open", say: CHEST_LINE };
     const plank = plankAct(s.place, riddle.bridge, w);
     return plank ? { kind: plank.kind, plank, say: plankLine(plank) } : null;
   }
@@ -482,7 +630,15 @@ function actOf(made: Runtime, s: Session, opened: boolean): Act | null {
     }
   }
   if (inRoom && !opened) for (const chest of s.place.chests) if (far(chest.at) < least) best = { kind: "open" };
-  return best;
+  if (best) return best;
+  // the dragon the hero stands by (on the meadow, in the nest) is stroked, or fed the carrot in the hand
+  if (dragonNear(made, s)) return { kind: "dragon", say: canFeed(made.hand) ? FEED_LINE : PET_LINE };
+  if (inRoom || insideRects(made.petsOff, w.x, w.z)) return null;
+  // nothing else is near: the cat or the rabbit the hero stands by and looks at is stroked; with a carrot in the hand a rabbit is fed (a cat only sniffs it: its line stays)
+  const pet = made.pets.near();
+  // (one that eats or sniffs now is left to it)
+  if (!pet || pet.mood === "eat" || pet.mood === "refuse") return null;
+  return canFeed(made.hand) && offered(pet) === "eat" ? { kind: "feed", pet: pet.id, say: FEED_LINE } : { kind: "pet", pet: pet.id, say: PET_LINE };
 }
 
 
@@ -523,7 +679,7 @@ function hearWhere(made: Runtime, s: Session, heard: (e: WalkHeard) => void): vo
 }
 
 /** what the driver tells the page each frame: a dragon on the meadow pushes the child out of its body, a door that was gone into brings its place, and what the buttons show */
-function watch(made: Runtime, s: Session, bring: (made: Runtime, to: PlaceId, by: string) => Promise<void>, setUi: (change: (was: Ui) => Ui) => void, page: { opened(place: PlaceId): boolean; event(e: WalkEvent): void; heard(e: WalkHeard): void; depart(pace: PaceName, seed: string, tint: TravelTint, then: () => void): boolean; busy(): boolean }): void {
+function watch(made: Runtime, s: Session, bring: (made: Runtime, to: PlaceId, by: string) => Promise<void>, setUi: (change: (was: Ui) => Ui) => void, page: { opened(place: PlaceId): boolean; event(e: WalkEvent): void; heard(e: WalkHeard): void; depart(pace: PaceName, seed: string, tint: TravelTint, then: () => void): boolean; busy(): boolean; above(): boolean }): void {
   keepOutOfDragon(made, s);
   for (const e of s.events.splice(0)) page.event(e);
   hearWhere(made, s, page.heard);
@@ -531,6 +687,30 @@ function watch(made: Runtime, s: Session, bring: (made: Runtime, to: PlaceId, by
   for (const e of made.site.stump.heard()) page.heard({ type: "stump", ...e });
   // what the boards of the hall's bridge did that is heard (lifted, put down, seated in the poles, too long, the bridge built): the drawing of the hall leaves it in the riddle
   for (const e of riddle.heard.splice(0)) page.heard({ type: "plank", ...e });
+  // the cats and rabbits are told where the hero is and the way it looks (nowhere while it is in a room or a passage goes); when the world's place was made again, those that had no
+  // home look for one (the cats of the court, once the court is built); what they did that is heard is said
+  const outside = s.place.id === "world";
+  made.pets.lead(outside && s.phase === "walk" ? { x: s.walker.x, z: s.walker.z, floor: s.walker.floor, ax: Math.sin(s.walker.yaw), az: Math.cos(s.walker.yaw) } : null);
+  if (outside && s.place !== made.petsPlace) {
+    made.petsPlace = s.place;
+    made.pets.settle();
+  }
+  for (const what of made.pets.heard()) page.heard({ type: "pet", what });
+  // the near look lasts while the animal is glad and the hero stands by it: the child that walks on has its own camera back
+  // (the look at the dragon lasts while it is stroked or fed, in the nest as well)
+  const closeTo = made.close ? made.pets.pets().find((p) => p.id === made.closePet) : undefined;
+  // (it waits a little after that, `CLOSE_WAITS`: a child that strokes again and again is not swung to and fro)
+  const glad = made.closePet === AT_DRAGON ? made.treat !== null : outside && closeTo !== undefined && answers(closeTo);
+  if (glad) made.closeRest = CLOSE_WAITS;
+  const lasts = made.closeRest > 0;
+  if (made.close && (s.phase !== "walk" || s.walker.gait !== "stand" || !lasts)) made.close = null;
+  // the carrot held out to a rabbit is the rabbit's when it has taken it; one that went off without it leaves it in the hand
+  const to = made.hand.to;
+  if (to?.who === "bunny") {
+    const eater = made.pets.pets().find((p) => p.id === to.id);
+    if (!eater || eater.mood !== "eat") made.hand = letGo(made.hand, false);
+    else if (tookCarrot(eater)) made.hand = letGo(made.hand, true);
+  }
   // a door gone into (a room's, the hall's, the castle's gate): a short warm light, no blocks (the owner, 25.12.2026: from room to room there is no sense in putting it all together from
   // cubes); the next place is brought in the light
   if (s.phase === "in" && s.going && !made.loading && !made.travelling) {
@@ -561,20 +741,25 @@ function watch(made: Runtime, s: Session, bring: (made: Runtime, to: PlaceId, by
   const act = what?.kind ?? null;
   // while the key of action would take the child on (the castle's entrance, the statuette of the dragon), the line of the key says where to
   // while the passage of cubes goes there is no fog of the door and no line of the key: the passage is the screen
-  const going = made.travelling || page.busy();
+  // (and while the camera stands over a plot the child builds on: the buttons of the walk are away as in a passage)
+  const going = made.travelling || page.busy() || page.above();
   // (before the old stump's slit the button of the seat is away too, with the key's)
   const atStump = s.place.id === "world" && s.walker.sitting === null && made.site.stump.front();
   const next: Ui = { sitting: s.walker.sitting !== null, canSit: near.seat && !going && !atStump, canOpen: near.chest && !going, said: going ? null : (s.said?.id ?? null), go: going ? null : (what?.go?.say ?? what?.gate?.say ?? what?.say ?? null), thick: !going && (s.phase === "in" || s.phase === "wait"), cover: s.cover && !going, mark: going ? null : mark, act: going ? null : act, travel: going };
   setUi((was) => (was.sitting === next.sitting && was.canSit === next.canSit && was.canOpen === next.canOpen && was.said === next.said && was.go === next.go && was.thick === next.thick && was.cover === next.cover && was.act === next.act && was.travel === next.travel && sameMark(was.mark, next.mark) ? was : next));
 }
 
+/** how far from a kept point of the world that is taken now the hero is put beside it, in blocks (a plot is ten across: its middle is five from its edge, and blocks may stand between) */
+const BESIDE_REACH = 8;
 /**
  * the child is put at the very point a walk that is continued was left at, when it can stand there; else it stays at the door. a point pressed on the map of the world (`free`) is landed
  * at the nearest point that can be stood on
  */
 function putBack(s: Session, at: NonNullable<NonNullable<WalkViewProps["start"]>["at"]> | undefined): void {
   if (!at) return;
-  const to = at.free ? landOn(s.place, at.x, at.z) : canStand(s.place.cells, at.x, at.z, at.floor) ? at : null;
+  // a point of the world that was kept and is taken now (the child put a block on its plot where the hero stood): the hero stands beside it, at the nearest point it can, not at the door
+  const beside = !at.free && s.place.id === "world" && !canStand(s.place.cells, at.x, at.z, at.floor) ? landOn(s.place, at.x, at.z, BESIDE_REACH) : null;
+  const to = at.free ? landOn(s.place, at.x, at.z) : canStand(s.place.cells, at.x, at.z, at.floor) ? at : beside;
   if (!to) return;
   const w = s.walker;
   w.x = to.x;
@@ -598,7 +783,12 @@ function useSteady<T>(value: T): T {
   return useMemo(() => value, [said]);
 }
 
-export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, state: stateNow, night, reducedMotion, start = { place: "world", by: NEAREST_FIRST }, travel = 0, paused = false, onReady, onChest, onBurrow, onWhere, onEvent, onHeard, label, look, gates = NO_GATES, seats = NO_SEATS, cubes = true, onTravel }: WalkViewProps) {
+export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, state: stateNow, night, reducedMotion, start = { place: "world", by: NEAREST_FIRST }, travel = 0, paused = false, onReady, onChest, onBurrow, onBurrowChest, onWhere, onEvent, onHeard, label, look, gates = NO_GATES, seats = NO_SEATS, cubes = true, onTravel, above = null, guests: more = NO_GUESTS, petsOff = NO_RECTS }: WalkViewProps) {
+  /** the camera stands over a place, or null: read by the frames */
+  const aboveNow = useRef(above);
+  useEffect(() => {
+    aboveNow.current = above;
+  }, [above]);
   const picture = useSteady(pictureNow);
   const state = useSteady(stateNow);
   /** the passage of cubes is asked of the world through this link (world/travel/link.ts) */
@@ -618,7 +808,7 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
   }, [rt, look]);
   const [current, setCurrent] = useState<PlaceId>("world");
   const [ui, setUi] = useState<Ui>(NOTHING);
-  const live = useRef({ state, picture, reducedMotion, onChest, onBurrow, onWhere, onReady, onEvent, onHeard });
+  const live = useRef({ state, picture, reducedMotion, onChest, onBurrow, onBurrowChest, onWhere, onReady, onEvent, onHeard });
   const held = useRef<Runtime | null>(null);
   /** where the walk begins, read once */
   const begin = useRef(start);
@@ -631,7 +821,7 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
   const readyNow = useRef<(made: Runtime) => void>(() => {});
 
   useEffect(() => {
-    live.current = { state, picture, reducedMotion, onChest, onBurrow, onWhere, onReady, onEvent, onHeard };
+    live.current = { state, picture, reducedMotion, onChest, onBurrow, onBurrowChest, onWhere, onReady, onEvent, onHeard };
   });
 
   /* the pause: the driver stops moving the child (the world is told to stand by its own prop, below) */
@@ -639,6 +829,12 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
   useEffect(() => {
     pausedNow.current = paused;
   }, [paused]);
+  /* the ground where the key of action is the page's own: no animal is stroked from there */
+  const petsOffNow = useRef(petsOff);
+  useEffect(() => {
+    petsOffNow.current = petsOff;
+    if (held.current) held.current.petsOff = petsOff;
+  }, [petsOff]);
 
   /* ---------- the pieces, made with the view and let go of with it ---------- */
   useEffect(() => {
@@ -698,7 +894,12 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
         },
         dispose: () => splash.dispose(),
       };
-      const made: Runtime = { site, castle, keep: keepAnimalsOff(), control, controls: controlsOf(control), session, driver: null as never, surround, lib, stage, dragon, loading: false, arrival: null, libs: new Map(), pointer: null, by: from.by, began: here, told: false, drawn: false, hero, heroGuest, bodies: [], stood: null, map, worldGrowing: false, shot: null, marks: NO_MARKS, goal: null, mapAge: MAP_LATEST, watchers: new Set(), preparing: null, world: { place: first, picture: now.picture, state: now.state }, doors: gatesGuest(doorsOf.gates), ...doorsOf, travelling: false, ear: null, sealedSaid: null, under: null, ahead: false };
+      const made: Runtime = { site, castle, keep: keepAnimalsOff(), control, controls: controlsOf(control), session, driver: null as never, lead: null as never, near: null as never, surround, lib, stage, dragon, loading: false, arrival: null, libs: new Map(), pointer: null, by: from.by, began: here, told: false, drawn: false, hero, heroGuest, bodies: [], stood: null, map, worldGrowing: false, shot: null, marks: NO_MARKS, goal: null, mapAge: MAP_LATEST, watchers: new Set(), preparing: null, world: { place: first, picture: now.picture, state: now.state }, doors: gatesGuest(doorsOf.gates), ...doorsOf, travelling: false, ear: null, sealedSaid: null, under: null, ahead: false, pets: null as never, villagers: null, petsPlace: first, petsOff: petsOffNow.current, close: null, closePet: 0, closeRest: 0, hand: EMPTY_HAND, treat: null, carrot: createCarrotView(hero) };
+      // the cats and rabbits that are stroked stand on the ground of the world's place as it is now (the last made), out of the yards of the village's picture as it is now
+      const ground = petGround(() => made.world.place, () => made.world.picture);
+      made.pets = createPets(seedOf(PETS_SEED), PET_SPOTS, (x, z, floor) => ground(x, z, floor) && made.villagers?.at(x, z) !== true);
+      // the villagers of the new look walk on the same ground, out of the way of the animals
+      if (lookMode() === "new") made.villagers = createVillagers(seedOf(VILLAGERS_SEED), ground, () => made.pets.pets());
       const splashed = (e: WalkEvent): void => {
         const water = session.place.water;
         if (water && e.surface === "water" && e.type !== "step") splash.burst(e.x, water.top + liftOf(session), e.z, live.current.reducedMotion);
@@ -713,33 +914,46 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
         depart: (pace: PaceName, seed: string, tint: TravelTint, then: () => void) => cubesNow.current && departFrom(made, link, pace, seed, tint, live.current.reducedMotion, travelHeard.current, then),
         // a passage handed over from another picture (the menu's) is going on: the buttons are away too
         busy: () => link.busy(),
+        above: () => aboveNow.current !== null,
       };
       made.driver = createWalkDriver(session, control, {
         after: (s) => watch(made, s, go.current, setUi, page),
         // under the pause, and while a passage of cubes goes (the blocks were read from the frame as it stood), nothing leads the hero
-        paused: () => pausedNow.current || made.travelling || link.busy(),
+        // (nor while the camera stands over a plot the child builds on)
+        paused: () => pausedNow.current || made.travelling || link.busy() || aboveNow.current !== null,
         // the dragon's bodies in the heights of the place (the world's ground is a little above its zero)
-        blockers: (s): Blocker[] => made.bodies.map((c) => ({ a: [c.a[0], c.a[1] - liftOf(s), c.a[2]], b: [c.b[0], c.b[1] - liftOf(s), c.b[2]], radius: c.radius })),
+        blockers: (s): Blocker[] => made.bodies.filter(ofDragon).map((c) => ({ a: [c.a[0], c.a[1] - liftOf(s), c.a[2]], b: [c.b[0], c.b[1] - liftOf(s), c.b[2]], radius: c.radius })),
         shown: (s, view, dt, still, night) => {
+          made.closeRest = Math.max(0, made.closeRest - dt);
           const w = s.walker;
           const body = bodyOf(w);
           const lift = liftOf(s);
           // the old stump is told where the hero is while it walks the world (its feet above the ground: a jump is over the mushrooms)
           site.stump.lead(s.place.id === "world" && s.phase === "walk" ? { x: w.x, z: w.z, y: w.floor + w.lift } : null);
           if (s.place.id === "world" && s.phase === "walk") burrowAhead(made, w.x, w.z);
-          hero.update({ at: [body.at[0], body.at[1] + lift, body.at[2]], ground: (w.sitting ? body.at[1] : w.eye - EYE) + lift, facing: w.facing, gait: w.gait, air: w.lift > 0, sits: w.sitting !== null, shown: view.mode === "third" }, dt, still);
+          hero.update({ at: [body.at[0], body.at[1] + lift, body.at[2]], ground: (w.sitting ? body.at[1] : w.eye - EYE) + lift, facing: w.facing, gait: w.gait, air: w.lift > 0, sits: w.sitting !== null, shown: view.mode === "third" || aboveNow.current !== null || made.close !== null }, dt, still);
+          // the carrot in the hand, and what the dragon does with the hero (walk/carrot.ts)
+          treatFrame(made, s, dt, still, (e) => live.current.onHeard?.(e));
+          made.villagers?.lead(s.place.id === "world" && s.phase === "walk" ? { x: w.x, z: w.z } : null, made.driver.camera().position);
+          if (made.villagers) tellVillager(made, s);
           // the hall of the burrow is told where the hero is (the board on its shoulder is drawn there), and the hero how long a board it carries
           const inHall = s.place.id === BURROW_FIRST && s.phase === "walk";
           riddle.hero = inHall ? { x: body.at[0], y: body.at[1] + lift, z: body.at[2], facing: w.facing, walks: w.gait !== "stand" } : null;
           w.carry = inHall && riddle.bridge.held !== null ? lengthOf(riddle.bridge.held) : 0;
+          // (in the hall the hero is lit by what glows there, and nowhere else: glow.ts)
+          hallGlow.hero.value = s.place.id === BURROW_FIRST ? 1 : 0;
           splash.update(dt);
           mapTick(made, s, dt, live.current.state, night);
           prepareInside(made, s);
         },
         // the small map makes its picture just before the frames' own drawing, and asks for the frames until it is whole; the drops of a splash are drawn while they fly
-        busy: () => made.map.busy() || splash.busy(),
+        // (and what the dragon does with the hero is drawn to its end)
+        busy: () => made.map.busy() || splash.busy() || made.treat !== null,
         beforeDraw: (renderer) => made.map.draw(renderer),
       });
+      // (under it, the near look at an animal that is stroked: the same leading, sooner there and back)
+      made.near = leadAbove(made.driver, () => made.close, CLOSE_TIME);
+      made.lead = leadAbove(made.near, () => aboveNow.current);
       held.current = made;
       setRt(made);
     });
@@ -749,6 +963,7 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
       held.current = null;
       if (!made) return;
       live.current.onWhere?.({ place: made.session.place.id, x: made.session.walker.x, z: made.session.walker.z });
+      made.carrot.dispose();
       made.hero.dispose();
       made.watchers.clear();
       made.map.dispose();
@@ -760,6 +975,9 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
       made.surround.dispose();
       made.dragon?.dispose();
       made.doors.dispose();
+      made.pets.dispose();
+      made.villagers?.dispose();
+      tellTalk(null);
       made.site.dispose();
       made.castle.dispose();
       forgetPainted();
@@ -800,13 +1018,15 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
       made.preparing = null;
       // the riddle of the hall's bridge is the one the state keeps, before the hall is drawn from it (a bridge that was built stands, with its record, and the hall is lighter at once)
       if (live.current.onBurrow && keep(riddle.bridge) !== keep(bridgeOf(live.current.state))) move(bridgeOf(live.current.state), null);
+      // (and so is the chest on its ledge, open or shut)
+      if (live.current.onBurrowChest) riddle.chest = burrowChestOpen(live.current.state);
       made.stage.show(asRoom(under), own);
       made.stage.room?.setLayers(ALL_LAYERS, false);
       made.stage.lead(made.driver);
       // the boards of the hall's bridge are where the riddle has them (one left on the shoulder lies where it lay at first)
       made.under = under;
       settle();
-      place = burrowPlace(under, RADIUS, to === BURROW_FIRST ? riddle.bridge : null);
+      place = burrowPlace(under, RADIUS, to === BURROW_FIRST ? riddle.bridge : null, riddle.chest);
     } else {
       const module: RoomModule = await loadRoom(to);
       // each room is made with a library of its own, which is kept while the child is within two doors of it
@@ -824,7 +1044,8 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
       scene?.setLayers(setting.layers, false);
       // every door is told (one that begins open has a wall in its place until the room it leads to is built), and every link of a sign (what is drawn with it is there with that room)
       for (const [id, shut] of shutWays(module.data, now.state, setting.sealed)) scene?.setSealed(id, shut);
-      made.stage.lead(made.driver);
+      // (the camera of a room is the walk's, led to the dragon while it is stroked or fed in the nest)
+      made.stage.lead(made.near);
       place = roomPlace(module, layerList(setting.layers), now.state);
     }
     const arrival = () => {
@@ -1000,21 +1221,71 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
   /* the one key of action: what it does now is found the same way the frame finds what to show for it */
   const act = useCallback(() => {
     const made = held.current;
-    if (!made || pausedNow.current || made.travelling) return;
+    if (!made || pausedNow.current || made.travelling || aboveNow.current !== null) return;
     const s = made.session;
     const what = actOf(made, s, live.current.state.chests.includes(s.place.id as RoomId));
-    // the hand is lifted to the thing
-    if (what && what.kind !== "stand") made.hero.act();
+    // the hand is lifted to the thing (to an animal and to the dragon it is held out in its own way, below)
+    const own = what?.kind === "pet" || what?.kind === "feed" || what?.kind === "dragon";
+    if (what && what.kind !== "stand" && !own) made.hero.act();
     if (what?.kind === "stand") standUp(s.walker);
+    // a carrot is taken from the bunch on the table: one at a time
+    else if (what?.kind === "carrot") {
+      const next = takeCarrot(made.hand);
+      if (!next) return;
+      made.hand = next;
+      live.current.onHeard?.({ type: "pet", what: "take" });
+    }
+    // the dragon is stroked, or given the carrot in the hand: the hero turns to its head and lifts the hand to it, and the dragon looks at the hero
+    else if (what?.kind === "dragon") {
+      const dragon = dragonNear(made, s);
+      if (!dragon) return;
+      const w = s.walker;
+      const head = dragon.inspect().headAt;
+      w.facing = Math.atan2(head[0] - w.x, head[2] - w.z);
+      made.close = dragonView(w, w.floor + liftOf(s), head, (x, z) => canStand(s.place.cells, x, z, w.floor));
+      made.closePet = AT_DRAGON;
+      const feeds = canFeed(made.hand);
+      made.treat = beginTreat(feeds ? "feed" : "pet");
+      if (feeds) made.hand = holdOut(made.hand, { who: "dragon" }) ?? made.hand;
+      if (feeds) made.hero.offer(true);
+      else made.hero.stroke(true);
+      if (s.place.id === "world") dragon.watch(new THREE.Vector3(w.x, w.eye + liftOf(s), w.z));
+    }
+    // the animal is stroked: it stands, turns to the hero and is glad (world/pets.ts); the hero turns to it. with a carrot in the hand it is held out: a rabbit eats it, a cat
+    // sniffs it and turns away (and is stroked the next time)
+    else if ((what?.kind === "pet" || what?.kind === "feed") && what.pet !== undefined) {
+      const pet = made.pets.pets().find((p) => p.id === what.pet);
+      if (pet) {
+        const w = s.walker;
+        w.facing = Math.atan2(pet.x - w.x, pet.z - w.z);
+        // (the same animal stroked again while the camera is by it: the camera stays where it stands and does not go round)
+        if (!made.close || made.closePet !== pet.id) made.close = closeUp(w, pet, w.floor + liftOf(s), w.yaw, (x, z) => canStand(s.place.cells, x, z, w.floor));
+        made.closePet = pet.id;
+        made.closeRest = 0;
+      }
+      const did = canFeed(made.hand) ? made.pets.offer(what.pet) : null;
+      if (did === "eat" || did === "refuse") made.hero.offer();
+      else made.hero.stroke();
+      if (did === "eat") made.hand = holdOut(made.hand, { who: "bunny", id: what.pet }) ?? made.hand;
+      if (did === null) made.pets.stroke(what.pet);
+    }
     else if (what?.kind === "sit" && what.seat) sitOn(s, what.seat);
-    else if (what?.kind === "open") live.current.onChest?.(s.place.id as RoomId);
+    // the chest on the ledge of the burrow's hall: the hero turns to it, its lid is thrown back, and the place is made again with the lid standing behind it
+    else if (what?.kind === "open" && s.place.id === BURROW_FIRST) {
+      if (!made.under) return;
+      const w = s.walker;
+      w.facing = Math.atan2(CHEST.x - w.x, CHEST.z - w.z);
+      riddle.chest = true;
+      retarget(s, burrowPlace(made.under, RADIUS, riddle.bridge, riddle.chest), made.by);
+      live.current.onBurrowChest?.();
+    } else if (what?.kind === "open") live.current.onChest?.(s.place.id as RoomId);
     else if (what?.plank) {
       // a board of the hall's bridge is moved: the riddle becomes another, and the walking place is made again from it (the hero stays where it stands)
       const done = doPlank(riddle.bridge, what.plank);
       if (!done || !made.under) return;
       move(done.next, done.event);
       if (done.event !== "over") {
-        retarget(s, burrowPlace(made.under, RADIUS, riddle.bridge), made.by);
+        retarget(s, burrowPlace(made.under, RADIUS, riddle.bridge, riddle.chest), made.by);
         live.current.onBurrow?.(riddle.bridge);
       }
     }
@@ -1050,6 +1321,27 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
     return installHook({ session: rt.session, busy: () => ({ travelling: rt.travelling, loading: rt.loading }), open: () => open(), libs: () => [...rt.libs.keys()], draws: () => rt.stage.room?.draws() ?? 0, camera: () => rt.driver.camera(), hero: () => rt.hero.object, look: (l) => rt.hero.setLook(l), bodies: () => rt.bodies, seen: () => rt.map.seen(), stump: () => rt.site.stump.state() });
   }, [rt, open]);
 
+  /* development only: the cats and rabbits that are stroked, for the sheets (scripts/browser/pets.mjs) */
+  useEffect(() => {
+    if (!rt || !import.meta.env.DEV) return;
+    const page = window as unknown as { __pets?: () => unknown; __villagers?: () => unknown; __petsShow?: (on: boolean) => void; __carrot?: { now(): unknown; give(): void; behind(): void } };
+    page.__pets = () => rt.pets.pets();
+    page.__villagers = () => rt.villagers?.villagers() ?? [];
+    // (the carrot of the walk, for scripts/browser/carrot.mjs: what is in the hand and what the dragon does; `give` puts a carrot into the hand where the hero is)
+    // (and `behind` shows the hero from behind on a page that has no game to set the view)
+    page.__carrot = { now: () => ({ hand: rt.hand, treat: rt.treat }), give: () => void (rt.hand = takeCarrot(rt.hand) ?? rt.hand), behind: () => rt.controls.view("third") };
+    // (they are taken out of the picture and put back, to count the calls to the screen that are theirs)
+    page.__petsShow = (on) => {
+      rt.pets.object.visible = on;
+    };
+    return () => {
+      delete page.__pets;
+      delete page.__villagers;
+      delete page.__petsShow;
+      delete page.__carrot;
+    };
+  }, [rt]);
+
   const map = useMemo<WalkMap>(
     () => ({
       attach: (canvas) => rt?.map.attach(canvas),
@@ -1061,14 +1353,16 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
     [rt],
   );
 
-  const guests = useMemo<readonly Guest[]>(() => (rt ? [rt.site, rt.castle, rt.keep, rt.heroGuest, rt.doors, ...(rt.dragon ? [rt.dragon] : [])] : NO_GUESTS), [rt]);
+  const guests = useMemo<readonly Guest[]>(() => (rt ? [rt.site, rt.castle, rt.keep, rt.heroGuest, rt.doors, rt.pets, ...(rt.villagers ? [rt.villagers] : []), ...(rt.dragon ? [rt.dragon] : []), ...more] : NO_GUESTS), [rt, more]);
+  // the camera of the world is the walk's, led over a plot while the child builds there (above.ts)
+  const lead = rt ? rt.lead : null;
   // the world is made at once (its canvas, then the village in the next free moment: `split`), while the walk's own pieces are made in the free moments after it; the page covers it all
   // until the walk is ready (`onReady`). the canvas, the village, and the castle with the hero are steps of the page of their own, not one long one. the tree has one shape before the
   // pieces come and after, so the world is not made again when they come
   const inRoom = current !== "world";
   return (
     <>
-      <World picture={picture} camera="village" night={night} reducedMotion={reducedMotion || paused} guests={guests} driver={rt && !inRoom ? rt.driver : null} stage={rt && inRoom ? rt.stage : null} label={label} split travel={link} />
+      <World picture={picture} camera="village" animals="away" night={night} reducedMotion={reducedMotion || paused} guests={guests} driver={lead && !inRoom ? lead : null} stage={rt && inRoom ? rt.stage : null} label={label} split travel={link} />
       {rt ? <Overlay controls={rt.controls} onTap={tap} sitting={ui.sitting} canSit={ui.canSit} canOpen={ui.canOpen && inRoom} said={ui.said} go={ui.go} thick={ui.thick} cover={ui.cover} still={reducedMotion} onSit={sit} onStand={stand} onOpen={open} mark={ui.mark} onPointer={onPointer} label={label} act={ui.act} onAct={act} pose={pose} map={map} travel={ui.travel} /> : null}
     </>
   );

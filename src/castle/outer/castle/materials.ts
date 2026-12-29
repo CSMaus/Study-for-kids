@@ -7,6 +7,11 @@ import * as P from "../palette";
 import type { MatId } from "./plan";
 import { SOFT_RELIEF, softCourtAhead, softCourtLaid, softCourtMaps, softCourtReady, softCourtWhen, type CourtSoft } from "./softCourt";
 import { TEX } from "./textures";
+import { paintedTexture } from "../../../look/faces";
+import { lookMode } from "../../../look/mode";
+
+/** how sharp a painted picture of the new look stays at a slant */
+const PAINTED_SHARP = 8;
 
 /**
  * the materials of the castle seen from outside. the world draws with Lambert's light, and so does the prototype, so these are Lambert's too: a stone has its colour and the normal map of
@@ -77,7 +82,14 @@ export function createMaterials(water: THREE.MeshLambertMaterial): Materials {
   const shining: Shining[] = [];
   const made = new Map<MatId, THREE.MeshLambertMaterial>();
   const plain = (color: number, o: THREE.MeshLambertMaterialParameters = {}) => new THREE.MeshLambertMaterial({ color: new THREE.Color(color), ...o });
-  const stone = (spec: TextureSpec, o: THREE.MeshLambertMaterialParameters = {}) => {
+  // the new look (src/look) has painted pictures for the stuffs of the castle; the old look keeps the pictures of pixels and the soft sheets
+  const fresh = lookMode() === "new";
+  const stone = (spec: TextureSpec, o: THREE.MeshLambertMaterialParameters = {}, face?: string) => {
+    const painted = fresh && face ? paintedTexture(face, PAINTED_SHARP, true) : null;
+    if (painted) {
+      owned.push(painted);
+      return new THREE.MeshLambertMaterial({ map: painted, ...o });
+    }
     const t = textured(spec);
     owned.push(t.map);
     if (t.normal) owned.push(t.normal);
@@ -114,18 +126,18 @@ export function createMaterials(water: THREE.MeshLambertMaterial): Materials {
     return m;
   };
   const table: Record<MatId, () => THREE.MeshLambertMaterial> = {
-    wall: () => soft(TEX.wall, "castle-stone"),
-    base: () => stone(TEX.base),
-    trim: () => stone(TEX.trim),
-    pave: () => stone(TEX.pave),
-    roofBlue: () => stone(TEX.roofBlue),
-    roofTeal: () => stone(TEX.roofTeal),
-    wood: () => stone(TEX.wood),
-    plank: () => stone(TEX.plank),
-    log: () => stone(TEX.log),
-    leaf: () => stone(TEX.leaf),
-    leafPink: () => stone(TEX.leafPink),
-    hedge: () => stone(TEX.hedge),
+    wall: () => (fresh ? stone(TEX.wall, {}, "castle.wall") : soft(TEX.wall, "castle-stone")),
+    base: () => stone(TEX.base, {}, "castle.base"),
+    trim: () => stone(TEX.trim, {}, "castle.trim"),
+    pave: () => stone(TEX.pave, {}, "castle.pave"),
+    roofBlue: () => stone(TEX.roofBlue, {}, "castle.roofBlue"),
+    roofTeal: () => stone(TEX.roofTeal, {}, "castle.roofTeal"),
+    wood: () => stone(TEX.wood, {}, "castle.wood"),
+    plank: () => stone(TEX.plank, {}, "castle.plank"),
+    log: () => stone(TEX.log, {}, "castle.log"),
+    leaf: () => stone(TEX.leaf, {}, "castle.leaf"),
+    leafPink: () => stone(TEX.leafPink, {}, "castle.leafPink"),
+    hedge: () => stone(TEX.hedge, {}, "castle.hedge"),
     glass: () => glowing(stone(TEX.glass, { emissive: new THREE.Color(P.GLASS.shine), emissiveIntensity: SHINE.glass.day }), SHINE.glass),
     pane: () => glowing(stone(TEX.pane, { transparent: true, opacity: 0.62, depthWrite: false, emissive: new THREE.Color(P.PANE.shine), emissiveIntensity: SHINE.pane.day }), SHINE.pane),
     door: () => stone(TX.door),

@@ -1,4 +1,5 @@
 import type * as THREE from "three";
+import { lookMode } from "../look/mode";
 import { MATERIALS, type MaterialId } from "./materials";
 import { blockGroup, cellsOf, hiddenBy, mergeBoxes, type Laid } from "./merge";
 import { SLAB_SIZE } from "./solids";
@@ -11,6 +12,13 @@ import { PLATE_SIZE, type Item, type Vec3 } from "./vocabulary";
  */
 
 const UNIT: Vec3 = [1, 1, 1];
+/**
+ * the plate of the square and of a path in the new look fills its whole cell: the painted tile has its own dark joint (src/look/faces.ts, `pathTop`), and a plate narrower than its
+ * cell leaves a strip of the bright painted grass between two tiles. the old look keeps the narrow plate, whose joint is the pale ground
+ */
+const WHOLE_PLATE: Vec3 = [1, PLATE_SIZE[1], 1];
+const PAVING: ReadonlySet<MaterialId> = new Set<MaterialId>(["squareTile", "pathTile"]);
+const plateOf = (material: MaterialId): Vec3 => (PAVING.has(material) && lookMode() === "new" ? WHOLE_PLATE : PLATE_SIZE);
 
 /** a thing that stands whole: the thing, the size it is laid with and its material */
 export type Standing = { item: Item; size: Vec3; material: MaterialId };
@@ -18,7 +26,7 @@ export type Standing = { item: Item; size: Vec3; material: MaterialId };
 /** the size and the material a thing is laid with when it stands whole; null for a thing that is not laid */
 export function layOf(item: Item): { size: Vec3; material: MaterialId } | null {
   if (item.kind === "block") return { size: UNIT, material: item.material };
-  if (item.kind === "slab") return item.material === undefined ? { size: SLAB_SIZE, material: "slab" } : { size: PLATE_SIZE, material: item.material };
+  if (item.kind === "slab") return item.material === undefined ? { size: SLAB_SIZE, material: "slab" } : { size: plateOf(item.material), material: item.material };
   if (item.kind === "box") return { size: item.size, material: item.material };
   return null;
 }

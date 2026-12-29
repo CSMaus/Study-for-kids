@@ -506,6 +506,13 @@ WALL_NAMES.forEach((wall, n) => {
 export type Skin = { position: number[]; normal: number[]; uv: number[]; colour: number[]; index: number[] };
 /** the sheet of bark is this many blocks across (sheets.ts, `BARK_BLOCKS`: not asked for here, this file only counts) */
 const BARK_TILE = 4;
+/** two roots have the sheet from places this far of it from one another (along a root, and round it) */
+const BARK_APART = [0.37, 0.61] as const;
+/**
+ * a thick root (one of `thick` sides) is drawn round: so many lengths to its half ring; `full`: its ring is fuller than a half circle (under 1; it stays within its width and
+ * its thickness); it narrows by `neck` of its thickness at the most and swells again once in about `every` of a turn to a block; its tone from its side to its back
+ */
+const ROUND = { thick: 4, parts: 4, full: 0.72, neck: 0.04, every: 1.1, tone: [0.74, 1.06] } as const;
 /** how high over the water the green of it is on a root */
 const GREEN_HIGH = 1.5;
 
@@ -528,15 +535,24 @@ function skinOf(list: readonly Tube[]): Skin {
     else s.index.push(a, c, b);
   };
   for (const t of list) {
-    const around = t.sides + 1;
+    // (a thick root is round and plump: more corners to its ring, its ring fuller than a half circle, and it swells and narrows softly as it goes; a thin one and a toe are as they were)
+    // (a rib that stays under the vault, 13 blocks over the eye, keeps its few corners: the price of the roots is held by a test)
+    const plump = t.sides === ROUND.thick && t.bend !== undefined;
+    const sides = plump ? ROUND.parts : t.sides;
+    const around = sides + 1;
     const first = t.rings.map((r) => {
       const base = add(r.at, r.out, r.lift);
       const start = s.position.length / 3;
+      const swell = plump ? 1 - ROUND.neck * (0.5 + 0.5 * Math.sin(r.run * ROUND.every + t.id)) : 1;
+      const full = plump ? ROUND.full : 1;
       for (let k = 0; k < around; k++) {
-        const angle = (k / t.sides) * Math.PI;
+        const angle = (k / sides) * Math.PI;
         const [c, up] = [Math.cos(angle), Math.sin(angle)];
+        // (the ring stays within the width and the thickness of the root: what is laid over it is lifted by those)
+        const [across, high] = [Math.sign(c) * Math.abs(c) ** full, (up ** full) * swell];
         const n = unit(add([r.side[0] * c * r.thick, r.side[1] * c * r.thick, r.side[2] * c * r.thick], r.out, up * r.half));
-        corner(add(add(base, r.side, c * r.half), r.out, up * r.thick), n, r.run / BARK_TILE, ((k / t.sides) * Math.max(1, r.half * 2 + r.thick)) / BARK_TILE, (0.8 + 0.28 * up) * (1 - 0.18 * r.dark));
+        // (each root has the sheet of bark from another place of it: no two roots are one painting)
+        corner(add(add(base, r.side, across * r.half), r.out, high * r.thick), n, r.run / BARK_TILE + t.id * BARK_APART[0], ((k / sides) * Math.max(1, r.half * 2 + r.thick)) / BARK_TILE + t.id * BARK_APART[1], (ROUND.tone[0] + (ROUND.tone[1] - ROUND.tone[0]) * up) * (1 - 0.18 * r.dark));
       }
       return start;
     });
@@ -551,8 +567,8 @@ function skinOf(list: readonly Tube[]): Skin {
     for (let i = 1; i < t.rings.length; i++) {
       const [a, b] = [t.rings[i - 1], t.rings[i]];
       const [fa, fb] = [first[i - 1], first[i]];
-      for (let k = 0; k < t.sides; k++) {
-        const angle = ((k + 0.5) / t.sides) * Math.PI;
+      for (let k = 0; k < sides; k++) {
+        const angle = ((k + 0.5) / sides) * Math.PI;
         const n = unit(add([a.side[0] * Math.cos(angle), a.side[1] * Math.cos(angle), a.side[2] * Math.cos(angle)], a.out, Math.sin(angle)));
         face(fa + k, fa + k + 1, fb + k + 1, n);
         face(fa + k, fb + k + 1, fb + k, n);
@@ -560,7 +576,7 @@ function skinOf(list: readonly Tube[]): Skin {
       // a length that is off the earth (it goes over a root, or bends from the vault onto a wall) has a back
       if (a.lift > 1e-6 || b.lift > 1e-6 || a.on === "arc" || b.on === "arc") {
         const back: V = [-a.out[0] - b.out[0], -a.out[1] - b.out[1], -a.out[2] - b.out[2]];
-        const own = [fa, fa + t.sides, fb + t.sides, fb].map((k) => corner([s.position[k * 3], s.position[k * 3 + 1], s.position[k * 3 + 2]], unit(back), 0, 0, 0.6));
+        const own = [fa, fa + sides, fb + sides, fb].map((k) => corner([s.position[k * 3], s.position[k * 3 + 1], s.position[k * 3 + 2]], unit(back), 0, 0, 0.6));
         face(own[0], own[1], own[2], back);
         face(own[0], own[2], own[3], back);
       }

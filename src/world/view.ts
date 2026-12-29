@@ -21,6 +21,39 @@ import { insideRects, overRects, touchesRects, unionBoxes, type Driver, type Gue
 import { popScale, popping } from "./example/motion";
 import { PLATFORM, plantFootprints, plants, treeBlocks, visiblePlants, wildflowers, type Bush } from "./layout";
 import { faceMaterial, faceTexture } from "./faces";
+import { crownMaterial, crownsGeometry } from "../look/crown";
+import { fountainStuff } from "../look/water";
+import { lookMode } from "../look/mode";
+import { SHADOW_EVERY, SHADOW_MARGIN, SHADOW_PLACE_STEPS, SHADOW_STEP, SHADOW_TURN_STEPS, SUN_FROM, SUN_SHADOW, lookLightAt, mixHex } from "../look/light";
+import { BED_MODELS, bedModel, bedStands, bunchModel, bunchStands, inBed, ofBeds } from "../look/beds";
+import { meadowGround } from "../look/meadow";
+import { fitTo, hasModel, model, stand, type Model, type Stood } from "../look/models";
+import { timberGeometry, timberMaterial } from "../look/timber";
+import { treesOf } from "../look/trees";
+import { postGeometry, wattleGeometry } from "../look/wattle";
+import { FOUNTAIN_MODEL, HOUSE_MODEL, fountainStands, houseStands, houseTurn, ofFountain, ofHouseShell } from "../look/houses";
+
+/** the models of the trees of the new look (src/assets/look), how much of a tree stands over the last block of its trunk, how wide a tree may be, how the trees are turned from one another, and how far under the middle of its first block the foot of a tree is */
+// (the light models: a wood of the full ones, 13 and 47 thousand triangles a tree, is too dear for the screen)
+const TREE_MODEL = { leaves: "tree-round-leafy", blossom: "tree-blossom-leafy" } as const;
+const TREE_OVER = 3.3;
+const TREE_WIDE = 4.6;
+const TREE_TURN = 2.399;
+/** how high the earth of a bed of the new look lies over the ground, and how deep the stems of a bunch go into what it stands on */
+const BED_SOIL = 0.14;
+const BUNCH_IN = 0.06;
+const BLOCK_FOOT = 0.5;
+/** the light models of the wild flowers of the new look: `flower-0-far` … */
+const FLOWER_MODEL = "flower-";
+const FLOWER_LIGHT = "-far";
+const FLOWER_MODELS = 3;
+// a flower of the picture (a bed of the square, a yard) is this many times the model: the model is a flower of the meadow, the old flower of a bed is 0.8 high
+const BED_FLOWER = 1.6;
+// a wild flower of the lawn is this many times the model (the model is 0.3 to 0.38 high, its head 0.2 wide): its head is read from ten blocks
+const WILD_FLOWER = 1.05;
+// the lamp of the picture in the new look: the model of a lantern, its foot on the ground; the part of its light is the one whose stuff is named so in the file
+const LANTERN_MODEL = "lantern-far";
+const LANTERN_LIGHT = "Glow";
 import { MATERIALS, faceTextures, type MaterialId } from "./materials";
 import { Holding, pixelTexture } from "./shared";
 import { WATER_TILE, waterFrame, waterFrameAt } from "./water";
@@ -31,7 +64,8 @@ import { layStanding, standingOf, type Standing } from "./standing";
 import * as P from "./palette";
 import { cssOf } from "./palette";
 import { BUNNY, flowerParts, petParts, wildParts, type Part } from "./shapes";
-import { SKY_BODY_SIZE, clouds, drift, mountains, skyBodyAt, stars } from "./sky";
+import { SKY_BODY_SIZE, clouds, drift, skyBodyAt, stars } from "./sky";
+import { createFar } from "./farView";
 import { CHEST_BASE, CHEST_LOCK, CHEST_LOCK_FRONT, CHEST_LOCK_RISE, CHEST_TOP, CHEST_TOP_RISE, GLOW_GROWTH, KNOB_SIZE, LAMP_BULB_RISE, LAMP_BULB_SIZE, LAMP_POST_RISE, LAMP_POST_SIZE, POST_SIZE, SIGN_BOARD_SIZE, SIGN_POST, SLAB_SIZE, boxesOf, highlightBoxes, middleOf } from "./solids";
 import { FLOWER_VARIETIES, GROUND_TOP, LID_KNOB_HEIGHT, PLATE_SIZE, SIGN_HEIGHT, describe, extentOf, leaveWaves, sameTap, yardOf, yardsOf, type Anchor, type AnchorSpot, type Footprint, type Highlight, type Item, type Picture, type PlotWord, type Scene, type Tap, type Vec3 } from "./vocabulary";
 import { bunnyAt, bunnyPlanSteps, finish, type BunnyPlan } from "./roam";
@@ -50,6 +84,18 @@ import { GROUND_LIFT, YARD_MARGIN, blockedBy, cellsOutside, evict, lift, spawnAn
 
 /** old light values were stated before three.js dropped its pi; the same numbers look the same with this */
 const LIGHT_SCALE = Math.PI;
+/** the body of the hero by its name (castle/walk/heroBody.ts): in the new look it throws the sun's shadow and takes none on itself */
+const HERO_NAME = "hero";
+/** the cats and the rabbits of the new look (petsView.ts) */
+const SOFT_PETS_NAME = "pets-soft";
+/** how wide the dark frame of a sign of the new look is */
+const SIGN_FRAME = 0.07;
+/** how much darker still the round clouds are by night */
+const NIGHT_CLOUD = 0.62;
+/** a body of a villager (castle/walk/villagersView.ts) */
+const VILLAGER_NAME = "villager";
+/** in the new look the sky two thirds of the way down is this far from the colour overhead to the colour at the horizon */
+const SKY_MIDDLE_SHARE = 0.55;
 const FOG_NEAR = 70;
 const FOG_FAR = 260;
 /** the haze at full night begins and ends farther than by day: thinner, so the castle seen from above stays clear */
@@ -136,7 +182,8 @@ const CAT_STEP_RATE = 13;
 const vec3 = (v: THREE.Vector3): Vec3 => [v.x, v.y, v.z];
 
 /** `walk` they live their day; `lineup` they stand side by side; `poses` the cats show a walk, a sleep and a seat in a tree (the gallery) */
-export type AnimalMode = "walk" | "lineup" | "poses";
+/** (`away` the walk has its own cats and rabbits, which are stroked, petsView.ts: of the world's own only the first cat is there, the one that sleeps by a tree; it is not stroked) */
+export type AnimalMode = "walk" | "lineup" | "poses" | "away";
 /** what the page hears from the world: a tap, and where its anchors are on the screen when the camera moves */
 export type ViewHandlers = { onTap?: (tap: Tap) => void; onHover?: (tap: Tap | null) => void; onAnchors?: (spots: AnchorSpot[]) => void };
 
@@ -198,6 +245,8 @@ type Kit = {
   ground: THREE.MeshLambertMaterial;
   /** paints the picture of the shimmer of the water that is shown (src/world/water.ts) */
   showWater(frame: number): void;
+  /** the water of the new look at a time of the loop and a night (0 to 1) */
+  flowWater(time: number, night: number): void;
   dispose(): void;
 };
 
@@ -215,10 +264,18 @@ function makeKit(anisotropy: number): Kit {
   for (const id of MATERIALS) drawn[id] = faces[id].every((m) => m === faces[id][0]) ? faces[id][0] : faces[id];
   // the panes of a window shine by night (faces.ts gives them their glow); water is seen through, and its picture is painted anew as the time goes (`showWater`)
   const pane = get("window");
-  const water = faceTexture(holding, faceTextures("water").side, anisotropy);
+  // (the water has no painted picture in the new look: its picture is of pixels in either, and it is painted anew as the time goes)
+  const water = faceTexture(holding, faceTextures("water").side, anisotropy) as THREE.DataTexture;
   let waterShown = 0;
+  // (the new look paints it by the shader of its one water: src/look/water.ts)
+  const flow = lookMode() === "new" ? fountainStuff(get(faceTextures("water").side)) : null;
   return {
     faces,
+    flowWater(time: number, night: number) {
+      if (!flow) return;
+      flow.lwTime.value = time;
+      flow.lwNight.value = night;
+    },
     drawn,
     window: pane,
     ground: get("grass.top"),
@@ -318,7 +375,13 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   const self = {};
   // a stencil buffer: the windows of the castle's rooms show a deep view through the opening of a mask (castle/surround)
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, stencil: true });
+  // three asks for the errors of every new shader at its first use, and the page stands until the screen answers: by the door of the castle, where the shaders of its rooms are made ahead,
+  // it held frames up to 70 ms. the errors are asked for only by the address `?shaders=1`
+  renderer.debug.checkShaderErrors = new URLSearchParams(window.location.search).has("shaders");
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, PIXEL_RATIO_MAX));
+  // shadows are drawn for a lamp that is told to throw them, and only for it: so far the beam of the burrow's hall (castle/burrow/hall/life.ts). a scene with no such lamp is drawn
+  // as before, with the same shaders and no pass more
+  renderer.shadowMap.enabled = true;
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(P.HAZE_DAY, FOG_NEAR, FOG_FAR);
   const camera = new THREE.PerspectiveCamera(FOV, 1, NEAR, FAR);
@@ -335,6 +398,20 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   const lamp = new THREE.PointLight(P.LAMP_LIGHT, 0, LAMP_REACH, 1);
   lamp.position.set(...LAMP_AT);
   scene.add(ambient, sun, lamp);
+  // the new look out of doors is lit as the page of prototypes is (look/light.ts): the sky as a half sphere of light in place of the even light, and a sun that throws a shadow about the
+  // hero. its shadow is counted only when `followSun` says so, not on every frame
+  const NEW_LOOK = lookMode() === "new";
+  const hemi = new THREE.HemisphereLight(P.WHITE, P.WHITE, 0);
+  if (NEW_LOOK) {
+    scene.add(hemi, sun.target);
+    sun.shadow.mapSize.set(SUN_SHADOW.map, SUN_SHADOW.map);
+    Object.assign(sun.shadow.camera, { left: -SUN_SHADOW.reach, right: SUN_SHADOW.reach, top: SUN_SHADOW.reach, bottom: -SUN_SHADOW.reach, near: SUN_SHADOW.near, far: SUN_SHADOW.far });
+    sun.shadow.camera.updateProjectionMatrix();
+    sun.shadow.radius = SUN_SHADOW.radius;
+    sun.shadow.bias = SUN_SHADOW.bias;
+    sun.shadow.normalBias = SUN_SHADOW.normalBias;
+    sun.shadow.autoUpdate = false;
+  }
 
   const BOX = new THREE.BoxGeometry(1, 1, 1);
   /** the box of the world's blocks: the six materials of a block ([side, side, top, bottom, side, side]) are three calls to the screen with it, not six (world/merge.ts) */
@@ -405,7 +482,10 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   const half = PLATFORM / 2;
   const tile = new THREE.PlaneGeometry(1, 1);
   tile.rotateX(-Math.PI / 2);
-  const ground = new THREE.InstancedMesh(tile, kit.ground, PLATFORM * PLATFORM);
+  // (the new look lays one painted meadow over the whole ground by the place in the world: src/look/meadow.ts)
+  const meadow = lookMode() === "new" ? meadowGround() : null;
+  if (meadow) disposables.push(meadow);
+  const ground = new THREE.InstancedMesh(tile, meadow ?? kit.ground, PLATFORM * PLATFORM);
   for (let x = 0; x < PLATFORM; x++) {
     for (let z = 0; z < PLATFORM; z++) {
       // a tile is centred on a whole number, as a block is, so a cell of the ground and a block of it are the same cell
@@ -423,7 +503,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   plainGrass.needsUpdate = true;
   const plain = new THREE.Mesh(
     new THREE.PlaneGeometry(FAR_PLANE, FAR_PLANE),
-    new THREE.MeshLambertMaterial({ map: plainGrass, polygonOffset: true, polygonOffsetFactor: OFFSET_FACTOR, polygonOffsetUnits: OFFSET_UNITS }),
+    (meadow && meadowGround({ polygonOffset: true, polygonOffsetFactor: OFFSET_FACTOR, polygonOffsetUnits: OFFSET_UNITS })) ??
+      new THREE.MeshLambertMaterial({ map: plainGrass, polygonOffset: true, polygonOffsetFactor: OFFSET_FACTOR, polygonOffsetUnits: OFFSET_UNITS }),
   );
   plain.rotation.x = -Math.PI / 2;
   plain.position.y = GROUND_TOP - FAR_PLANE_DROP;
@@ -435,18 +516,20 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   skyCanvas.width = 4;
   skyCanvas.height = SKY_CANVAS_HEIGHT;
   const skyPaint = skyCanvas.getContext("2d");
-  if (skyPaint) {
+  const paintSky = (top: number, middle: number, low: number, below: number) => {
+    if (!skyPaint) return;
     const half = SKY_CANVAS_HEIGHT / 2;
     const gradient = skyPaint.createLinearGradient(0, 0, 0, half);
-    gradient.addColorStop(0, cssOf(P.SKY_TOP));
-    gradient.addColorStop(0.7, cssOf(P.SKY_MIDDLE));
-    gradient.addColorStop(0.92, cssOf(P.SKY_LOW));
-    gradient.addColorStop(1, cssOf(P.SKY_BELOW));
+    gradient.addColorStop(0, cssOf(top));
+    gradient.addColorStop(0.7, cssOf(middle));
+    gradient.addColorStop(0.92, cssOf(low));
+    gradient.addColorStop(1, cssOf(below));
     skyPaint.fillStyle = gradient;
     skyPaint.fillRect(0, 0, 4, half);
-    skyPaint.fillStyle = cssOf(P.SKY_BELOW);
+    skyPaint.fillStyle = cssOf(below);
     skyPaint.fillRect(0, half, 4, half);
-  }
+  };
+  paintSky(P.SKY_TOP, P.SKY_MIDDLE, P.SKY_LOW, P.SKY_BELOW);
   const skyTexture = new THREE.CanvasTexture(skyCanvas);
   skyTexture.colorSpace = THREE.SRGBColorSpace;
   const skyMaterial = new THREE.MeshBasicMaterial({ map: skyTexture, side: THREE.BackSide, fog: false, depthWrite: false });
@@ -476,27 +559,31 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   moonBody.visible = false;
   disposables.push(skyDome.geometry, skyMaterial, skyTexture, sunMaterial, moonMaterial, moonSpotMaterial);
 
-  /* the far hills, clouds and stars */
-  const slabs = mountains(WORLD_SEED);
-  const range = new THREE.InstancedMesh(BOX, new THREE.MeshLambertMaterial(), slabs.length);
-  slabs.forEach((s, i) => {
-    dummy.position.set(s.x, s.y, s.z);
-    dummy.scale.set(s.w, s.h, s.d);
-    dummy.updateMatrix();
-    range.setMatrixAt(i, dummy.matrix);
-    const hex = s.tone === "snow" ? P.MOUNTAIN_SNOW : s.tone === "hill" ? P.MOUNTAIN_HILL[s.alt] : P.MOUNTAIN_ROCK[s.alt];
-    range.setColorAt(i, new THREE.Color(hex));
-  });
-  dummy.scale.set(1, 1, 1);
-  // the far hills stand: three.js counts the bounds of the batch from every slab of the range (InstancedMesh.computeBoundingSphere), so the range is left out only when the whole of it is
-  // behind the camera
-  scene.add(range);
-  disposables.push(range, range.material as THREE.Material);
+  /* the far hills, clouds and stars. the mountains are drawn with the far land, in its one geometry (farView.ts, farRock.ts): each a shape of columns on the foot sky.ts gives it, far taller than its steps */
+
+  /* what the map of the atlas draws beyond the fence: the sea of the east with its whale and its serpent, the dragons over the mountains of the west (far.ts) */
+  const far = createFar(WORLD_SEED);
+  scene.add(far.object);
+  disposables.push(far);
 
   const cloudList = clouds(WORLD_SEED);
   const cloudCount = cloudList.reduce((n, c) => n + c.boxes.length, 0);
-  const cloudMaterial = new THREE.MeshBasicMaterial({ color: P.CLOUD, fog: false });
-  const cloudMesh = new THREE.InstancedMesh(BOX, cloudMaterial, cloudCount);
+  // in the new look a puff is round, larger than its box and a little darker from below, so the puffs of a cloud flow together
+  const roundClouds = lookMode() === "new";
+  const cloudShape = roundClouds ? new THREE.IcosahedronGeometry(1 / 2, 3) : BOX;
+  if (roundClouds) {
+    const at = cloudShape.getAttribute("position");
+    const tone = new Float32Array(at.count * 3);
+    for (let n = 0; n < at.count; n++) {
+      const lit = Math.max(0, Math.min(1, at.getY(n) * 1.6 + 0.6));
+      tone.set([0.8 + 0.2 * lit, 0.86 + 0.14 * lit, 0.94 + 0.06 * lit], n * 3);
+    }
+    cloudShape.setAttribute("color", new THREE.BufferAttribute(tone, 3));
+    disposables.push(cloudShape);
+  }
+  const CLOUD_PUFF = roundClouds ? ([1.15, 1.5] as const) : ([1, 1] as const);
+  const cloudMaterial = new THREE.MeshBasicMaterial({ color: P.CLOUD, fog: false, vertexColors: roundClouds });
+  const cloudMesh = new THREE.InstancedMesh(cloudShape, cloudMaterial, cloudCount);
   // the clouds drift: the bounds three.js makes once from where they were at first would cull them as they come round
   cloudMesh.frustumCulled = false;
   scene.add(cloudMesh);
@@ -509,7 +596,10 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
         dummy.position.set(x + b.dx, c.y + b.dy, c.z + b.dz);
         // a puff over the ground of a guest is not there: the cloud passes through a tower no more
         const over = overRects(guestRects, x + b.dx, c.z + b.dz, b.w, b.d);
-        dummy.scale.set(over ? GONE : b.w, over ? GONE : b.h, over ? GONE : b.d);
+        // (a round puff is nearly as high as it is wide, and the middle ones are the highest: a heap, not a sheet)
+        const heap = roundClouds ? b.w * (0.5 + 0.35 * Math.max(0, 1 - Math.abs(b.dx) / 9)) : b.h;
+        if (roundClouds) dummy.position.y += heap * 0.3;
+        dummy.scale.set(over ? GONE : b.w * CLOUD_PUFF[0], over ? GONE : heap, over ? GONE : b.d * CLOUD_PUFF[1]);
         dummy.updateMatrix();
         cloudMesh.setMatrixAt(i++, dummy.matrix);
       }
@@ -595,6 +685,12 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   /** the trees and bushes that are drawn now: those the picture's ground leaves free; they are made again when the picture names other ground */
   const dressingGroup = new THREE.Group();
   const plantGroup = new THREE.Group();
+  // the stuff of the round crowns of the new look (src/look/crown.ts), made when the first crown asks for it
+  const crownMade = new Map<"leaves" | "blossom", THREE.MeshLambertMaterial>();
+  const crownStuff = (kind: "leaves" | "blossom"): THREE.MeshLambertMaterial => {
+    if (!crownMade.has(kind)) crownMade.set(kind, crownMaterial(kind));
+    return crownMade.get(kind)!;
+  };
   dressingGroup.add(plantGroup);
   scene.add(dressingGroup);
 
@@ -639,12 +735,22 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     disposables.push(geometry, mesh);
     return { mesh, spots };
   });
+  // in the new look a wild flower is the light model of a flower from a file (src/look/models.ts): the same batch, the shape and the stuff of the model
+  if (lookMode() === "new")
+    wildMeshes.forEach(({ mesh }, n) => {
+      const name = `${FLOWER_MODEL}${n % FLOWER_MODELS}${FLOWER_LIGHT}`;
+      if (hasModel(name))
+        model(name, (m) => {
+          mesh.geometry = m.parts[0].geometry;
+          mesh.material = m.parts[0].material;
+        });
+    });
   const placeWild = (yard: { x0: number; x1: number; z0: number; z1: number } | null) => {
     for (const { mesh, spots } of wildMeshes) {
       spots.forEach((w, i) => {
         const inside = (yard !== null && w.at[0] > yard.x0 && w.at[0] < yard.x1 && w.at[1] > yard.z0 && w.at[1] < yard.z1) || inGuests(w.at[0], w.at[1]);
         dummy.position.set(w.at[0], GROUND_TOP, w.at[1]);
-        dummy.scale.setScalar(inside ? 0.0001 : thinNow);
+        dummy.scale.setScalar(inside ? 0.0001 : thinNow * (NEW_LOOK ? WILD_FLOWER : 1));
         dummy.updateMatrix();
         mesh.setMatrixAt(i, dummy.matrix);
       });
@@ -665,7 +771,14 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     // the trees stand: their blocks are laid into one shape for each material, without the faces that lie against another block (world/merge.ts)
     const blocks = set.trees.flatMap(treeBlocks);
     const cells = cellsOf(blocks.map((b): Laid => ({ at: b.at, size: UNIT_SIZE })));
+    // in the new look (src/look) a crown is a round head of leaves inside the box of its blocks, one shape for all the trees of a kind; the trunks stay blocks
+    const round = lookMode() === "new";
     for (const m of ["log", "leaves", "blossom"] as const) {
+      if (round && m !== "log") {
+        const crowns = crownsGeometry(set.trees.filter((t) => Boolean(t.pink) === (m === "blossom")));
+        if (crowns) plantGroup.add(new THREE.Mesh(crowns, crownStuff(m)));
+        continue;
+      }
       const at = blocks.filter((b) => b.material === m).map((b): Laid => ({ at: b.at, size: UNIT_SIZE }));
       if (at.length === 0) continue;
       plantGroup.add(new THREE.Mesh(mergeBoxes(at, hiddenBy(at, cells, GROUND_TOP), groupsBy(kit.faces[m])).geometry, kit.faces[m]));
@@ -680,6 +793,23 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   const flowerGeometry = FLOWER_VARIETIES.map((variety) => modelOf(flowerParts(variety)));
   const creatures = createCreatures();
   disposables.push(bunnyGeometry, ...flowerGeometry, creatures);
+  // in the new look a flower of the picture is the model of a flower from a file, made bigger once (src/look/models.ts); a batch laid before the model came takes it when it comes
+  type Bloom = { geometry: THREE.BufferGeometry; material: THREE.Material };
+  const blooms: (Bloom | null)[] = FLOWER_VARIETIES.map(() => null);
+  const bloomless: THREE.InstancedMesh[][] = FLOWER_VARIETIES.map(() => []);
+  if (lookMode() === "new")
+    FLOWER_VARIETIES.forEach((_, n) =>
+      model(`${FLOWER_MODEL}${n % FLOWER_MODELS}${FLOWER_LIGHT}`, (m) => {
+        const geometry = m.parts[0].geometry.clone().scale(BED_FLOWER, BED_FLOWER, BED_FLOWER);
+        disposables.push(geometry);
+        blooms[n] = { geometry, material: m.parts[0].material };
+        for (const mesh of bloomless[n]) {
+          mesh.geometry = geometry;
+          mesh.material = m.parts[0].material;
+        }
+        bloomless[n] = [];
+      }),
+    );
   /** the cells things of the picture stand on, and the yard the picture names with a margin: animals keep off both */
   let yard: ReturnType<typeof yardOf> = null;
   /** the yards the animals keep out of: one for each thing of the picture with its own ground (a village of houses far apart has the open ground between them) */
@@ -759,7 +889,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
         creatures.poseCat(rig, stillCat((i - (WALKERS - 1) / 2) * LINEUP_CATS, LINEUP_Z), time, still);
         rig.group.visible = i < WALKERS;
       } else {
-        const pose = i < WALKERS && plans[i] ? catAt(plans[i], time, still) : null;
+        // (`away`, on the walk: the first cat alone lives its day, from tree to tree, asleep by one with its letters over it)
+        const pose = (animalMode === "walk" ? i < WALKERS : i === 0) && plans[i] ? catAt(plans[i], time, still) : null;
         rig.group.visible = pose !== null;
         if (pose) {
           creatures.poseCat(rig, pose, time, still);
@@ -772,6 +903,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   /** the rabbits live by their plans in the world (each does a different thing at a different time); standing in a row, by their places */
   const placeAnimals = (time = clockTime) => {
     animals.forEach((a, i) => {
+      animalMeshes[i].visible = animalMode !== "away";
+      if (animalMode === "away") return;
       const pose = animalMode === "walk" && bunnyPlans[i] ? bunnyAt(bunnyPlans[i], time, stillNow) : null;
       if (pose) {
         animalMeshes[i].position.set(pose.x, GROUND_LIFT + pose.y, pose.z);
@@ -807,10 +940,175 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     kit.window.emissiveIntensity = l.glow;
     lampMaterial.emissiveIntensity = l.lampGlow;
     starMaterial.opacity = l.stars;
-    cloudMaterial.color.setRGB(l.cloud[0], l.cloud[1], l.cloud[2]);
+    // (the round clouds of the new look are darker by night: white ones shone over the dark mountains)
+    const veil = roundClouds ? 1 - NIGHT_CLOUD * night : 1;
+    cloudMaterial.color.setRGB(l.cloud[0] * veil, l.cloud[1] * veil, l.cloud[2] * veil);
+    if (!NEW_LOOK) return;
+    // the new look: the sky's half sphere of light in place of the even light, the warm sun, and the sky and the haze in the colours of the page of prototypes (look/light.ts). its
+    // things are lit as the prototypes' are: the numbers are the page's own, with no scale more (a lit face takes the strength over pi in both)
+    const k = lookLightAt(value);
+    ambient.intensity = 0;
+    hemi.color.set(k.hemiSky);
+    hemi.groundColor.set(k.hemiGround);
+    hemi.intensity = k.hemi;
+    sun.color.set(k.sun);
+    sun.intensity = k.sunPower;
+    (scene.background as THREE.Color).set(k.horizon);
+    fog.color.set(k.horizon);
+    paintSky(k.top, mixHex(k.top, k.horizon, SKY_MIDDLE_SHARE), k.horizon, k.horizon);
+    skyTexture.needsUpdate = true;
+    skyMaterial.color.set(P.WHITE);
+  };
+
+  /* ---------- the shadow of the sun (the new look) ---------- */
+  /** what throws no shadow and takes none: the sky and its bodies, the far land, the clouds, the marks over the picture */
+  const shadeless = new Set<THREE.Object3D>([skyDome, sunBody, moonBody, far.object, cloudMesh, badges, glowGroup, frameGroup]);
+  /** what takes a shadow and throws none: the blades of grass lean in the wind, which the shadow's own drawing does not know */
+  // (and the flat ground: nothing lies under it for its shadow to fall on)
+  const castless = new Set<THREE.Object3D>([grass.object, ground, plain]);
+  const shaded = new WeakSet<THREE.Object3D>();
+  /** the round spots under a hero that are left out while its true shadow is thrown */
+  const spots = new Set<THREE.Object3D>();
+  const sunTo = new THREE.Vector3(...SUN_FROM).normalize();
+  const sunRight = new THREE.Vector3(0, 1, 0).cross(sunTo).normalize();
+  const sunUp = sunTo.clone().cross(sunRight).normalize();
+  const shadeAt = new THREE.Vector3(Infinity, Infinity, Infinity);
+  const shadeGoal = new THREE.Vector3();
+  let shadeMark = NaN;
+  let shadeFresh = false;
+  let shadeSum = 0;
+  let shadeDraws = 0;
+  let shadeFrame = 0;
+  let shadeLast = -Infinity;
+  /** when the map of shadows was last drawn, and the least time between two drawings of it, in milliseconds */
+  let shadeWhen = -Infinity;
+  const SHADOW_REST = 30;
+  /** how many times the sun has been moved to a new place: what a batch's sum was counted about */
+  let shadeMoves = 0;
+  /**
+   * the mark of what moves counts a place in steps of this part of a block and a turn in steps of that part of a whole one: a thing that only breathes, blinks or wags in its place
+   * (an animal that sits, a heart over it) does not ask for the shadow again, a thing that walks does
+   */
+  const placeStep = (v: number) => Math.round(v * SHADOW_PLACE_STEPS);
+  const turnStep = (v: number) => Math.round(v * SHADOW_TURN_STEPS);
+  const markOf = (e: ArrayLike<number>, o: number): number =>
+    placeStep(e[o + 12]) * 1.9 + placeStep(e[o + 13]) * 2.9 + placeStep(e[o + 14]) * 3.1 + turnStep(e[o]) * 1.1 + turnStep(e[o + 1]) * 1.3 + turnStep(e[o + 4]) * 0.7 + turnStep(e[o + 5]) * 1.7 + turnStep(e[o + 8]) * 0.3 + turnStep(e[o + 9]) * 0.9 + turnStep(e[o + 10]) * 2.3;
+  /** the sum of a batch's copies that stand near the hero, kept until the copies are written again or the sun is moved (a batch written on every frame is summed on every frame) */
+  const NUMBERS_OF_A_MATRIX = 16;
+  const batchSums = new WeakMap<THREE.InstancedMesh, { version: number; count: number; moves: number; sum: number }>();
+  const batchSum = (mesh: THREE.InstancedMesh, near: number): number => {
+    const kept = batchSums.get(mesh);
+    const version = mesh.instanceMatrix.version;
+    if (kept && kept.version === version && kept.count === mesh.count && kept.moves === shadeMoves) return kept.sum;
+    const a = mesh.instanceMatrix.array;
+    const e = mesh.matrixWorld.elements;
+    let sum = mesh.id;
+    for (let i = 0; i < mesh.count; i++) {
+      const o = i * NUMBERS_OF_A_MATRIX;
+      if (Math.abs(a[o + 12] + e[12] - shadeAt.x) < near && Math.abs(a[o + 14] + e[14] - shadeAt.z) < near) sum += markOf(a, o);
+    }
+    batchSums.set(mesh, { version, count: mesh.count, moves: shadeMoves, sum });
+    return sum;
+  };
+  /** low quality has no shadow of the sun; the old look never has one */
+  const sunShades = (): boolean => NEW_LOOK && lensAllowed(quality);
+  const freeSpots = () => {
+    for (const s of spots) s.userData.shaded = false;
+    spots.clear();
+  };
+  /** a thing of the scene and what it holds: told once to throw and take the shadow, and counted into the mark of what moves near the hero */
+  const shade = (o: THREE.Object3D, casts: boolean, takes: boolean) => {
+    if (shadeless.has(o)) return;
+    if (o.userData.blob === true) {
+      o.userData.shaded = true;
+      spots.add(o);
+      return;
+    }
+    if (!o.visible) return;
+    const cast = casts && !castless.has(o);
+    // the hero takes no shadow on itself: its own lay on its back in stripes (walk/heroBody.ts), and its body goes into the rooms too
+    // (nor do the round animals: their own shadow lay in stripes on their fur)
+    const take = takes && o.name !== HERO_NAME && o.name !== SOFT_PETS_NAME && o.name !== VILLAGER_NAME;
+    const mesh = o as THREE.Mesh;
+    if (mesh.isMesh) {
+      if (!shaded.has(mesh)) {
+        shaded.add(mesh);
+        const stuff = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.Material & { isMeshLambertMaterial?: boolean; isMeshStandardMaterial?: boolean };
+        const lit = stuff.isMeshLambertMaterial === true || stuff.isMeshStandardMaterial === true;
+        // (a thing seen through, as water and glass, throws none)
+        if (cast && lit && !(stuff.transparent && stuff.opacity < 1)) mesh.castShadow = true;
+        if (take && lit) mesh.receiveShadow = true;
+        shadeFresh = true;
+      }
+      if (mesh.castShadow) {
+        const e = mesh.matrixWorld.elements;
+        const near = SUN_SHADOW.reach + SHADOW_MARGIN;
+        if ((mesh as THREE.InstancedMesh).isInstancedMesh === true) shadeSum += batchSum(mesh as THREE.InstancedMesh, near);
+        else if (mesh.userData.movers instanceof Float32Array) {
+          // (a batch of things that walk tells itself where each of them is: x, z, heading; petsView.ts)
+          const at = mesh.userData.movers;
+          shadeSum += mesh.id;
+          for (let i = 0; i < at.length; i += 3) if (Math.abs(at[i] - shadeAt.x) < near && Math.abs(at[i + 1] - shadeAt.z) < near) shadeSum += placeStep(at[i]) * 1.9 + placeStep(at[i + 1]) * 3.1 + turnStep(at[i + 2]) * 1.1;
+        } else if (Math.abs(e[12] - shadeAt.x) < near && Math.abs(e[14] - shadeAt.z) < near) shadeSum += mesh.id + markOf(e, 0);
+      }
+    }
+    for (const child of o.children) shade(child, cast, take);
+  };
+  /**
+   * before a drawing of the world in the new look: the sun stands by the hero (what the camera looks at), moved only when the hero has gone a block and then by whole points of its map,
+   * so the edge of a shadow does not shiver; and its shadow is counted again only when it moved, when a thing came or went, or when a thing near the hero moved
+   */
+  const followSun = () => {
+    const on = sunShades();
+    if (sun.castShadow !== on) {
+      sun.castShadow = on;
+      shadeFresh = true;
+    }
+    if (!on) return freeSpots();
+    scene.updateMatrixWorld();
+    // about the hero where there is one (a guest of the walk, by its name); in a picture with no hero, about the ground a little way before the camera (what the camera looks at may
+    // be far off: the walk's camera looks at a point a long way along its gaze)
+    const hero = guestGroup.getObjectByName(HERO_NAME);
+    const t = shadeGoal;
+    if (hero?.visible) t.setFromMatrixPosition(hero.matrixWorld);
+    // (a hero that is not drawn, as when the child looks with its eyes, may not stand where the child is: the shadow is laid about the camera, which is its head)
+    else if (hero) t.copy(camera.position);
+    else {
+      camera.getWorldDirection(t).setY(0);
+      if (t.lengthSq() > 0) t.normalize();
+      t.multiplyScalar(SUN_SHADOW.reach / 2).add(camera.position).setY(controls.target.y);
+    }
+    if (Math.max(Math.abs(t.x - shadeAt.x), Math.abs(t.y - shadeAt.y), Math.abs(t.z - shadeAt.z)) >= SHADOW_STEP) {
+      shadeAt.copy(t);
+      const point = (2 * SUN_SHADOW.reach) / SUN_SHADOW.map;
+      const snap = (v: number) => Math.round(v / point) * point;
+      sun.target.position.set(0, 0, 0).addScaledVector(sunRight, snap(t.dot(sunRight))).addScaledVector(sunUp, snap(t.dot(sunUp))).addScaledVector(sunTo, t.dot(sunTo));
+      sun.position.copy(sun.target.position).addScaledVector(sunTo, SUN_SHADOW.away);
+      sun.updateMatrixWorld();
+      sun.target.updateMatrixWorld();
+      shadeFresh = true;
+      shadeMoves++;
+    }
+    shadeSum = 0;
+    shade(scene, true, true);
+    shadeFrame++;
+    // (what moves on every frame has its shadow counted on every second one: the mark is kept as it was until then, so the count is not lost)
+    // (and no oftener than the eye asks for: a screen of 120 frames a second and more does not draw the map of shadows for every second of them)
+    const shadeNow = lastNow ?? 0;
+    if ((shadeFresh || shadeSum !== shadeMark) && shadeFrame - shadeLast >= SHADOW_EVERY && (shadeNow - shadeWhen >= SHADOW_REST || shadeNow < shadeWhen)) {
+      shadeWhen = shadeNow;
+      shadeMark = shadeSum;
+      shadeFresh = false;
+      shadeLast = shadeFrame;
+      sun.shadow.needsUpdate = true;
+      shadeDraws++;
+    }
   };
   const lampMaterial = new THREE.MeshLambertMaterial({ color: P.LAMP_GLOW, emissive: P.LAMP_LIGHT, emissiveIntensity: 0 });
   disposables.push(lampMaterial);
+  /** the wood of the woven fences of the new look; none in the old one */
+  const wattleMaterial = lookMode() === "new" ? timberMaterial() : null;
+  if (wattleMaterial) disposables.push(wattleMaterial);
   scene.background = new THREE.Color(P.SKY_DAY);
 
   /* ---------- the picture ---------- */
@@ -831,7 +1129,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       dummy.position.set(...entry.at);
       const k = Math.max(s, 0.0001);
       const item = entry.item;
-      if (item.kind === "rail") {
+      if (item.kind === "rail" && !wattleMaterial) {
         // a rail is thickened, never lengthened, as the camera goes far
         const [w, , d] = item.size;
         dummy.scale.set(w >= d ? k : k * thinNow, k * thinNow, w >= d ? k * thinNow : k);
@@ -922,7 +1220,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     return layer;
   };
   const addBatch = (layer: Layer, geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], items: readonly Item[], leaving: boolean, offset: Vec3 = [0, 0, 0]) => {
-    if (items.length === 0) return;
+    if (items.length === 0) return null;
     const mesh = new THREE.InstancedMesh(geometry, material, items.length);
     const entries = items.map((item): Entry => {
       const order = "order" in item ? item.order : undefined;
@@ -937,6 +1235,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     writeBatch(batch);
     layer.group.add(mesh);
     layer.batches.push(batch);
+    return mesh;
   };
   /**
    * the things of a layer that stand whole (blocks, plates, boxes), laid into one shape for each material (world/merge.ts): no face that lies against a box of the same size, and none that
@@ -1066,8 +1365,73 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   };
 
   /** the things of a list, drawn into a layer; a layer of things that are going has them whole at first, and they shrink away */
-  const fill = (items: readonly Item[], leaving: boolean, delay = 0): Layer => {
+  const fill = (all: readonly Item[], leaving: boolean, delay = 0): Layer => {
     const layer = newLayer(delay);
+    // in the new look (src/look) a tree that came as blocks (the wood of the village) is drawn as a tree: its crown is a round head of leaves, or the whole tree is a model
+    // from a file when there is one (src/look/models.ts); its blocks are not laid
+    const wood = lookMode() === "new" && !leaving ? treesOf(all.filter((i): i is Extract<Item, { kind: "block" }> => i.kind === "block")) : null;
+    const whole = wood !== null && hasModel(TREE_MODEL.leaves) && hasModel(TREE_MODEL.blossom);
+    // the outside of a house of the village is a model too, when its files are there (src/look/houses.ts): the blocks of its walls and roof are not laid, the model stands in their place
+    const homes = lookMode() === "new" && !leaving && hasModel(HOUSE_MODEL.pink) && hasModel(HOUSE_MODEL.blue) ? houseStands().filter((h) => all.some((i) => (i.kind === "block" || i.kind === "box") && ofHouseShell(i, [h]))) : [];
+    // the stone of the fountain of the square is a model too (src/look/houses.ts, `fountain-game`, in the very sizes of the fountain of the game); its water is the game's
+    type Shaped = { kind: string; material?: string; at: readonly number[] };
+    const pools = lookMode() === "new" && !leaving && hasModel(FOUNTAIN_MODEL) && all.some((i) => ofFountain(i as Shaped)) ? fountainStands() : [];
+    // (the beds stand only where the village itself is drawn: its fountain is the sign of it)
+    const bedded = pools.length > 0 && bedStands().length > 0 && BED_MODELS.every(hasModel);
+    const items = (wood ? all.filter((i) => !wood.crowns.has(i.key) && !(whole && wood.trunks.has(i.key))) : all).filter((i) => (homes.length === 0 || !ofHouseShell(i as Shaped, homes)) && (pools.length === 0 || !ofFountain(i as Shaped)) && !(bedded && ofBeds(i as Shaped)));
+    // the beds of the village and the bunches of flowers in them and in the yards (src/look/beds.ts)
+    if (bedded) {
+      const standAll = (name: string, places: readonly Stood[]) =>
+        model(name, (m) => {
+          for (const mesh of stand(m, places)) {
+            layer.disposables.push(mesh);
+            layer.group.add(mesh);
+          }
+        });
+      const byModel = new Map<string, Stood[]>();
+      const put = (name: string, at: Stood) => byModel.set(name, [...(byModel.get(name) ?? []), at]);
+      for (const bed of bedStands()) {
+        const m = bedModel(bed);
+        if (m) put(m.name, { at: [bed.at[0], GROUND_TOP, bed.at[1]], scale: 1, turn: m.turn });
+      }
+      bunchStands().forEach((b, n) => put(bunchModel(b.shape), { at: [b.at[0], GROUND_TOP + (inBed(b.at[0], b.at[1]) ? BED_SOIL : 0) - BUNCH_IN, b.at[1]], scale: b.scale, turn: n * TREE_TURN }));
+      for (const [name, places] of byModel) standAll(name, places);
+    }
+    if (pools.length > 0)
+      model(FOUNTAIN_MODEL, (m) => {
+        for (const mesh of stand(m, pools.map(([x, z]) => ({ at: [x, 0, z] as const, scale: 1, turn: 0 })))) {
+          layer.disposables.push(mesh);
+          layer.group.add(mesh);
+        }
+      });
+    for (const pink of [true, false]) {
+      const here = homes.filter((h) => h.pink === pink);
+      if (here.length === 0) continue;
+      model(pink ? HOUSE_MODEL.pink : HOUSE_MODEL.blue, (m) => {
+        for (const mesh of stand(m, here.map((h) => ({ at: [h.at[0], 0, h.at[1]] as const, scale: 1, turn: houseTurn(h.door) })))) {
+          layer.disposables.push(mesh);
+          layer.group.add(mesh);
+        }
+      });
+    }
+    if (wood)
+      for (const kind of ["leaves", "blossom"] as const) {
+        const trees = wood.trees.filter((t) => t.pink === (kind === "blossom"));
+        if (trees.length === 0) continue;
+        if (whole) {
+          model(TREE_MODEL[kind], (m) => {
+            for (const mesh of stand(m, trees.map((t, n) => ({ at: [t.at[0], t.foot - BLOCK_FOOT, t.at[1]] as const, scale: fitTo(m, t.height + TREE_OVER, TREE_WIDE), turn: n * TREE_TURN })))) {
+              layer.disposables.push(mesh);
+              layer.group.add(mesh);
+            }
+          });
+          continue;
+        }
+        const crowns = crownsGeometry(trees);
+        if (!crowns) continue;
+        layer.disposables.push(crowns);
+        layer.group.add(new THREE.Mesh(crowns, crownStuff(kind)));
+      }
     const of = <K extends Item["kind"]>(kind: K) => items.filter((i): i is Extract<Item, { kind: K }> => i.kind === kind);
     const owned = <G extends { dispose(): void }>(thing: G): G => {
       layer.disposables.push(thing);
@@ -1095,16 +1459,40 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     const rails = of("rail");
     for (const size of new Set(rails.map((r) => r.size.join(",")))) {
       const same = rails.filter((r) => r.size.join(",") === size);
-      addBatch(layer, owned(sidedUnitBox(...same[0].size)), kit.drawn.log, same, leaving);
+      if (!wattleMaterial) {
+        addBatch(layer, owned(sidedUnitBox(...same[0].size)), kit.drawn.log, same, leaving);
+        continue;
+      }
+      // the new look: the lower rail of a fence carries all that is woven between its posts (look/wattle.ts), and the upper one is not drawn
+      const low = Math.min(...same.map((r) => r.at[1]));
+      const [w, , d] = same[0].size;
+      addBatch(layer, owned(wattleGeometry(Math.max(w, d), w >= d, GROUND_TOP - low)), wattleMaterial, same.filter((r) => r.at[1] === low), leaving);
     }
-    FLOWER_VARIETIES.forEach((variety) => addBatch(layer, flowerGeometry[variety], modelMaterial, of("flower").filter((f) => (f.variety ?? FLOWER_VARIETIES[0]) === variety), leaving));
-    addBatch(layer, owned(sidedUnitBox(...POST_SIZE)), kit.drawn.log, of("post"), leaving);
+    FLOWER_VARIETIES.forEach((variety, n) => {
+      const bloom = blooms[n];
+      const mesh = addBatch(layer, bloom?.geometry ?? flowerGeometry[variety], bloom?.material ?? modelMaterial, of("flower").filter((f) => (f.variety ?? FLOWER_VARIETIES[0]) === variety), leaving);
+      if (mesh && !bloom && lookMode() === "new") bloomless[n].push(mesh);
+    });
+    addBatch(layer, owned(wattleMaterial ? postGeometry(POST_SIZE[1]) : sidedUnitBox(...POST_SIZE)), wattleMaterial ?? kit.drawn.log, of("post"), leaving);
     const planted = of("bush");
     if (!leaving && planted.length > 0) makeBushes(planted.map((b) => ({ at: [b.at[0], b.at[2]], tall: b.tall, pink: b.pink })), layer.group, layer.disposables);
-    const lampPost = owned(sidedUnitBox(...LAMP_POST_SIZE));
-    const lampBulb = owned(new THREE.BoxGeometry(...LAMP_BULB_SIZE));
-    addBatch(layer, lampPost, kit.drawn.log, of("lamp"), leaving, [0, LAMP_POST_RISE, 0]);
-    addBatch(layer, lampBulb, lampMaterial, of("lamp"), leaving, [0, LAMP_BULB_RISE, 0]);
+    // a lamp of the new look is the model of a lantern (src/look/models.ts), its light the stuff of the lamps of the picture, which glows at night; else a post and a cube of light
+    const lamps = of("lamp");
+    if (lookMode() === "new" && !leaving && hasModel(LANTERN_MODEL)) {
+      if (lamps.length > 0)
+        model(LANTERN_MODEL, (m) => {
+          const lit: Model = { ...m, parts: m.parts.map((p) => (p.material.name.includes(LANTERN_LIGHT) ? { geometry: p.geometry, material: lampMaterial } : p)) };
+          for (const mesh of stand(lit, lamps.map((l) => ({ at: l.at, scale: 1, turn: 0 })))) {
+            layer.disposables.push(mesh);
+            layer.group.add(mesh);
+          }
+        });
+    } else {
+      const lampPost = owned(sidedUnitBox(...LAMP_POST_SIZE));
+      const lampBulb = owned(new THREE.BoxGeometry(...LAMP_BULB_SIZE));
+      addBatch(layer, lampPost, kit.drawn.log, lamps, leaving, [0, LAMP_POST_RISE, 0]);
+      addBatch(layer, lampBulb, lampMaterial, lamps, leaving, [0, LAMP_BULB_RISE, 0]);
+    }
     for (const l of of("lid")) {
       const body = new THREE.Mesh(owned(sidedUnitBox(...l.size)), kit.drawn.lid);
       body.position.set(...l.at);
@@ -1125,7 +1513,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     }
     /* the marked plots: a low rim, the lawn, and a post with a blank board, the name being the page's */
     const rim = owned(new THREE.MeshLambertMaterial({ color: P.PLANKS }));
-    const lawn = owned(new THREE.MeshLambertMaterial({ color: P.LAWN }));
+    const lawn = owned((lookMode() === "new" ? meadowGround() : null) ?? new THREE.MeshLambertMaterial({ color: P.LAWN }));
     const board = owned(new THREE.MeshLambertMaterial({ color: P.SIGN_BOARD }));
     for (const k of of("kerb")) {
       const mesh = new THREE.Mesh(owned(new THREE.BoxGeometry(...k.size)), rim);
@@ -1138,9 +1526,23 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       addSolid(layer, mesh, t);
     }
     for (const s of of("sign")) {
-      const post = new THREE.Mesh(owned(sidedUnitBox(SIGN_POST, SIGN_HEIGHT, SIGN_POST)), kit.drawn.log);
+      const post = wattleMaterial
+        ? new THREE.Mesh(owned(timberGeometry([{ at: [0, 0, 0], size: [SIGN_POST, SIGN_HEIGHT, SIGN_POST], dark: true }])), wattleMaterial)
+        : new THREE.Mesh(owned(sidedUnitBox(SIGN_POST, SIGN_HEIGHT, SIGN_POST)), kit.drawn.log);
       post.position.set(s.at[0], s.at[1] + SIGN_HEIGHT / 2, s.at[2]);
-      const plank = new THREE.Mesh(owned(new THREE.BoxGeometry(SIGN_BOARD_SIZE[0], SIGN_BOARD_SIZE[1], SIGN_BOARD_SIZE[2])), board);
+      // (the new look: a light board in a dark frame, together as large as the plain board)
+      const [wide, high, deep] = SIGN_BOARD_SIZE;
+      const plank = wattleMaterial
+        ? new THREE.Mesh(
+            owned(
+              timberGeometry([
+                { at: [0, 0, -deep * 0.2], size: [wide, high, deep * 0.6], dark: true },
+                { at: [0, 0, deep * 0.3], size: [wide - SIGN_FRAME * 2, high - SIGN_FRAME * 2, deep * 0.4], dark: false },
+              ]),
+            ),
+            wattleMaterial,
+          )
+        : new THREE.Mesh(owned(new THREE.BoxGeometry(wide, high, deep)), board);
       plank.position.set(s.at[0], s.at[1] + SIGN_HEIGHT - SIGN_BOARD_SIZE[1] / 2, s.at[2] + SIGN_POST / 2 + SIGN_BOARD_SIZE[2] / 2);
       addSolid(layer, post, s);
       addSolid(layer, plank, s);
@@ -1270,7 +1672,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       dress(yard);
     }
     // the camera holds the whole of what the picture names (the building with the parts still to come, its garden and yard) from the first step: it stands still while the building
-    // grows. it held only what stands and is going up, and moved out with every part that grew, far out at the garden and the yard (the owner, 21.12.2026: "the camera goes far away")
+    // grows. it held only what stands and is going up, and moved out with every part that grew, far out at the garden and the yard (seen on 21.12.2026)
     pictureNamed = extentOf(picture, "named");
     holdNamed(!still);
     nightFromPicture = built.night;
@@ -1326,7 +1728,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   };
   /**
    * a guest that is held (the example of the sandbox) has ended a move, a step of its showing: a camera the player turned stays, unless something of what is held has left its
-   * picture; then it goes home (the owner, 24.12.2026: "камера не всегда поворачивается вслед за изменением высоты столбцов"). the held box of a showing is the same at every step,
+   * picture; then it goes home (24.12.2026: the camera has to follow the columns as they grow). the held box of a showing is the same at every step,
    * so holdNamed is not called again within it
    */
   let heldMoved = false;
@@ -1412,7 +1814,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   /**
    * the player has the camera only when a press of theirs moves it. the controls say "start" on every press of the canvas, a tap too: a tap that went on to the next step of an
    * example took the camera from its home, and from then on it no longer followed what the picture holds (a new example, a way, columns grown), and a tap while it glided stopped
-   * it half way (the owner, 24.12.2026: "камера не всегда поворачивается вслед за изменением высоты столбцов"). so a press only marks a gesture, and the first change of the camera
+   * it half way (24.12.2026: the camera has to follow the columns as they grow). so a press only marks a gesture, and the first change of the camera
    * within it, not made by the easing to the home, gives the camera to the player
    */
   let gesture = false;
@@ -1433,7 +1835,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   /* development only: the camera of this canvas as it is now, for the scripts that measure it (scripts/browser/build-camera.mjs); a built page has no such hook */
   if (import.meta.env.DEV) {
     // what the renderer holds now (geometries, textures, programs) and what the last drawing asked: the scripts that measure the cost of a scene read it (scripts/browser/outside-probe.mjs)
-    (canvas as HTMLCanvasElement & { __info?: unknown }).__info = () => ({ ...renderer.info.memory, programs: renderer.info.programs?.length ?? 0, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, grass: grass.stats() });
+    (canvas as HTMLCanvasElement & { __info?: unknown }).__info = () => ({ ...renderer.info.memory, programs: renderer.info.programs?.length ?? 0, shaders: () => renderer.info.programs?.map((p) => ({ id: p.id, name: p.name, key: p.cacheKey })) ?? [], warm: warmed.size, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, grass: grass.stats(), shade: shadeDraws });
     (canvas as HTMLCanvasElement & { __scene?: unknown }).__scene = () => stage?.scene ?? scene;
     // the passage of cubes: its phase, its blocks and the time of its readings (scripts/browser/travel-look.mjs)
     (canvas as HTMLCanvasElement & { __travel?: unknown }).__travel = () => travel?.stats() ?? null;
@@ -1482,6 +1884,12 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
         followGrass();
         grass.update(camera, quality?.blades ?? 1);
       }
+      // the new look out of doors: the shadow of the sun about the hero, and the frame through the neutral curve. a room and the burrow (a stage) have neither: their light is their own
+      if (NEW_LOOK) {
+        if (stage === null) followSun();
+        else freeSpots();
+        renderer.toneMapping = stage === null ? THREE.NeutralToneMapping : THREE.NoToneMapping;
+      }
       // through a lens (lens.ts) the world's own scene is drawn to the pass, which lays it on the screen; a stage, a low quality and a page that asked for no lens draw straight to the screen
       const through = stage === null && lens !== null && lensAllowed(quality) ? (lensPass ??= createLensPass(renderer)) : null;
       const lensed = through !== null && through.begin();
@@ -1506,10 +1914,32 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       travel.warm(shown.scene, shown.camera, flat);
     }
     if (stage === null) sendAnchors();
+    warmNext();
     // frames drawn since the shaders were made, whether the world was seen in them or the passage covered it
     if (compiling.size === 0) drawnFrames++;
     dirty = false;
   };
+
+  /**
+   * a shader that is made is still finished only when it is first asked for its uniforms (three.js, `onFirstUse`), and that halted the picture for a tenth of a second in the middle of the
+   * play: at the first heart over a stroked cat. those that are made and not yet used are asked here, a few after a drawing, while the world has only just come
+   */
+  const warmed = new Set<number>();
+  const warmNext = () => {
+    const programs = renderer.info.programs;
+    if (!programs || compiling.size > 0) return;
+    let left = WARM_EACH;
+    for (const p of programs) {
+      if (warmed.has(p.id)) continue;
+      if (!(p as unknown as { isReady(): boolean }).isReady()) continue;
+      p.getUniforms();
+      p.getAttributes();
+      warmed.add(p.id);
+      if (--left === 0) break;
+    }
+  };
+  /** how many are asked after one drawing */
+  const WARM_EACH = 4;
 
   /** the passage alone over the whole canvas, while the world's own shaders are still made (a world that has just come, in a passage handed over to it) */
   const drawPassageAlone = () => {
@@ -1808,6 +2238,10 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     stageMoving = false;
     // the blocks of water of the picture (the fountain of the square) shimmer with the river: the same pictures at the same time
     kit.showWater(waterFrameAt(clockTime, still));
+    kit.flowWater(still ? 0 : clockTime, night);
+    // (the serpent of the sea turns its head to the one who looks: on the walk the camera stands at the hero's shoulder, so its place on the ground is the hero's)
+    far.watch([camera.position.x, camera.position.z]);
+    far.update(clockTime, still, night);
     if (!still) {
       placeClouds(clockTime);
       if (driver === null) easeCamera(dt);
@@ -2221,6 +2655,11 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       // the lamps a guest lights now and then (the dragon's fire): the shaders are made with them lit first, then as things are now, so a material keeps both and the one drawn next is
       // the one waited for. a material keeps every shader it was made with (three.js, by the lights it is lit by), so lighting the lamp later makes nothing
       const lamps = stage === null ? guestList.flatMap((g) => g.lamps ?? []).filter((l) => !l.visible) : [];
+      // (the new look: the shaders are made as the drawing will ask for them, with the shadow of the sun and the curve)
+      if (NEW_LOOK) {
+        if (stage === null) followSun();
+        renderer.toneMapping = stage === null ? THREE.NeutralToneMapping : THREE.NoToneMapping;
+      }
       if (lamps.length > 0) {
         lamps.forEach((l) => (l.visible = true));
         renderer.compile(scene, camera).forEach((m) => compiling.add(m));

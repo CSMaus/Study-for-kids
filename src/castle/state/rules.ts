@@ -1,7 +1,7 @@
 import { CHEST_ROOMS, DOOR_IDS, LINKS, ROOM_IDS, ROOM_STAGE, type DoorId, type RoomId } from "../ids";
 import type { CastleState, Layers } from "../types";
-import { keep, kept, type Bridge } from "../burrow/hall/bridge";
-import { BURROW_VERSION, burrowOf } from "./shape";
+import { keep, rampOf, unramped, type Bridge } from "../burrow/hall/bridge";
+import { BURROW_CHEST_VERSION, BURROW_VERSION, RAMP_VERSION, burrowOf, riddleOf } from "./shape";
 
 /**
  * what the state of the castle says, and the three openings that a child makes in rooms: a seal taken off a door, a chest opened, the finds found (50-UNLOCK.md, sections 2 and 3). the state is a
@@ -53,14 +53,25 @@ export const unsealDoor = (state: CastleState, door: DoorId): CastleState => (LI
 export const openChest = (state: CastleState, room: RoomId): CastleState => (hasChest(room) ? { ...state, chests: added(CHEST_ROOMS, state.chests, room) } : state);
 
 /** the riddle of the burrow's bridge as a state holds it: the fresh one when the state has none */
-export const bridgeOf = (state: CastleState): Bridge => kept(state.burrow?.bridge ?? null);
+export const bridgeOf = (state: CastleState): Bridge => riddleOf(state.burrow);
 
 /** the state with the riddle of the burrow's bridge as it is now (the riddle as one finds it is not written); the very state when it holds that riddle already */
 export function withBridge(state: CastleState, bridge: Bridge): CastleState {
-  const burrow = burrowOf({ version: BURROW_VERSION, bridge: keep(bridge) });
+  // (the ramp to the ledge is written as a part of its own, beside the text of the bridge)
+  const burrow = burrowOf({ version: BURROW_VERSION, bridge: keep(unramped(bridge)), ramp: { version: RAMP_VERSION, laid: rampOf(bridge) }, chest: state.burrow?.chest });
   const { burrow: was, ...rest } = state;
-  if (was?.bridge === burrow?.bridge) return state;
+  if (was?.bridge === burrow?.bridge && JSON.stringify(was?.ramp) === JSON.stringify(burrow?.ramp)) return state;
   return burrow ? { ...rest, burrow } : rest;
+}
+
+/** whether the chest on the ledge of the burrow's hall is open */
+export const burrowChestOpen = (state: CastleState): boolean => state.burrow?.chest?.open === true;
+
+/** the state with the chest on the ledge of the burrow's hall open; the very state when it is open already */
+export function openBurrowChest(state: CastleState): CastleState {
+  if (burrowChestOpen(state)) return state;
+  const burrow = burrowOf({ version: BURROW_VERSION, bridge: keep(unramped(bridgeOf(state))), ...state.burrow, chest: { version: BURROW_CHEST_VERSION, open: true } });
+  return burrow ? { ...state, burrow } : state;
 }
 
 /** the state with the finds of a room found (a room with no finds is left as it is) */

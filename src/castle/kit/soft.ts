@@ -102,9 +102,9 @@ const MS = {
   level: 0.12, lift: 0.62, fuzzF: 72, fuzz: 0.07, fineF: 144, fine: 0.03, pileFrom: 0.05, pileTo: 0.4, toneF: 2, toneOct: 3, tone: 0.3, bodyAt: 0.3, lightAt: 1.05, tipFrom: 0.15, tipTo: 0.6, tipTint: 0.75, rough: 0.97,
 } as const;
 const BK = {
-  depth: 26, cavity: 1.5, warpF: 2, warpOct: 3, warp: 0.8, warpV: 0.3, burlN: 2, burlChance: 0.6, burlMin: 0.35, burlMax: 0.55, burlWobble: 0.3, bend: 1.4, burl: 0.2,
-  fu: 11, fv: 1, second: 0.45, furrowIn: 0.03, furrowW: 0.15, floor: 0.08, plate: 0.46, lumpF: 5, lump: 0.1, fibreF: 80, fibreV: 4, fibre: 0.06, fibreTone: 0.14,
-  crossU: 5, crossV: 11, crossW: 0.05, cross: 0.2, crossFrom: 0, crossTo: 0.35, bloomF: 3, bloomFrom: 0.1, bloomTo: 0.5, bloom: 0.4, worn: 0.5, ringTint: 0.7,
+  depth: 26, cavity: 0.55, warpF: 2, warpOct: 3, warp: 0.8, warpV: 0.3, burlN: 2, burlChance: 0.6, burlMin: 0.35, burlMax: 0.55, burlWobble: 0.3, bend: 1.4, burl: 0.2,
+  fu: 11, fv: 1, second: 0.45, furrowIn: 0, furrowW: 0.3, ringIn: 0.3, ringDeep: 0.45, floor: 0.08, plate: 0.46, lumpF: 5, lump: 0.1, fibreF: 80, fibreV: 4, fibre: 0.06, fibreTone: 0.14,
+  crossU: 5, crossV: 11, crossW: 0.05, cross: 0.2, crossFrom: 0, crossTo: 0.35, bloomF: 3, bloomFrom: 0.1, bloomTo: 0.5, bloom: 0.4, worn: 0.5, ringTint: 0.45,
   ridgeFrom: 0.5, rough: 0.93, wornRough: 0.7,
 } as const;
 const PL = {
@@ -238,9 +238,16 @@ const dim = (o: Px, s: number): void => {
  * what a place may ask of a sheet of earth: `stones`, how many of its stones there are (1: as the recipe has them, 0.5: half of them); `stoneMost`, the greatest radius of a stone
  * as a share of the side of the sheet. with neither the sheet is the recipe's own
  */
-export type SoftTune = { stones?: number; stoneMost?: number };
+/**
+ * (`calm`, of the earth of a wall: the sheet is the fine grain, the clods and the thin cracks of the earth alone. no groove between two layers, no painted root, and its layers are
+ * `CALM_BAND` of their tones: what has a form in the place, a stone, a root, a seam, is a shape there and no picture)
+ */
+export type SoftTune = { stones?: number; stoneMost?: number; calm?: boolean };
 /** the asking of the sheet being counted now (softSheets sets it and puts it back) */
-const TUNE = { stones: 1, most: Infinity };
+const TUNE = { stones: 1, most: Infinity, calm: false };
+const CALM_BAND = 0.3;
+/** (and its cracks are this much of themselves: a black line drawn on a wall is read as a pattern from afar) */
+const CALM_CRACK = 0.25;
 
 /** stones grown into what is already drawn: a dome over the surface, a dark ring of the earth round it */
 function embed(o: Px, u: number, v: number, n: number, seed: number, s: StoneSet, c: Tones): void {
@@ -274,9 +281,16 @@ function earthWall(c: Tones, seed: number): Shader {
   return (u, v, o) => {
     const t = v * W.layers + fbm(u, v, W.warpF, W.warpF, W.warpOct, seed) * W.warp;
     const li = Math.floor(t), lf = t - li;
-    put(o, layers[mod(li, W.layers)]);
-    tint(o, layers[mod(li + 1, W.layers)], sstep(1 - W.band, 1, lf));
-    const groove = 1 - sstep(0, W.grooveW, Math.min(lf, 1 - lf));
+    const calm = TUNE.calm;
+    if (calm) {
+      put(o, c.body);
+      tint(o, layers[mod(li, W.layers)], CALM_BAND);
+      tint(o, layers[mod(li + 1, W.layers)], sstep(0, 1, lf) * CALM_BAND);
+    } else {
+      put(o, layers[mod(li, W.layers)]);
+      tint(o, layers[mod(li + 1, W.layers)], sstep(1 - W.band, 1, lf));
+    }
+    const groove = calm ? 0 : 1 - sstep(0, W.grooveW, Math.min(lf, 1 - lf));
     const clod = fbm(u, v, W.clodF, W.clodF, W.clodOct, salt(seed, 1));
     const grain = (noise(u * W.grainF, v * W.grainF, W.grainF, W.grainF, salt(seed, 2)) + noise(u * W.crumbF, v * W.crumbF, W.crumbF, W.crumbF, salt(seed, 9))) / 2;
     if (clod > 0) tint(o, c.crumb, clod * W.mottle);
@@ -286,11 +300,11 @@ function earthWall(c: Tones, seed: number): Shader {
     o.h = W.level + clod * W.clod - groove * W.groove;
     o.k = W.rough;
     const crackMask = sstep(W.crackFrom, W.crackTo, noise(u * W.maskF, v * W.maskF, W.maskF, W.maskF, salt(seed, 4)));
-    const crack = (1 - sstep(0, W.crackW, Math.abs(fbm(u, v, W.crackF, W.crackF, W.crackOct, salt(seed, 3))))) * crackMask;
+    const crack = (1 - sstep(0, W.crackW, Math.abs(fbm(u, v, W.crackF, W.crackF, W.crackOct, salt(seed, 3))))) * crackMask * (calm ? CALM_CRACK : 1);
     o.h -= crack * W.crackDeep;
     tint(o, c.crack, crack);
     const rootMask = sstep(W.rootFrom, W.rootTo, noise(u * W.maskF, v * W.maskF, W.maskF, W.maskF, salt(seed, 6)));
-    const root = (1 - sstep(0, W.rootW, Math.abs(fbm(u, v, W.rootF, W.rootF, W.rootOct, salt(seed, 5))))) * rootMask;
+    const root = calm ? 0 : (1 - sstep(0, W.rootW, Math.abs(fbm(u, v, W.rootF, W.rootF, W.rootOct, salt(seed, 5))))) * rootMask;
     o.h += Math.sqrt(root) * W.rootLift;
     tint(o, c.root, root);
     o.k += (W.rootRough - o.k) * root;
@@ -407,8 +421,9 @@ function bark(c: Tones, seed: number): Shader {
     const crossMask = sstep(BK.crossFrom, BK.crossTo, noise(u * BK.warpF, v * BK.warpF, BK.warpF, BK.warpF, salt(seed, 8)));
     const cross = (1 - sstep(0, BK.crossW, Math.abs(noise(u * BK.crossU + wv, v * BK.crossV, BK.crossU, BK.crossV, salt(seed, 7))))) * plate * crossMask;
     const bloom = sstep(BK.bloomFrom, BK.bloomTo, noise(u * BK.bloomF, v * BK.bloomF, BK.bloomF, BK.bloomF, salt(seed, 9))) * plate;
-    put(o, c.ring);
-    tint(o, c.furrow, sstep(0, 1 - BK.ridgeFrom, plate));
+    // a furrow is a hollow with sloping sides, dark brown: its darkest is only at its very bottom, so it is read by its relief and is no black stroke
+    put(o, c.furrow);
+    tint(o, c.ring, (1 - sstep(0, BK.ringIn, plate)) * BK.ringDeep);
     tint(o, c.body, plate);
     tint(o, c.ridge, sstep(BK.ridgeFrom, 1, plate) * clamp01(0.5 + lump));
     tint(o, c.bloom, bloom * BK.bloom);
@@ -568,11 +583,13 @@ function tonesOf(kind: SoftKind, colors: SoftColors): Tones {
 export function softSheets(kind: SoftKind, colors: SoftColors, seed: number, size: number = SOFT_SIZE, tune: SoftTune = {}): SoftSheets {
   TUNE.stones = tune.stones ?? 1;
   TUNE.most = tune.stoneMost ?? Infinity;
+  TUNE.calm = tune.calm ?? false;
   try {
     return counted(kind, colors, seed, size);
   } finally {
     TUNE.stones = 1;
     TUNE.most = Infinity;
+    TUNE.calm = false;
   }
 }
 

@@ -219,8 +219,8 @@ const sceneCheck = `(async () => {
 })()`;
 
 /**
- * the showing of a solution, step by step (the owner, 23.12.2026: "тексты вылезают за пределы кнопок при показе решения", "некоторые элементы слишком далеко по песочнице
- * разносятся"): every text of a frame (a button, a tab, the line over the picture, the buttons of the steps, the hint, the camera's buttons, the words on the ground) lies inside its
+ * the showing of a solution, step by step (23.12.2026: texts came out of their buttons, and some things stood too far
+ * apart on the sand): every text of a frame (a button, a tab, the line over the picture, the buttons of the steps, the hint, the camera's buttons, the words on the ground) lies inside its
  * frame, with 1 px of room; the frames over the picture lie inside it and not over one another; and the things of the solution stand on the bed of sand, close to one another,
  * filling the picture rather than lost in it
  */

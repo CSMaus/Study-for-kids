@@ -4,6 +4,15 @@ import { pixelTexture } from "@/world/shared";
 import { GROUND_TOP } from "@/world/vocabulary";
 import { FENCE } from "./data";
 import { treeFaces, type Fence } from "./fence";
+import { crownMaterial, crownsGeometry } from "@/look/crown";
+import { lookMode } from "@/look/mode";
+import { fitTo, hasModel, model, stand } from "@/look/models";
+
+/** the light model of a tree of the edge in the new look, how much of a tree stands over the last block of its trunk, how wide it may be and how the trees are turned from one another */
+const EDGE_TREE = "tree-round-leafy";
+const EDGE_OVER = 3.3;
+const EDGE_WIDE = 4.6;
+const EDGE_TURN = 2.399;
 import { SHEET, STAKE_CUT, STAKE_HIGH, STAKE_WIDE, sheetPixels, stakePixels } from "./fencePaint";
 
 /**
@@ -222,8 +231,34 @@ export function createFenceView(fence: Fence, wood: { log: THREE.Material; leave
   glows.renderOrder = 2;
 
   /* ---------- the wood of the edge ---------- */
-  const faces = treeFaces([...fence.trees.inner, ...fence.trees.outer]);
+  const edgeTrees = [...fence.trees.inner, ...fence.trees.outer];
+  const faces = treeFaces(edgeTrees);
+  // in the new look (src/look) the crowns of the edge are round heads of leaves inside the boxes of their blocks, as the crowns of the site are
+  const round = lookMode() === "new";
+  // with the file of the light model of a tree there (src/look/models.ts) a tree of the edge is that model, trunk and all, stood as instances
+  const whole = round && hasModel(EDGE_TREE);
+  if (whole)
+    model(EDGE_TREE, (m) => {
+      for (const mesh of stand(m, edgeTrees.map((t, n) => ({ at: [t.at[0], 0, t.at[1]] as const, scale: fitTo(m, t.height + EDGE_OVER, EDGE_WIDE), turn: n * EDGE_TURN })))) {
+        mesh.name = "fence.wood.model";
+        owned.push(mesh);
+        root.add(mesh);
+      }
+    });
   for (const id of ["log", "leaves"] as const) {
+    if (whole) continue;
+    if (round && id === "leaves") {
+      const crowns = crownsGeometry(edgeTrees);
+      if (crowns) {
+        const stuff = crownMaterial("leaves");
+        owned.push(stuff);
+        const mesh = new THREE.Mesh(keep(crowns), stuff);
+        mesh.name = `fence.wood.${id}`;
+        mesh.position.y = -GROUND_TOP;
+        root.add(mesh);
+      }
+      continue;
+    }
     const shape = new Flats();
     for (const f of faces) if (f.material === id) shape.add(f.corners, [[0, 0], [1, 0], [1, 1], [0, 1]]);
     const mesh = new THREE.Mesh(keep(shape.geometry()), wood[id]);

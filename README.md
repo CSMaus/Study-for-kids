@@ -18,6 +18,9 @@ A 3D voxel game where a child practises maths. There is a rabbit village, a cast
 - **A world to walk around:** the rabbit village, a castle with rooms and a red dragon on its tower, and a camp.
   - what you see holds you: the top of any visible thing can be jumped onto, and nothing invisible stops the hero;
   - the edge of the world is a wattle fence you can see, not an invisible wall.
+  - in the east there is a beach with a sea to swim in, and a humpback whale and a sea serpent beyond the rocks;
+  - in the west a road leads through a great gate to the village of the dragons, with nests of scaly eggs, caves and fires.
+- **Two looks:** the new one with soft blocks and round things, and the old pixel one. The game menu switches between them.
 - **A burrow under the old stump by the river.** The action key takes the hero down through the open slit of the stump into a hall with a little river and thick roots.
   - the bridge riddle: the river is seven cells wide, and five boards (1, 2, 3, 4 and 2 cells long) lie on the bank;
   - a board is picked up, carried, put down or laid into the bridge; a board that is too long does not fit;

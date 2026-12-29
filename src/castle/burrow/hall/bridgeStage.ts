@@ -1,7 +1,7 @@
 import type { Body, Vec3 } from "../../types";
 import { RIVER_ZONE, groundAt } from "./data";
-import { covered, fresh, lengthOf, spans, type Bridge, type Lying } from "./bridge";
-import { BOARD, BOARDS, CELL, POLES, TIES, boardBody } from "./things";
+import { covered, fresh, lengthOf, putDown, rampCovered, rampOf, spans, type Bridge, type Lying } from "./bridge";
+import { BOARD, BOARDS, CELL, POLES, RAMP, RAMP_LOW, RAMP_MID, TIES, boardBody, rampAt, rampStep } from "./things";
 
 /**
  * the riddle of the bridge as it stands now, one for the page (.local/tasks/hall-truth.md, step 5): the drawing of the hall (thingsLife.ts) and the walk (walk/burrow.ts, walk/planks.ts)
@@ -10,20 +10,22 @@ import { BOARD, BOARDS, CELL, POLES, TIES, boardBody } from "./things";
  */
 
 /** what was last done, for the drawing and the sound */
-export type StageEvent = "taken" | "put" | "laid" | "over" | "built" | "off";
+/** (`rail`: a pair of posts of the railing was set; `railed`: the last one, the railing is whole) */
+export type StageEvent = "taken" | "put" | "laid" | "over" | "built" | "off" | "rail" | "railed";
 /** the hero in the hall: its feet, the way its body faces, whether it walks */
 export type StageHero = { x: number; y: number; z: number; facing: number; walks: boolean };
 
 /** what of the boards is heard (.local/sound/labyrinth-sounds.md, 39 to 53): a board lifted, put on the ground, seated in the poles (`n` 0 its near end, 1 its far end), too long, slid back, the bridge built, a sign burnt */
-export type StageSound = { what: "lift" | "ground" | "slot" | "over" | "slide" | "done" | "burn"; n?: number };
+/** (and of the railing: a pair of posts set, `n` which; the light that runs along the whole railing; and the chest on the ledge as its lid is thrown back) */
+export type StageSound = { what: "lift" | "ground" | "slot" | "over" | "slide" | "done" | "burn" | "rail" | "railed" | "chest"; n?: number };
 
 /**
  * `heard` is what the drawing did that is heard: the walk takes it away each frame and says it for the sound. `wave` is how many seconds ago the bridge was built while the light still
  * runs along the river (-1 when it does not), `bright` how much of the built bridge's light the hall has (0 to 1: it is a quarter lighter at 1, and stays so); the drawing of the things
  * counts both and the drawing of the hall (life.ts) reads them. `pace` is how fast the moves of the boards and the light of the built bridge go, 1 as they are: only the one who
- * shoots them for a sheet slows them (scripts/browser/hall-truth.mjs)
+ * shoots them for a sheet slows them (scripts/browser/hall-truth.mjs). `chest` is whether the chest on the ledge is open: the walk sets it, the drawing throws the lid back
  */
-export const stage: { bridge: Bridge; version: number; hero: StageHero | null; event: StageEvent | null; heard: StageSound[]; wave: number; bright: number; pace: number } = { bridge: fresh(), version: 0, hero: null, event: null, heard: [], wave: -1, bright: 0, pace: 1 };
+export const stage: { bridge: Bridge; chest: boolean; version: number; hero: StageHero | null; event: StageEvent | null; heard: StageSound[]; wave: number; bright: number; pace: number } = { bridge: fresh(), chest: false, version: 0, hero: null, event: null, heard: [], wave: -1, bright: 0, pace: 1 };
 /** the hall is this much lighter when the bridge is built */
 export const BUILT_LIGHT = 0.25;
 
@@ -38,11 +40,12 @@ export function move(next: Bridge, event: StageEvent | null): void {
 export function settle(): void {
   if (stage.bridge.held === null) return;
   const { held, laid, lying } = stage.bridge;
-  move({ held: null, laid, lying: { ...lying, [held]: fresh().lying[held] } }, null);
+  move(putDown(stage.bridge, fresh().lying[held]) ?? { held: null, laid, lying }, null);
 }
 
 /** how a board is drawn: the middle of its under side, how it is turned and tipped (degrees), how long it is drawn */
-export type Pose = { at: Vec3; yaw: number; roll: number; long: number };
+/** (`pitch`: how much its far end is lifted, degrees: a board of the ramp) */
+export type Pose = { at: Vec3; yaw: number; roll: number; long: number; pitch?: number };
 
 /** a board lies as it lay at first (on another, or tipped) while it has not been moved */
 const isFirst = (board: number, l: Lying): boolean => l.x === BOARDS[board].at[0] && l.z === BOARDS[board].at[2] && l.yaw === BOARDS[board].yaw;
@@ -99,8 +102,23 @@ export function plankBodies(s: Bridge): Body[] {
   return [
     ...Object.entries(s.lying).flatMap(([k, l]) => lyingBodies(Number(k), l)),
     ...spans(s).map(({ z0, z1 }): Body => ({ shape: "box", min: [POLES.west, POLES.seat, z0], max: [POLES.east, DECK, z1], step: true, deck: true })),
+    // (a board of the ramp is stood on as steps from cleat to cleat, as far up as the boards go)
+    ...Array.from({ length: rampCovered(s) * RAMP.steps }, (_, k) => rampStep(k)),
   ];
 }
+
+/** the boards of the ramp lie on its poles from the foot up, a board after a board (a gap between them), each tipped as the poles lean; its number is at its lower end */
+export function rampPoses(s: Bridge): { board: number; pose: Pose }[] {
+  let cell = 0;
+  return rampOf(s).map((board) => {
+    const d0 = cell * CELL;
+    cell += lengthOf(board);
+    const [x, y] = rampAt((d0 + cell * CELL) / 2, RAMP.pole);
+    return { board, pose: { at: [x, y, RAMP_MID], yaw: 0, roll: 0, pitch: Math.asin(RAMP.sin) * (180 / Math.PI), long: cell * CELL - d0 - BOARD_GAP } };
+  });
+}
+/** where the boards of a ramp of so many cells end, along the wall: the hero lays the next one from here, standing before the foot or on the end of the last board */
+export const rampHead = (cells: number): number => RAMP_LOW + cells * CELL * RAMP.cos;
 
 /**
  * a board too long for what is left of the river is laid all the same for a moment: its near end on the poles where the boards end, its far part on the far bank, so it lies as a

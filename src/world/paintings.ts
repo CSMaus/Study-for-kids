@@ -2,7 +2,7 @@ import { BANDS, currentBand, forBand, type Band, type ByBand } from "./band";
 import { PAINT, channels, type PaintKey } from "./palette";
 
 /**
- * the pictures on the walls of the houses of the village (the owner's word of 22.12.2026: "the pictures are to be interesting, with the laws of mathematics shown, not a cross of bricks"):
+ * the pictures on the walls of the houses of the village (22.12.2026: each shows a law of mathematics and is worth looking at):
  * pixel pictures, a point of a picture is a block's tenth or less, drawn here in code so the sums in them can be counted and checked (paintings.test.ts). each house of a training has a
  * board of chalk on the wall across from its door with the law of its training, two pictures of the same way of counting on its side walls, and a sign over its door; each house of a
  * villager has three pictures of its own, pleasant ones with a little mathematics in them (symmetry, a tangram, Pythagoras' squares, a fractal).

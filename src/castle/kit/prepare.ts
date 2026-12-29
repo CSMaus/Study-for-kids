@@ -30,6 +30,12 @@ export const PREPARE = {
   spare: 2,
   /** how long one free moment may be worked in while the walk waits for a room under the screen of a passage, in milliseconds (no frame of the screen's own motion is held longer) */
   hurry: 14,
+  /**
+   * how many new shaders are asked of the screen at one time while the child walks, and while the walk waits for the room under the screen of a passage. the screen makes them one after
+   * another, and whatever the page asks it next (the drawing of the frame asks) waits for all of them: forty asked for at once by the door of the castle held a frame for 120 ms
+   */
+  shaders: 2,
+  shadersHurry: 8,
 } as const;
 
 /** the rooms one door away from a room, by the castle's doors, the doors whose seal is shown left out */
@@ -171,15 +177,25 @@ export function createPreparer(o: { outlook: Outlook; anisotropy: number; render
    */
   const compile = (job: Job, renderer: THREE.WebGLRenderer & Compiles): void => {
     const scene = job.scene as RoomScene;
-    const some = (job.toSend as THREE.Object3D[]).splice(0, job.batch);
+    const list = job.toSend as THREE.Object3D[];
+    const some: THREE.Object3D[] = [];
     const place = standOf();
     const parent = scene.root.parent;
     place.add(scene.root);
-    const few = { traverse: (visit: (thing: THREE.Object3D) => void) => some.forEach(visit), traverseVisible: () => {} } as unknown as THREE.Object3D;
+    const only = (things: readonly THREE.Object3D[]) => ({ traverse: (visit: (thing: THREE.Object3D) => void) => things.forEach(visit), traverseVisible: () => {} }) as unknown as THREE.Object3D;
+    const count = (): number => renderer.info?.programs?.length ?? 0;
+    const most = job.waiters.length > 0 ? PREPARE.shadersHurry : PREPARE.shaders;
     let asked: Promise<unknown>;
     const began = now();
     try {
-      asked = renderer.compileAsync(few, camera, place);
+      // a thing at a time, till enough new shaders are asked for; a thing whose shaders are there already asks for none
+      const had = count();
+      while (list.length > 0 && some.length < job.batch && count() - had < most && now() - began <= PREPARE.budget) {
+        const thing = list.shift() as THREE.Object3D;
+        some.push(thing);
+        renderer.compile?.(only([thing]), camera, place);
+      }
+      asked = renderer.compileAsync(only(some), camera, place);
     } finally {
       place.remove(scene.root);
       if (parent) parent.add(scene.root);

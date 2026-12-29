@@ -427,7 +427,8 @@ describe("The page of a house of addition and subtraction", () => {
     expect(choices().every((c) => !c.disabled)).toBe(true);
     await waitFor(() => expect(world()!.getAttribute("data-guests")).toBe("dragon"), { timeout: 3000 });
     expect(dragonCalls[0]).toBe("land");
-    expect(dragonCalls.some((c) => c.startsWith("watch ["))).toBe(true);
+    // (what the page tells the dragon after it is handed to the world comes in the effects that follow: waited for, not looked for in the same moment)
+    await waitFor(() => expect(dragonCalls.some((c) => c.startsWith("watch ["))).toBe(true));
     expect(dragonCalls).not.toContain("puff");
     cleanup();
     expect(dragonCalls[dragonCalls.length - 1]).toBe("dispose");
@@ -439,7 +440,7 @@ describe("The page of a house of addition and subtraction", () => {
     await ready();
     await waitFor(() => expect(world()!.getAttribute("data-guests")).toBe("dragon"), { timeout: 3000 });
     // the first part: a point to touch, no block to nudge yet (none on the first part); the building's things are handed to the world
-    expect(dragonCalls).toContain("aim [true,false]");
+    await waitFor(() => expect(dragonCalls).toContain("aim [true,false]"));
     expect(Number(world()!.getAttribute("data-touch"))).toBeGreaterThan(0);
     answer(builtA.steps[0].answer);
     expect(dragonCalls).toContain("calm");
@@ -513,7 +514,7 @@ describe("The page of a house of addition and subtraction", () => {
     await ready();
     await waitFor(() => expect(world()!.getAttribute("data-guests")).toBe("dragon"), { timeout: 3000 });
     const first = `1|${buildLesson(HOUSES.addition.a, SEED).ids[0]}`;
-    expect(dragonCalls).toContain(`ponder ${first} false`);
+    await waitFor(() => expect(dragonCalls).toContain(`ponder ${first} false`));
     fireEvent.pointerDown(document.body);
     fireEvent.keyDown(document.body, { key: "Tab" });
     expect(dragonCalls.filter((c) => c === "stir")).toHaveLength(2);
@@ -558,7 +559,7 @@ describe("The page of a house of addition and subtraction", () => {
   });
 });
 
-// the owner, 26.12.2026: "I do not see the dragon break anything when I come in and go on building a house from the middle". a house taken up again, from a run kept on this page or
+// 26.12.2026: the dragon was not seen to break anything in a house gone on with from its middle. a house taken up again, from a run kept on this page or
 // from one kept before the dragon came (no field of its own in it), chips as a house begun here: the engine counts the blocks off, the world is told them and the dragon chips
 describe("A house taken up again in the middle", () => {
   const HOUSE_CASES = [

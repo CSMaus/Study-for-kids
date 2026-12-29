@@ -36,8 +36,8 @@ export type Pace = {
 };
 /**
  * the beats (owner's round 3, 24.12.2026: slower, cinematic): far ~2.6 s from the press to rest (breath 0.35, falling apart 0.7, whirl with its calm 0.6, putting together 0.7, out
- * breath), a door ~1.7 s with the same beats smaller. `soft` (owner, 25.12.2026: «from one room to another, not through the map, there is no sense in putting it all together from
- * cubes, nor when the sandbox opens»): the doors, the signs of the pages and the ways back from them go with no blocks, through a short warm light (engine.ts, SOFT_OUT/SOFT_IN)
+ * breath), a door ~1.7 s with the same beats smaller. `soft` (25.12.2026: from room to room and into the sandbox the place is not put
+ * together of cubes): the doors, the signs of the pages and the ways back from them go with no blocks, through a short warm light (engine.ts, SOFT_OUT/SOFT_IN)
  */
 export const PACES = { far: { time: 0.85, size: 1, breath: 0.35, hold: 0.55 }, door: { time: 0.55, size: 0.5, breath: 0.22, hold: 0.25 }, soft: { time: 0.4, size: 0.5, breath: 0.1, hold: 0.1 } } as const satisfies Record<string, Pace>;
 export type PaceName = keyof typeof PACES;

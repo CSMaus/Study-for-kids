@@ -48,13 +48,13 @@ export function LessonRun(props: LessonRunProps) {
 
 function Runner({ spec, occasion, title, seed, tasks, renderWorld, finish, aside, freshSeed = browserSeed }: LessonRunProps) {
   // the one runner of a lesson, shared with the dialogue of the game (GameLesson)
-  const { lesson, view, text, onAnswer, onHint, onNext, onRestart, answers, restarts } = useLessonRunner({ spec, occasion, seed, tasks, freshSeed });
+  const { lesson, view, text, picked, onAnswer, onHint, onNext, onRestart, answers, restarts } = useLessonRunner({ spec, occasion, seed, tasks, freshSeed });
 
   // the lines of the step over the picture, the same the dialogue of the game writes over its task
   const overlay =
     view.phase === "finished" ? null : (
       <StageSay aria-live="polite">
-        <StepLines view={view} text={text} />
+        <StepLines view={view} text={text} picked={picked} />
       </StageSay>
     );
 
@@ -65,6 +65,7 @@ function Runner({ spec, occasion, title, seed, tasks, renderWorld, finish, aside
       <LessonPanel
         view={view}
         text={text}
+        picked={picked}
         onSubmit={onAnswer}
         onHint={onHint}
         onNext={onNext}

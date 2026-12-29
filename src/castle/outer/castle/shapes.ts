@@ -102,8 +102,10 @@ export function bloom(put: Put, x: number, y: number, z: number, head: MatId): v
   put(head, x, y + 0.4, z, 0.34, 0.3, 0.34);
 }
 
-const SIDES: readonly (readonly [number, number])[] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+export const SIDES: readonly (readonly [number, number])[] = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const TOP_OF = 0.7071;
+/** how far past its radius the ring of a tower reaches (the measure of `ring`) */
+export const RING_OUT = 0.35;
 
 export type TowerOptions = {
   /** the roof's material */
@@ -128,6 +130,9 @@ export function tower(plan: Plan, cx: number, cz: number, r: number, y0: number,
   plan.as(o.name);
   const F = Math.floor(r + 0.35) + 0.5;
   plan.into(o.body);
+  const windows: { way: readonly [number, number]; y: number }[] = [];
+  // (the round stone of the new look covers the ends of the walls that meet the tower: they are cut at its cells. a small tower meets houses at its cells one and a half off its middle)
+  plan.towers.push({ part: o.body, name: o.name, x: cx, z: cz, radius: Math.hypot(F, r < 2 ? 1.5 : 1), y0, high: h, windows, roof: { mat: o.roof, spire } });
   for (const d of SIDES) {
     const a = d[1] === 0;
     for (let k = 4; k + 1 < h - 2; k += 6) {
@@ -136,6 +141,7 @@ export function tower(plan: Plan, cx: number, cz: number, r: number, y0: number,
       const fx = cx + d[0] * (F + 0.5);
       const fz = cz + d[1] * (F + 0.5);
       if (plan.isSolid(fx, y0 + k, fz) || plan.isSolid(fx, y0 + k + 1, fz) || plan.isSolid(fx, y0 + k + 2, fz) || plan.isSolid(fx, y0 + k - 1, fz) || (cz > 10 && Math.abs(fx) < 3)) continue;
+      windows.push({ way: d, y: y0 + k });
       put("trim", wx, y0 + k - 0.25, wz, a ? 0.34 : 1.1, 0.25, a ? 1.1 : 0.34, false);
       put("pink", wx, y0 + k, wz, a ? 0.24 : 0.8, 0.2, a ? 0.8 : 0.24, false);
       put("gold", cx + d[0] * (F + 0.07), y0 + k + 2, cz + d[1] * (F + 0.07), a ? 0.14 : 1.1, 0.18, a ? 1.1 : 0.14, false);
@@ -163,4 +169,6 @@ export function tower(plan: Plan, cx: number, cz: number, r: number, y0: number,
   disc(put, "pave", cx, cz, r, y0 + h);
   cone(put, o.roof, cx, cz, r + 0.4, y0 + h + 2, spire);
   if (!o.noflag) plan.into(o.lights).flag([cx, y0 + h + 2 + spire + 1.9, cz], o.flag ?? "red", o.phase ?? 0);
+  // what is built after the tower is cut by its wall and by what is inside it: a house that stands against it ends at its stone
+  plan.round(cx, cz, r + RING_OUT, y0, y0 + h);
 }

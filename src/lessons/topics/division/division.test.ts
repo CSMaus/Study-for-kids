@@ -25,9 +25,10 @@ const at = (lesson: Lesson, step: Step): Run => ({ ...start(lesson), step: step.
 const levelOf = (lesson: Lesson, task: number) => lesson.steps.find((s) => s.taskIndex === task)!.level;
 
 describe("The training of division", () => {
-  it("is started by TOPICS.division.lesson and has no plot", () => {
+  it("is started by TOPICS.division.lesson, and since 28.12.2026 has a plot of its own, the last of the village, with its two houses", () => {
     expect(TOPICS.division.lesson).toBe(divisionLesson);
-    expect(PLOTS.some((plot) => plot.id === "division" || plot.lessons.includes("division"))).toBe(false);
+    expect(PLOTS.filter((plot) => plot.id === "division" || plot.lessons.includes("division")).map((plot) => plot.id)).toEqual(["division"]);
+    expect(PLOTS[PLOTS.length - 1].id).toBe("division");
   });
 
   it("has eight tasks: sharing, grouping, a remainder and a comparison at visible, the hard table under a lid, then at numbers", () => {

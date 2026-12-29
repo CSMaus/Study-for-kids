@@ -111,7 +111,8 @@
       "house": "Maison",
       "topics": {
         "addition": "Addition et soustraction",
-        "multiplication": "Multiplication"
+        "multiplication": "Multiplication",
+        "division": "Division"
       },
       "new": "Nouveau devoir",
       "step1": "1. Choisissez le thème et la maison",
@@ -266,16 +267,19 @@
   "topic": {
     "plot": {
       "addition": "Addition et soustraction",
-      "multiplication": "Multiplication"
+      "multiplication": "Multiplication",
+      "division": "Division"
     },
     "lessonName": {
       "addition": "Addition en passant la dizaine",
       "subtraction": "Soustraction en passant la dizaine",
-      "multiplication": "Multiplier par 2, 3 et 5"
+      "multiplication": "Multiplier par 2, 3 et 5",
+      "division": "Partager en parts égales"
     },
     "about": {
       "addition": "Ici tu apprends à additionner et à soustraire en passant la dizaine.",
-      "multiplication": "Ici tu apprends à multiplier par 2, 3 et 5."
+      "multiplication": "Ici tu apprends à multiplier par 2, 3 et 5.",
+      "division": "Ici tu apprends à partager en parts égales."
     },
     "tile": {
       "lesson": "Leçon : {{name}}",

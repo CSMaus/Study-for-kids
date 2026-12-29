@@ -32,6 +32,11 @@ export const CHAIR_ROWS: readonly (readonly [number, 1 | -1])[] = [
   [1.95, 1],
 ];
 export const CHAIR_STEPS: readonly number[] = [-2.2, 0, 2.2];
+/**
+ * the bunch of carrots the hero takes one from (walk/carrot.ts): a small board with four carrots on the south strip of the big table, beside the cloth of the set, between the middle
+ * chair and the east one, so the hero comes up to it between the chairs. it is there always: the table always has carrots
+ */
+export const CARROTS = { x: TABLE.x + 1.1, z: TABLE.z + 0.95, top: 1.41 } as const;
 const CHAIR_SEAT = 0.92;
 /** the bench under the south window, its middle and the height of its wicker */
 export const BENCH = { x: 4, z: 7.18 } as const;

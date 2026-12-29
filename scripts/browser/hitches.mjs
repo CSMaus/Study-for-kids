@@ -79,10 +79,13 @@ async function measure(tab, act, settled, ready = settled) {
     if (m.method === "Network.responseReceived" && m.params.type === "Script") scripts++;
   };
   await tab.send("Network.enable");
+  // the profile is begun before the clock of the move: its beginning alone holds the page for 130 to 350 ms, which was told as a halt of every move
+  const begun = await tab.evaluate("performance.now()");
+  await tab.send("Profiler.start");
+  await pause(800);
   const t0 = await tab.evaluate(`(window.__hitch.long.length = 0, window.__q1.mark = performance.now(), performance.now())`);
   // the time of the move: from the press to the first frame at which the place is there (the loading screen gone), looked at every frame by the page itself
   await tab.evaluate(`(() => { const h = window.__hitch; h.readyAt = null; const t0 = performance.now(); const look = () => { let there = false; try { there = !!(${ready}); } catch {} if (there) h.readyAt = performance.now() - t0; else requestAnimationFrame(look); }; requestAnimationFrame(look); return "ok"; })()`);
-  await tab.send("Profiler.start");
   await act();
   const ok = await until(tab, settled, 60000);
   await pause(SETTLE);
@@ -95,7 +98,9 @@ async function measure(tab, act, settled, ready = settled) {
     const spans = tasks.map((x) => [x[0], x[1]]);
     const f = window.__q1.frames.filter((x) => x[0] >= t0);
     const gaps = f.slice(1).map((x, i) => x[0] - f[i][0]);
-    return JSON.stringify({ long, spans, slow: gaps.filter((g) => g > ${LONG}).length, worstFrame: Math.round(Math.max(0, ...gaps)), ready: Math.round(window.__hitch.readyAt ?? -1) });
+    // the frames that stood: when (ms from the press), how long, and the calls to draw and the triangles of the frames before, at and after the halt
+    const halts = f.slice(1).map((x, i) => ({ at: Math.round(f[i][0] - t0), ms: Math.round(x[0] - f[i][0]), draws: [f[i - 1], f[i], x, f[i + 2]].map((y) => (y ? y[1] + "/" + Math.round(y[2] / 1000) + "k" : "-")).join(" ") })).filter((h) => h.ms > ${LONG});
+    return JSON.stringify({ long, spans, halts, slow: gaps.filter((g) => g > ${LONG}).length, worstFrame: Math.round(Math.max(0, ...gaps)), ready: Math.round(window.__hitch.readyAt ?? -1) });
   })()`));
   const p = result.profile;
   const byId = new Map(p.nodes.map((n) => [n.id, n]));
@@ -103,15 +108,16 @@ async function measure(tab, act, settled, ready = settled) {
   for (const n of p.nodes) for (const c of n.children ?? []) parent.set(c, n);
   const kinds = new Map();
   const fns = new Map();
-  // the time of a sample on the clock of the page: the profile was begun just after t0 was read
+  // the time of a sample on the clock of the page: the profile was begun just after `begun` was read, and what it holds from before the move is left out
   let at = p.startTime / 1000;
-  const shift = at - t0;
+  const shift = at - begun;
   const inTask = r.spans.map(() => ({ kinds: new Map(), fns: new Map() }));
   const add = (map, k, ms) => map.set(k, (map.get(k) ?? 0) + ms);
   const PROJECT = /\/src\/|\/ui-kit\//;
   p.samples.forEach((id, i) => {
     const ms = (p.timeDeltas[i] ?? 0) / 1000;
     at += ms;
+    if (at - shift < t0) return;
     const n = byId.get(id);
     const k = kindOf(n, parent);
     if (!k) return;
@@ -293,6 +299,7 @@ try {
       }
       const longest = Math.max(0, ...r.long);
       console.log(`${r.ok && longest <= 100 ? "ok " : "RED"} ${w}x${h} ${name.padEnd(8)}${r.to ? ` (${r.to})` : ""}: ready ${r.ready} ms, longest ${longest} ms, long [${r.long.join(", ")}], frames>50 ${r.slow} (worst ${r.worstFrame}), scripts ${r.scripts} | ${r.kinds}`);
+      for (const h of r.halts ?? []) console.log(`      stood ${h.ms} ms at ${h.at} ms; calls/triangles of the frames round it: ${h.draws}`);
       if (process.env.TOP) for (const l of r.top) console.log(`      ${l}`);
       // each task of 80 ms and more: what took its time
       for (const t of r.tasks) console.log(`    task ${t.d} ms: ${t.kinds}\n        ${t.fns.join("\n        ")}`);

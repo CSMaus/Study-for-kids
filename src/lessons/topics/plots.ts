@@ -5,6 +5,7 @@ import { SIGN_BOARD_SIZE, SIGN_POST } from "@/world/solids";
 import { COATS, GROUND_TOP, KERB_WIDTH, PILE_START, SIGN_HEIGHT, SIGN_OUT, extentOf, plotAnchor } from "@/world/vocabulary";
 import type { Anchor, Picture, Vec2, Vec3, Word } from "@/world/vocabulary";
 import { houseFinale as addsubFinale, houseParts as addsubParts, houseSize as addsubSize } from "./house-addsub";
+import { houseFinale as divFinale, houseParts as divParts, houseSize as divSize } from "./house-div";
 import { houseFinale as multFinale, houseParts as multParts, houseSize as multSize } from "./house-mult";
 
 /**
@@ -44,6 +45,8 @@ export type Plot = {
 export const PLOTS: readonly Plot[] = [
   { id: "addition", lessons: ["addition", "subtraction"], houses: "addition", parts: addsubParts, finale: addsubFinale, size: (which) => addsubSize(which) },
   { id: "multiplication", lessons: ["multiplication"], houses: "multiplication", parts: multParts, finale: multFinale, size: (which) => multSize(which) },
+  // added on 28.12.2026 at the end of the list, so the plots before it keep their rows and their sites (a record of before has no house of division)
+  { id: "division", lessons: ["division"], houses: "division", parts: divParts, finale: divFinale, size: (which) => divSize(which) },
 ];
 
 /** the plot an address names: by its own name or by the name of one of its lessons; null when the village has no such plot */
@@ -79,12 +82,21 @@ export const SITE_LEAST: Vec2 = [5, 5];
 export const SITE_PLACES: readonly Readonly<Record<HouseWhich, { side: -1 | 1; inner: number; front: number }>>[] = [
   { a: { side: -1, inner: 25, front: 16.5 }, b: { side: 1, inner: 25, front: 16.5 } },
   { a: { side: -1, inner: 25, front: 32.5 }, b: { side: 1, inner: 25, front: 32.5 } },
+  // division (28.12.2026): south of the lane, west and east of the plots of sand, their fronts on the far lane (src/lib/villageMap.ts, ROADS)
+  { a: { side: -1, inner: 26, front: 58.5 }, b: { side: 1, inner: 26, front: 58.5 } },
 ];
+/**
+ * the rows that have a lawn beside their first site: the two the village had when the lawns were laid. a row added later has none (its ground is taken), and the lawns keep
+ * their places and their names
+ */
+export const LAWN_ROWS = 2;
+/** the number the first lawn has in its name: the lawns were named after the two plots of then, the third plot of the village and the fourth, and keep those names */
+const LAWN_FIRST = 3;
 /** a plot beyond those placed (a topic to come) stands south of the building plots of the village, a row of sites deeper each */
-const BEYOND_FRONT = 68;
+const BEYOND_FRONT = 76;
 
-/** the id of the lawn after the plots, counted from the plots there are: the third plot of the village, the fourth */
-export const lawnId = (row: number): string => `lawn-${PLOTS.length + 1 + row}`;
+/** the id of the lawn of a row: `lawn-3` and `lawn-4`, the names they had from the first, whatever plots came after */
+export const lawnId = (row: number): string => `lawn-${LAWN_FIRST + row}`;
 
 const round = (n: number): number => Math.round(n * 1e6) / 1e6;
 
@@ -277,7 +289,7 @@ export function builtFits(progress: Progress, partsOf: PartsOf = housePartsOf): 
 }
 
 /** the sign of the topic of a plot, the one over the door of the house of its training (src/lib/villageHouse.ts): what the board of each of its sites shows */
-const BOARD_ART: Readonly<Record<string, string>> = { addition: "add.sign", multiplication: "mul.sign" };
+const BOARD_ART: Readonly<Record<string, string>> = { addition: "add.sign", multiplication: "mul.sign", division: "div.sign" };
 /** the picture on the board: a little inside the board's edges, the shape of the sign (16 points by 10) */
 const BOARD_PICTURE: Vec2 = [0.96, 0.6];
 
@@ -314,7 +326,7 @@ export function villagePicture(progress: Progress, partsOf: PartsOf = houseParts
       if (house) words.push(...onSite(house, at).map((word): Word => (word.word === "finale" ? { ...word, coat, ...(night ? {} : { night: false }) } : word)));
     }
   });
-  PLOTS.forEach((_, row) => words.push({ word: "plot", at: layout.lawn(row), size: layout.lawnSize, id: lawnId(row), state: "lawn" }));
+  for (let row = 0; row < LAWN_ROWS; row++) words.push({ word: "plot", at: layout.lawn(row), size: layout.lawnSize, id: lawnId(row), state: "lawn" });
   return words;
 }
 

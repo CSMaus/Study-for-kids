@@ -4,7 +4,7 @@ import { randomExample } from "./ranges";
 import { drawnFrom, type Session } from "./session";
 
 /**
- * the child solves in the sandbox (the owner, 26.12.2026: "я думала, что там тоже будут примеры, т е ребенок вбивает ответ"): examples of the ranges chosen in the tab "Пример", answered
+ * the child solves in the sandbox (26.12.2026: the child answers there too, and does not only look): examples of the ranges chosen in the tab "Пример", answered
  * by the same buttons as in a house (`choicesOf`, never typed: the owner, 23.12.2026), with the same rule of a slip: after a wrong number the example is replaced whole, its buttons with
  * it, and its right answer does not stand where the wrong number was pressed (`answer` / `swapExample` of a house); a right answer is praised and the next one comes. pure but for the
  * draws, which come from the rng given.

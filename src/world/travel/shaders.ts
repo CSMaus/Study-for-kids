@@ -25,7 +25,7 @@ vec3 funnel(vec3 A, float s1, float s2, float s3, float g, float lift, float wid
   float hh = 1.6 + pow(s2, 0.75) * 12.0;
   // a thick wall: each arm wide round and deep, so the funnel is dense with small cubes as in the sketch (a thin line of cubes was sparse and flat)
   float r = prof(hh) * (0.84 + s1 * 0.22);
-  // (owner: «где движения??»: the turn is seen by the eye, about 0,7 of a round a second at the foot and faster up the funnel, with gusts)
+  // (the movement has to be seen: the turn is followed by the eye, about 0,7 of a round a second at the foot and faster up the funnel, with gusts)
   // five clear spiral arms with sky between them (each arm narrow, so its turn is followed by the eye; a whole cloud of cubes looked only stirred)
   float th = band / 5.0 * PI2 + hh * 0.22 + (fract(s1 * 7.31 + s2 * 3.7) - 0.5) * 0.2 + (7.0 + 0.08 * hh) * spinMul * uSpinW + 0.08 * sin(g * 2.3 + s1 * 5.0);
   hh += 0.5 * sin(g * 1.7 + s1 * 6.0) + lift;

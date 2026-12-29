@@ -1,8 +1,20 @@
 import * as THREE from "three";
+import { glowInto } from "../burrow/hall/glow";
 import type { Vec3 } from "../types";
 import { facialBoxes } from "./facial";
 import data from "./hero.json";
 import { BODY_HEIGHT } from "./tuning";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { lookMode } from "@/look/mode";
+import { model, type Model } from "@/look/models";
+import { FIXED, HERO_PARTS, SOFT_JOINTS, onChest, partsOf } from "./softHero";
+import { softBeard } from "./softBeard";
+
+const WHITE = "white";
+
+/** the soft edge of a part of the body in the new look: a share of its thinnest side, and how many steps round it */
+const SOFT_EDGE = 0.36;
+const SOFT_STEPS = 3;
 import type { Gait } from "./walker";
 
 /**
@@ -82,10 +94,22 @@ export type HeroBody = {
   update(pose: HeroPose, dt: number, still: boolean): void;
   /** the hand is lifted to a thing, once */
   act(): void;
+  /** it bends down and strokes a small animal before it, back and forth, once; `high`, it does not bend and strokes a tall one (the dragon) with its hand lifted */
+  stroke(high?: boolean): void;
+  /** it carries a thing in its right hand (a carrot): the hand is held a little before it and swings less */
+  carry(on: boolean): void;
+  /** it holds out what is in its right hand, once: down to a small animal, or up (`high`) to the dragon */
+  offer(high?: boolean): void;
+  /** a joint of the body by its name (hero.json), in the measures of the body: a thing held is put into it (carrotView.ts) */
+  joint(id: string): THREE.Object3D;
+  /** a material for a thing the hero holds: lit as the hero is, in the world and in a room; `glow` makes it shine of its own (a flame, a heart). let go of with the hero */
+  material(colour: number, glow?: number): THREE.MeshLambertMaterial;
   /** the hero is in a scene made in the old way of three.js (a room): its material turns its colours to the screen's itself and lights them by HERO_ROOM_GAIN more; or in the world's */
   setRaw(on: boolean): void;
   /** the hero is drawn as it looks now: its colours, its hairstyle and the picture on its top */
   setLook(look: HeroLook): void;
+  /** called once when the round parts of the new look have come and the hero is drawn anew (never, if they are here already): a picture that is drawn only when something changes asks for it */
+  onReady(call: () => void): void;
   dispose(): void;
 };
 
@@ -106,6 +130,12 @@ const ROOM_UNIFORMS = "uniform float heroGain;\nuniform float heroEncode;\n";
 const ROOM_FRAGMENT = "#include <colorspace_fragment>\n\tgl_FragColor.rgb *= heroGain;\n\tif ( heroEncode > 0.5 ) gl_FragColor = sRGBTransferOETF( gl_FragColor );";
 const ROOM_KEY = "hero-room";
 const toward = (from: number, to: number, share: number): number => from + (to - from) * share;
+/** the stroke of a small animal: how long it lasts, how far the body bends and the arm goes forward (radians), and the back and forth of the hand (how far, how fast) */
+const STROKE = { seconds: 1.4, bend: 0.5, arm: -0.75, sway: 0.28, rate: 11, high: -1.75 } as const;
+/** a thing carried in the right hand: where the arm is held (radians) and how much of its swing is left */
+const CARRY = { arm: -0.55, swing: 0.35 } as const;
+/** a thing held out: how long, how far the arm goes to a small animal and up to the dragon, how far the body bends to the small one, and how soon the arm is there and back (a share of the time) */
+const OFFER = { seconds: 1.5, low: -1.05, high: -1.7, bend: 0.32, ease: 5 } as const;
 
 export function createHeroBody(first: HeroLook = {}): HeroBody {
   const scale = BODY_HEIGHT / HERO.height;
@@ -122,52 +152,118 @@ export function createHeroBody(first: HeroLook = {}): HeroBody {
     (j.parent ? joints.get(j.parent) ?? figure : figure).add(g);
   }
   const unit = new THREE.BoxGeometry(1, 1, 1);
+  const soft = lookMode() === "new";
+  const softMade = new Map<string, THREE.BufferGeometry>();
+  const softBox = (size: readonly number[]): THREE.BufferGeometry => {
+    const key = size.join();
+    if (!softMade.has(key)) softMade.set(key, new RoundedBoxGeometry(size[0], size[1], size[2], SOFT_STEPS, Math.min(size[0], size[1], size[2]) * SOFT_EDGE));
+    return softMade.get(key) as THREE.BufferGeometry;
+  };
   let colours = heroColours(first);
+  /** the materials of the round parts: their points hold how much lighter or darker than the colour they are */
+  const tinted = new Map<string, THREE.MeshLambertMaterial>();
   // the colours are always the world's (made linear from the screen's); in a room the material turns them back to the screen's itself (HERO_ROOM_GAIN)
   const room = { heroGain: { value: 1 }, heroEncode: { value: 0 } };
   const materials = new Map<string, THREE.MeshLambertMaterial>();
-  for (const [name, hex] of Object.entries(colours)) {
-    const material = new THREE.MeshLambertMaterial({ color: new THREE.Color(hex) });
+  /** the materials of the things the hero holds (`material`) */
+  const held: THREE.MeshLambertMaterial[] = [];
+  const lit = (color: THREE.Color): THREE.MeshLambertMaterial => {
+    const material = new THREE.MeshLambertMaterial({ color });
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, room);
       shader.fragmentShader = ROOM_UNIFORMS + shader.fragmentShader.replace("#include <colorspace_fragment>", ROOM_FRAGMENT);
     };
     material.customProgramCacheKey = () => ROOM_KEY;
-    materials.set(name, material);
-  }
+    // in the hall of the burrow the hero is lit by what glows there (the river from below, the lantern): outside the hall it has nothing of that light (burrow/hall/glow.ts)
+    glowInto(material, { hero: true });
+    return material;
+  };
+  for (const [name, hex] of Object.entries(colours)) materials.set(name, lit(new THREE.Color(hex)));
   const paint = () => {
-    for (const [name, hex] of Object.entries(colours)) materials.get(name)?.color.setStyle(hex, THREE.SRGBColorSpace);
+    for (const [name, hex] of Object.entries(colours)) for (const list of [materials, tinted]) list.get(name)?.color.setStyle(hex, THREE.SRGBColorSpace);
   };
   /** the boxes of the body as it looks now: made again when the look changes */
   let meshes: THREE.Mesh[] = [];
   let built = "";
+  /** the round parts of the new look, when their file is here (softHero.ts); till then, and in the old look, the hero is of boxes */
+  let round: Model | null = null;
+  let beard: THREE.BufferGeometry | null = null;
+  const tintOf = (name: string): THREE.MeshLambertMaterial => {
+    const here = tinted.get(name);
+    if (here) return here;
+    const material = lit(new THREE.Color(name === FIXED ? WHITE : colours[name]));
+    material.vertexColors = true;
+    tinted.set(name, material);
+    return material;
+  };
+  const buildRound = (file: Model, look: HeroLook) => {
+    const boxes = onChest(printBoxes(look.print ?? HERO.start.print));
+    const style = look.style ?? HERO.start.style;
+    const key = [style, look.beard, look.moustache, look.beardLength, JSON.stringify(boxes)].join(" ");
+    if (key === built) return;
+    built = key;
+    beard?.dispose();
+    beard = softBeard(look.beard, look.moustache, look.beardLength);
+    for (const mesh of meshes) mesh.removeFromParent();
+    const put = (joint: string, mesh: THREE.Mesh): THREE.Mesh => {
+      mesh.castShadow = true;
+      joints.get(joint)?.add(mesh);
+      return mesh;
+    };
+    meshes = [
+      ...(beard ? [put("head", new THREE.Mesh(beard, materials.get("beard")))] : []),
+      ...partsOf(file, style).map(({ joint, colour, part: p }) => put(joint, new THREE.Mesh(p.geometry, tintOf(colour)))),
+      ...boxes.map((b) => {
+        const mesh = new THREE.Mesh(softBox(b.size), materials.get(b.colour));
+        mesh.position.set(b.at[0], b.at[1], b.at[2]);
+        return put(b.joint, mesh);
+      }),
+    ];
+  };
   const build = (look: HeroLook) => {
+    if (round) return buildRound(round, look);
     const boxes = heroBoxes(look);
     const key = JSON.stringify(boxes);
     if (key === built) return;
     built = key;
     for (const mesh of meshes) mesh.removeFromParent();
     meshes = boxes.map((b) => {
-      const mesh = new THREE.Mesh(unit, materials.get(b.colour));
+      // in the new look (src/look) a part of the body is a box with soft round edges, of its own size (so its edges are round the same all over); the joints, the colours and the gait are the same
+      const mesh = new THREE.Mesh(soft ? softBox(b.size) : unit, materials.get(b.colour));
       mesh.position.set(b.at[0], b.at[1], b.at[2]);
-      mesh.scale.set(b.size[0], b.size[1], b.size[2]);
+      if (!soft) mesh.scale.set(b.size[0], b.size[1], b.size[2]);
+      // (where a lamp throws shadows, the hero throws one: so far only the beam of the burrow's hall does. it has none on itself: its own shadow lay on its back in stripes)
+      mesh.castShadow = true;
       joints.get(b.joint)?.add(mesh);
       return mesh;
     });
   };
   build(first);
-  const shade = HERO.motion.shadow;
+  let worn = first;
+  let gone = false;
+  const ready: (() => void)[] = [];
+  const hips = joints.get("hips") as THREE.Group;
+  let hipsAt = hips.position.y;
+  if (soft)
+    model(HERO_PARTS, (file) => {
+      if (gone) return;
+      round = file;
+      for (const [id, at] of Object.entries(SOFT_JOINTS)) joints.get(id)?.position.set(at[0], at[1], at[2]);
+      hipsAt = hips.position.y;
+      build(worn);
+      for (const call of ready) call();
+    });
+  const shade =HERO.motion.shadow;
   const shadowMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(shade.colour), transparent: true, opacity: shade.opacity, depthWrite: false });
   const shadowShape = new THREE.CircleGeometry(shade.radius * scale, SHADOW_SEGMENTS);
   const shadow = new THREE.Mesh(shadowShape, shadowMaterial);
   shadow.rotation.x = -Math.PI / 2;
   shadow.renderOrder = 1;
+  shadow.userData.blob = true;
   object.add(shadow);
 
   const part = (id: string): THREE.Group => joints.get(id) as THREE.Group;
-  const hips = part("hips");
-  const hipsAt = hips.position.y;
-  const state = { phase: 0, move: 0, run: 0, air: 0, sat: 0, act: 0 };
+  const state = { phase: 0, move: 0, run: 0, air: 0, sat: 0, act: 0, stroke: 0, high: false, carries: false, carry: 0, offer: 0, offerHigh: false };
 
   return {
     object,
@@ -193,33 +289,76 @@ export function createHeroBody(first: HeroLook = {}): HeroBody {
       }
       part("arm.left").rotation.x = swing * g.arm + m.jump.arm * state.air + m.sit.arm * state.sat;
       // the right hand is the one that is lifted to a thing
-      part("arm.right").rotation.x = toward(-swing * g.arm + m.jump.arm * state.air + m.sit.arm * state.sat, m.act.arm, Math.sin(Math.min(1, state.act) * Math.PI));
-      part("torso").rotation.x = g.lean * state.move * stand;
+      // (with a thing in it, it is held a little before the body and swings less)
+      state.carry = toward(state.carry, state.carries ? 1 : 0, share);
+      const free = -swing * g.arm + m.jump.arm * state.air + m.sit.arm * state.sat;
+      part("arm.right").rotation.x = toward(toward(free, CARRY.arm - swing * g.arm * CARRY.swing, state.carry), m.act.arm, Math.sin(Math.min(1, state.act) * Math.PI));
+      // stroking a small animal: the body bends to it and the right hand goes down before it and back and forth over its back; with less motion the hand is only held out
+      state.stroke = Math.max(0, state.stroke - dt / STROKE.seconds);
+      const bend = Math.sin(Math.min(1, state.stroke) * Math.PI);
+      const over = still ? 0 : Math.sin((1 - state.stroke) * STROKE.seconds * STROKE.rate) * STROKE.sway;
+      if (bend > 0) part("arm.right").rotation.x = toward(part("arm.right").rotation.x, (state.high ? STROKE.high : STROKE.arm) + over, bend);
+      // holding a thing out: the arm goes to the one it is for and stays there, then comes back
+      state.offer = Math.max(0, state.offer - dt / OFFER.seconds);
+      const give = Math.max(0, Math.min(1, state.offer * OFFER.ease, (1 - state.offer) * OFFER.ease));
+      if (give > 0) part("arm.right").rotation.x = toward(part("arm.right").rotation.x, state.offerHigh ? OFFER.high : OFFER.low, give);
+      part("torso").rotation.x = g.lean * state.move * stand + (still ? 0 : (state.high ? 0 : STROKE.bend * bend) + (state.offerHigh ? 0 : OFFER.bend * give));
       hips.position.y = toward(hipsAt, m.sit.hips, state.sat) + Math.abs(Math.sin(state.phase)) * g.bob * state.move * stand;
       object.visible = pose.shown;
       object.position.set(pose.at[0], pose.at[1], pose.at[2]);
       figure.rotation.y = pose.facing;
       shadow.position.y = pose.ground - pose.at[1] + shade.above;
-      shadow.visible = !pose.sits;
+      // (where the sun of the new look throws the hero's true shadow, the picture of the world says so and the round spot is left out: world/view.ts `followSun`)
+      shadow.visible = !pose.sits && shadow.userData.shaded !== true;
     },
     act() {
       state.act = 1;
+    },
+    stroke(high = false) {
+      state.stroke = 1;
+      state.high = high;
+    },
+    carry(on) {
+      state.carries = on;
+    },
+    offer(high = false) {
+      state.offer = 1;
+      state.offerHigh = high;
+    },
+    joint: (id) => part(id),
+    material(colour, glow = 0) {
+      const material = lit(new THREE.Color(colour));
+      if (glow > 0) {
+        material.emissive.set(colour);
+        material.emissiveIntensity = glow;
+      }
+      held.push(material);
+      return material;
     },
     setRaw(on) {
       room.heroGain.value = on ? HERO_ROOM_GAIN : 1;
       room.heroEncode.value = on ? 1 : 0;
     },
+    onReady(call) {
+      if (soft && !round) ready.push(call);
+    },
     setLook(look) {
+      worn = look;
       colours = heroColours(look);
       paint();
       build(look);
     },
     dispose() {
+      gone = true;
+      beard?.dispose();
       object.removeFromParent();
+      for (const material of tinted.values()) material.dispose();
+      for (const shape of softMade.values()) shape.dispose();
       unit.dispose();
       shadowShape.dispose();
       shadowMaterial.dispose();
       for (const material of materials.values()) material.dispose();
+      for (const material of held) material.dispose();
     },
   };
 }

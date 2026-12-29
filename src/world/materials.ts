@@ -13,7 +13,7 @@ import { waterFrame } from "./water";
 export const TILE = 16;
 export type Pixels = Uint8Array;
 
-export const MATERIALS = ["grass", "earth", "stone", "planks", "log", "leaves", "roofPink", "roofBlue", "door", "window", "slab", "lid", "chest", "plaster", "doorLeaf", "pathTile", "brick", "flowerBox", "porch", "blossom", "sand", "squareTile", "water", "charred"] as const;
+export const MATERIALS = ["grass", "earth", "stone", "planks", "log", "leaves", "roofPink", "roofBlue", "door", "window", "slab", "lid", "chest", "plaster", "doorLeaf", "pathTile", "brick", "flowerBox", "porch", "blossom", "sand", "squareTile", "water", "charred", "amber", "moonstone"] as const;
 /** the one material that is seen through: water, a block of it as a game of blocks has it, with no border (its picture moves, src/world/water.ts) */
 export const SEE_THROUGH: readonly MaterialId[] = ["water"];
 export type MaterialId = (typeof MATERIALS)[number];
@@ -48,6 +48,8 @@ export const BORDER_STRENGTH: Record<string, number> = {
   sand: 0.35,
   squareTile: 0.55,
   charred: 0.6,
+  amber: 0.6,
+  moonstone: 0.55,
 };
 
 const OPAQUE = 255;
@@ -374,7 +376,37 @@ function charred(): Pixels {
   return px;
 }
 
+function amber(): Pixels {
+  // a block of sun amber the child builds with (src/lib/build/shapes.ts): thick honey, deep toward the foot and at one side, a light heart in the middle, a facet of light along the
+  // top and the left as a cut stone has, a few sparks of the light inside it
+  const px = speckled(c(P.BLOCK_AMBER), 12, "amber");
+  marks(px, c(P.BLOCK_AMBER_DEEP), [[1, 12, 14, 3], [11, 4, 4, 8], [2, 9, 3, 2], [8, 11, 3, 1]], 0.5);
+  marks(px, c(P.BLOCK_AMBER_LIGHT), [[4, 4, 6, 5], [5, 3, 4, 1], [5, 9, 4, 1]], 0.55);
+  marks(px, c(P.BLOCK_AMBER_LIGHT), [[1, 1, 14, 1], [1, 2, 1, 10]], 0.8);
+  marks(px, c(P.BLOCK_AMBER_GLOW), [[6, 5, 2, 2], [2, 2], [10, 3], [4, 10], [12, 12]], 0.9);
+  marks(px, c(P.BLOCK_AMBER_DEEP), [[9, 7], [6, 12], [12, 6]], 0.8);
+  border(px, BORDER_STRENGTH.amber);
+  return px;
+}
+
+function moonstone(): Pixels {
+  // a block of moonstone the child builds with: warm pearl, a grey lilac shade at its foot and in soft clouds, one band of blue sheen across it from corner to corner, silver along
+  // the top and the left
+  const px = speckled(c(P.BLOCK_MOON), 6, "moonstone");
+  marks(px, c(P.BLOCK_MOON_DEEP), [[1, 12, 14, 3], [10, 2, 4, 3], [2, 8, 3, 3], [12, 9, 3, 2]], 0.55);
+  for (let n = 0; n < TILE; n++) {
+    put(px, n, TILE - 1 - n, c(P.BLOCK_MOON_NIGHT), 0.55);
+    put(px, n + 1, TILE - 1 - n, c(P.BLOCK_MOON_NIGHT), 0.3);
+    put(px, n - 1, TILE - 1 - n, c(P.BLOCK_MOON_GLOW), 0.25);
+  }
+  marks(px, c(P.BLOCK_MOON_SILVER), [[1, 1, 14, 1], [1, 2, 1, 9], [5, 5, 2, 1], [9, 10, 2, 1]], 0.95);
+  border(px, BORDER_STRENGTH.moonstone);
+  return px;
+}
+
 const PAINTERS: Record<string, () => Pixels> = {
+  amber,
+  moonstone,
   "grass.top": grassTop,
   "grass.cap": grassCap,
   "grass.side": grassSide,

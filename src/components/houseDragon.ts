@@ -1,6 +1,6 @@
 import { chipPiece } from "@/lessons/engine";
 import type { Lesson, LessonSpec } from "@/lessons/engine";
-import { frameChippable } from "@/lessons/topics/big-house/plan";
+import { STYLES, frameChippable } from "@/lessons/topics/big-house/plan";
 import { worldPicture } from "@/lib/picture";
 import { PRESETS } from "@/world/cameras";
 import { buildingKeys, describe, extentOf, partKeys, type Box3, type BuildPart, type BuildWord, type Item, type Picture, type Vec2, type Vec3 } from "@/world/vocabulary";
@@ -181,7 +181,7 @@ const CHIP_SIDES: readonly Vec3[] = [...SEEN_SIDES, [0, 1, 0]];
  * after a slip) are not among them. a block is keyed by its material and cell, so a key of the frame is never a key of the walls or the roof. the engine counts the same blocks (the
  * lesson's `frameBlocks`, from the same function)
  */
-export const FRAME_CHIP_KEYS: ReadonlySet<string> = new Set((["a", "b"] as const).flatMap((which) => partKeys({ word: "build", parts: frameChippable(which), placed: 0, building: 0 })));
+export const FRAME_CHIP_KEYS: ReadonlySet<string> = new Set(STYLES.flatMap((which) => partKeys({ word: "build", parts: frameChippable(which), placed: 0, building: 0 })));
 
 /**
  * the keys of the blocks of the finished parts in the order the dragon chips them off (the orchestrator, 25.12.2026, task 6.5; picture.ts `chippedKeys` takes from the end of the last part
@@ -210,7 +210,7 @@ export function chipSightOf(picture: Picture): (key: string) => boolean {
 }
 
 /**
- * what of a picture the order of the chips is worked out of (26.12.2026, run 10: «дыры не прыгают»): only the building words that stand through every example of the part in hand, those
+ * what of a picture the order of the chips is worked out of (26.12.2026, run 10: the holes stay where they are): only the building words that stand through every example of the part in hand, those
  * with a block of a finished part (`own`) or of the frame among the blocks they hold (the chains built so far with the rabbits' first blocks, `LAID`, and the frame with its foot). the word
  * of the part in hand (the rabbits' blocks of this example, more or fewer after every slip, `swapExample`) and the rows the rabbits laid after a slip (the house of multiplication) are left
  * out: they change with the example, and with them in, a new example could move holes the child had seen. in their place the queue takes every block the part in hand may have standing
@@ -227,7 +227,7 @@ const isGround = (w: BuildWord, own: ReadonlySet<string>): boolean => {
 /**
  * every block the part in hand of task `taskIndex` may have standing before its answer, whatever example a slip brings (`swapExample`): the rabbits' blocks of each example the part may
  * take (of its kind's list, all that fit the parts before, as loosely as a swap asks), as one word that stands. the queue of the chips takes them all as standing in the way
- * (`chipQueueOf`, `reach`), so a block it judges seen is seen with the blocks of any example, and the queue is the same for all of them (run 10, «дыры не прыгают»). worked out once a part:
+ * (`chipQueueOf`, `reach`), so a block it judges seen is seen with the blocks of any example, and the queue is the same for all of them (run 10, the holes stay where they are). worked out once a part:
  * the parts before do not change at a slip
  */
 export function handReachOf(spec: LessonSpec, lesson: Lesson, taskIndex: number, parts: readonly (readonly string[])[]): Picture {
@@ -257,8 +257,8 @@ export function handReachOf(spec: LessonSpec, lesson: Lesson, taskIndex: number,
 const cellKeyOf = (p: Vec3): string => p.map((v) => Math.round(v * 2)).join(",");
 
 /**
- * the keys of the blocks in the very order the dragon chips them off, the first `n` of it being the `n` off (the owner, 26.12.2026: «дом до основания может быть разрушен неправильными
- * ответами!!»): every block of the finished parts and every block of the frame above its foot (`FRAME_CHIP_KEYS`), so the house may go down to its foot, the floor and the lowest row of
+ * the keys of the blocks in the very order the dragon chips them off, the first `n` of it being the `n` off (26.12.2026: wrong answers may bring the
+ * house down to its foot): every block of the finished parts and every block of the frame above its foot (`FRAME_CHIP_KEYS`), so the house may go down to its foot, the floor and the lowest row of
  * the frame. never a block of the part in hand, a flower or a block the rabbits laid.
  *
  * the order is chosen greedily, chip by chip as the engine cuts them (damage.ts `chipPiece`): the first block of each chip is the first, by the order below, that the camera sees

@@ -358,7 +358,7 @@ function* rigSteps(raw: boolean): Generator<void, Rig, void> {
     const hand = yield* part(fore, W, E, (G) => paw(V(8.6, 0.5, 3.6 * s), G));
     legs.push({ front: true, j: [upper, fore, hand], P: [S, E, W], len: [], r: [] });
     if (s === 1) {
-      // the one claw of a finger on the right front paw (the owner, 25.12.2026: "a finger with a claw, in fact one claw"): over the middle of its toes, longer than theirs, of their colour.
+      // the one claw of a finger on the right front paw (25.12.2026): over the middle of its toes, longer than theirs, of their colour.
       // it is a part of its own that turns from its root on the top of the paw, and is shrunk into that root until a gesture puts it out (dragon.ts)
       talon = yield* part(hand, TALON_ROOT, W, (G) => G.cap(TALON_ROOT, TALON_TIP, 0.36, 0.08, claw));
       talon.scale.setScalar(TALON_HIDDEN);

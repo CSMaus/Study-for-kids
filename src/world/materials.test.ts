@@ -142,7 +142,7 @@ describe("The textures of the materials", () => {
 
   it("have every material of the brief", () => {
     // "charred": the blocks the dragon's fire scorches by the field of a house (.local/sandbox/spec-table-dragon.md 2.3, work A subtask 4)
-    expect([...MATERIALS].sort()).toEqual(["blossom", "brick", "charred", "chest", "door", "doorLeaf", "earth", "flowerBox", "grass", "leaves", "lid", "log", "pathTile", "planks", "plaster", "porch", "roofBlue", "roofPink", "sand", "slab", "squareTile", "stone", "water", "window"]);
+    expect([...MATERIALS].sort()).toEqual(["amber", "blossom", "brick", "charred", "chest", "door", "doorLeaf", "earth", "flowerBox", "grass", "leaves", "lid", "log", "moonstone", "pathTile", "planks", "plaster", "porch", "roofBlue", "roofPink", "sand", "slab", "squareTile", "stone", "water", "window"]);
   });
 
   it("draw a scorched block coal dark, darker than any material a house is built of, with a few embers glowing in its cracks", () => {

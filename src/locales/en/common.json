@@ -111,7 +111,8 @@
       "house": "House",
       "topics": {
         "addition": "Addition and subtraction",
-        "multiplication": "Multiplication"
+        "multiplication": "Multiplication",
+        "division": "Division"
       },
       "new": "New task",
       "step1": "1. Choose the topic and the house",
@@ -266,16 +267,19 @@
   "topic": {
     "plot": {
       "addition": "Addition and subtraction",
-      "multiplication": "Multiplication"
+      "multiplication": "Multiplication",
+      "division": "Division"
     },
     "lessonName": {
       "addition": "Addition across ten",
       "subtraction": "Subtraction across ten",
-      "multiplication": "Multiplying by 2, 3 and 5"
+      "multiplication": "Multiplying by 2, 3 and 5",
+      "division": "Sharing equally"
     },
     "about": {
       "addition": "Here you learn to add and subtract numbers across ten.",
-      "multiplication": "Here you learn to multiply by 2, 3 and 5."
+      "multiplication": "Here you learn to multiply by 2, 3 and 5.",
+      "division": "Here you learn to share equally."
     },
     "tile": {
       "lesson": "Lesson: {{name}}",

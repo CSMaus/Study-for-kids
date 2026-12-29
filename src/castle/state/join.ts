@@ -1,7 +1,7 @@
-import { built, kept } from "../burrow/hall/bridge";
+import { built, railsOf, rampBuilt } from "../burrow/hall/bridge";
 import { ANNEX_IDS, CHEST_ROOMS, DOOR_IDS, STAGE_IDS } from "../ids";
 import type { CastleState } from "../types";
-import { CASTLE_VERSION, DRAGON_PLACES, isNewerRecord, parseCastle, settled } from "./shape";
+import { CASTLE_VERSION, DRAGON_PLACES, isNewerRecord, parseCastle, riddleOf, settled } from "./shape";
 
 /**
  * how two states of the castle become one: the two tabs of a device, a save put with the device, a save put in place of it. what is built, open or found only grows, so a join keeps every
@@ -21,13 +21,23 @@ const further = (a: CastleState["dragonAt"], b: CastleState["dragonAt"]): Castle
  */
 function laterBurrow(a: CastleState["burrow"], b: CastleState["burrow"]): CastleState["burrow"] {
   if (!a || !b) return b ?? a;
-  const [doneA, doneB] = [built(kept(a.bridge)), built(kept(b.bridge))];
-  if (doneA && doneB) return a.bridge > b.bridge ? a : b;
+  const [ra, rb] = [riddleOf(a), riddleOf(b)];
+  const [doneA, doneB] = [built(ra), built(rb)];
+  // (the railing of a built bridge only grows: of two built ones the one with more of it stands)
+  const [railsA, railsB] = [railsOf(ra), railsOf(rb)];
+  if (doneA && doneB && railsA !== railsB) return railsA > railsB ? a : b;
+  // (the ramp to the ledge is as the bridge was: whole, it stays whole; till then a board of it is taken off again, so of two that are not whole the second stands)
+  if (doneA && doneB && rampBuilt(ra) !== rampBuilt(rb)) return rampBuilt(ra) ? a : b;
+  if (doneA && doneB && !rampBuilt(ra) && (a.ramp || b.ramp)) return b;
+  if (doneA && doneB) return JSON.stringify(a) > JSON.stringify(b) ? a : b;
   return doneA ? a : b;
 }
 
 export function joinCastle(a: CastleState, b: CastleState): CastleState {
-  const burrow = laterBurrow(a.burrow, b.burrow);
+  const later = laterBurrow(a.burrow, b.burrow);
+  // (the chest on the ledge only opens: open in either of the two, it is open)
+  const chest = a.burrow?.chest ?? b.burrow?.chest;
+  const burrow = later && chest ? { ...later, chest } : later;
   return settled({
     version: CASTLE_VERSION,
     built: either(STAGE_IDS, a.built, b.built),

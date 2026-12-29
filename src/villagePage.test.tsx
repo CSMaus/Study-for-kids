@@ -91,14 +91,14 @@ describe("The village", () => {
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(ru.site.name);
     const list = screen.getByRole("navigation", { name: ru.village.plots });
     const links = within(list).getAllByRole("link");
-    expect(links.map((l) => l.textContent)).toEqual([`1. ${ru.topic.plot.addition}`, `2. ${ru.topic.plot.multiplication}`]);
-    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/topics/addition", "/topics/multiplication"]);
+    expect(links.map((l) => l.textContent)).toEqual([`1. ${ru.topic.plot.addition}`, `2. ${ru.topic.plot.multiplication}`, `3. ${ru.topic.plot.division}`]);
+    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/topics/addition", "/topics/multiplication", "/topics/division"]);
     expect(screen.getByRole("link", { name: ru.pages.village.sandbox }).getAttribute("href")).toBe("/sandbox");
   });
 
   it("hangs the number and the name of each theme over its plots, where the world says the point lands, and opens the theme on a press, by touch or by keyboard", async () => {
     const router = await open("/village");
-    expect(world.props?.anchors?.map((a) => a.id)).toEqual(["addition", "multiplication"]);
+    expect(world.props?.anchors?.map((a) => a.id)).toEqual(["addition", "multiplication", "division"]);
     // nothing hangs until the world has said where the points land on the screen
     expect(document.querySelectorAll('[data-slot="stage-label"]')).toHaveLength(0);
     await act(async () =>
@@ -136,7 +136,7 @@ describe("The village", () => {
   it("shows every plot marked and empty, and two lawns for the next themes, before anything is built", async () => {
     await open("/village");
     const plots = (shown() as { word: string; id: string; state: string }[]).filter((w) => w.word === "plot");
-    expect(plots.map((p) => `${p.id}:${p.state}`)).toEqual(["addition:empty", "addition:empty", "multiplication:empty", "multiplication:empty", "lawn-3:lawn", "lawn-4:lawn"]);
+    expect(plots.map((p) => `${p.id}:${p.state}`)).toEqual(["addition:empty", "addition:empty", "multiplication:empty", "multiplication:empty", "division:empty", "division:empty", "lawn-3:lawn", "lawn-4:lawn"]);
     expect(shownScene().items.some((i) => i.kind === "block")).toBe(false);
   });
 
@@ -167,7 +167,8 @@ describe("The village", () => {
     const layout = layoutOf(siteSizeOf(finished(["addition/house/a?5", "house", 5])));
     const [x, z] = layout.site(0, "a");
     expect(blocks.every((b) => Math.abs(b.at[0] - x) <= layout.size[0] / 2 && Math.abs(b.at[2] - z) <= layout.size[1] / 2)).toBe(true);
-    expect(scene.items.filter((i) => i.kind === "kerb").length).toBe(32);
+    // every site of every plot keeps its kerbs: two sites to a plot, eight kerbs to a site
+    expect(scene.items.filter((i) => i.kind === "kerb").length).toBe(PLOTS.length * 2 * 8);
     expect(scene.night).toBe(false);
   });
 

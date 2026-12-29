@@ -28,9 +28,44 @@ export type FlagPiece = { part: PartId; at: Vec3; color: MatId; phase: number };
 export type LightPiece = { part: PartId; at: Vec3; color: number; reach: number; weight: number };
 export type SmokePiece = { part: PartId; at: Vec3; size: number };
 
+/**
+ * a round tower as a whole, for the new look, which draws it round (src/look/masonry.ts): the thing and the part its blocks belong to, how far its stone reaches, its foot, the height of
+ * its wall, the windows (the way each looks and its foot), and its roof (none: its top is built of its own blocks)
+ */
+export type TowerPiece = {
+  part: PartId;
+  name: string;
+  x: number;
+  z: number;
+  radius: number;
+  y0: number;
+  high: number;
+  windows: { way: readonly [number, number]; y: number }[];
+  roof: { mat: MatId; spire: number } | null;
+};
+
+const TOWER_STONE: readonly MatId[] = ["wall", "base", "trim", "pave", "glass", "pink"];
+/** whether a block is one of those the round tower of the new look stands instead of: its wall, its rim, its floor, its slits with their sills, and its roof (its lamps and the gold on its point stay) */
+export const ofTower = (t: TowerPiece, p: Piece): boolean =>
+  p.part === t.part && p.name === t.name && p.at[1] >= t.y0 - 1 / 2 && (t.roof !== null || p.at[1] < t.y0 + t.high) && (TOWER_STONE.includes(p.mat) || p.mat === t.roof?.mat || (p.mat === "gold" && p.at[1] < t.y0 + t.high));
+
 const KEY_STEP = 50;
 const QUARTER = 0.25;
 const QUARTERS = 4;
+/** less than this is no width: two edges nearer than this are one */
+const SLIVER = 1e-6;
+const HALF = 0.5;
+
+/** a round tower as the things about it meet it: its middle, how far from the middle its cells reach, and the heights it stands between */
+export type Round = { x: number; z: number; reach: number; y0: number; y1: number };
+
+/** the edges of the strips of a span from a to b: its two ends and every half of a block between them */
+function halves(a: number, b: number): number[] {
+  const out = [a];
+  for (let v = Math.floor(a / HALF + 1 + SLIVER) * HALF; v < b - SLIVER; v += HALF) if (v > a + SLIVER) out.push(v);
+  out.push(b);
+  return out;
+}
 
 /** the builder: `into` says which part the next pieces belong to, `as` which thing; `P` places a box as the prototype's `P` does (a box of the same place and size twice is placed once) */
 export class Plan {
@@ -38,12 +73,14 @@ export class Plan {
   readonly flags: FlagPiece[] = [];
   readonly lights: LightPiece[] = [];
   readonly smoke: SmokePiece[] = [];
+  readonly towers: TowerPiece[] = [];
   /** the places a bush, a flower or a tree is not put at (the prototype's `taken`): x, z, radius, and what stands there */
   readonly taken: { x: number; z: number; radius: number; kind: string }[] = [];
   private part: PartId = "moat";
   private thing = "castle";
   private readonly seen = new Set<string>();
   private readonly solid = new Set<string>();
+  private readonly rounds: Round[] = [];
 
   into(part: PartId): this {
     this.part = part;
@@ -59,6 +96,8 @@ export class Plan {
   P(mat: MatId, x: number, y: number, z: number, sx = 1, sy = 1, sz = 1, body = true): void {
     const unit = sx === 1 && sy === 1 && sz === 1;
     if (unit && x % 1 === 0 && y % 1 === 0 && z % 1 === 0) this.solid.add(`${x},${y},${z}`);
+    // a thing that is built after a round tower is placed only where it is outside the tower: what is in its stone is not seen, and a thing in a thing flickers
+    if (this.strips(this.rounds, mat, x, y, z, sx, sy, sz, body)) return;
     // a whole block set half a block off the others (a round tower's ring against a wall) that lies partly inside blocks that stand already is placed only where it is outside them:
     // what is inside has no face that is seen, and its faces would lie in the planes of theirs
     if (unit && y % 1 === 0 && !(x % 1 === 0 && z % 1 === 0)) {
@@ -89,6 +128,62 @@ export class Plan {
       else for (const dx of free) out.push([x + dx, z + dz, QUARTER * 2, QUARTER * 2]);
     }
     return covered === 0 ? null : out;
+  }
+
+  /**
+   * a round tower stands here from y0 to y1: its ring and what is inside it, as the cells of its blocks that are not farther than `reach` from its middle. the builder of the tower says so
+   * when the tower is built, and every box placed after it is cut by it (`clear`)
+   */
+  round(x: number, z: number, reach: number, y0: number, y1: number): void {
+    this.rounds.push({ x, z, reach, y0, y1 });
+  }
+
+  /**
+   * a box of a thing that is built before the towers that will stand in its place (the cap of a tooth of a wall where a tower rises through the wall): it is cut by them
+   * as if they stood already, so the towers do not stand in it when they are built
+   */
+  cutBy(towers: readonly Round[], mat: MatId, x: number, y: number, z: number, sx: number, sy: number, sz: number, body: boolean): void {
+    if (!this.strips(towers, mat, x, y, z, sx, sy, sz, body)) this.place(mat, x, y, z, sx, sy, sz, body);
+  }
+
+  /** places the parts of a box that are outside these round towers and says so; places nothing and says no when none of them touches the box */
+  private strips(rounds: readonly Round[], mat: MatId, x: number, y: number, z: number, sx: number, sy: number, sz: number, body: boolean): boolean {
+    const parts = Plan.clear(rounds, x, y, z, sx, sy, sz);
+    if (!parts) return false;
+    for (const q of parts) this.place(mat, (q[0] + q[1]) / 2, y, (q[2] + q[3]) / 2, q[1] - q[0], sy, q[3] - q[2], body);
+    return true;
+  }
+
+  /** whether the point is in a cell of one of these round towers */
+  private static inRound(rounds: readonly Round[], x: number, z: number): boolean {
+    return rounds.some((r) => Math.hypot(Math.round(x - r.x), Math.round(z - r.z)) <= r.reach);
+  }
+
+  /**
+   * the parts of a box that are outside these round towers, as boxes (x0, x1, z0, z1), or null when no tower touches it. the box is looked at in strips half a block wide
+   * (the cells of a tower and the blocks of a wall both end on a half), and the strips that are alike are joined again
+   */
+  private static clear(rounds: readonly Round[], x: number, y: number, z: number, sx: number, sy: number, sz: number): (readonly [number, number, number, number])[] | null {
+    const near = rounds.filter((r) => y < r.y1 - SLIVER && y + sy > r.y0 + SLIVER && Math.abs(x - r.x) < r.reach + 1 + sx / 2 && Math.abs(z - r.z) < r.reach + 1 + sz / 2);
+    if (near.length === 0) return null;
+    const xs = halves(x - sx / 2, x + sx / 2);
+    const zs = halves(z - sz / 2, z + sz / 2);
+    const out: [number, number, number, number][] = [];
+    let cut = false;
+    for (let i = 0; i + 1 < xs.length; i++) {
+      const runs: [number, number][] = [];
+      for (let k = 0; k + 1 < zs.length; k++) {
+        if (Plan.inRound(near, (xs[i] + xs[i + 1]) / 2, (zs[k] + zs[k + 1]) / 2)) cut = true;
+        else if (runs.length > 0 && runs[runs.length - 1][1] === zs[k]) runs[runs.length - 1][1] = zs[k + 1];
+        else runs.push([zs[k], zs[k + 1]]);
+      }
+      for (const run of runs) {
+        const wide = out.find((q) => q[1] === xs[i] && q[2] === run[0] && q[3] === run[1]);
+        if (wide) wide[1] = xs[i + 1];
+        else out.push([xs[i], xs[i + 1], run[0], run[1]]);
+      }
+    }
+    return cut ? out : null;
   }
 
   /** whether a whole block of the castle was placed at this point (the prototype's isSolid) */

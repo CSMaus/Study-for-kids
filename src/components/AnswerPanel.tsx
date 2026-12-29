@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Actions, Button, Panel, Verdict } from "@kit/index";
 import { AnswerChoice, AnswerChoices } from "@kit/components/answer-choices";
+import type { Picked } from "@/lib/answerBeat";
 
 /**
  * the one answer panel of the app: the buttons of the answers under the question, what the child is told, the button of the hint or the one that goes on, and the hint. a step of a
@@ -30,9 +31,14 @@ export type AnswerPanelProps = {
   hintLevel: number;
   /** what the open hint shows, or null while it is closed */
   hint: ReactNode;
+  /**
+   * the answer just pressed, while its beat lasts (src/lib/answerBeat.ts): its button is marked right or wrong, and neither the other numbers nor the hint can be pressed until
+   * the answer is applied
+   */
+  picked?: Picked | null;
 };
 
-export function AnswerPanel({ choices, solved, autoFocus, onChoose, next, hintLabel, onHint, feedback, good, hintLevel, hint }: AnswerPanelProps) {
+export function AnswerPanel({ choices, solved, autoFocus, onChoose, next, hintLabel, onHint, feedback, good, hintLevel, hint, picked = null }: AnswerPanelProps) {
   const { t } = useTranslation();
   // the answer chosen last: marked once it was right
   const [chosen, setChosen] = useState("");
@@ -90,9 +96,9 @@ export function AnswerPanel({ choices, solved, autoFocus, onChoose, next, hintLa
           <AnswerChoice
             key={choice}
             data-choice={choice}
-            disabled={solved}
+            disabled={solved || picked !== null}
             autoFocus={autoFocus && i === 0}
-            state={solved && String(choice) === chosen ? "right" : undefined}
+            state={picked ? (String(choice) === picked.input ? (picked.right ? "right" : "wrong") : undefined) : solved && String(choice) === chosen ? "right" : undefined}
             onClick={() => {
               setChosen(String(choice));
               onChoose(String(choice));
@@ -104,8 +110,9 @@ export function AnswerPanel({ choices, solved, autoFocus, onChoose, next, hintLa
       </AnswerChoices>
       {/* what the child is told stands right under the numbers, over the button of the hint: on a phone (844 x 390) the panel is full by then, and under the button it was below the
           edge of the panel, seen only when scrolled to (26.12.2026, work A, run 5, Ф2) */}
-      <Verdict good={good ? true : undefined} aria-live="polite">
-        {feedback}
+      {/* while an answer is held for its beat, the words of the answer before it are put away: "not that number" never stands by a number just marked right */}
+      <Verdict good={good && !picked ? true : undefined} aria-live="polite">
+        {picked ? "" : feedback}
       </Verdict>
       <Actions>
         {solved ? (
@@ -120,7 +127,7 @@ export function AnswerPanel({ choices, solved, autoFocus, onChoose, next, hintLa
             {next.label}
           </Button>
         ) : (
-          <Button data-task="hint" variant="outline" onClick={onHint}>
+          <Button data-task="hint" variant="outline" disabled={picked !== null} onClick={onHint}>
             {hintLabel}
           </Button>
         )}

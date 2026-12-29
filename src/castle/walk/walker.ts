@@ -2,7 +2,7 @@ import { STEP_MOST } from "../kit/reach";
 import type { Seat, Vec3 } from "../types";
 import { cellOf, floorAtPoint, nearestFree, slide, surfaces, type Stand } from "./grid";
 import type { Place, PlaceId, Spawn } from "./place";
-import { CARRY_JUMP_SPEED, CARRY_SPEED, STOP_HEIGHT, STEP_MOST_LENGTH, EYE, EYE_FOLLOW, EYE_SNAP, FACE_RATE, GRAVITY, JUMP_SPEED, LOOK_KEY_RATE, LOOK_PER_PIXEL, PITCH_MOST, RUN_FACTOR, SEATED_EYE, SEAT_FOLLOW, SPEED, STAIR_SPEED, STRIDE_RUN, STRIDE_WALK, SWIM_FACTOR, SWIM_SINK, TOUCH, WADE_FACTOR, WATER_JUMP_SPEED } from "./tuning";
+import { CARRY_DOWN, CARRY_JUMP_SPEED, CARRY_SPEED, STOP_HEIGHT, STEP_MOST_LENGTH, EYE, EYE_FOLLOW, EYE_SNAP, FACE_RATE, GRAVITY, JUMP_SPEED, LOOK_KEY_RATE, LOOK_PER_PIXEL, PITCH_MOST, RUN_FACTOR, SEATED_EYE, SEAT_FOLLOW, SPEED, STAIR_SPEED, STRIDE_RUN, STRIDE_WALK, SWIM_FACTOR, SWIM_SINK, TOUCH, WADE_FACTOR, WATER_JUMP_SPEED } from "./tuning";
 
 /**
  * the child on foot (40-WALK.md, sections 2 and 4): where it stands, which way it looks, whether it sits, and the one function that moves it. it moves on the grid of a place and nowhere
@@ -61,7 +61,7 @@ export type WalkEvent = { type: "step"; place: PlaceId; x: number; z: number; fl
  * what the walk says besides the walker's own steps, for the sound (WalkView.tsx): where the hero is and which way it faces (a few times a second while that changes, with the dragon's
  * middle when one is near), a door of a house of the village opened or shut by the key, a door found sealed
  */
-export type WalkHeard = { type: "ear"; place: PlaceId; x: number; z: number; yaw: number; dragon?: { x: number; z: number } } | { type: "door"; id: string; closed?: true; sealed?: true } | { type: "stump"; what: string; n?: number; near?: number } | { type: "plank"; what: string; n?: number };
+export type WalkHeard = { type: "ear"; place: PlaceId; x: number; z: number; yaw: number; dragon?: { x: number; z: number } } | { type: "door"; id: string; closed?: true; sealed?: true } | { type: "stump"; what: string; n?: number; near?: number } | { type: "plank"; what: string; n?: number } | { type: "pet"; what: "cat" | "bunny" | "heart" | "crunch" | "sniff" | "take" | "purr" | "roast" | "gulp" };
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 /** a seat is reached from a floor no more than this above or below its cushion (a throne on its dais is reached from the dais) */
@@ -180,6 +180,17 @@ function restIn(place: Place, n: number, feet: number, from: number, mayFall: bo
   return { at: best, perch };
 }
 
+/**
+ * whether a hero that carries a thing on the shoulder is held back from a rest in a cell (tuning.ts, `CARRY_DOWN`): the rest is lower than a step under where it stands, and is not wood
+ * laid over the water within a block under it. one that stands on the top of a thing comes down from it onto dry floor all the same, so no top holds it for good
+ */
+function heldBack(place: Place, w: Walker, there: number, rest: { at: number }): boolean {
+  if (!w.carry || rest.at >= w.floor - STEP_MOST - NEAR_ENOUGH) return false;
+  const c = place.cells;
+  if (c.deck[there] > 0 && Math.abs(c.deck[there] - rest.at) <= NEAR_ENOUGH && w.floor - rest.at <= CARRY_DOWN + NEAR_ENOUGH) return false;
+  return !w.perched || wetAt(place, there);
+}
+
 /** one short step of a hero in the air or on the top of a thing; the answer is whether it went */
 function flyTo(place: Place, w: Walker, x: number, z: number): boolean {
   const here = cellOf(place.cells, w.x, w.z);
@@ -189,7 +200,7 @@ function flyTo(place: Place, w: Walker, x: number, z: number): boolean {
     const feet = w.floor + w.lift;
     // a hero in the air comes down into the water from any height (it jumped off the bank)
     const rest = restIn(place, there, feet, w.floor, w.perched || wetAt(place, there) || place.drop !== false);
-    if (!rest) return false;
+    if (!rest || heldBack(place, w, there, rest)) return false;
     // the eye keeps its height through the change of the floor under it: the lift takes the difference
     w.eye += rest.at - w.floor;
     w.lift = Math.max(0, feet - rest.at);
@@ -246,7 +257,7 @@ function stepOver(place: Place, w: Walker, ux: number, uz: number): boolean {
     const there = cellOf(place.cells, x, z);
     if (there < 0) return false;
     const rest = restIn(place, there, feet, w.floor, true);
-    if (!rest) continue;
+    if (!rest || heldBack(place, w, there, rest)) continue;
     w.eye += rest.at - w.floor;
     w.lift = Math.max(0, feet - rest.at);
     w.floor = rest.at;
@@ -274,7 +285,7 @@ function stepInto(place: Place, w: Walker, dx: number, dz: number): number {
   // terrace, and falls to the floor under it unharmed; only a place that says `drop: false` holds it at its edges)
   if (there === cellOf(place.cells, w.x, w.z) || (!wetAt(place, there) && place.drop === false)) return 0;
   const rest = restIn(place, there, w.floor, w.floor, true);
-  if (!rest || rest.at >= w.floor - STEP_MOST) return 0;
+  if (!rest || rest.at >= w.floor - STEP_MOST || heldBack(place, w, there, rest)) return 0;
   w.eye += rest.at - w.floor;
   w.lift = w.floor - rest.at;
   w.floor = rest.at;

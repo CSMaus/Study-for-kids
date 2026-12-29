@@ -2,18 +2,28 @@ import type * as THREE from "three";
 import { DIGIT_SHARE, createDigitAtlas } from "@/world/example/digits";
 import * as C from "@/world/example/palette";
 import * as W from "@/world/palette";
+import { chestGeometry } from "@/look/chest";
+import { lookMode } from "@/look/mode";
 import { dataTexture, raw } from "../../kit/library";
 import type { Live } from "../../types";
-import { CELLS, built, covered, lengthOf, record } from "./bridge";
-import { laidPoses, lyingPose, overPose, stage, type Pose, type StageSound } from "./bridgeStage";
+import { CELLS, RAIL_PAIRS, built, covered, lengthOf, railsOf, rampBuilt, rampCovered, record } from "./bridge";
+import { RAIL_VINE, crownBoxes, postBoxes, postSpan, vineWay } from "./railing";
+import { laidPoses, lyingPose, overPose, rampPoses, stage, type Pose, type StageSound } from "./bridgeStage";
 import { BANK, BEAM_SPOT, EDGE } from "./data";
+import { glowInto, hallGlow, shadowed } from "./glow";
 import { rootGeometry } from "./life";
 import * as P from "./palette";
 import type { RootBlock } from "./roots";
 import { BARK_BLOCKS } from "./sheets";
 import { PLANKS, SOFT_BLOCKS, SOFT_RELIEF, softCounted, softLaid, softMaps, type SoftMaps } from "./softHall";
+import { softLights, softStuff, woodStuff } from "./softStuff";
+import { DECK, deckSkin } from "./wood";
+
+/** the deck of the ledge: how far it keeps off the wall behind it, and its seed */
+const LEDGE_OFF = 0.012;
+const LEDGE_SEED = 5300;
 import { BOARD_SHEET, boardPixels } from "./thingSheets";
-import { ARCH, ARCH_FEET, ARCH_WAY, BOARD, BOARDS, CELL, CHEST, LEDGE, MUSHROOM, NOTCHES, POLES, POST, RAIL, SMALL, TIES, archOut, capBoxes, chestBoxes, notchBlocks, poleBlocks, stemBoxes, woodBlocks, type ToneBox } from "./things";
+import { ARCH, ARCH_FEET, ARCH_WAY, BOARD, BOARDS, CELL, CHEST, CHEST_HINGE, CHEST_PROUD, CHEST_WALL, LEDGE, MUSHROOM, NOTCHES, POLES, POST, RAIL, RAMP, RAMP_FOOT_AT, RAMP_MID, SMALL, TIES, archOut, capBoxes, chestBoxes, chestLidBoxes, notchBlocks, poleBlocks, rampCleatBlocks, rampNotchBlocks, rampPoleBlocks, rampTieBlocks, stemBoxes, woodBlocks, type ToneBox } from "./things";
 
 /**
  * the things of the hall as they are drawn (things.ts has their numbers): the poles of the bridge with their notches and the post with its 7, the five boards in the beam, the dust in
@@ -36,14 +46,21 @@ const RAD = Math.PI / 180;
 /** how much of the light the dark wet wood of the poles, the post and the arch gives back, to the roots of the vault */
 const WET = 0.72;
 /** the boards lie right under the lamp of the beam: they give back this much of it, so their honey is not burnt out to yellow */
-const IN_BEAM = 0.74;
+const IN_BEAM = 0.66;
 /** the poles are old pale wood, lighter than the water under them is: this many times the bark of the roots */
 const PALE = 1.9;
 /** how strong the light of a free notch is: on its wood (the seat and the wall), and in the window between the two poles; weaker than the river */
 const NOTCH_LIGHT = 0.5;
 const WINDOW_LIGHT = 0.3;
+/**
+ * the railing of the built bridge: its lanterns burn `glow` of the lantern by the arch, and flare by `flare` for `flash` seconds when a pair is set; the spark that runs along the whole
+ * railing is `spark` thick and takes `run` seconds from bank to bank
+ */
+const RAILS = { glow: 0.75, flare: 1.2, flash: 0.5, run: 1.6, spark: 0.12 } as const;
 /** how far a sheet of light hangs before the face it lights (it is no paint on the face: nearer than 0.03 it would flicker against it) */
 const LIGHT_OFF = 0.05;
+/** the pale spots of the round cap of the lantern (the new look): the turn of each, how high on the cap, its size against the cap's half width */
+const CAP_SPOTS: readonly (readonly [number, number, number])[] = [[0.4, 0.62, 0.15], [1.7, 0.4, 0.12], [2.8, 0.68, 0.13], [3.9, 0.36, 0.15], [5.1, 0.6, 0.12], [5.9, 0.3, 0.1]];
 
 /** a shape being gathered of four-cornered faces: each has its corners, its normal, and may have places on a picture, a colour, and two numbers of its own */
 class Faces {
@@ -189,6 +206,27 @@ const smooth = (t: number): number => {
   return c * c * (3 - 2 * c);
 };
 
+/**
+ * the lid of the chest is heavy: for `strain` seconds it only lifts a crack (`crack` radians) and sinks back a little, then it is thrown back faster and faster for `throw`, goes over
+ * its rest by `over` and comes to it in `rest`
+ */
+const LID = { strain: 0.35, crack: 0.09, throw: 0.55, rest: 0.6, over: 0.12, swings: 2 } as const;
+/** how far the lid is turned so many seconds after it began; open it stands a quarter turn back, where its bodies are (things.ts, `chestBodies`) */
+function lidTurn(t: number): number {
+  const open = Math.PI / 2;
+  if (t < LID.strain) return LID.crack * Math.sin((t / LID.strain) * Math.PI * 0.75);
+  const from = LID.crack * Math.sin(Math.PI * 0.75);
+  const thrown = (t - LID.strain) / LID.throw;
+  if (thrown < 1) return from + (open - from) * thrown * thrown;
+  const rest = (t - LID.strain - LID.throw) / LID.rest;
+  return rest < 1 ? open + LID.over * (1 - rest) * (1 - rest) * Math.sin(rest * Math.PI * LID.swings) : open;
+}
+/**
+ * the light of the open chest: how strong it is on the chest's floor, on the lid, in the sheets that stand in it (`rays`: where along its depth; `high` up, wider by `flare` there) and
+ * in the pool on the ledge (`reach` across, of `round` corners); the ends of a sheet have `ends` of it; it breathes by `breath`
+ */
+const CHEST_LIGHT = { floor: 1, lid: 0.55, ray: 0.45, pool: 0.5, ends: 0.12, rays: [-0.12, 0.14], high: 1.7, flare: 0.3, reach: 1.7, round: 24, breath: 0.08, pace: 1.6 } as const;
+
 /** how far the planed face of the post stands out of it */
 const FACE_OUT = 0.03;
 /** the 7 of the post by the first notch, on its two planed faces: the east one (one who comes along the bank from the boards reads it) and the west one (from under the stair) */
@@ -238,10 +276,11 @@ uniform vec3 uEmber;
 varying vec2 vUv;
 varying vec2 vCell;
 varying float vOrder;
+float bar(float c, float reach) { return 1.0 - smoothstep(-0.012, 0.012, c - reach); }
 float mark(vec2 at, float grow) {
   vec2 c = abs(at - 0.5);
-  if (vCell.x < -1.5) return step(c.x, 0.14 + grow) * step(abs(c.y - 0.07), 0.03 + grow);
-  return max(step(c.x, 0.14 + grow) * step(c.y, 0.036 + grow), step(c.y, 0.14 + grow) * step(c.x, 0.036 + grow));
+  if (vCell.x < -1.5) return bar(c.x, 0.14 + grow) * bar(abs(c.y - 0.07), 0.03 + grow);
+  return max(bar(c.x, 0.14 + grow) * bar(c.y, 0.036 + grow), bar(c.y, 0.14 + grow) * bar(c.x, 0.036 + grow));
 }
 float deep(vec2 at) {
   float figure = texture2D(uAtlas, (max(vCell, 0.0) + clamp(at, 0.004, 0.996)) / ${ATLAS_CELLS}.0).r;
@@ -249,7 +288,10 @@ float deep(vec2 at) {
 }
 float age() { return uBurn - vOrder * ${BURN_EVERY}; }
 float ember(float hot) { return clamp(hot + uSmoulder * (0.5 + 0.22 * sin(uTime * 2.1 + vOrder * 1.9)), 0.0, 1.0); }`;
-/** a number cut into wood: the figure alone, on the steps of its grid, dark inside, darker under its upper wall, with a rim one step wide of the colour told */
+/**
+ * a number cut into wood, in the manner of the smooth wood it is cut into: a dark hollow with a soft edge (no step of a grid is seen), darker under its upper wall, and round it
+ * a scorched rim of the colour told that fades into the wood
+ */
 const CUT = /* glsl */ `
 ${CUT_DEEP}
 uniform float uLit;
@@ -257,17 +299,17 @@ varying vec3 vInside;
 varying vec3 vRim;
 void main() {
   if (age() < 0.0) discard;
-  vec2 q = (floor(vUv * ${CUT_GRID}.0) + 0.5) / ${CUT_GRID}.0;
-  float d = deep(q);
-  float inside = step(0.5, d);
+  float d = deep(vUv);
+  float inside = smoothstep(0.36, 0.6, d);
   // (the rim of what smoulders is wider: it is what glows)
-  float rim = (1.0 - inside) * step(0.455 - 0.07 * uSmoulder, d);
-  if (inside + rim < 0.5) discard;
-  float shade = inside * (1.0 - step(0.5, deep(q + vec2(0.0, 1.5 / ${CUT_GRID}.0))));
-  vec3 colour = (inside > 0.5 ? vInside * (1.0 - 0.4 * shade) : vRim) * uLit;
+  float rim = smoothstep(0.06 - 0.04 * uSmoulder, 0.36, d) * (1.0 - inside);
+  float there = max(inside, rim * 0.8);
+  if (there < 0.02) discard;
+  float shade = inside * (1.0 - smoothstep(0.36, 0.6, deep(vUv + vec2(0.0, 2.5 / ${CUT_GRID}.0))));
+  vec3 colour = mix(vRim, vInside * (1.0 - 0.45 * shade), inside) * uLit;
   float hot = exp(-age() * 1.4);
   colour = mix(colour, uEmber * (0.9 + 0.6 * hot), rim * ember(hot)) + uEmber * inside * hot * 0.8;
-  gl_FragColor = vec4(colour, 1.0);
+  gl_FragColor = vec4(colour, there);
 }`;
 /** the scorch of what was burnt, on the wood round each sign: brown, and ginger while the sign is hot and where it still smoulders (it breathes) */
 const CUT_GLOW = /* glsl */ `
@@ -275,7 +317,7 @@ ${CUT_DEEP}
 varying vec3 vRim;
 void main() {
   if (age() < 0.0) discard;
-  vec2 q = (floor(vUv * ${CUT_GRID}.0) + 0.5) / ${CUT_GRID}.0;
+  vec2 q = vUv;
   float near = 0.0;
   for (int i = 0; i < 8; i++) {
     float a = float(i) * 0.7854;
@@ -373,14 +415,16 @@ export function thingsLife(three: Three): Live {
   const bark = soft(softMaps(three, "bark", keep));
   const plankMaps = softMaps(three, "plank", keep);
   // (dark and wet: darker than the roots of the vault)
-  const wet = keep(new three.MeshPhongMaterial({ ...bark, color: new three.Color(WET, WET, WET), shininess: 14, specular: raw(P.EARTH_SPECULAR) }));
+  // (each wood of the hall has the light of what glows, the dark of the joints and the shadow of the beam: glow.ts)
+  const inBeam = { shadow: true } as const;
+  const wet = glowInto(keep(new three.MeshPhongMaterial({ ...bark, color: new three.Color(WET, WET, WET), shininess: 14, specular: raw(P.EARTH_SPECULAR) })), inBeam);
   // the rail is a planed slab, the wood of the boards with its fibres along it; the rest is bark
   const isRail = (b: RootBlock): boolean => b.min[0] === RAIL.x0 && b.min[2] === RAIL.z0 && b.max[1] === RAIL.y1;
   named("hall-wood", new three.Mesh(keep(rootGeometry(three, woodBlocks().filter((b) => !isRail(b)))), wet));
-  const slab = keep(new three.MeshPhongMaterial({ ...soft(softLaid(three, plankMaps, keep, SOFT_BLOCKS.plank, true)), color: new three.Color(IN_BEAM, IN_BEAM, IN_BEAM), shininess: 8, specular: raw(P.EARTH_SPECULAR) }));
+  const slab = glowInto(keep(new three.MeshPhongMaterial({ ...soft(softLaid(three, plankMaps, keep, SOFT_BLOCKS.plank, true)), color: new three.Color(IN_BEAM, IN_BEAM, IN_BEAM), shininess: 8, specular: raw(P.EARTH_SPECULAR) })), inBeam);
   named("hall-rail", new three.Mesh(keep(rootGeometry(three, woodBlocks().filter(isRail))), slab));
   const pale = { ...bark, color: new three.Color(PALE, PALE, PALE), shininess: 6, specular: raw(P.EARTH_SPECULAR) };
-  named("hall-poles", new three.Mesh(keep(rootGeometry(three, poleBlocks())), keep(new three.MeshPhongMaterial(pale))));
+  named("hall-poles", new three.Mesh(keep(rootGeometry(three, poleBlocks())), glowInto(keep(new three.MeshPhongMaterial(pale)), inBeam)));
   // the top and the inner side of each pole are the same wood, lit from below by the water where the cell is free: the light is of the face itself (each corner has how much of it,
   // `lit`), and no sheet laid over it. under a board of the bridge it is out
   const notchGeometry = keep(rootGeometry(three, notchBlocks()));
@@ -392,7 +436,7 @@ export function thingsLife(three: Three): Live {
     shader.vertexShader = shader.vertexShader.replace("void main() {", "attribute float lit;\nvarying float vLit;\nvoid main() {\n  vLit = lit;");
     shader.fragmentShader = shader.fragmentShader.replace("void main() {", "varying float vLit;\nvoid main() {").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance *= vLit;");
   };
-  named("hall-notches", new three.Mesh(notchGeometry, notchWood));
+  named("hall-notches", new three.Mesh(notchGeometry, glowInto(notchWood, inBeam)));
   // the root of the arch: one skin on the wall from foot to foot, cut at each point of its way along the line that halves the bend, so no length of it is in the next
   const arch = new Faces();
   const cuts = ARCH_WAY.map((p, k) => {
@@ -457,12 +501,14 @@ export function thingsLife(three: Three): Live {
   const offset = { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 } as const;
   const cutUniforms = (burn: { value: number }, smoulder: number) => ({ uAtlas: { value: atlas.texture }, uLit: lit, uBurn: burn, uSmoulder: { value: smoulder }, uTime: time, uEmber: { value: raw(P.BRIDGE.ember) } });
   // (a number of a board or of the post was cut long ago: all of it is there, and nothing of it smoulders)
-  const cutInto = keep(new three.ShaderMaterial({ vertexShader: CUT_VERTEX, fragmentShader: CUT, uniforms: cutUniforms({ value: BUILT.done }, 0), ...offset }));
+  // (its edge is soft: it is laid over the wood by how much of it is there)
+  const softEdge = { transparent: true, depthWrite: false } as const;
+  const cutInto = keep(new three.ShaderMaterial({ vertexShader: CUT_VERTEX, fragmentShader: CUT, uniforms: cutUniforms({ value: BUILT.done }, 0), ...offset, ...softEdge }));
   named("hall-numbers", new three.Mesh(platesOf(postCuts()), cutInto));
   // what the bridge was built of, burnt into the planed face of the rail sign after sign when it is built: the figures of the boards and the signs between them, each with a rim that
   // smoulders, and its glow on the wood round it
   const burn: { value: number } = { value: BUILT.done };
-  const burnt = keep(new three.ShaderMaterial({ vertexShader: CUT_VERTEX, fragmentShader: CUT, uniforms: cutUniforms(burn, 1), ...offset }));
+  const burnt = keep(new three.ShaderMaterial({ vertexShader: CUT_VERTEX, fragmentShader: CUT, uniforms: cutUniforms(burn, 1), ...offset, ...softEdge }));
   const burntGlow = keep(new three.ShaderMaterial({ vertexShader: CUT_VERTEX, fragmentShader: CUT_GLOW, uniforms: cutUniforms(burn, 1), ...offset, transparent: true, depthWrite: false }));
   let written: { text: string; signs: number; meshes: THREE.Mesh[] } | null = null;
   const write = (text: string): void => {
@@ -480,6 +526,9 @@ export function thingsLife(three: Three): Live {
   /* ---------- the boards: each a thing of its own with its number, laid where the riddle has it (bridgeStage.ts) ---------- */
   // the soft wood, and over it what is cut into each board and grows on it (`markPixels`), by the places the old picture of the boards had
   const marks = keep(dataTexture(markPixels(), BOARD_SHEET.width, BOARD_SHEET.height, { clamp: true, anisotropy: 4 }));
+  // (a mark is taken smoothly between its pixels, so a nick has a soft edge as the wood has)
+  marks.magFilter = marks.minFilter = three.LinearFilter;
+  marks.needsUpdate = true;
   const honey = keep(new three.MeshPhongMaterial({ ...soft(plankMaps), color: new three.Color(IN_BEAM, IN_BEAM, IN_BEAM), shininess: 8, specular: raw(P.EARTH_SPECULAR) }));
   // a board on the shoulder goes by the eye of the one who looks from behind: what of it is nearer to the eye than a block and a half is drawn every other pixel, as a chessboard, so
   // the hero and the hall are seen through it
@@ -491,9 +540,10 @@ export function thingsLife(three: Three): Live {
         "void main() {",
         `uniform sampler2D uMarks;\nvarying vec2 vMarkUv;\nvoid main() {\n  if (length(vViewPosition) < ${SEEN_THROUGH.toFixed(1)} && mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) < 0.5) discard;`,
       )
-      // (a mark has nothing where it is not: what is taken between its pixels far off is its colour times how much of it is there. its edge is sharp: a pixel is a mark or is not)
-      .replace("#include <map_fragment>", "#include <map_fragment>\n  vec4 hallMark = texture2D(uMarks, vMarkUv);\n  diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * hallMark.rgb / max(hallMark.a, 0.01), step(0.5, hallMark.a));");
+      // (a mark has nothing where it is not: what is taken between its pixels is its colour times how much of it is there. its edge is soft)
+      .replace("#include <map_fragment>", "#include <map_fragment>\n  vec4 hallMark = texture2D(uMarks, vMarkUv);\n  diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * hallMark.rgb / max(hallMark.a, 0.01), smoothstep(0.3, 0.7, hallMark.a));");
   };
+  glowInto(honey, inBeam);
   const planks = boards(three).map((b, k) => {
     const plank = named(`hall-board-${k}`, new three.Group());
     plank.rotation.order = "YXZ";
@@ -502,7 +552,27 @@ export function thingsLife(three: Three): Live {
     plank.add(body, number);
     return plank;
   });
-  const stanceOf = (pose: Pose): Stance => ({ x: pose.at[0], y: pose.at[1], z: pose.at[2], yaw: pose.yaw * RAD, roll: pose.roll * RAD, pitch: 0, long: pose.long });
+  const stanceOf = (pose: Pose): Stance => ({ x: pose.at[0], y: pose.at[1], z: pose.at[2], yaw: pose.yaw * RAD, roll: pose.roll * RAD, pitch: (pose.pitch ?? 0) * RAD, long: pose.long });
+  // the ramp to the ledge: its poles, their notches (lit while the cell is free, as those of the bridge), the vines between the cells, and the cleats of the whole ramp. all of it is
+  // made in the ramp's own measures (things.ts, `rampAt`) and turned into the hall as a board of it is: its foot to the west, its far end lifted
+  const ramp = named("hall-ramp", new three.Group());
+  ramp.position.set(RAMP_FOOT_AT[0], RAMP_FOOT_AT[1], RAMP_MID);
+  ramp.rotation.z = Math.asin(RAMP.sin);
+  const rampNotches = keep(rootGeometry(three, rampNotchBlocks()));
+  const rampLit = new three.Float32BufferAttribute(new Float32Array(RAMP.cells * NOTCH_CORNERS).fill(1), 1);
+  rampNotches.setAttribute("lit", rampLit);
+  const rampCleats = new three.Mesh(keep(rootGeometry(three, rampCleatBlocks())), honey);
+  rampCleats.visible = rampBuilt(stage.bridge);
+  const rampParts: readonly (readonly [string, THREE.Mesh])[] = [
+    ["hall-ramp-poles", new three.Mesh(keep(rootGeometry(three, rampPoleBlocks())), glowInto(keep(new three.MeshPhongMaterial(pale)), inBeam))],
+    ["hall-ramp-notches", new three.Mesh(rampNotches, notchWood)],
+    ["hall-ramp-ties", new three.Mesh(keep(rootGeometry(three, rampTieBlocks())), wet)],
+    ["hall-ramp-cleats", rampCleats],
+  ];
+  for (const [name, mesh] of rampParts) {
+    mesh.name = name;
+    ramp.add(mesh);
+  }
   const stand = (k: number, s: Stance): void => {
     planks[k].position.set(s.x, s.y, s.z);
     planks[k].rotation.set(s.roll, s.yaw, s.pitch);
@@ -520,7 +590,7 @@ export function thingsLife(three: Three): Live {
   };
   /** where each board that is not on the shoulder lies as the riddle has it */
   const rests = (): Map<number, Stance> =>
-    new Map([...Object.entries(stage.bridge.lying).map(([k, l]): [number, Stance] => [Number(k), stanceOf(lyingPose(Number(k), l))]), ...laidPoses(stage.bridge).map(({ board, pose }): [number, Stance] => [board, stanceOf(pose)])]);
+    new Map([...Object.entries(stage.bridge.lying).map(([k, l]): [number, Stance] => [Number(k), stanceOf(lyingPose(Number(k), l))]), ...[...laidPoses(stage.bridge), ...rampPoses(stage.bridge)].map(({ board, pose }): [number, Stance] => [board, stanceOf(pose)])]);
   // the light of the free cells: the wood of the poles by them, and the windows between the poles (their sheets are made below)
   let windows: THREE.Mesh | null = null;
   let seen = -1;
@@ -533,6 +603,10 @@ export function thingsLife(three: Three): Live {
     for (let n = 0; n < notchLit.count; n++) notchLit.setX(n, n < dark * NOTCH_CORNERS ? 0 : 1);
     notchLit.needsUpdate = true;
     windows?.geometry.setDrawRange(dark * 6, Infinity);
+    const up = rampCovered(stage.bridge);
+    for (let n = 0; n < rampLit.count; n++) rampLit.setX(n, n < up * NOTCH_CORNERS ? 0 : 1);
+    rampLit.needsUpdate = true;
+    rampCleats.visible = rampBuilt(stage.bridge);
   };
   let swing = 0;
   /** the board on the shoulder lies along the way the hero faces, a little to its right, and its ends swing as the hero walks */
@@ -597,7 +671,8 @@ export function thingsLife(three: Three): Live {
     const board = event === "taken" || event === "off" || event === "over" ? stage.bridge.held : heldWas;
     const from = board === null ? null : standing(board);
     layOut();
-    if (event === null || board === null || !from) return;
+    // (a pair of posts of the railing moves no board: the railing answers by itself, below)
+    if (event === null || event === "rail" || event === "railed" || board === null || !from) return;
     const kind = event === "built" ? "laid" : event;
     if (kind === "taken" || kind === "off") say("lift");
     if (kind === "over") say("over");
@@ -676,7 +751,8 @@ export function thingsLife(three: Three): Live {
     const slid = smooth(t / MOVES.seat);
     const tip = MOVES.tip * RAD * (1 - smooth((t - MOVES.seat) / (1 - MOVES.seat)));
     const s = between(m.from, to, slid);
-    stand(k, t >= 1 ? to : { ...s, pitch: s.pitch * (1 - slid) + tip * slid, y: s.y + (to.long / 2) * Math.sin(tip) * slid });
+    // (a board of the ramp comes to lie tipped as the poles lean: `to.pitch`; one of the bridge lies level)
+    stand(k, t >= 1 ? to : { ...s, pitch: (s.pitch - to.pitch * slid) * (1 - slid) + (to.pitch + tip) * slid, y: s.y + (to.long / 2) * Math.sin(tip) * slid });
     if (t >= MOVES.seat && m.knocked === 0) {
       m.knocked = 1;
       say("slot", 0);
@@ -728,17 +804,29 @@ export function thingsLife(three: Three): Live {
   /* ---------- the ledge: its earth, and its trodden top ---------- */
   const ledge: RootBlock = { min: [LEDGE.x0, 0, LEDGE.z0], max: [LEDGE.x1, LEDGE.top, LEDGE.z1], grain: 1 };
   // (the soft earth of the walls on its sides, the trodden earth of the banks on its top: softHall.ts)
-  const [earth, trodden] = [softMaps(three, "earth-wall", keep), softMaps(three, "bank", keep)];
-  const ground = (s: SoftMaps): THREE.MeshPhongMaterial => keep(new three.MeshPhongMaterial({ ...soft(s), shininess: 4, specular: raw(P.EARTH_SPECULAR) }));
-  named("hall-ledge", new three.Mesh(keep(rootGeometry(three, [{ ...ledge, only: [[0, 1], [0, -1], [2, 1]] }])), ground(earth)));
-  named("hall-ledge-top", new three.Mesh(keep(rootGeometry(three, [{ ...ledge, only: [[1, 1]] }])), ground(trodden)));
+  // (the same stuff as the walls and the banks have, lit as they are: softStuff.ts)
+  const softLit = softLights(three);
+  named("hall-ledge", new three.Mesh(keep(rootGeometry(three, [{ ...ledge, max: [LEDGE.x1, LEDGE.top - DECK.thick, LEDGE.z1], only: [[0, 1], [0, -1], [2, 1]] }])), softStuff(three, keep, softLit, "earth-wall", { twin: "earth-wall-twin" })));
+  // (its top is a deck of boards, as the platform's is: wood.ts. the boards lie on the earth of the ledge, their tops are its floor)
+  const ledgeDeck = deckSkin([{ x0: LEDGE.x0, x1: LEDGE.x1, z0: LEDGE.z0 + LEDGE_OFF, z1: LEDGE.z1, top: LEDGE.top, along: 0, seed: LEDGE_SEED, rims: [[0, 1], [0, -1]] }]);
+  const ledgeGeometry = keep(new three.BufferGeometry());
+  ledgeGeometry.setAttribute("position", new three.Float32BufferAttribute(ledgeDeck.position, 3));
+  ledgeGeometry.setAttribute("normal", new three.Float32BufferAttribute(ledgeDeck.normal, 3));
+  ledgeGeometry.setAttribute("uv", new three.Float32BufferAttribute(ledgeDeck.uv, 2));
+  ledgeGeometry.setAttribute("color", new three.Float32BufferAttribute(ledgeDeck.colour, 3));
+  ledgeGeometry.setIndex(ledgeDeck.index);
+  named("hall-ledge-top", new three.Mesh(ledgeGeometry, woodStuff(three, keep, softLit, P.WOOD.deck, true)));
 
   /* ---------- what is painted a colour to a face and lit: the stem of the mushroom, the chest ---------- */
   const solid = new Faces();
   const [mx, mz] = [MUSHROOM.x, MUSHROOM.z];
   // the stem of the lantern on its foot, and the chest: boxes that stand on and beside one another, none in another (things.ts)
   const tones: Record<ToneBox["tone"], number> = { stem: P.MUSHROOM.stem, foot: P.MUSHROOM.stemShade, wood: P.CHEST.wood, dark: P.CHEST.woodDark, band: P.CHEST.band, rim: P.CHEST.bandLight, lock: P.CHEST.lock };
-  for (const b of [...stemBoxes(), ...chestBoxes()]) solid.box(b.min, b.max, tones[b.tone]);
+  // (in the new look the chest is one with soft edges and a round lid: look/chest.ts)
+  const softChest = lookMode() === "new";
+  for (const b of [...stemBoxes(), ...(softChest ? [] : chestBoxes())]) solid.box(b.min, b.max, tones[b.tone]);
+  const lidBoxes = new Faces();
+  if (!softChest) for (const b of chestLidBoxes()) lidBoxes.box(b.min, b.max, tones[b.tone]);
   const [cx, cy, cz, cd] = [CHEST.x, LEDGE.top, CHEST.z, CHEST.deep / 2];
   // the thin dark vines from pole to pole between two cells: each goes from the inner side of one pole to the inner side of the other, a little under their tops, so a board laid on
   // the poles lies over it and not in it. its ends are against the poles and are not drawn
@@ -762,14 +850,109 @@ export function thingsLife(three: Three): Live {
     solid.box([x0, y0, RAIL.z1], [x1, y1, RAIL.z1 + FACE_OUT], P.POLE.face);
     solid.box([x0 - 0.02, y0 - 0.06, RAIL.z1], [x1 + 0.02, y0, RAIL.z1 + FACE_OUT], P.POLE.faceEdge);
   }
-  const toned = keep(new three.MeshPhongMaterial({ vertexColors: true, shininess: 18, specular: raw(P.EARTH_SPECULAR) }));
+  const toned = glowInto(keep(new three.MeshPhongMaterial({ vertexColors: true, shininess: 18, specular: raw(P.EARTH_SPECULAR) })), inBeam);
   named("hall-solid", new three.Mesh(keep(solid.geometry(three, { normal: true, colour: true })), toned));
+  const softForm = { at: [CHEST.x, LEDGE.top, CHEST.z] as const, wide: CHEST.wide, deep: CHEST.deep, body: CHEST.body, lid: CHEST.lid, proud: CHEST_PROUD, wall: CHEST_WALL };
+  const round = softChest ? chestGeometry(three, softForm, (tone) => raw(tone === "hole" ? P.POLE.tie : tones[tone])) : null;
+  if (round) named("hall-chest", new three.Mesh(keep(round.body), toned));
+  // the lid turns on its hinge at the back of the rim
+  const lid = named("hall-chest-lid", new three.Mesh(keep(round ? round.lid : lidBoxes.geometry(three, { normal: true, colour: true })), toned));
+  lid.position.set(CHEST.x, CHEST_HINGE.y, CHEST_HINGE.z);
+  /* the light that stands out of the open chest: on its floor, on the open lid, two sheets that fade upward, and a pool on the ledge round it. each corner has its own strength */
+  const shining: { position: number[]; colour: number[]; index: number[] } = { position: [], colour: [], index: [] };
+  const warm = raw(P.CHEST.warm);
+  const corner = (at: V3, strength: number): number => {
+    shining.position.push(...at);
+    shining.colour.push(warm.r * strength, warm.g * strength, warm.b * strength);
+    return shining.position.length / 3 - 1;
+  };
+  {
+    const inner = CHEST.wide / 2 - CHEST_WALL;
+    const deep = CHEST.deep / 2 - CHEST_WALL;
+    const floor = LEDGE.top + CHEST_WALL + LIGHT_OFF;
+    /** a sheet from side to side: brightest in its middle and gone at its two ends; `low` and `high` are its lower and upper edge (how far to each side, up, along the depth, how strong) */
+    const sheet = (low: readonly [number, number, number, number], high: readonly [number, number, number, number]): void => {
+      const rows = [low, high].map(([side, y, z, strength]) => [-1, -0.5, 0.5, 1].map((x) => corner([CHEST.x + x * side, y, z], Math.abs(x) === 1 ? strength * CHEST_LIGHT.ends : strength)));
+      for (let k = 0; k < 3; k++) shining.index.push(rows[0][k], rows[0][k + 1], rows[1][k + 1], rows[0][k], rows[1][k + 1], rows[1][k]);
+    };
+    sheet([inner, floor, CHEST.z + deep, CHEST_LIGHT.floor], [inner, floor, CHEST.z - deep, CHEST_LIGHT.floor]);
+    sheet([inner, CHEST_HINGE.y + LIGHT_OFF, CHEST_HINGE.z + LIGHT_OFF, CHEST_LIGHT.lid], [inner, CHEST_HINGE.y + CHEST.deep, CHEST_HINGE.z + LIGHT_OFF, 0]);
+    for (const z of CHEST_LIGHT.rays) sheet([inner, floor + LIGHT_OFF, CHEST.z + z, CHEST_LIGHT.ray], [inner + CHEST_LIGHT.flare, floor + CHEST_LIGHT.high, CHEST.z + z, 0]);
+    const pool = LEDGE.top + LIGHT_OFF * 2;
+    const middle = corner([CHEST.x, pool, CHEST.z], CHEST_LIGHT.pool);
+    const rim = Array.from({ length: CHEST_LIGHT.round }, (_, k) => {
+      const turn = (k / CHEST_LIGHT.round) * Math.PI * 2;
+      return corner([Math.min(LEDGE.x1, CHEST.x + Math.cos(turn) * CHEST_LIGHT.reach), pool, Math.min(LEDGE.z1, CHEST.z + Math.sin(turn) * CHEST_LIGHT.reach)], 0);
+    });
+    rim.forEach((a, k) => shining.index.push(middle, a, rim[(k + 1) % rim.length]));
+  }
+  const chestShape = keep(new three.BufferGeometry());
+  chestShape.setAttribute("position", new three.Float32BufferAttribute(shining.position, 3));
+  chestShape.setAttribute("color", new three.Float32BufferAttribute(shining.colour, 3));
+  chestShape.setIndex(shining.index);
+  const chestStuff = keep(new three.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: three.AdditiveBlending, side: three.DoubleSide }));
+  const chestLight = named("hall-chest-light", new three.Mesh(chestShape, chestStuff));
+  chestLight.renderOrder = 3;
+  // (how long the lid has been turning; one that is open when the hall is drawn lies back at once)
+  let lidFor = stage.chest ? Infinity : 0;
+  const showChest = (): void => {
+    lid.rotation.x = -lidTurn(lidFor);
+    const lit = smooth((lidFor - LID.strain) / LID.throw);
+    chestLight.visible = lit > 0;
+    chestStuff.color.setScalar(lit * (1 + CHEST_LIGHT.breath * Math.sin(time.value * CHEST_LIGHT.pace)));
+  };
+  showChest();
+  /** the chest a frame further: true while its lid turns */
+  const openChest = (dt: number, still: boolean): boolean => {
+    if (!stage.chest) {
+      const shut = lidFor === 0;
+      lidFor = 0;
+      if (!shut) showChest();
+      return !shut;
+    }
+    if (lidFor === Infinity) {
+      if (!still) showChest();
+      return false;
+    }
+    if (lidFor === 0) say("chest");
+    lidFor = still || lidFor + dt >= LID.strain + LID.throw + LID.rest ? Infinity : lidFor + dt;
+    showChest();
+    return true;
+  };
   named("hall-ties", new three.Mesh(keep(tied.geometry(three, { normal: true, colour: true })), toned));
 
   /* ---------- what gives light by itself: the cap of the lantern, the little mushrooms of the walls; and the dark of the way under the arch ---------- */
   const bright = new Faces();
   const capTones = [P.MUSHROOM.rim, P.MUSHROOM.cap, P.MUSHROOM.cap, P.MUSHROOM.top, P.MUSHROOM.top];
-  capBoxes().forEach((c, k) => bright.box(c.min, c.max, capTones[k]));
+  if (lookMode() === "new") {
+    // (the new look: one round cap in the room of the boxes, paler to its rim, with round pale spots)
+    const all = capBoxes();
+    const [low, high] = [Math.min(...all.map((c) => c.min[1])), Math.max(...all.map((c) => c.max[1]))];
+    const wide = Math.max(...all.map((c) => (c.max[0] - c.min[0]) / 2));
+    const [midX, midZ] = [(all[0].min[0] + all[0].max[0]) / 2, (all[0].min[2] + all[0].max[2]) / 2];
+    const profile = [[0.18, 0.1], [0.8, 0], [0.96, 0.08], [1, 0.22], [0.95, 0.42], [0.82, 0.64], [0.6, 0.84], [0.32, 0.96], [0, 1]].map(([r, h]) => new three.Vector2(r * wide, low + h * (high - low)));
+    const cap = keep(new three.LatheGeometry(profile, 28));
+    const at = cap.attributes.position;
+    const [rim, top, spot] = [raw(P.MUSHROOM.rim), raw(P.MUSHROOM.top), raw(P.MUSHROOM.stem)];
+    const tone = new three.Color();
+    const tones = new Float32Array(at.count * 3);
+    for (let i = 0; i < at.count; i++) {
+      tone.copy(rim).lerp(top, ((at.getY(i) - low) / (high - low)) * 0.8);
+      tone.toArray(tones, i * 3);
+    }
+    cap.setAttribute("color", new three.BufferAttribute(tones, 3));
+    cap.translate(midX, 0, midZ);
+    named("hall-cap", new three.Mesh(cap, keep(new three.MeshBasicMaterial({ vertexColors: true, side: three.DoubleSide }))));
+    const spots = named("hall-cap-spots", new three.InstancedMesh(keep(new three.SphereGeometry(1, 10, 6)), keep(new three.MeshBasicMaterial({ color: spot })), CAP_SPOTS.length));
+    const lie = new three.Object3D();
+    CAP_SPOTS.forEach(([turn, up, size], i) => {
+      const reach = Math.sqrt(1 - up * up) * 0.96;
+      lie.position.set(midX + Math.cos(turn) * reach * wide, low + (0.2 + 0.8 * up) * (high - low) * 0.97, midZ + Math.sin(turn) * reach * wide);
+      lie.scale.setScalar(size * wide);
+      lie.updateMatrix();
+      spots.setMatrixAt(i, lie.matrix);
+    });
+  } else capBoxes().forEach((c, k) => bright.box(c.min, c.max, capTones[k]));
   for (const [wall, along, high, size] of SMALL) {
     const [h, out] = [size / 2, size * 0.8];
     if (wall === "n") bright.box([along - h, high - h, EDGE.north], [along + h, high + h, EDGE.north + out], P.MUSHROOM.small, 0.8);
@@ -831,6 +1014,86 @@ export function thingsLife(three: Three): Live {
   windows.renderOrder = 3;
   layOut();
 
+  /* ---------- the railing of the built bridge (railing.ts): posts of root, two vines from pair to pair, a knob on the first pair and a lantern on every second one ---------- */
+  // one shape of the wood and the vines and one of the caps of the lanterns, each drawn as far as the pairs that stand: the pairs are in it in their order from the near bank
+  const [railWood, railCaps] = [new Faces(), new Faces()];
+  const railEnds: { wood: number; caps: number }[] = [];
+  for (let k = 0; k < RAIL_PAIRS; k++) {
+    if (k > 0) {
+      for (const side of [0, 1] as const) {
+        for (const vine of [0, 1] as const) {
+          const [way, h] = [vineWay(k, side, vine), RAIL_VINE.thick / 2];
+          way.slice(1).forEach((b, n) => {
+            const a = way[n];
+            // (a vine is plaited: its lengths are of two greens by turns, the upper vine against the lower)
+            const colour = (n + vine) % 2 ? P.RAILING.vine : P.RAILING.vineDark;
+            const [dy, dz] = [b[1] - a[1], b[2] - a[2]];
+            const long = Math.hypot(dy, dz);
+            const up: V3 = [0, Math.abs(dz) / long, (-dy * Math.sign(dz)) / long];
+            const at = (p: V3, x: number, y: number): V3 => [p[0] + x * h, p[1] + y * h, p[2]];
+            railWood.face([at(a, -1, 1), at(a, 1, 1), at(b, 1, 1), at(b, -1, 1)], up, { colour, shade: 1.08 });
+            railWood.face([at(a, -1, -1), at(a, 1, -1), at(b, 1, -1), at(b, -1, -1)], [0, -up[1], -up[2]], { colour, shade: 0.7 });
+            for (const s of [-1, 1]) railWood.face([at(a, s, -1), at(a, s, 1), at(b, s, 1), at(b, s, -1)], [s, 0, 0], { colour, shade: s > 0 ? 0.92 : 0.86 });
+          });
+        }
+      }
+    }
+    postBoxes(k).forEach((b, n) => railWood.box(b.min, b.max, n % 2 ? P.RAILING.root : P.RAILING.rootDark));
+    for (const crown of crownBoxes(k)) {
+      crown.forEach((b, n) => {
+        if (k === 0) railWood.box(b.min, b.max, n === 1 ? P.RAILING.knob : P.RAILING.rootDark);
+        else if (n === 0) railWood.box(b.min, b.max, P.MUSHROOM.stem);
+        else railCaps.box(b.min, b.max, n === 1 ? P.MUSHROOM.cap : P.MUSHROOM.top);
+      });
+    }
+    railEnds.push({ wood: railWood.index.length, caps: railCaps.index.length });
+  }
+  const capStuff = keep(new three.MeshBasicMaterial({ vertexColors: true }));
+  const railMesh = named("hall-railing", new three.Mesh(keep(railWood.geometry(three, { normal: true, colour: true })), toned));
+  const capMesh = named("hall-rail-lamps", new three.Mesh(keep(railCaps.geometry(three, { colour: true })), capStuff));
+  // the little light that runs along the whole railing when its last pair is set: a spark over each upper vine, from the near bank to the far one
+  const spark = named("hall-rail-spark", new three.Group());
+  const sparkStuff = keep(new three.MeshBasicMaterial({ color: raw(P.MUSHROOM.light), transparent: true, depthWrite: false, blending: three.AdditiveBlending }));
+  const sparkShape = keep(new three.BoxGeometry(RAILS.spark, RAILS.spark, RAILS.spark * 2));
+  for (const side of [0, 1] as const) {
+    const one = new three.Mesh(sparkShape, sparkStuff);
+    one.position.set(vineWay(1, side, 1)[0][0], RAIL_VINE.high[1] + RAILS.spark, 0);
+    spark.add(one);
+  }
+  spark.visible = false;
+  let [railsSeen, railFlash, railRun] = [railsOf(stage.bridge), 0, -1];
+  const showRails = (n: number): void => {
+    railMesh.visible = capMesh.visible = n > 0;
+    railMesh.geometry.setDrawRange(0, n > 0 ? railEnds[n - 1].wood : 0);
+    capMesh.geometry.setDrawRange(0, n > 0 ? railEnds[n - 1].caps : 0);
+  };
+  showRails(railsSeen);
+  /** the railing a frame further: a pair that was set stands at once with a knock and the lanterns flare; after the last the spark runs. true while something of it still changes */
+  const rail = (dt: number, still: boolean): boolean => {
+    const n = railsOf(stage.bridge);
+    if (n !== railsSeen) {
+      if (n > railsSeen) {
+        say("rail", n - 1);
+        railFlash = RAILS.flash;
+        if (n === RAIL_PAIRS) {
+          say("railed");
+          railRun = still ? -1 : 0;
+        }
+      }
+      railsSeen = n;
+      showRails(n);
+    }
+    const going = railFlash > 0 || railRun >= 0;
+    railFlash = Math.max(0, railFlash - dt);
+    if (railRun >= 0) railRun = railRun + dt >= RAILS.run ? -1 : railRun + dt;
+    const [near, far] = [postSpan(0)[1], postSpan(RAIL_PAIRS - 1)[0]];
+    spark.visible = railRun >= 0;
+    spark.position.z = near + (far - near) * smooth(Math.max(0, railRun) / RAILS.run);
+    // (the lanterns burn weaker than the one by the arch; they flare when a pair is set and while the spark runs)
+    capStuff.color.setScalar(RAILS.glow * (1 + RAILS.flare * Math.max(railFlash / RAILS.flash, railRun >= 0 ? Math.sin((railRun / RAILS.run) * Math.PI) : 0)));
+    return going;
+  };
+
   /* ---------- the dust in the beam ---------- */
   const [places, seeds]: number[][] = [[], []];
   // (a fixed scatter: each mote has its place over the patch of the beam, its own time and its own slowness)
@@ -856,12 +1119,15 @@ export function thingsLife(three: Three): Live {
   const lamp = new three.PointLight(raw(P.MUSHROOM.light), LAMP, 7, 1.4);
   lamp.position.set(mx - 0.4, 1.3, mz + 0.9);
   group.add(lamp);
+  // every thing of a lit stuff throws a shadow in the beam and has shadows on it (glow.ts)
+  shadowed(group);
 
   const [day, night] = [raw(P.BEAM.day), raw(P.BEAM.night)];
   return {
     object: group,
     frame(tick) {
       beam.value.copy(day).lerp(night, tick.night);
+      softLit.night(tick.night);
       strength.value = 0.9 - 0.4 * tick.night;
       lit.value = 1 - 0.25 * tick.night;
       // the boards are where the riddle has them now, and the one on the shoulder goes with the hero (with less motion too: it is carried, only its ends do not swing)
@@ -875,11 +1141,16 @@ export function thingsLife(three: Three): Live {
       heldWas = stage.bridge.held;
       // the built bridge: the lantern flares up and stays brighter, and its light on the floor and on the wall with it
       const shining = shine(dt, tick.still);
+      const railing = rail(dt, tick.still);
+      const opening = openChest(dt, tick.still);
       const flare = since >= 0 && since < BUILT.flare ? Math.sin((since / BUILT.flare) * Math.PI) : 0;
       lamp.intensity = LAMP * (1 + BUILT.lamp * stage.bright + 1.6 * flare);
+      // (the light of the lantern that the stuffs count themselves, and the map of shadows when a board or the railing has moved: glow.ts)
+      hallGlow.lantern.value = lamp.intensity / LAMP;
+      if (moved || carried || railing || opening) hallGlow.stale = true;
       glowUp.value = 1 + 0.8 * stage.bright + 0.9 * flare;
       brightStuff.color.setScalar(1 + 0.35 * stage.bright + 0.4 * flare);
-      if (tick.still) return moved || carried || shining || dusty;
+      if (tick.still) return moved || carried || shining || dusty || railing || opening;
       time.value += tick.dt;
       return true;
     },

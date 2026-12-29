@@ -8,7 +8,7 @@ import { emptyProgress } from "@/lessons/engine";
 import { villagePicture } from "@/lessons/topics/plots";
 import { GROUND_TOP, describe as itemsOf, extentOf, type Picture } from "@/world/vocabulary";
 import { campYard } from "./campYard";
-import { SANDBOX_SIGN, SANDBOX_YARD, sandboxYard, walkVillage } from "./sandboxYard";
+import { PLOT, SANDBOX_SIGN, SANDBOX_YARD, sandboxYard, walkVillage } from "./sandboxYard";
 import { BUILD_PLOTS, villageDressing } from "./villageMap";
 
 /** the plots of sand of the village (docs/KIDS-TRAINING.md 2.1): six empty beds where the child builds, and the sign of the sandbox by them */
@@ -17,6 +17,7 @@ const progress = emptyProgress();
 const yard = sandboxYard();
 const overlap = (a: readonly [number, number], b: readonly [number, number]): boolean => a[0] < b[1] && b[0] < a[1];
 const first = BUILD_PLOTS[0];
+const SIDE = 10;
 const inFirst = (x: number, z: number): boolean => x > first.x[0] - 0.5 && x < first.x[1] + 0.5 && z > first.z[0] - 0.5 && z < first.z[1] + 0.5;
 
 describe("The plots of sand of the village", () => {
@@ -30,11 +31,11 @@ describe("The plots of sand of the village", () => {
     }
   });
 
-  it("are six, each six cells by six, none on another, and the box of the sandbox holds them all", () => {
+  it("are six, each ten cells by ten (the owner, 28.12.2026: bigger), none on another, and the box of the sandbox holds them all", () => {
     expect(BUILD_PLOTS.length).toBe(6);
     for (const p of BUILD_PLOTS) {
-      expect(p.x[1] - p.x[0] + 1).toBe(6);
-      expect(p.z[1] - p.z[0] + 1).toBe(6);
+      expect(p.x[1] - p.x[0] + 1).toBe(SIDE);
+      expect(p.z[1] - p.z[0] + 1).toBe(SIDE);
       expect(p.x[0] >= SANDBOX_YARD.x[0] && p.x[1] <= SANDBOX_YARD.x[1] && p.z[0] >= SANDBOX_YARD.z[0] && p.z[1] <= SANDBOX_YARD.z[1]).toBe(true);
       for (const o of BUILD_PLOTS) if (o !== p) expect(overlap([p.x[0] - 0.5, p.x[1] + 0.5], [o.x[0] - 0.5, o.x[1] + 0.5]) && overlap([p.z[0] - 0.5, p.z[1] + 0.5], [o.z[0] - 0.5, o.z[1] + 0.5])).toBe(false);
     }
@@ -54,9 +55,11 @@ describe("The plots of sand of the village", () => {
   it("are low beds of sand in a rim of planks with a bed of earth along the south", () => {
     const items = itemsOf(sandboxYard().slice(0, BUILD_PLOTS.length)).items;
     const boxes = items.flatMap((item) => (item.kind === "box" ? [item] : []));
-    expect(boxes.filter((b) => b.material === "sand").length).toBe(6 * 24);
-    expect(boxes.filter((b) => b.material === "earth").length).toBe(6 * 12);
-    expect(boxes.filter((b) => b.material === "planks").length).toBe(6 * 24);
+    expect(boxes.filter((b) => b.material === "sand").length).toBe(6 * SIDE * (SIDE - PLOT.earth));
+    expect(boxes.filter((b) => b.material === "earth").length).toBe(6 * SIDE * PLOT.earth);
+    expect(boxes.filter((b) => b.material === "planks").length).toBe(6 * SIDE * 4);
+    // the sand and the earth are one level: what the child builds stands on either
+    expect(new Set(boxes.filter((b) => b.material !== "planks").map((b) => b.size[1])).size).toBe(1);
     for (const b of boxes) {
       // nothing of the beds stops a walker: all of it is lower than what the walk takes for a thing in the way
       expect(b.at[1] + b.size[1] / 2 - GROUND_TOP).toBeLessThan(0.3);

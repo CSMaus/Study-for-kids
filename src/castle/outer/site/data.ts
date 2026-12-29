@@ -24,7 +24,7 @@ export const LAWN: readonly Rect[] = [
   { x0: -36.5, x1: -18.5, z0: PLATFORM_NORTH, z1: -11.5 },
 ];
 /**
- * where the blades of grass may grow round the castle and the village (world/grass.ts; the owner, 23.12.2026: "where is the grass between the houses and on the way to the sandbox?"): the
+ * where the blades of grass may grow round the castle and the village (world/grass.ts; 23.12.2026: between the houses and by the way to the sandbox too): the
  * whole ground a child walks on (walk/world.ts, BOUNDS: x from -60 to 42, z from -86 to 62) and `GRASS_BEYOND` blocks past it, so from the edge of the walk the grass thins away with
  * the distance and not in a line. the village's paths, square, houses and plots of sand, and the site's river, path, bridges and benches keep it off themselves
  */
@@ -72,12 +72,13 @@ export const RIVER: readonly Rect[] = [
   { x0: 17.5, x1: 42.5, z0: -26.5, z1: -23.5 },
 ];
 /**
- * the river beyond the lawn: it comes out of the foot of the western mountain and goes into the foot of the eastern one (world/sky.ts, the ranges at x = -125 and x = 128), so it has no
- * end in the grass on either side of the fence of the world's edge. these stretches are drawn with the river; the walk does not know them yet (walk/world.ts)
+ * the river beyond the lawn: it comes out of the foot of the western mountain (world/sky.ts, the range at x = -125) and goes out to the sea of the east, where its water ends at the
+ * edge of the sea's sheet (world/far.ts, SEA.west and SEA.mouth: the one does not lie in the other), so it has no end in the grass on either side of the fence of the world's edge.
+ * these stretches are drawn with the river; the walk does not know them yet (walk/world.ts)
  */
 export const RIVER_BEYOND: readonly Rect[] = [
   { x0: -98.5, x1: -70.5, z0: -28.5, z1: -25.5 },
-  { x0: 42.5, x1: 98.5, z0: -26.5, z1: -23.5 },
+  { x0: 42.5, x1: 54, z0: -26.5, z1: -23.5 },
 ];
 /** the bank of the river: the block of lawn beside the water, on which no tree, bush, flower, bench or lantern stands */
 export const BANK = 1;

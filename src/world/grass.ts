@@ -30,7 +30,7 @@ export const GRASS = {
   fade: 4,
   far: 0.25,
   /**
-   * the patches (the owner, 23.12.2026: "thicker in places and thinner in others, as in nature"): how thick the grass is at a point is two waves of noise fixed to the ground, a broad one
+   * the patches (23.12.2026: the grass is uneven, as a wild one is): how thick the grass is at a point is two waves of noise fixed to the ground, a broad one
    * (`patch` blocks) and a small one (`tuft`), the small one weighing `tuftShare`. below `thin` of the noise only the sparse grass grows (`sparse` of the thickest), above `thick` all of it
    */
   patch: 9,
@@ -56,6 +56,23 @@ export const GRASS = {
   margin: 0.3,
   /** a thing whose foot is lower than this over the top of the ground keeps the grass off the ground under it */
   foot: 0.6,
+} as const;
+
+/**
+ * the grass of the new look (src/look), where it differs: soft tufts in the colours of the painted ground, not thin dark blades. the cards stand in tufts of `tuft`, within `spread`
+ * blocks of the tuft's middle; a card is `width` wide and has three to five broad blades painted on it (`tuftPixels`). the open lawn has `open` of the old thickness, and within `hug`
+ * blocks of whatever stands on the ground (a wall, a fence, a trunk, the water, the edge of a path) the grass is at least `hugThick` of the thickest, so it gathers at the feet of things
+ */
+export const GRASS_NEW = {
+  tuft: 2,
+  spread: 0.17,
+  width: 0.66,
+  height: [0.3, 0.6] as readonly [number, number],
+  open: 0.6,
+  hug: 2,
+  hugThick: 0.95,
+  /** the grass is whole this near a thing (blocks): the margin of the thing keeps the cards off it */
+  byThings: 0.5,
 } as const;
 
 /** the cards of a whole tile at the best quality */
@@ -187,7 +204,7 @@ function distanceToBare(grows: Uint8Array, width: number, height: number, most: 
  * the picture of where grass grows on the lawns, with none on the bare ground (a point is grass when its middle is): in patches, thicker and thinner by the noise of the ground, thinning
  * over `edge` blocks to the edge of the lawns and to the bare ground. every point of the lawns off the bare ground has some grass
  */
-export function grassMask(lawns: readonly Rect[], bare: readonly Rect[], perBlock: number = GRASS.maskPerBlock): GrassMask {
+export function grassMask(lawns: readonly Rect[], bare: readonly Rect[], perBlock: number = GRASS.maskPerBlock, hug: boolean = false): GrassMask {
   if (lawns.length === 0) return { x0: 0, z0: 0, perBlock, width: 1, height: 1, data: new Uint8Array(1), tall: new Uint8Array(1) };
   const x0 = Math.min(...lawns.map((r) => r.x0));
   const z0 = Math.min(...lawns.map((r) => r.z0));
@@ -205,10 +222,14 @@ export function grassMask(lawns: readonly Rect[], bare: readonly Rect[], perBloc
   lawns.forEach((r) => lay(r, 255));
   // how far each point is from the edge of the lawns, before the bare ground is laid, and then from the bare ground as well
   const edgePoints = GRASS.edge * perBlock;
-  const thingPoints = GRASS.byThings * perBlock;
+  const thingPoints = (hug ? GRASS_NEW.byThings : GRASS.byThings) * perBlock;
+  const hugPoints = GRASS_NEW.hug * perBlock;
   const fromEdge = distanceToBare(data, width, height, Math.ceil(edgePoints));
+  // the edge of the lawns is not a thing the grass gathers at: only the bare ground laid inside them is
+  const inner = hug ? data.slice() : null;
   bare.forEach((r) => lay(r, 0));
-  const fromAny = distanceToBare(data, width, height, Math.ceil(thingPoints));
+  const fromAny = distanceToBare(data, width, height, Math.ceil(hug ? Math.max(thingPoints, hugPoints) : thingPoints));
+  const fromEdgeOnly = inner ? distanceToBare(inner, width, height, Math.ceil(hugPoints)) : null;
   // how thick and how tall, point by point: the noise of the ground, thinned toward the edges and the bare ground
   const noise = noiseOver(x0, z0, perBlock, width, height);
   const tall = new Uint8Array(width * height);
@@ -216,6 +237,13 @@ export function grassMask(lawns: readonly Rect[], bare: readonly Rect[], perBloc
   for (let n = 0; n < data.length; n++) {
     if (data[n] === 0) continue;
     const fade = smooth(Math.min(1, fromEdge[n] / (edgePoints * STEP_STRAIGHT))) * smooth(Math.min(1, fromAny[n] / (thingPoints * STEP_STRAIGHT)));
+    if (fromEdgeOnly) {
+      // the new look: thinner in the open, and thick at the feet of things (not at the edge of the lawn, which is no thing)
+      const near = fromAny[n] < fromEdgeOnly[n] ? 1 - smooth(Math.min(1, fromAny[n] / (hugPoints * STEP_STRAIGHT))) : 0;
+      data[n] = Math.max(1, Math.round(Math.max(noise.thick[n] * GRASS_NEW.open, 255 * GRASS_NEW.hugThick * near) * fade));
+      tall[n] = Math.max(noise.tall[n], Math.round(255 * near));
+      continue;
+    }
     data[n] = Math.max(1, Math.round(noise.thick[n] * fade));
     tall[n] = noise.tall[n];
   }
@@ -349,6 +377,53 @@ export const CARD_H = 16;
 const BLADES_ON_CARD = 3;
 const BLADE_LOW = 9;
 const STEP_EVERY = 5;
+
+/** the picture of the tufts of the new look: `CARD_KINDS` kinds side by side, each `TUFT_SIDE` points wide and high */
+export const TUFT_SIDE = 32;
+
+/**
+ * the picture of the tufts of the new look: rows from the top, four numbers to a point, see-through where no blade is. a kind has three to five blades that fan out of one foot, each
+ * broad at its foot and narrowing to its tip, bending outward as it rises; a blade is `dark` at its foot, `base` in its body and `light` at its tip ([r, g, b])
+ */
+export function tuftPixels(dark: readonly number[], base: readonly number[], light: readonly number[]): Uint8Array {
+  const width = TUFT_SIDE * CARD_KINDS;
+  const px = new Uint8Array(width * TUFT_SIDE * 4);
+  const rng = makeRng(seedOf("grass tufts of the new look"));
+  const mix = (a: readonly number[], b: readonly number[], t: number, shade: number): number[] => a.map((v, i) => Math.max(0, Math.min(255, Math.round((v + (b[i] - v) * t) * shade))));
+  /** the foot of a blade is this many points wide (half of it), its tip this; a kind keeps a point free at each side, so no kind shows in its neighbour */
+  const FOOT_HALF = 3.3;
+  const TIP_HALF = 0.5;
+  const SIDE_FREE = 1.5;
+  for (let k = 0; k < CARD_KINDS; k++) {
+    const blades = 3 + (k % 3);
+    for (let b = 0; b < blades; b++) {
+      // the blades fan from the middle of the card: the outer ones lean out more and are lower
+      const fan = blades === 1 ? 0 : (b / (blades - 1)) * 2 - 1;
+      const foot = TUFT_SIDE / 2 + fan * TUFT_SIDE * 0.16;
+      const tip = TUFT_SIDE / 2 + fan * TUFT_SIDE * 0.4 + (rng() - 0.5) * 3;
+      const tall = TUFT_SIDE * (1 - 0.42 * Math.abs(fan) - 0.12 * rng());
+      const shade = 0.94 + 0.12 * rng();
+      for (let h = 0; h < tall; h++) {
+        const t = (h + 0.5) / tall;
+        const middle = foot + (tip - foot) * t * t;
+        const half = FOOT_HALF + (TIP_HALF - FOOT_HALF) * Math.pow(t, 0.8);
+        const colour = t < 0.22 ? mix(dark, base, t / 0.22, shade) : mix(base, light, (t - 0.22) / 0.6, shade);
+        const y = TUFT_SIDE - 1 - h;
+        for (let x = Math.floor(middle - half); x <= Math.ceil(middle + half); x++) {
+          if (Math.abs(x + 0.5 - middle) > half + 0.25 || x + 0.5 < SIDE_FREE || x + 0.5 > TUFT_SIDE - SIDE_FREE) continue;
+          const i = (y * width + k * TUFT_SIDE + x) * 4;
+          // the side of a blade away from the middle of the tuft is a little lighter: a lit edge
+          const lit = (x + 0.5 - middle) * (fan === 0 ? 1 : Math.sign(fan)) > half * 0.35 ? 1.07 : 1;
+          px[i] = Math.min(255, Math.round(colour[0] * lit));
+          px[i + 1] = Math.min(255, Math.round(colour[1] * lit));
+          px[i + 2] = Math.min(255, Math.round(colour[2] * lit));
+          px[i + 3] = 255;
+        }
+      }
+    }
+  }
+  return px;
+}
 
 /**
  * the picture of the cards: rows from the top, four numbers to a point, see-through where no blade is. each kind has three blades a point wide that step aside as they rise, a

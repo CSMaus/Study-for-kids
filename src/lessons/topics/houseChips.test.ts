@@ -65,7 +65,7 @@ function slips(spec: LessonSpec, s: State, count: number): { state: State; trail
   return { state: s, trail };
 }
 
-// 26.12.2026 (the owner: «разрушение проходит один раз и все!! … где починка??», «дом до основания может быть разрушен неправильными ответами!!»): every slip from the second on a
+// 26.12.2026 (the ruin is not done with after one time, it is mended, and wrong answers may bring the house down to its foot): every slip from the second on a
 // simple example (the fourth on a hard one) chips, while anything above the foot of the house stands; before, two chips a part and six blocks in all, and the slips after cost nothing
 describe("The steps of the slips on a part of a house", () => {
   it("are, in the house of addition (every example hard): the first three cost nothing, every one from the fourth chips", () => {

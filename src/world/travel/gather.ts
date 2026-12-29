@@ -3,7 +3,7 @@ import { workNow } from "../frames";
 import type { HeroBody } from "./voxels";
 
 /**
- * the place as the real blocks of the world (owner's word, 25.12.2026: "делай настоящие блоки мира с лепестками и светом"): what the scene shown is made of, read from its own shapes and
+ * the place as the real blocks of the world (25.12.2026: with its petals and its light): what the scene shown is made of, read from its own shapes and
  * not from a picture of the screen. the world lays its boxes into shapes (merge.ts, `mergeBoxes`) and batches (instanced boxes); a box face is a rectangle of two triangles that lies along
  * the axes, so every such rectangle the camera can see is cut into cubes of the size of a block of the world (smaller on a small thing: a flower, a lantern, a beard), each a cube behind its
  * face, with the material of that face: its texture (16 by 16, one layer of an array of textures), its colour, the light of the scene. a shape that is not of boxes (a model) is read a

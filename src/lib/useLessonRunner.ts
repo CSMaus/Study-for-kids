@@ -3,6 +3,8 @@ import { gameBus } from "@/game/bus";
 import { lineText } from "@/explain/texts";
 import { answer, askHint, forget, freshLesson, keep, learn, next, resume, start, viewOf } from "@/lessons/engine";
 import type { Lesson, LessonSpec, Run, TextRef, View } from "@/lessons/engine";
+import { useAnswerBeat } from "@/lib/answerBeat";
+import type { Picked } from "@/lib/answerBeat";
 import { browserSeed, storeAccount, storeProgress, storedAccount, storedProgress, today } from "@/lib/lessons";
 
 /** every so many right answers in a row sound as a streak */
@@ -25,6 +27,11 @@ export type LessonRunner = {
   readonly lesson: Lesson;
   readonly run: Run;
   readonly view: View;
+  /**
+   * the answer just pressed, while its beat lasts (answerBeat.ts): the view is still that of the example it was given to, its button is marked, and no other press counts. null
+   * at every other time
+   */
+  readonly picked: Picked | null;
   /** the words of a line of the lesson's texts, in the language of the reader */
   readonly text: (ref: TextRef) => string;
   /** an answer chosen: in a house a wrong one brings another example for the same part (the engine's `answer`) */
@@ -52,6 +59,7 @@ export function useLessonRunner({ spec, occasion, seed, tasks, freshSeed = brows
   const streak = useRef(0);
   const [answers, setAnswers] = useState(0);
   const [restarts, setRestarts] = useState(0);
+  const beat = useAnswerBeat();
 
   /** a new run of the same lesson becomes the state and is kept; a lesson that has just ended is added to the account of examples */
   const go = (updated: Run, now: Lesson = lesson) => {
@@ -67,21 +75,29 @@ export function useLessonRunner({ spec, occasion, seed, tasks, freshSeed = brows
     answers,
     restarts,
     text: (ref) => lineText(spec.id, ref.id, ref.values),
+    picked: beat.picked,
     onAnswer: (input) => {
+      // a press while an answer is held, or on a step that is not asked, is no answer
+      if (beat.busy() || run.phase !== "asking") return;
       const after = answer(spec, lesson, run, input, storedAccount());
       // the sound of the answer (src/game/sounds.json, "training"): right, or a soft "try again"; every few right ones in a row a streak instead
       // a right answer that only mended a house the dragon chipped (`repaired`) is right too, though the part waits for another example
-      const right = run.phase === "asking" && (after.run.phase === "solved" || after.run.feedback === "repaired");
+      const right = after.run.phase === "solved" || after.run.feedback === "repaired";
       streak.current = right ? streak.current + 1 : 0;
+      // the sound comes with the press; what the answer does (the house built, mended or chipped, the example changed, the words said of it) comes after the beat (answerBeat.ts)
       gameBus.emit({ type: "training", what: right ? (streak.current % STREAK === 0 ? "streak" : "right") : "wrong" });
-      go(after.run, after.lesson);
-      setAnswers((n) => n + 1);
+      beat.hold(input, right, () => {
+        go(after.run, after.lesson);
+        setAnswers((n) => n + 1);
+      });
     },
     onHint: () => {
+      if (beat.busy()) return;
       gameBus.emit({ type: "training", what: "hint" });
       go(askHint(lesson, run));
     },
     onNext: () => {
+      if (beat.busy()) return;
       const after = next(lesson, run);
       const parts = spec.plan.some((entry) => entry.part !== undefined);
       // a house: the part of the task just done is built into it; at the end it stands whole with the cat of the reward
@@ -98,6 +114,7 @@ export function useLessonRunner({ spec, occasion, seed, tasks, freshSeed = brows
       go(after);
     },
     onRestart: () => {
+      beat.drop();
       const fresh = freshLesson(spec, { seed, tasks, freshSeed: freshSeed(), account: storedAccount() });
       const begun = start(fresh);
       storeProgress(keep(forget(storedProgress(), occasion), occasion, fresh, begun));

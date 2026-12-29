@@ -89,12 +89,21 @@ describe("The hero on foot", () => {
     expect(w.perched).toBe(false);
   });
 
-  it("does not jump off the edge of a floor it walks on, nor on a thing that is too high", () => {
+  it("jumps and steps off the edge of a floor it walks on and lands on the floor under it (the owner's rule of 28.12.2026: no edge is an unseen wall), and does not jump on a thing that is too high", () => {
     const place = yard([box([-10, 0, -10], [10, 2, 0], true), box([-1, 2, -4], [1, 4, -3])]);
     const w = walkerAt({ x: 0, z: -1.5, floor: 2, yaw: 0 });
     go(place, w, { forward: 1, jump: true }, 2);
-    expect(w.floor).toBe(2);
-    expect(w.z).toBeLessThan(0);
+    expect(w.floor).toBe(0);
+    expect(w.z).toBeGreaterThan(0);
+    const foot = walkerAt({ x: 0, z: -1.5, floor: 2, yaw: 0 });
+    go(place, foot, { forward: 1 }, 2);
+    expect(foot.floor).toBe(0);
+    expect(foot.z).toBeGreaterThan(0);
+    // a place that says so holds the hero at its edges
+    const held = walkerAt({ x: 0, z: -1.5, floor: 2, yaw: 0 });
+    go({ ...place, drop: false }, held, { forward: 1, jump: true }, 2);
+    expect(held.floor).toBe(2);
+    expect(held.z).toBeLessThan(0);
     const back = walkerAt({ x: 0, z: -1.5, floor: 2, yaw: Math.PI });
     go(place, back, { forward: 1, jump: true }, 2);
     expect(back.floor).toBe(2);

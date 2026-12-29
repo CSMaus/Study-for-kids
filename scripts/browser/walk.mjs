@@ -127,7 +127,12 @@ export async function solve({ evaluate, pause }, answers, step) {
     if (done === "missing") continue;
     if (done !== "ok") return false;
     await pause(80);
-    const now = JSON.parse(await evaluate(READ_STEP));
+    // the page holds an answer for a beat before it applies it (src/lib/answerBeat.ts, up to 900 ms): the buttons are shut meanwhile, and the step is read once they open or "next" comes
+    let now = JSON.parse(await evaluate(READ_STEP));
+    for (let n = 0; n < 30 && !now?.solved && (await evaluate(`[...document.querySelectorAll(${JSON.stringify(`${STORY} [data-choice]`)})].some((b) => b.disabled)`)); n++) {
+      await pause(50);
+      now = JSON.parse(await evaluate(READ_STEP));
+    }
     if (now?.solved) return true;
   }
   return false;

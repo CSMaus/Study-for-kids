@@ -1,7 +1,7 @@
 import { sizeOf, type Thing } from "@/world/example/scene";
 
 /**
- * how far apart the things of one step stand (the owner, 24.12.2026: "связанные кучки стоят рядом, зазор не больше 2 блоков", 33 − 29, 100 − 1, 15 − 7, 99 : 9 stood scattered over
+ * how far apart the things of one step stand (24.12.2026: heaps that belong together are no more than 2 blocks apart; 33 − 29, 100 − 1, 15 − 7, 99 : 9 stood scattered over
  * the sand): each thing as its footprint on the ground, and the widest gap a child's eye has to jump to go from any thing to any other, the longest link of the shortest tree that
  * joins them all. a wall, a column, a crate full of food is one heap (its gaps are 0); two heaps 2 blocks apart are joined by a link of 2
  */

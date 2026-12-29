@@ -1,5 +1,6 @@
 import { GREENHOUSE_LIGHT } from "../palette";
 import { GX, GZ, TY, WH, WX } from "./data";
+import { BELT_FOOT, LEDGE_DEPTH } from "./build-walls";
 import { near } from "./court";
 import { doorLeaf, windowFrame } from "./fittings";
 import { bloom, bush, disc, GLOWS, ring, tree } from "./shapes";
@@ -97,7 +98,8 @@ export function buildGreenhouse(plan: Plan): void {
   tree(put, x1 - 3, -2, 2, "leafPink", TY);
   tree(put, x1 - 3, 2, 2, "leafPink", TY);
   plan.as("greenhouse.door");
-  doorLeaf(put, { axis: "x", at: WX + 1.62, centre: 0, floor: TY, w: 2, h: 4, thick: 0.2, dir: 1 });
+  // (the leaf is as high as the foot of the belt of the wall it stands on: it stood 0.2 in the belt)
+  doorLeaf(put, { axis: "x", at: WX + 1.62, centre: 0, floor: TY, w: 2, h: BELT_FOOT, thick: 0.2, dir: 1 });
   put("trim", WX + 1.67, TY + 4, 0, 0.3, 0.6, 3, false);
   plan.as("greenhouse.lamp");
   for (let x = x0 + 1; x < x1 - 2; x += 2) {
@@ -125,6 +127,9 @@ export function buildStarTower(plan: Plan): void {
   const cz = -6;
   disc(put, "base", cx, cz, 5, 0);
   disc(put, "base", cx, cz, 4.4, 1);
+  // (the new look draws its wall round, src/look/masonry.ts; the great window takes the place of the highest window of the south)
+  const windows = SIDES.flatMap((way) => [4, 11, 18, 25].filter((k) => !(k === 25 && way[1] === 1)).map((k) => ({ way: [way[0], way[1]] as const, y: TY + k })));
+  plan.towers.push({ part: "tower", name: "star-tower", x: -cx, z: cz, radius: 2.52, y0: TY, high: 30, windows, roof: null });
   ring(put, "wall", cx, cz, 2.4, TY, TY + 30, (x, y, z) => {
     const k = y - TY;
     if ((x === 0 || z === 0) && k > 3 && (k - 4) % 7 < 2) return "glass";
@@ -209,7 +214,9 @@ export function buildStarTower(plan: Plan): void {
   bush(put, cx, TY, cz + 3.8, "hedge", "pink");
   plan.as("star-tower.bridge");
   for (let x = cx + 3; x <= -WX - 2; x++) {
-    put("pave", x, TY + WH - 1, cz, 1, 1, 2);
+    // (the last block of the bridge ends at the ledge of the wall and does not lie in it)
+    if (x === -WX - 2) put("pave", x - LEDGE_DEPTH / 2, TY + WH - 1, cz, 1 - LEDGE_DEPTH, 1, 2);
+    else put("pave", x, TY + WH - 1, cz, 1, 1, 2);
     if ((x - cx) % 3 === 0 && x < -25 && x > cx + 3) for (let y = 0; y < TY + WH - 1; y++) put("base", x, y, cz);
     put("trim", x, TY + WH, cz - 0.9, 1, 0.5, 0.2);
     put("trim", x, TY + WH, cz + 0.9, 1, 0.5, 0.2);

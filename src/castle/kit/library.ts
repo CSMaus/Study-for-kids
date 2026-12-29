@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { roomFace, roomTexture } from "@/look/faces";
+import { lookMode } from "@/look/mode";
 import { Holding, SHELF, pixelTexture, type Made as Shelved, type Shelf } from "@/world/shared";
 import { SPECULAR_DIM } from "../palette";
 import type { MaterialSpec, TextureSpec } from "../types";
@@ -23,7 +25,16 @@ const NO_SPECULAR = SPECULAR_DIM;
 const MOST_ANISOTROPY = 4;
 const CARPET_SHININESS = 5;
 
-type Made = { map: THREE.DataTexture; normal: THREE.DataTexture | null };
+type Made = { map: THREE.Texture; normal: THREE.DataTexture | null };
+
+/** the middle colour of a picture of four bytes to a pixel */
+function middleOf(bytes: ArrayLike<number>): number {
+  const sum = [0, 0, 0];
+  for (let i = 0; i < bytes.length; i += 4) for (let k = 0; k < 3; k++) sum[k] += bytes[i + k];
+  const [r, g, b] = sum.map((v) => Math.round(v / (bytes.length / 4)));
+  return (r << 16) | (g << 8) | b;
+}
+
 /** `clamp`: the edges are not repeated; `mipmaps: false`: no smaller copies; `smooth`: smooth near, where the prototype's sharp pixels are the rule */
 export type TextureOptions = { clamp?: boolean; mipmaps?: boolean; smooth?: boolean };
 
@@ -87,6 +98,9 @@ export class Library {
   /** the texture of a spec as it is made for the shelf: painted once (the painting is kept by name for the life of the page) */
   private makeTexture(spec: TextureSpec): Shelved<Made> {
     const painted = paintTexture(spec);
+    // (the new look draws the wood, the stone and the bricks of the rooms anew, in the middle colour of the old picture: look/faces.ts)
+    const drawn = lookMode() === "new" && roomFace(spec.id) ? roomTexture(spec.id, middleOf(painted.color), Math.min(MOST_ANISOTROPY, this.anisotropy)) : null;
+    if (drawn) return { value: { map: drawn, normal: null }, parts: [drawn], dispose: () => drawn.dispose() };
     const opts = { clamp: spec.clamp, anisotropy: this.anisotropy };
     const made: Made = { map: dataTexture(painted.color, painted.width, painted.height, opts), normal: painted.normal ? dataTexture(painted.normal, painted.width, painted.height, opts) : null };
     return {

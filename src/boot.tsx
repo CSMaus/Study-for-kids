@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import { applyMode, applyPalette, KIT_CASE, kitTheme } from "@kit/index";
 import { createAppRouter } from "@/router";
 import "@/lib/castle"; // puts the join of the record `castle` in the store of every tab, whichever page it shows (the pure join only: no plan, no rooms, no three)
+import "@/lib/build/store"; // the same for the record `sandbox`: what the child built on the plots of the village (the pure join only)
 import { givePageClock } from "@/lib/pageClock";
 
 // the clock of the page, for the world and the castle that read none of their own (two small files: no three, no castle of its own)

@@ -2,7 +2,7 @@ import { GROUND_TOP } from "@/world/vocabulary";
 import { CELL, HIGH, LOW, type Cells } from "../kit/reach";
 
 /**
- * the doors of the houses of the village (the owner's word of 22.12.2026: "one press of F opens the door, another closes it, like in Minecraft"). a door is a leaf on a hinge in the doorway of
+ * the doors of the houses of the village (22.12.2026: the key F opens a door and shuts it again). a door is a leaf on a hinge in the doorway of
  * a house: shut, it stands across the doorway and the walker does not pass; open, it lies along the wall inside and the doorway is free. the village says where each door is (src/lib, through
  * the page), the walk patches the cells of its grid under the leaf when the door is opened or shut, and the leaves are drawn as a guest of the world (gateLeaves.ts).
  */

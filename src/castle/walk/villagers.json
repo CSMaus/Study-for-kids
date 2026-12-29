@@ -1,0 +1,31 @@
+{
+  "villagers": [
+    {
+      "id": "west",
+      "at": [-7, 5],
+      "look": { "colours": { "hair": "#8a5a3c", "beard": "#8a5a3c", "shirt": "#8fe0c0", "trousers": "#4f7fd6" }, "style": "short", "beard": "wide", "moustache": "thin", "beardLength": "short", "print": [] }
+    },
+    {
+      "id": "east",
+      "at": [7, 17],
+      "look": { "colours": { "hair": "#ffd95e", "shirt": "#ff9fb8", "trousers": "#3fb7a6" }, "style": "pigtails", "print": [] }
+    },
+    {
+      "id": "north",
+      "at": [5, 4],
+      "look": { "colours": { "hair": "#4b3a5e", "shirt": "#ffd36b", "trousers": "#5a6a8a" }, "style": "long", "print": [] }
+    }
+  ],
+  "lines": [
+    { "id": "talk.sky", "when": "day" },
+    { "id": "talk.flowers", "when": "day" },
+    { "id": "talk.lamps", "when": "night" },
+    { "id": "talk.quiet", "when": "night" },
+    { "id": "talk.cats", "when": "any" },
+    { "id": "talk.bunnies", "when": "any" },
+    { "id": "talk.carrot", "when": "any" },
+    { "id": "talk.whale", "when": "any" },
+    { "id": "talk.dragons", "when": "any" },
+    { "id": "talk.bench", "when": "any" }
+  ]
+}

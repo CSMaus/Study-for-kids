@@ -86,6 +86,8 @@ export type RoomData = {
   set: string | null;
   third: string;
   grid: { w: number; h: number; wallHeight: number };
+  /** the place has all its light of its own, and the lamps of the stage (kit/roomStage.ts: the even one, the sun, the moon) do not burn in it: a hall under the ground */
+  ownLight?: true;
   /** the mask of the floor, as the prototype's inA: whether the grid cell has floor */
   floor: (gx: number, gy: number) => boolean;
   doors: readonly Door[];
@@ -241,7 +243,9 @@ export type CastleState = {
    * the burrow under the old stump: the riddle of the bridge in its hall, as the riddle itself writes it (burrow/hall/bridge.ts, `keep`), with a number of version of its own. it is left
    * out while the riddle is as one finds it, so a state with no burrow is written as it always was
    */
-  burrow?: { version: 1; bridge: string };
+  /** (`ramp`: the boards laid into the ramp to the ledge of the hall, from its foot up, a part of its own with its own number of version; left out while there are none, so a burrow kept before there was a ramp is read as one with none) */
+  /** (`chest`: the chest on that ledge is open; left out while it is shut, so an older burrow is read as one with a shut chest) */
+  burrow?: { version: 1; bridge: string; ramp?: { version: 1; laid: readonly number[] }; chest?: { version: 1; open: true } };
 };
 
 /** which layers of a room are shown */

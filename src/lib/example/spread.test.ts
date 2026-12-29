@@ -23,7 +23,7 @@ const overlap = (a: readonly number[], b: readonly number[]) => Math.min(a[1], b
 const touch = (a: readonly number[], b: readonly number[]) => Math.abs(a[0] - b[1]) < 0.05 || Math.abs(b[0] - a[1]) < 0.05;
 
 /**
- * the fire of taking away does not hang in the air over the ice (48 − 23, the owner's list of 24.12.2026: "огонь стоит над льдом"; the fire of the window hung 2.5 blocks in front
+ * the fire of taking away does not hang in the air over the ice (48 − 23, 24.12.2026; the fire of the window hung 2.5 blocks in front
  * of the wall as high as the window, and its numbers lay over the numbers of the ice): a fire thing stands on the ground, on top of a thing, or face to face against one; and in a
  * step that stands (not one that goes on by itself) no number of the fire lies on a number of the ice, as the camera holding the showing sees them
  */

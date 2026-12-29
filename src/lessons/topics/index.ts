@@ -5,6 +5,7 @@ import { additionLesson } from "./addition/lesson";
 import { divisionEnd, divisionLesson } from "./division/lesson";
 import { DEFAULT_BAND, type Band } from "@/world/band";
 import { houseALesson, houseBLesson, houseFinale, houseSpecOf as addsubSpecOf } from "./house-addsub";
+import { divisionHouses, houseFinale as houseDivFinale, houseSpecOf as divSpecOf } from "./house-div";
 import { houseFinale as houseMultFinale, houseSpecOf as multSpecOf, multiplicationHouses } from "./house-mult";
 import { multiplicationEnd, multiplicationLesson } from "./multiplication/lesson";
 import { lessonEndOf } from "./subtraction/pictures";
@@ -29,8 +30,7 @@ export const TOPICS: Readonly<Record<string, Topic>> = {
   addition: { lesson: additionLesson, end: additionEnd },
   subtraction: { lesson: subtractionLesson, end: (lesson) => lessonEndOf(lesson.tasks[lesson.tasks.length - 1].numbers.diff, lesson.steps[lesson.steps.length - 1].after) },
   multiplication: { lesson: multiplicationLesson, end: multiplicationEnd },
-  // a training of the camp with no plot of its own: the village reads its plots from plots.ts, where division has none,
-  // and it has no houses (HOUSES), so only its lesson is here, for the camp to start
+  // a training of the camp; its two houses (HOUSES) and its plot in the village (plots.ts) came on 28.12.2026
   division: { lesson: divisionLesson, end: divisionEnd },
 };
 
@@ -50,6 +50,8 @@ export const HOUSES: Readonly<Record<string, { readonly a: LessonSpec; readonly 
   addition: { a: houseALesson, b: houseBLesson },
   subtraction: { a: houseALesson, b: houseBLesson },
   multiplication: multiplicationHouses,
+  // added on 28.12.2026, after the houses above: a new name of the record (division/house/a and b), which no record of before has
+  division: divisionHouses,
 };
 
 /** the houses of a topic for a band of classes: the tasks of a band are the topic's (TASK_SETS of its folder), the plan of the house is the same for every band */
@@ -57,6 +59,7 @@ const HOUSES_OF_BAND: Readonly<Record<string, (which: "a" | "b", band: Band) => 
   addition: addsubSpecOf,
   subtraction: addsubSpecOf,
   multiplication: multSpecOf,
+  division: divSpecOf,
 };
 
 /** the house of a topic for a band (the younger classes unless told), or null when the topic has none (yet) or `which` is neither a nor b */
@@ -81,4 +84,5 @@ export const HOUSE_FINALES: Readonly<Record<string, (which: "a" | "b", seed?: nu
   addition: houseFinale,
   subtraction: houseFinale,
   multiplication: (which, seed = 0, examples) => houseMultFinale(which, seed, examples),
+  division: (which, seed = 0, examples) => houseDivFinale(which, seed, examples),
 };

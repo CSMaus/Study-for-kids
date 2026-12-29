@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { bushMeshes, createBushLook } from "@/world/bushView";
+import { SEA } from "@/world/far";
 import { GRASS, type GrassGround } from "@/world/grass";
 import type { Guest, Rect, Tick } from "@/world/guest";
 import { treeBlocks } from "@/world/layout";
@@ -11,7 +12,28 @@ import * as C from "../../palette";
 import type { PartId } from "../castle/data";
 import { CASTLE_AT } from "../place";
 import { createWater } from "../water";
-import { FOOTPRINT, GRASS_LAWN, LANTERN, LAWN, LEAVE_SECONDS, LIFTED_BY, LOZENGE, RIVER, RIVER_BEYOND, SHINE, SIGN, SIGN_GOES, TERRACE_TOP, type Vec3 } from "./data";
+import { crownMaterial, crownsGeometry } from "@/look/crown";
+import { lookMode } from "@/look/mode";
+import { fitTo, hasModel, model, stand, type Stood } from "@/look/models";
+import { timberGeometry, timberMaterial } from "@/look/timber";
+
+/** the models of the trees of the new look, where the foot of a tree is in the blocks of the site, how much of a tree stands over the last block of its trunk, how wide it may be and how the trees are turned from one another */
+// (the light models: a wood of the full ones, 13 and 47 thousand triangles a tree, is too dear for the screen)
+const TREE_MODEL = { leaves: "tree-round-leafy", blossom: "tree-blossom-leafy" } as const;
+/** the models of the lantern of the path and of the flowers of the wood; the part of a lantern that shines has this in the name of its stuff */
+const LANTERN_MODEL = "lantern-far";
+const LANTERN_LIGHT = "Glow";
+const FLOWER_MODELS = ["flower-0-far", "flower-1-far", "flower-2-far"] as const;
+const FLOWER_SIZE = 1.5;
+const TREE_FOOT = 0.5;
+const TREE_OVER = 3.3;
+const TREE_WIDE = 4.6;
+const TREE_TURN = 2.399;
+/** the grass of the banks goes this far into the beach, where the sand lies in patches */
+const BEACH_GRASS = 2;
+import { BRIDGES, FOOTPRINT, GRASS_LAWN, LANTERN, LAWN, LEAVE_SECONDS, LIFTED_BY, LOZENGE, RIVER, RIVER_BEYOND, SHINE, SIGN, SIGN_GOES, TERRACE_TOP, type Vec3 } from "./data";
+import { DRAGONS, ROADSIDES, ROADS_TO, dragonsHere } from "../dragons/plan";
+import { createDragons } from "../dragons/view";
 import { fenceOf } from "./fence";
 import { createFenceView } from "./fenceView";
 import { cut, moatInWorld, riverGround } from "./river";
@@ -119,7 +141,8 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
   owned.push(lawns.dry, lawns.moated);
   /* the river: the one water of the world outside (outer/water.ts), in its channel */
   const water = createWater();
-  const river = water.channel([...RIVER, ...RIVER_BEYOND]);
+  // (its banks are lawn up to where the sand of the beach begins, and not under a bridge)
+  const river = water.channel([...RIVER, ...RIVER_BEYOND], (x, z) => x < SEA.west - SEA.beach + BEACH_GRASS && !BRIDGES.some((b) => x > b.x[0] - 1 / 2 && x < b.x[1] + 1 / 2 && z > b.z[0] - 1 && z < b.z[1] + 1));
   river.object.position.y = GROUND_TOP;
   root.add(river.object);
   const plate = sidedBox(...PLATE_SIZE);
@@ -128,7 +151,31 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
 
   /* ---------- the trees, the bushes, the flowers ---------- */
   const blocks = plan.trees.flatMap(treeBlocks);
+  // in the new look (src/look) a crown is a round head of leaves inside the box of its blocks, one shape for all the trees of a kind; the trunks stay blocks
+  const round = lookMode() === "new";
+  // with the files of the models of the trees there (src/look/models.ts) a tree is a model, trunk and all, stood as instances; its blocks are not laid
+  const whole = round && hasModel(TREE_MODEL.leaves) && hasModel(TREE_MODEL.blossom);
+  if (whole)
+    for (const kind of ["leaves", "blossom"] as const) {
+      const trees = plan.trees.filter((t) => Boolean(t.pink) === (kind === "blossom"));
+      if (trees.length === 0) continue;
+      model(TREE_MODEL[kind], (m) => {
+        for (const mesh of stand(m, trees.map((t, n) => ({ at: [t.at[0], TREE_FOOT, t.at[1]] as const, scale: fitTo(m, t.height + TREE_OVER, TREE_WIDE), turn: n * TREE_TURN })))) {
+          owned.push(mesh);
+          root.add(mesh);
+        }
+      });
+    }
   for (const id of ["log", "leaves", "blossom"] as const) {
+    if (whole) continue;
+    if (round && id !== "log") {
+      const crowns = crownsGeometry(plan.trees.filter((t) => Boolean(t.pink) === (id === "blossom")));
+      if (!crowns) continue;
+      const stuff = crownMaterial(id);
+      owned.push(crowns, stuff);
+      root.add(new THREE.Mesh(crowns, stuff));
+      continue;
+    }
     const at = blocks.filter((b) => b.material === id).map((b): Placed => ({ at: b.at, size: [1, 1, 1] }));
     if (at.length === 0) continue;
     // a block that has one face on all its sides (the leaves, the blossom) is one call and not three
@@ -156,9 +203,32 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
   for (const b of plan.bridges) {
     for (const p of b.pieces) tinted.push({ at: [p.at[0], GROUND_TOP + p.at[1] + p.size[1] / 2, p.at[2]], size: p.size, colour: p.mat === "plank" ? W.PLANKS : W.LOG });
   }
-  if (tinted.length > 0) boxes(root, BOX, materials.tinted(), tinted);
   const bulbs = plan.lanterns.map((l): Placed => ({ at: [l.at[0], GROUND_TOP + LANTERN.post[1] + LANTERN.bulb / 2, l.at[1]], size: [LANTERN.bulb, LANTERN.bulb, LANTERN.bulb] }));
-  boxes(root, BOX, materials.bulb, bulbs);
+  // the new look: the wood is boards with cut edges and a grain (src/look/timber.ts), a flower and a lantern are the models of the village's
+  const dressed = round && [LANTERN_MODEL, ...FLOWER_MODELS].every(hasModel);
+  if (dressed) {
+    const timber = timberGeometry([...plan.benches, ...plan.bridges].flatMap((b) => b.pieces.map((p) => ({ at: [p.at[0], GROUND_TOP + p.at[1] + p.size[1] / 2, p.at[2]] as const, size: p.size, dark: p.mat !== "plank" }))));
+    const wood = timberMaterial();
+    owned.push(timber, wood);
+    if (wood.map) owned.push(wood.map);
+    root.add(new THREE.Mesh(timber, wood));
+    const standAll = (name: string, places: readonly Stood[], light?: THREE.MeshLambertMaterial) =>
+      model(name, (m) => {
+        const lit = light ? { ...m, parts: m.parts.map((p) => (p.material.name.includes(LANTERN_LIGHT) ? { geometry: p.geometry, material: light } : p)) } : m;
+        for (const mesh of stand(lit, places)) {
+          owned.push(mesh);
+          root.add(mesh);
+        }
+      });
+    FLOWER_MODELS.forEach((name, kind) => {
+      const places = plan.blooms.flatMap((b, n): Stood[] => (b.head % FLOWER_MODELS.length === kind ? [{ at: [b.at[0], GROUND_TOP, b.at[1]], scale: FLOWER_SIZE, turn: n * TREE_TURN }] : []));
+      if (places.length > 0) standAll(name, places);
+    });
+    standAll(LANTERN_MODEL, plan.lanterns.map((l): Stood => ({ at: [l.at[0], GROUND_TOP, l.at[1]], scale: 1, turn: 0 })), materials.bulb);
+  } else {
+    if (tinted.length > 0) boxes(root, BOX, materials.tinted(), tinted);
+    boxes(root, BOX, materials.bulb, bulbs);
+  }
   // the glow round a bulb: a larger block of light added to what is behind it, there by night only
   const haloMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(P.BULB.halo), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   owned.push(haloMaterial);
@@ -168,6 +238,10 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
 
   /* ---------- the wattle fence of the world's edge, with its wood before and behind it (fence.ts, fenceView.ts) ---------- */
   const fence = createFenceView(fenceOf(plan.trees), { log: materials.faces("log")[0], leaves: materials.faces("leaves")[0] });
+
+  /* ---------- the settlement of the dragons in the west, behind the passage in the fence (outer/dragons): the new look only ---------- */
+  const dragons = dragonsHere() ? createDragons() : null;
+  const dragonGround: Rect[] = dragons ? [DRAGONS, ...ROADS_TO] : [];
 
   /* ---------- the old stump by the river, with the light in its slit (stump.ts, stumpView.ts) ---------- */
   const stumpPlan = stumpOf();
@@ -182,6 +256,9 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
     ...plan.bridges.map((b) => b.deck),
     ...plan.benches.flatMap((b) => b.pieces.map((p): Rect => ({ x0: p.at[0] - p.size[0] / 2, x1: p.at[0] + p.size[0] / 2, z0: p.at[2] - p.size[2] / 2, z1: p.at[2] + p.size[2] / 2 }))),
     ...stumpPlan.bare,
+    ...dragonGround,
+    // the beach of the sea of the east and the sea itself (world/far.ts): sand and water, no grass
+    { x0: SEA.west - SEA.beach, x1: SEA.far, z0: SEA.north - SEA.sand, z1: SEA.south },
   ].map(grown);
   const grassDry: GrassGround = { lawns: [GRASS_LAWN], bare: fixedBare };
   const grassMoated: GrassGround = { lawns: [GRASS_LAWN], bare: [...fixedBare, ...moatInWorld().map(grown)] };
@@ -242,6 +319,7 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
   // the stump is added after the marks, so the first soft light of the site is still the diamond's
   root.add(stump.object);
   root.add(fence.object);
+  if (dragons) root.add(dragons.object);
 
   /* ---------- what is built, what is going, the night ---------- */
   let built: readonly PartId[] = [];
@@ -293,7 +371,7 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
   const guest: Site = {
     id: "castle-site",
     object: root,
-    footprints: [FOOTPRINT, ...riverGround()] as readonly Rect[],
+    footprints: [FOOTPRINT, ...riverGround(), ...(dragons ? [DRAGONS, ...ROADSIDES] : [])] as readonly Rect[],
     grass: () => (built.includes(LIFTED_BY) ? grassMoated : grassDry),
     plan,
     stump: {
@@ -355,11 +433,13 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
       const flowed = water.advance(tick);
       // the old stump lives by the same frames: its light breathes, and it answers the hero
       const stirred = stump.advance(tick, hero);
-      return moving || flowed || stirred || (!tick.still && diamond.visible);
+      const sparked = dragons?.advance(tick) ?? false;
+      return moving || flowed || stirred || sparked || (!tick.still && diamond.visible);
     },
     dispose() {
       stump.dispose();
       fence.dispose();
+      dragons?.dispose();
       root.removeFromParent();
       root.traverse((o) => {
         const mesh = o as THREE.InstancedMesh;

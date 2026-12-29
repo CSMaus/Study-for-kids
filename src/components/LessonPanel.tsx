@@ -3,7 +3,8 @@ import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Actions, Button, Caption, Dots, Heading, TaskPanel, Text } from "@kit/index";
-import { entryText, exprText } from "@/lessons/engine";
+import { entryText, exprText, fillEntry } from "@/lessons/engine";
+import type { Picked } from "@/lib/answerBeat";
 import type { StepView, TextRef, View } from "@/lessons/engine";
 import { AnswerPanel } from "@/components/AnswerPanel";
 import { dotsText } from "@/lib/dots";
@@ -31,6 +32,8 @@ export type LessonPanelProps = {
    * answers are made from them by the engine, and are never on the page). given in development only: a built page has none
    */
   walk?: { examples: string; seed: number };
+  /** the answer just pressed, while its beat lasts (src/lib/answerBeat.ts) */
+  picked?: Picked | null;
 };
 
 /** the lines of a text that has line breaks in it, none of them empty; a text of one line is one paragraph */
@@ -39,7 +42,7 @@ function paragraphs(words: string): string[] {
   return lines.length ? lines : [words];
 }
 
-export function LessonPanel({ view, text, onSubmit, onHint, onNext, onRestart, finish, aside, walk }: LessonPanelProps) {
+export function LessonPanel({ view, text, onSubmit, onHint, onNext, onRestart, finish, aside, walk, picked = null }: LessonPanelProps) {
   const { t } = useTranslation();
   // the field of the next step takes the focus once the child has gone on, and not when a page is first opened
   const [advanced, setAdvanced] = useState(false);
@@ -101,6 +104,7 @@ export function LessonPanel({ view, text, onSubmit, onHint, onNext, onRestart, f
         view={view}
         text={text}
         autoFocus={advanced}
+        picked={picked}
         onSubmit={onSubmit}
         onHint={onHint}
         onNext={() => {
@@ -139,9 +143,11 @@ function TopicLinkAt() {
  * (the number as ten and more), the example the step is a part of, and the way of working after a right answer. the page writes them over its picture (LessonRun), the dialogue
  * of the game over the task (GameLesson): the same lines either way
  */
-export function StepLines({ view, text }: { view: StepView; text: (ref: TextRef) => string }) {
+export function StepLines({ view, text, picked = null }: { view: StepView; text: (ref: TextRef) => string; picked?: Picked | null }) {
   const { t } = useTranslation();
-  const entryLine = view.entry ? entryText(view.entry) : text(view.record);
+  // while a right answer is held for its beat, the entry it answered is written out with the child's number in its mark (5 · 6 = 30); a wrong number is never written in
+  const held = picked?.right && view.phase === "asking" && view.entry ? fillEntry(view.entry, Number(picked.input)) : null;
+  const entryLine = held ? entryText(held) : view.entry ? entryText(view.entry) : text(view.record);
   const summaryLine = view.summary ? text(view.summary) : "";
   // the way of working is not said a second time when it is the entry with the number in place of the mark (the pairs to ten: 7 + 3 = 10)
   const repeated = summaryLine.trim() !== "" && summaryLine.trim() === entryLine.trim();
@@ -161,13 +167,13 @@ export function StepLines({ view, text }: { view: StepView; text: (ref: TextRef)
   );
 }
 
-export type StepFormProps = Pick<LessonPanelProps, "text" | "onSubmit" | "onHint" | "onNext"> & { view: StepView; autoFocus: boolean };
+export type StepFormProps = Pick<LessonPanelProps, "text" | "onSubmit" | "onHint" | "onNext" | "picked"> & { view: StepView; autoFocus: boolean };
 
 /**
  * the condition, the question, the buttons of the answers, the hint and what the child is told; one of these for each step. the one answer panel of a lesson: the page's panel
  * (above) and the dialogue of the game (GameLesson) both show it, so a house built from the top view and one built at the sign of the village are asked and told alike
  */
-export function StepForm({ view, text, autoFocus, onSubmit, onHint, onNext }: StepFormProps) {
+export function StepForm({ view, text, autoFocus, onSubmit, onHint, onNext, picked = null }: StepFormProps) {
   const { t } = useTranslation();
   // a slip of a known kind is told by the step's own words, which name the step where it went wrong; from the second slip the way to the hint is said after them
   const slipWords = view.slip && (view.feedback === "almost" || view.feedback === "advice") ? text(view.slip.text) : "";
@@ -202,6 +208,7 @@ export function StepForm({ view, text, autoFocus, onSubmit, onHint, onNext }: St
         onHint={onHint}
         feedback={feedback}
         good={view.feedback === "right"}
+        picked={picked}
         hintLevel={view.hint?.level ?? 0}
         hint={
           view.hint ? (

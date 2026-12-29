@@ -1,7 +1,7 @@
 /* the answers of a task of a house (AnswerChoices, AnswerChoice in answer-choices.tsx): four buttons of lit glass in the look of the cards of the menu of the game (game-menu.css), a
    number in the serif of the game in each. four in a row on a sheet wide enough, two by two on a narrow one; every button at least 60 pixels high, so a finger of a child hits it on a
-   phone held upright (390 by 844). the one that was right, once chosen, fills with the violet of the game and glows; a chosen answer that was not right leaves no mark: the task
-   then has another example and other answers */
+   phone held upright (390 by 844). the one that was right, once chosen, turns gold with a tick and glows; a chosen answer that was not right sways once and dims for a short
+   beat, and then the task has another example and other answers */
 
 [data-slot="answer-choices"] {
   --a-glass: var(--g-glass-2, rgba(40, 35, 96, 0.9));
@@ -11,6 +11,11 @@
   --a-glow-soft: var(--g-glow-soft, rgba(246, 193, 220, 0.6));
   --a-main-1: var(--g-main-1, #7a68dc);
   --a-main-2: var(--g-main-2, #4d45ad);
+  --a-gold-1: #ffe59a;
+  --a-gold-2: #eeb64a;
+  --a-gold-line: #fff6d8;
+  --a-gold-soft: rgba(255, 221, 130, 0.55);
+  --a-gold-ink: #3a2a5e;
   --a-font: var(--g-font, "Cormorant Garamond", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif);
 }
 
@@ -46,22 +51,59 @@
   touch-action: manipulation;
   transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
 }
-[data-slot="answer-choices"][data-part="choice"]:not(:disabled):hover {
+/* `data-hover`: a pointer drawn by the page stands over the button (the mouse is taken by the game and the browser tells no :hover) */
+[data-slot="answer-choices"][data-part="choice"]:not(:disabled):is(:hover, [data-hover]) {
   border-color: var(--a-glow);
   box-shadow: 0 0 0 1px var(--a-glow-soft), 0 0 18px var(--a-glow-soft);
 }
 [data-slot="answer-choices"][data-part="choice"]:focus-visible { outline: 2px solid var(--a-glow); outline-offset: 3px; }
 [data-slot="answer-choices"][data-part="choice"]:not(:disabled):active { transform: translateY(2px); box-shadow: none; }
 [data-slot="answer-choices"][data-part="choice"]:disabled { cursor: default; opacity: 0.45; }
+/* the number that was right: gold under the finger, a tick in its corner (a sign, no word), from the press on and while "next" waits */
 [data-slot="answer-choices"][data-part="choice"][data-state="right"],
 [data-slot="answer-choices"][data-part="choice"][data-state="right"]:disabled {
   opacity: 1;
-  border-color: #ffffff;
-  background: linear-gradient(180deg, var(--a-main-1), var(--a-main-2));
-  color: #ffffff;
-  box-shadow: 0 0 0 2px var(--a-glow-soft), 0 0 22px var(--a-glow);
+  border-color: var(--a-gold-line);
+  background: linear-gradient(180deg, var(--a-gold-1), var(--a-gold-2));
+  color: var(--a-gold-ink);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
+  box-shadow: 0 0 0 2px var(--a-gold-soft), 0 0 24px var(--a-gold-1);
+  animation: answer-right 0.32s ease-out;
+}
+[data-slot="answer-choices"][data-part="choice"][data-state="right"]::after {
+  content: "\2713";
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  font-family: system-ui, sans-serif;
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--a-gold-ink);
+  text-shadow: none;
+}
+/* the number that was not right, for the beat before another example comes: it sways once, gently, and dims; no red, no cross */
+[data-slot="answer-choices"][data-part="choice"][data-state="wrong"],
+[data-slot="answer-choices"][data-part="choice"][data-state="wrong"]:disabled {
+  opacity: 0.72;
+  border-color: var(--a-glow);
+  box-shadow: 0 0 0 1px var(--a-glow-soft);
+  animation: answer-wrong 0.45s ease-in-out;
+}
+@keyframes answer-right {
+  0% { transform: scale(0.94); }
+  60% { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+@keyframes answer-wrong {
+  0%, 100% { transform: translateX(0) rotate(0); }
+  25% { transform: translateX(-5px) rotate(-2deg); }
+  60% { transform: translateX(4px) rotate(1.5deg); }
+  85% { transform: translateX(-2px) rotate(0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   [data-slot="answer-choices"][data-part="choice"] { transition: none; }
+  [data-slot="answer-choices"][data-part="choice"][data-state] { animation: none; }
 }
+:root[data-motion="reduced"] [data-slot="answer-choices"][data-part="choice"][data-state] { animation: none; }

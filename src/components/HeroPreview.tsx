@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { createHeroBody, type HeroBody } from "@/castle/walk/heroBody";
 import { PREVIEW, type Look } from "@/game/look";
 import { heroLookOf } from "@/lib/heroLook";
+import { lookMode } from "@/look/mode";
 import { webglAvailable } from "@/lib/webgl";
 
 /**
@@ -15,6 +16,7 @@ import { webglAvailable } from "@/lib/webgl";
 const MAX_RATIO = 2;
 const NEAR = 0.1;
 const FAR = 50;
+const ROUND_FARTHER = 1.32;
 
 type Live = { hero: HeroBody; draw: () => void };
 
@@ -50,7 +52,8 @@ export function HeroPreview({ look, label }: { look: Look; label: string }) {
     sun.position.set(PREVIEW.sun.at[0], PREVIEW.sun.at[1], PREVIEW.sun.at[2]);
     scene.add(sun);
     const camera = new THREE.PerspectiveCamera(PREVIEW.fov, 1, NEAR, FAR);
-    camera.position.set(0, PREVIEW.lift, PREVIEW.distance);
+    // (the hero of the new look has a round head, wider than the one of boxes: it is looked at from a little farther)
+    camera.position.set(0, PREVIEW.lift, PREVIEW.distance * (lookMode() === "new" ? ROUND_FARTHER : 1));
     camera.lookAt(0, PREVIEW.aim, 0);
     const hero = createHeroBody(heroLookOf(first.current));
     scene.add(hero.object);
@@ -67,6 +70,7 @@ export function HeroPreview({ look, label }: { look: Look; label: string }) {
       if (!frame) frame = requestAnimationFrame(paint);
     };
     live.current = { hero, draw };
+    hero.onReady(draw);
     const fit = () => {
       const w = el.clientWidth;
       const h = el.clientHeight;

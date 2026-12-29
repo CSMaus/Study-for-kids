@@ -2,9 +2,16 @@ import { cleanup } from "@testing-library/react";
 import { afterEach, vi } from "vitest";
 // the interface reads its strings through the catalogue, so every test gets it
 import "@/i18n";
+import { BEAT } from "@/lib/answerBeat";
+
+// the beat of an answer (src/lib/answerBeat.ts) is a pause of showing: the tests of the pages press an answer and read what it did at once, so they run with no beat. the tests
+// of the beat itself (answerBeat.test.tsx, useLessonRunner.test.tsx) set its lengths back
+const NO_BEAT = { right: 0, wrong: 0, reduced: 0 };
+Object.assign(BEAT, NO_BEAT);
 
 afterEach(() => {
   cleanup();
+  Object.assign(BEAT, NO_BEAT);
 });
 
 class Watcher {

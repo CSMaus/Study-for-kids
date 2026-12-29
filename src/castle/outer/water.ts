@@ -1,4 +1,8 @@
 import * as THREE from "three";
+import { fringeGeometry, fringeMaterial } from "@/look/fringe";
+import { lookMode } from "@/look/mode";
+import { bedStuff, fountainStuff, riverStuff, type RiverStuff } from "@/look/water";
+import { SEA } from "@/world/far";
 import type { Rect, Tick } from "@/world/guest";
 import { makeRng } from "@/world/rng";
 import { WATER_FRAMES, WATER_TILE, waterFrame, waterFrameAt } from "@/world/water";
@@ -25,7 +29,7 @@ const BED_SPECKS = 0.2;
 const BED_STONES = 0.05;
 const BED_SEED = 31;
 /** the order in which the channel is drawn before everything else of the scene: the bed, the water, the cover */
-const ORDER = { bed: -30, water: -20, cover: -10 } as const;
+const ORDER = { bed: -30, water: -20, fringe: -15, cover: -10 } as const;
 /** a block of water that stands above the ground (the fountain) is glass: this much of it is seen */
 const BLOCK_OPACITY = 0.8;
 const BLOCK_REPEAT = 2;
@@ -89,6 +93,17 @@ export function banksOf(rects: readonly Rect[]): Bank[] {
     alongZ(r.x1, -1);
   });
   return out;
+}
+
+/** how far behind a bank its ground is asked about, and the length of the pieces it is asked by */
+const BEHIND = 0.5;
+/** the pieces of a bank, a block long or less, whose ground is lawn */
+function lawnOf(b: Bank, lawn: (x: number, z: number) => boolean): Bank[] {
+  const n = Math.max(1, Math.ceil(Math.hypot(b.x1 - b.x0, b.z1 - b.z0)));
+  const at = (k: number): readonly [number, number] => [b.x0 + ((b.x1 - b.x0) * k) / n, b.z0 + ((b.z1 - b.z0) * k) / n];
+  return Array.from({ length: n }, (_, k) => ({ from: at(k), to: at(k + 1), mid: at(k + 1 / 2) }))
+    .filter(({ mid }) => lawn(mid[0] - b.facing[0] * BEHIND, mid[1] - b.facing[1] * BEHIND))
+    .map(({ from, to }) => ({ x0: from[0], z0: from[1], x1: to[0], z1: to[1], facing: b.facing }));
 }
 
 type Corner = readonly [number, number, number];
@@ -159,8 +174,8 @@ export type Channel = {
 };
 
 export type Water = {
-  /** the water of these rectangles (they lie side by side and do not cover one another), in a channel cut a block into the ground */
-  channel(rects: readonly Rect[]): Channel;
+  /** the water of these rectangles (they lie side by side and do not cover one another), in a channel cut a block into the ground; `lawn` tells whether grass grows on the ground at a point */
+  channel(rects: readonly Rect[], lawn?: (x: number, z: number) => boolean): Channel;
   /** the material of a block of water that stands above the ground, in a basin */
   block: THREE.MeshLambertMaterial;
   /** the picture of the shimmer that is shown now */
@@ -178,16 +193,19 @@ export function createWater(): Water {
   const bed = pixelTexture(bedPixels());
   // the water is laid over the bed as glass, but in the turn of the solid things: the cover that follows it must find it drawn
   const waterMaterial = new THREE.MeshLambertMaterial({ map: surface, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, depthWrite: false });
-  const bedMaterial = new THREE.MeshLambertMaterial({ map: bed, vertexColors: true });
+  const fresh = lookMode() === "new";
+  const bedMaterial = fresh ? bedStuff(SEA.west - SEA.beach) : new THREE.MeshLambertMaterial({ map: bed, vertexColors: true });
   const coverMaterial = new THREE.MeshBasicMaterial({ colorWrite: false });
   const block = new THREE.MeshLambertMaterial({ map: standing, transparent: true, opacity: BLOCK_OPACITY });
-  const owned: { dispose(): void }[] = [surface, standing, bed, waterMaterial, bedMaterial, coverMaterial, block];
+  const fringe = fringeMaterial();
+  const owned: { dispose(): void }[] = [surface, standing, bed, waterMaterial, bedMaterial, coverMaterial, block, fringe];
+  const looks: Pick<RiverStuff, "uniforms" | "dispose">[] = fresh ? [{ uniforms: fountainStuff(block), dispose: () => {} }] : [];
   let shown = 0;
 
   return {
     block,
     frame: () => shown,
-    channel(rects) {
+    channel(rects, lawn) {
       const [beds, waters, covers] = [new Quads(), new Quads(), new Quads()];
       for (const r of rects) {
         level(beds, r, -WATER_DEPTH);
@@ -209,9 +227,22 @@ export function createWater(): Water {
         m.renderOrder = order;
         object.add(m);
       };
+      // (in the new look the water of a channel is its own: it knows how far each point is from the bank)
+      const look = fresh ? riverStuff(rects) : null;
+      if (look) looks.push(look);
       mesh(beds, bedMaterial, ORDER.bed, "water.bed");
-      mesh(waters, waterMaterial, ORDER.water, "water.top");
+      mesh(waters, look?.material ?? waterMaterial, ORDER.water, "water.top");
       mesh(covers, coverMaterial, ORDER.cover, "water.cover");
+      // (in the new look the grass hangs over the banks that are lawn: drawn before the cover, which would hide what is under the ground)
+      const lawns = fresh && lawn ? banksOf(rects).flatMap((b) => lawnOf(b, lawn)) : [];
+      if (lawns.length > 0) {
+        const geometry = fringeGeometry(lawns);
+        const grass = new THREE.Mesh(geometry, fringe);
+        made.push(geometry);
+        grass.name = "water.fringe";
+        grass.renderOrder = ORDER.fringe;
+        object.add(grass);
+      }
       return {
         object,
         draws: object.children.length,
@@ -223,6 +254,10 @@ export function createWater(): Water {
       };
     },
     advance(tick) {
+      for (const look of looks) {
+        look.uniforms.lwTime.value = tick.still ? 0 : tick.time;
+        look.uniforms.lwNight.value = tick.night;
+      }
       const next = waterFrameAt(tick.time, tick.still);
       if (next === shown) return false;
       shown = next;
@@ -234,6 +269,7 @@ export function createWater(): Water {
     },
     dispose() {
       owned.forEach((o) => o.dispose());
+      looks.forEach((o) => o.dispose());
     },
   };
 }

@@ -38,6 +38,11 @@ export const PERCH_MOST = 1.15;
 export const CARRY_SPEED: readonly number[] = [4, 4, 3.5, 3];
 export const CARRY_JUMP_SPEED = JUMP_SPEED;
 /**
+ * with a board on the shoulder the hero keeps to the edges (the owner, 28.12.2026: with a number taken one cannot fall): it does not step or jump off an edge into the water, nor down
+ * onto a floor lower than a step. the one way down it has is onto wood laid over the water (a board of the bridge) no more than this under its feet: the near bank is a block over the bridge
+ */
+export const CARRY_DOWN = 1;
+/**
  * the water of the river and of the moat (the owner's word of 23.12.2026): the hero goes into it from the bank, by a step or a jump, and out of it by a jump. in water that is shallower than
  * `SWIM_SINK` it wades on the bed; in deeper water it swims with its feet this far under the top of the water, so its head and shoulders are over it. it goes slower: wading by `WADE_FACTOR`,
  * swimming by `SWIM_FACTOR`. a jump out of the water lifts the feet `WATER_JUMP_HEIGHT` (the jump on the ground lifts them 1.2), so a bank a block over the water is jumped onto from the bed

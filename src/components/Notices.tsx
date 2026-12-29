@@ -1,7 +1,9 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import type { ErrorComponentProps } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Actions, Button, Notice, Page } from "@kit/index";
+import { reloadForPiece } from "@/lib/stalePiece";
 
 /** a page loading: what the router shows in place of a route that takes a moment */
 export function PendingNotice() {
@@ -14,9 +16,13 @@ export function PendingNotice() {
 }
 
 /** a page that failed: says so in words, and offers to try again or to go back to the village */
-export function ErrorNotice({ reset }: Partial<ErrorComponentProps>) {
+export function ErrorNotice({ reset, error }: Partial<ErrorComponentProps>) {
   const { t } = useTranslation();
   const router = useRouter();
+  // a piece of the app the site no longer has (it was published again under this page): the page is brought again, once (lib/stalePiece.ts)
+  useEffect(() => {
+    reloadForPiece(error);
+  }, [error]);
   return (
     <Page>
       <Notice

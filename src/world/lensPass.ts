@@ -96,6 +96,8 @@ void main() {
   float own = uMost > 0.0 ? blurOf(depthAt(vUv)) / uMost : 0.0;
   float share = smoothstep(0.0, ${WHOLLY}, max(own, soft.a));
   gl_FragColor = vec4(mix(sharp.rgb, soft.rgb, share), 1.0);
+  // (the curve of the new look, when the picture has one: the scene itself was drawn to the pass without it. with no curve this line is nothing)
+  #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
 

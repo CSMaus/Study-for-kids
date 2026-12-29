@@ -77,7 +77,7 @@ export type Place = {
 export type Water = { cells: Uint8Array; top: number };
 
 /** the names of the grounds of the world outside; the ground that has none is the castle's */
-export const GROUND_NAMES = ["village", "sandbox", "river", "camp"] as const;
+export const GROUND_NAMES = ["village", "sandbox", "river", "camp", "dragons"] as const;
 export type GroundName = (typeof GROUND_NAMES)[number];
 export type Ground = { name: GroundName; zone: Zone };
 
@@ -204,7 +204,7 @@ export function* closeLowSteps(cells: Cells, solids: readonly Solid[], radius: n
 
 const EDGE = 0.02;
 /** how far outside a thing the middle of a cell may be for the cell to be of the thing's top: half a cell, so a thing a cell wide always has a row of cells */
-const COVER = CELL / 2 + 1e-6;
+const COVER = CELL / 2 - 1e-6;
 
 /**
  * what the walk knows of the heights of a place beside its floors, for the jump: `perch` is the top of a thing (with room for the hero
@@ -274,12 +274,17 @@ export function* heightsSteps(cells: Cells, solids: readonly Solid[], radius: nu
     if (high > -Infinity) out.push(high);
     return out;
   };
-  /** the lowest top of a list that is over the floor of a cell and has the hero's height free over it, among all that is near the cell; 0 when there is none */
-  const lowest = (list: readonly number[] | undefined, all: readonly number[], ground: number): number => {
-    if (!list) return 0;
-    for (const top of tops(list)) {
+  /**
+   * the top of a cell: the lowest top, of the piles that cover the cell and of the piles of all that is near it, that is over the floor and has the hero's height free over it. free: no
+   * thing that covers the cell is in that height, and nothing near hangs into it from above. (a ledge that stands out of a wall is a pile of its own among those that cover its cells,
+   * so it is stood on though the wall is beside it; a hedge under the crown of a tower is the lowest pile near its ring.) 0 when there is none
+   */
+  const lowest = (cover: readonly number[] | undefined, all: readonly number[], ground: number): number => {
+    const candidates = [...(cover ? tops(cover) : []), ...tops(all)].sort((a, b) => a - b);
+    for (const top of candidates) {
       if (top <= ground + LOW) continue;
       let free = true;
+      for (let k = 0; cover && k < cover.length && free; k += 2) if (cover[k] < top + STOP_HEIGHT && cover[k + 1] > top + EDGE) free = false;
       for (let k = 0; k < all.length && free; k += 2) if (all[k] > top + EDGE && all[k] < top + STOP_HEIGHT) free = false;
       if (free) return top;
     }
@@ -299,7 +304,7 @@ export function* heightsSteps(cells: Cells, solids: readonly Solid[], radius: nu
   // a perch needs room for the hero over it, and floor under the thing (nothing is stood on outside the place)
   for (const [n, all] of nears) {
     if (!onFloor(centreX(cells, n), centreZ(cells, n))) continue;
-    perch[n] = lowest(covers.get(n), all, cells.floor[n]) || lowest(all, all, cells.floor[n]);
+    perch[n] = lowest(covers.get(n), all, cells.floor[n]);
     if (++done >= SLICE_CELLS) {
       done = 0;
       yield;

@@ -1,5 +1,7 @@
 import * as THREE from "three";
-import { faceMaterial, faceTexture } from "@/world/faces";
+import { meadowGround } from "@/look/meadow";
+import { lookMode } from "@/look/mode";
+import { faceMaterial,faceTexture } from "@/world/faces";
 import { faceTextures, type MaterialId } from "@/world/materials";
 import { WHITE } from "@/world/palette";
 import { Holding } from "@/world/shared";
@@ -69,6 +71,9 @@ export function createMaterials(colours: { bulb: number; shine: number }, anisot
       return list;
     },
     lawn(w, h) {
+      // (the new look has one meadow for the whole ground: src/look/meadow.ts)
+      const meadow = lookMode() === "new" ? meadowGround() : null;
+      if (meadow) return keep(meadow);
       // the texture is the world's own grass, repeated; each lawn has its own copy of it, so its repeat is its own
       const t = faceTexture(holding, "grass.top", anisotropy).clone();
       t.wrapS = t.wrapT = THREE.RepeatWrapping;

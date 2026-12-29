@@ -1,7 +1,7 @@
 import type { Builder } from "../../kit/builder";
 import { M } from "../../kit/materials";
 import type { Body, FlatShape } from "../../types";
-import { CHAIR_ROWS, CHAIR_STEPS, TABLE } from "./data";
+import { CARROTS, CHAIR_ROWS, CHAIR_STEPS, TABLE } from "./data";
 import { BARREL, BARREL_TOP, BARRELS } from "./layout";
 import { makeBarrels, makeCats } from "./parts";
 import { MAT } from "./pictures";
@@ -96,6 +96,16 @@ export function buildFurniture(b: Builder): void {
   b.as("table");
   for (const [lx, lz] of [[-3.2, -0.95], [3.2, -0.95], [-3.2, 0.95], [3.2, 0.95]]) B(MAT.wood, TABLE.x + lx, 0, TABLE.z + lz, 0.3, 1.25, 0.3, 1, 2);
   B(MAT.top, TABLE.x, 1.25, TABLE.z, 7.2, 0.16, 2.7, 2, 7);
+  // the bunch of carrots the hero takes one from: a small board on the bare strip of the table beside the cloth, three carrots on it and a fourth across them, each with its leaves
+  b.as("carrots");
+  const { x: cx, z: cz, top: cy } = CARROTS;
+  P(MAT.wood, cx, cy, cz, 0.96, 0.04, 0.6);
+  for (const o of [-0.17, 0, 0.17]) {
+    P(MAT.carrot, cx + 0.07, cy + 0.04, cz + o, 0.5, 0.13, 0.13);
+    P(M.leaf, cx - 0.26, cy + 0.04, cz + o, 0.16, 0.11, 0.11);
+  }
+  P(MAT.carrot, cx + 0.07, cy + 0.17, cz - 0.085, 0.46, 0.12, 0.12);
+  P(M.leaf, cx - 0.24, cy + 0.17, cz - 0.085, 0.16, 0.1, 0.1);
   let chair = 0;
   for (const [dz, back] of CHAIR_ROWS) {
     for (const dxs of CHAIR_STEPS) {

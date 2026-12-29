@@ -3,7 +3,7 @@ import { boundaryProblems, importsOf, partOf, resolveImport } from "@/test/bound
 
 /** the source of every file of each part that has borders, by path from src/ (the folders may be empty for now) */
 const sources = {
-  ...import.meta.glob<string>(["./world/**/*.{ts,tsx}", "./lessons/**/*.{ts,tsx}", "./castle/**/*.{ts,tsx}"], { query: "?raw", import: "default", eager: true }),
+  ...import.meta.glob<string>(["./look/**/*.{ts,tsx}", "./world/**/*.{ts,tsx}", "./lessons/**/*.{ts,tsx}", "./castle/**/*.{ts,tsx}"], { query: "?raw", import: "default", eager: true }),
 };
 
 describe("The parts of the app", () => {

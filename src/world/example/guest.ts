@@ -3,7 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { makeRng } from "../rng";
 import type { Part } from "../shapes";
 import type { Guest, Rect, Tick } from "../guest";
-import { textureOf } from "../view";
+import { pixelTextureOf } from "../faces";
 import { cssOf } from "../palette";
 import { pixelTexture } from "../shared";
 import type { Vec3 } from "../vocabulary";
@@ -446,7 +446,7 @@ export function createExampleStage(): ExampleStage {
   group.add(fx.object);
   let cheapNow = false;
   // the bed of sand: the sand of the world's sandbox, one grain pattern to a block
-  const sand = textureOf("sand");
+  const sand = pixelTextureOf("sand");
   sand.wrapS = THREE.RepeatWrapping;
   sand.wrapT = THREE.RepeatWrapping;
   const bed = new THREE.Mesh(new THREE.BoxGeometry(1, PLATFORM_HIGH, 1), new THREE.MeshLambertMaterial({ map: sand }));
@@ -491,8 +491,8 @@ export function createExampleStage(): ExampleStage {
   const materials = new Map<string, THREE.Material>();
   // the numbers on the faces: one picture of all the numbers, one stuff, one batch of plates made again with the pools
   const atlas = createDigitAtlas();
-  const planks = textureOf("planks");
-  const earth = textureOf("earth");
+  const planks = pixelTextureOf("planks");
+  const earth = pixelTextureOf("earth");
   const digitTiles = createDigitTiles({ toy, ice, fire: fireMap, sand, planks, earth });
   const digitStuff = digitMaterial(atlas, digitTiles);
   const digitTime = digitStuff.userData.time as { value: number };
@@ -702,7 +702,7 @@ export function createExampleStage(): ExampleStage {
   const trayStuff = (): THREE.Material => {
     let m = materials.get("tray");
     if (!m) {
-      m = new THREE.MeshLambertMaterial({ map: textureOf("planks"), vertexColors: true });
+      m = new THREE.MeshLambertMaterial({ map: pixelTextureOf("planks"), vertexColors: true });
       materials.set("tray", m);
     }
     return m;
@@ -767,8 +767,8 @@ export function createExampleStage(): ExampleStage {
     else if (element === "fire") m = blocks.material("heat");
     else if (model) m = new THREE.MeshLambertMaterial({ vertexColors: true });
     else if (seeThrough) m = new THREE.MeshLambertMaterial({ color: theme === null ? C.TONE_COLOUR[tone] : pale, transparent: true, opacity: C.GHOST_OPACITY, depthWrite: false });
-    else if (fence !== null) m = new THREE.MeshLambertMaterial({ map: textureOf("planks"), color: fence });
-    else if (tone === "wood" || tone === "earth") m = new THREE.MeshLambertMaterial({ map: textureOf(tone === "wood" ? "planks" : "earth") });
+    else if (fence !== null) m = new THREE.MeshLambertMaterial({ map: pixelTextureOf("planks"), color: fence });
+    else if (tone === "wood" || tone === "earth") m = new THREE.MeshLambertMaterial({ map: pixelTextureOf(tone === "wood" ? "planks" : "earth") });
     else if (kind) m = blocks.material(kind.kind, undefined, kind.sort, kind.round > 0);
     else m = blocks.material("toy", { map: toy, colour: C.TONE_COLOUR[tone] });
     materials.set(key, m);

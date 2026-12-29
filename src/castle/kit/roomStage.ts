@@ -225,10 +225,12 @@ export function createRoomStage(lib: Library, outlook: Outlook = skyOutlook(lib)
         controls.update();
       } else if (!leader) camera.lookAt(aim);
       const eve = tick.night;
-      ambient.intensity = (AMBIENT_DAY_LEVEL - AMBIENT_EVE_DROP * eve) * Math.PI;
+      // (a place with all its light of its own, the hall of the burrow, has none of the three lamps of the stage: it is dark but for what glows in it)
+      const lamps = room?.data.ownLight ? 0 : 1;
+      ambient.intensity = (AMBIENT_DAY_LEVEL - AMBIENT_EVE_DROP * eve) * Math.PI * lamps;
       ambient.color.copy(ambientDay).lerp(ambientEve, eve);
-      sun.intensity = (SUN_DAY_LEVEL - SUN_EVE_DROP * eve) * Math.PI;
-      moon.intensity = MOON_LEVEL * eve * Math.PI;
+      sun.intensity = (SUN_DAY_LEVEL - SUN_EVE_DROP * eve) * Math.PI * lamps;
+      moon.intensity = MOON_LEVEL * eve * Math.PI * lamps;
       background.copy(dayBackground).lerp(eveBackground, eve);
       const moved = room?.update(tick, camera, { cut }) ?? false;
       // which rooms are next door is asked again now and then: a seal comes off a door while the child stands in the room

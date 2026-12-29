@@ -47,6 +47,9 @@ const NAMES_AFTER_KS3 = new Set([
   "hard:",
   "mult-mid:",
   "mult-hard:",
+  // the groups of the houses of division (28.12.2026)
+  "house-div-a:",
+  "house-div-b:",
 ]);
 
 /** a store in which every lesson and every house of the app was finished at the given seeds, with the account that goes with it, and a sandbox */
@@ -59,7 +62,8 @@ function playedStore(seeds: readonly number[], day = "2026-12-01", withSandbox =
       lessons = keep(lessons, occasionKey(`${topic}/lesson`, seed), lesson, finished(lesson), day);
       account = learn(account, lesson, finished(lesson));
     }
-    for (const topic of Object.keys(HOUSES)) {
+    // the houses of a topic added after the table (division, 28.12.2026) are played only when the topic is asked for, so the measures for the record stay those of the table
+    for (const topic of Object.keys(HOUSES).filter((name) => !AFTER_KS3.has(name) || topics.includes(name))) {
       for (const which of ["a", "b"] as const) {
         const lesson = buildLesson(HOUSES[topic][which], seed);
         lessons = keep(lessons, occasionKey(`${topic}/house/${which}`, seed), lesson, finished(lesson), day);
@@ -361,7 +365,7 @@ describe("KS3: the save written in binary", () => {
     // "writes a name that is not in the table whole" holds that this works; the one below holds that division goes round
     const topics = KS3_TOPICS;
     for (const topic of topics) expect(names.has(`${topic}/lesson`), topic).toBe(true);
-    for (const topic of Object.keys(HOUSES)) for (const which of ["a", "b"]) expect(names.has(`${topic}/house/${which}`), `${topic} ${which}`).toBe(true);
+    for (const topic of Object.keys(HOUSES)) for (const which of ["a", "b"]) expect(names.has(`${topic}/house/${which}`), `${topic} ${which}`).toBe(!AFTER_KS3.has(topic));
     const specs = [...topics.map((t) => TOPICS[t].lesson), ...Object.values(HOUSES).flatMap((h) => [h.a, h.b])];
     let seen = 0;
     for (const spec of specs) {
@@ -402,6 +406,23 @@ describe("KS3: the save written in binary", () => {
     const read = okOf(readSave(binaryCode(save, false)));
     expect(JSON.stringify(read)).toBe(JSON.stringify(save));
     for (const topic of AFTER_KS3) expect(Object.keys(read.study.done).some((key) => key.startsWith(`${topic}/lesson`)), topic).toBe(true);
+    // the houses of division (28.12.2026), whose names are not in the table either, go round whole
+    for (const which of ["a", "b"]) expect(Object.keys(read.world.houses).filter((key) => key.startsWith(`division/house/${which}?`)), which).toHaveLength(2);
+    // and the houses of before are in it as they were
+    for (const topic of ["addition", "multiplication"]) for (const which of ["a", "b"]) expect(Object.keys(read.world.houses).filter((key) => key.startsWith(`${topic}/house/${which}?`)), `${topic} ${which}`).toHaveLength(2);
+  });
+
+  it("reads a code made before the houses of division as it was read: the same save, with no house of division in it", () => {
+    const save = buildSave(playedStore([1, 2]), "0123456789abcdef", "2026-12-17");
+    expect([...Object.keys(save.study.done), ...Object.keys(save.world.houses)].some((key) => key.startsWith("division/"))).toBe(false);
+    expect(Object.keys(save.world.houses).length).toBeGreaterThan(0);
+    const read = okOf(readSave(binaryCode(save, false)));
+    expect(JSON.stringify(read) === JSON.stringify(save)).toBe(true);
+    expect(Object.keys(read.world.houses)).toEqual(Object.keys(save.world.houses));
+    // put back on a device and saved again, it is the same save: nothing of division is added to it
+    const again = buildSave({ ...emptyStored(), ...replaceSave(emptyStored(), read) }, "0123456789abcdef", "2026-12-17");
+    expect(Object.keys(again.world.houses)).toEqual(Object.keys(save.world.houses));
+    expect(JSON.stringify(again.world.houses) === JSON.stringify(save.world.houses)).toBe(true);
   });
 
   it("carries every setting and the sandbox: language, less motion, each tool of the camera, a sandbox of any shape", () => {

@@ -7,8 +7,8 @@ import { dragonGuest, type DragonGuest } from "./guest";
 import { GESTURES, type Gesture } from "./states";
 
 /**
- * the head of the dragon that watches by the field of a house (the owner, 26.12.2026: "why is the dragon's head almost always half in the ground? why, when it pokes with its paw, is
- * the head as low as ever and the paw goes right through the head, so you cannot tell what is happening?"): read off its blocks with no screen, every 50 ms,
+ * the head of the dragon that watches by the field of a house (26.12.2026: it used to be half in the ground, and at a poke the paw went
+ * through it, so what the dragon did could not be made out): read off its blocks with no screen, every 50 ms,
  * - every block corner of the head and of the jaw, and their joints, are over the ground under it lying (watching blocks low and high), in every gesture of both strengths, in the chip
  *   by the paw, in the short fire, in the mend, in the look at the panel and at the end of the house;
  * - lying, it rests with its head raised: the lowest point of the head well over the grass;

@@ -141,7 +141,7 @@ describe("A house the dragon chipped, kept and read back (25.12.2026)", () => {
     expect(answer(spec, again.lesson, again.run, String(stepOf(again.lesson, again.run)!.answer)).run.phase).toBe("solved");
   });
 
-  // 26.12.2026 (the owner: «дом до основания может быть разрушен неправильными ответами!!»): what may be off is all the finished parts put up and the frame above its foot, and a part
+  // 26.12.2026 (wrong answers may bring the house down to its foot): what may be off is all the finished parts put up and the frame above its foot, and a part
   // has no count of chips; before, six off and two chips at most were read
   it("reads the blocks off as no more than the parts before the step put up and the frame above its foot, and a value that is not as expected as none", () => {
     const { lesson, run } = chippedHouse();

@@ -59,11 +59,14 @@ function sparse(b: HeroBox): HeroBox[] {
 }
 
 /** the place of a length in the list of the lengths; a length it does not know is the middle one */
-function lengthAt(length: string | undefined): number {
+export function lengthAt(length: string | undefined): number {
   const at = FACIAL.lengths.indexOf(length ?? "");
   return at < 0 ? Math.floor(FACIAL.lengths.length * HALF) : at;
 }
 const valueAt = (value: Value, at: number): number => (typeof value === "number" ? value : value[Math.min(at, value.length - 1)]);
+
+/** the numbers of a beard (undefined: there is none), for the round face of the new look (softBeard.ts) */
+export const beardShape = (beard: string | undefined): BeardShape | undefined => (beard ? FACIAL.beards[beard] : undefined);
 
 /** where the front of the beard is (the face when there is none) */
 function beardFront(beard: string | undefined): number {

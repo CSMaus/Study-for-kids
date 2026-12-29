@@ -24,12 +24,13 @@ import { fillsWindow, hasWalk, isPlaying, nameOf } from "@/game/machine";
 import { GameContext } from "@/lib/castleGame";
 import { useGameTheme } from "@/lib/gameTheme";
 import { setTravelStyle } from "@/world/travel/style";
+import { lookMode, setLookMode } from "@/look/mode";
 import { setTravelHero } from "@/world/travel/hero";
 import { travelHeroOf } from "@/lib/travelHero";
 import { heroLookOf } from "@/lib/heroLook";
 import type { PlaceId } from "@/castle/walk/place";
 import type { WalkWhere } from "@/castle/walk/WalkView";
-import { doorInto, open as openIn, withBridge } from "@/castle/state/rules";
+import { doorInto, open as openIn, openBurrowChest, withBridge } from "@/castle/state/rules";
 import type { Bridge } from "@/castle/burrow/hall/bridge";
 import { CastleAtlas } from "@/components/CastleAtlas";
 import { usePrepareAtlas } from "@/lib/usePrepareAtlas";
@@ -59,6 +60,14 @@ import { batonWaiting } from "@/world/travel/handoff";
 import type { TravelTint } from "@/world/travel/link";
 import { whenIdle } from "@/lib/idle";
 import { walkVillage } from "@/lib/sandboxYard";
+import { useBuilt } from "@/lib/build/useBuilt";
+import type { Above } from "@/lib/build/aim";
+import { PLOT_GROUNDS, PLOT_SPECS } from "@/lib/build/ground";
+import { keep as keepBuilt, kept as keptBuilt, withPlot } from "@/lib/build/plots";
+import type { BuildSite } from "@/lib/build/site";
+import { VillageBuild } from "@/components/VillageBuild";
+
+const NO_BUILD_GUESTS: readonly BuildSite[] = [];
 
 // the picture loads on demand, so that three and the castle are not in the pack of the first page
 const BuildView = lazy(() => import("@/castle/plan/BuildView").then((m) => ({ default: m.BuildView })));
@@ -148,6 +157,13 @@ export function Castle() {
   // the middle of the passage through the atlas the player chose (owner, 26.12.2026): the world reads it at the next passage
   const travel = castle.settings.travel === "portal" ? "portal" : "tornado";
   useEffect(() => setTravelStyle(travel), [travel]);
+  // the look of the game, old or new (the setting `graphics`): the pictures of the world are made once, so the page is loaded again in the chosen look
+  const graphics = castle.settings.graphics === "classic" ? "classic" : "new";
+  useEffect(() => {
+    if (lookMode() === graphics) return;
+    setLookMode(graphics);
+    window.location.reload();
+  }, [graphics]);
   // the hero of the passage through the atlas, with the player's look (the world of the atlas is walked in the first person and has no body of the hero to read)
   const heroLook = castle.look;
   useEffect(() => {
@@ -270,9 +286,17 @@ export function Castle() {
 
   // the village that is drawn is the child's own, as on the front page, so the castle stands where it stands for the child
   const progress = useProgress();
-  const picture = useMemo(() => walkVillage(progress, night), [progress, night]);
+  // what the child built on the plots of sand stands in the village, on the walk and in the view from above (src/lib/build/plots.ts)
+  const built = useBuilt();
+  const picture = useMemo(() => walkVillage(progress, night, true, built), [progress, night, built]);
+  // while the child builds on a plot (src/components/VillageBuild.tsx) that plot is drawn by a guest of the world, move by move, and the picture of the walk leaves it out: it is the
+  // same picture through all the moves (asked by its text, not by the object), so the village and the grid of the walk are laid again once, when the building ends
+  const [editing, setEditing] = useState<string | null>(null);
+  const [above, setAbove] = useState<Above | null>(null);
+  const standingText = keepBuilt(editing ? withPlot(built, editing, []) : built);
+  const standing = useMemo(() => keptBuilt(standingText, PLOT_SPECS), [standingText]);
   // the walk draws the doors of the houses itself, so they open and shut: its picture has them left out
-  const walkPicture = useMemo(() => walkVillage(progress, night, false), [progress, night]);
+  const walkPicture = useMemo(() => walkVillage(progress, night, false, standing), [progress, night, standing]);
   // the doors of the walk: those of the houses round the square and of the houses the child built
   const walkGates = useMemo(() => villageGates(progress), [progress]);
   const { text } = counterOf(items, state, steps);
@@ -282,6 +306,24 @@ export function Castle() {
   // the walk: it is on the screen in the states of the game that hold it; a chest touched in a room is opened through the store; the map shows where the child is and takes it to a room
   const bus = castle.hold.game.bus;
   const walking = hasWalk(game);
+  // the plot the child builds on, as a guest of the walk's world; what its blocks do that is heard is said on the bus
+  // (its code has three in it, so it comes with the walk and is not in the pack of the first page)
+  const [buildSite, setBuildSite] = useState<BuildSite | null>(null);
+  useEffect(() => {
+    if (!walking) return;
+    const own: { gone: boolean; site: BuildSite | null } = { gone: false, site: null };
+    void import("@/lib/build/site").then((m) => {
+      if (own.gone) return;
+      own.site = m.createBuildSite((what) => bus.emit({ type: "block", what }));
+      setBuildSite(own.site);
+    });
+    return () => {
+      own.gone = true;
+      own.site?.dispose();
+      setBuildSite(null);
+    };
+  }, [walking, bus]);
+  const buildGuests = useMemo(() => (buildSite ? [buildSite] : NO_BUILD_GUESTS), [buildSite]);
   // the walk's screen: its code itself when it has come, else loaded on demand; chosen when the walk begins and kept while it lasts (another kind would make the walk again)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const WalkScreen = useMemo(() => walkCode.screen ?? WalkScreenLazy, [walking]);
@@ -338,6 +380,8 @@ export function Castle() {
   );
   /* a board of the bridge in the hall of the burrow was moved: the riddle is kept with the castle, so the bridge stands when the game is opened again */
   const onBurrow = useCallback((bridge: Bridge) => store.set(withBridge(store.get(), bridge)), [store]);
+  /* the chest on the ledge of that hall was opened: it stays open */
+  const onBurrowChest = useCallback(() => store.set(openBurrowChest(store.get())), [store]);
   const onWhere = useCallback(
     (where: WalkWhere) => {
       setHere(where.place);
@@ -468,9 +512,10 @@ export function Castle() {
           <StageTitle>{t("nav.castle")}</StageTitle>
           {walking ? (
             <WorldFrame>
-              <WalkScreen travel={arrival} picture={walkPicture} gates={walkGates} seats={VILLAGE_SEATS} state={state} night={dark} reducedMotion={still} start={start} paused={!isPlaying(game)} onReady={onReady} onChest={onChest} onBurrow={onBurrow} onWhere={onWhere} label={text} />
+              <WalkScreen travel={arrival} picture={walkPicture} gates={walkGates} seats={VILLAGE_SEATS} state={state} night={dark} reducedMotion={still} start={start} paused={!isPlaying(game)} onReady={onReady} onChest={onChest} onBurrow={onBurrow} onBurrowChest={onBurrowChest} onWhere={onWhere} label={text} above={above} guests={buildGuests} petsOff={PLOT_GROUNDS} />
             </WorldFrame>
           ) : null}
+          {walking && buildSite ? <VillageBuild castle={castle} built={built} editing={editing} onEditing={setEditing} onAbove={setAbove} site={buildSite} /> : null}
           {walking ? <CastleOpened state={state} game={castle.hold.game} /> : null}
           {walking ? <CastleSigns castle={castle} offer={upcoming ? offer : null}
               onCastleSign={() => {

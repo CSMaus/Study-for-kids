@@ -4,7 +4,7 @@ import type { Progress } from "@/lessons/engine";
 import { cameraFor, screenOf } from "@/world/cameras";
 import { KERB_WIDTH, PLOT_MOST, describe as sceneOf, extentOf } from "@/world/vocabulary";
 import type { Item, Picture, Vec2, Word } from "@/world/vocabulary";
-import { HOUSE_WHICH, LAWN_WIDTH, PLOTS, ROW_GAP, SITE_GAP, SITE_PLACES, SITE_SIZE, VILLAGE_SQUARE, builtCount, builtFits, builtOf, houseDone, housePartsOf, lawnId, layoutOf, lessonDone, onSite, plotAnchors, plotOf, plotOfTap, siteOf, siteSizeOf, topicSize, villagePicture } from "./plots";
+import { HOUSE_WHICH, LAWN_ROWS, LAWN_WIDTH, PLOTS, ROW_GAP, SITE_GAP, SITE_PLACES, SITE_SIZE, VILLAGE_SQUARE, builtCount, builtFits, builtOf, houseDone, housePartsOf, lawnId, layoutOf, lessonDone, onSite, plotAnchors, plotOf, plotOfTap, siteOf, siteSizeOf, topicSize, villagePicture } from "./plots";
 import type { HouseWhich, PartsOf } from "./plots";
 
 /**
@@ -54,16 +54,24 @@ function kinds(picture: Picture): Record<string, number> {
 const houseWords = (picture: Picture): Picture => picture.filter((word) => word.word !== "plot" && word.word !== "finale" && !(word.word === "painting" && word.art.endsWith(".sign")));
 
 describe("The plots of the village", () => {
-  it("are the two themes of the pack, with the lessons and the houses the orchestrator named", () => {
-    expect(PLOTS.map((p) => p.id)).toEqual(["addition", "multiplication"]);
+  it("are the two themes of the pack, with the lessons and the houses the orchestrator named, and after them division (28.12.2026), so the two of before keep their rows", () => {
+    expect(PLOTS.map((p) => p.id)).toEqual(["addition", "multiplication", "division"]);
     expect(PLOTS[0].lessons).toEqual(["addition", "subtraction"]);
     expect(PLOTS[1].lessons).toEqual(["multiplication"]);
+    expect(PLOTS[2].lessons).toEqual(["division"]);
+    expect(PLOTS[2].houses).toBe("division");
+    // the sites of before stand where they stood
+    expect(SITE_PLACES.slice(0, 2)).toEqual([
+      { a: { side: -1, inner: 25, front: 16.5 }, b: { side: 1, inner: 25, front: 16.5 } },
+      { a: { side: -1, inner: 25, front: 32.5 }, b: { side: 1, inner: 25, front: 32.5 } },
+    ]);
   });
 
   it("are found by their own name and by the name of any of their lessons, and by nothing else", () => {
     expect(plotOf("addition")?.id).toBe("addition");
     expect(plotOf("subtraction")?.id).toBe("addition");
     expect(plotOf("multiplication")?.id).toBe("multiplication");
+    expect(plotOf("division")?.id).toBe("division");
     for (const unknown of ["", "nowhere", "constructor", "__proto__", "toString", "lawn-3"]) expect(plotOf(unknown), unknown).toBeNull();
   });
 
@@ -81,10 +89,10 @@ describe("The village with nothing built", () => {
   const scene = sceneOf(words);
   const plots = plotsOf(words);
 
-  it("has every plot marked and empty on both its sites, and two lawns after them: four plots of the village in all", () => {
-    expect(plots.filter((p) => p.state === "empty").map((p) => p.id)).toEqual(["addition", "addition", "multiplication", "multiplication"]);
+  it("has every plot marked and empty on both its sites, and the two lawns of before with the names they had", () => {
+    expect(plots.filter((p) => p.state === "empty").map((p) => p.id)).toEqual(["addition", "addition", "multiplication", "multiplication", "division", "division"]);
     expect(plots.filter((p) => p.state === "lawn").map((p) => p.id)).toEqual(["lawn-3", "lawn-4"]);
-    expect(PLOTS.length + plots.filter((p) => p.state === "lawn").length).toBe(4);
+    expect(plots.filter((p) => p.state === "lawn").length).toBe(LAWN_ROWS);
   });
 
   it("holds no block, no night and no house: the first screen is the rims, the signs and the lawns, and is not empty", () => {
@@ -251,7 +259,7 @@ describe("A house built stands on its plot, whole", () => {
 
   it("names for each theme one point of the scene for its label, halfway between the signs of its two sites, and none for a lawn", () => {
     const anchors = plotAnchors(villagePicture(emptyProgress()));
-    expect(anchors.map((a) => a.id)).toEqual(["addition", "multiplication"]);
+    expect(anchors.map((a) => a.id)).toEqual(["addition", "multiplication", "division"]);
     const layout = layoutOf(siteSizeOf(emptyProgress()));
     anchors.forEach((anchor, row) => {
       const [ax] = layout.site(row, "a");
@@ -294,7 +302,8 @@ describe("A house built stands on its plot, whole", () => {
     const blocks = blocksOf(words);
     expect(blocks.length).toBeGreaterThan(0);
     expect(blocks.every((b) => b.at[0] >= area.x0 && b.at[0] <= area.x1 && b.at[2] >= area.z0 && b.at[2] <= area.z1)).toBe(true);
-    expect(sceneOf(words).items.filter((i) => i.kind === "kerb").length).toBe(4 * 8);
+    // every site of every plot is marked by its kerbs, built or not
+    expect(sceneOf(words).items.filter((i) => i.kind === "kerb").length).toBe(PLOTS.length * HOUSE_WHICH.length * 8);
   });
 
   it("stands the same on the next visit: the village is made of the record alone, and the same record makes the same village", () => {
@@ -366,14 +375,20 @@ describe("The lawns", () => {
     const words = villagePicture(emptyProgress());
     const lawns = plotsOf(words).filter((l) => l.state === "lawn");
     const layout = layoutOf(siteSizeOf(emptyProgress()));
-    expect(lawns.map((l) => l.at)).toEqual(PLOTS.map((_, row) => layout.lawn(row)));
+    // the two rows the village had when the lawns were laid have one each; a row added later (division) has none
+    const lawnRows = Array.from({ length: LAWN_ROWS }, (_, row) => row);
+    expect(lawns.map((l) => l.at)).toEqual(lawnRows.map((row) => layout.lawn(row)));
+    expect(lawns.map((l) => l.at)).toEqual([
+      [-45, 10],
+      [-45, 26],
+    ]);
     expect(lawns.every((l) => l.size[0] === LAWN_WIDTH && l.size[1] === layout.size[1])).toBe(true);
     const scene = sceneOf(lawns);
     expect(scene.items.filter((i) => i.kind === "turf")).toHaveLength(2);
     expect(scene.items.filter((i) => i.kind === "flower").length).toBeGreaterThanOrEqual(8);
     expect(scene.items.some((i) => i.kind === "kerb" || i.kind === "sign")).toBe(false);
     // the lawn of a row is beside its first site, further out from the middle of the village, with a gap, and level with it
-    for (const row of PLOTS.keys()) {
+    for (const row of lawnRows) {
       const [a, lawn] = [layout.site(row, "a"), layout.lawn(row)];
       const side = Math.sign(a[0]);
       expect(side).not.toBe(0);
@@ -419,9 +434,11 @@ describe("The places of the sites in the village", () => {
 
   it("are given for a plot to come, south of the village, one row of sites further for each, none on another", () => {
     const layout = layoutOf(siteSizeOf(emptyProgress()));
-    const rows = [0, 1, 2, 3];
+    // the rows placed (the last of them division), and two rows to come after them
+    const rows = [0, 1, 2, 3, 4];
+    expect(SITE_PLACES.length).toBe(3);
     const boxes = rows.flatMap((row) => HOUSE_WHICH.map((which) => box(layout.site(row, which), layout.size)));
     boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(apart(a, b)).toBe(true)));
-    expect(layout.site(3, "a")[1] - layout.site(2, "a")[1]).toBe(layout.size[1] + ROW_GAP);
+    expect(layout.site(4, "a")[1] - layout.site(3, "a")[1]).toBe(layout.size[1] + ROW_GAP);
   });
 });

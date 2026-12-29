@@ -1,19 +1,31 @@
 import type * as THREE from "three";
+import { hallSheet } from "@/look/hallSheets";
+import { lookMode } from "@/look/mode";
 import * as W from "@/world/palette";
 import { pixelTexture } from "@/world/shared";
-import { dataTexture, raw } from "../../kit/library";
+import { raw } from "../../kit/library";
 import type { Live } from "../../types";
 import { makeRng } from "@/world/rng";
-import { BANK, BEAM_SPOT, CUSHION, EDGE, HALL, OUT, PLATFORM, PLATFORM_TOP, RIVER, RIVER_ZONE, ROOT, SHOAL, SLIT } from "./data";
+import { BANK, BEAM_SPOT, CUSHION, EDGE, HALL, LEVELS, OUT, PLATFORM, PLATFORM_TOP, RIVER, RIVER_ZONE, ROOT, SHOAL, SLIT } from "./data";
+import { DECK, deckSkin, flutedSkin, joinSkins, trunkSkin, type Deck, type FluteFace } from "./wood";
+import { barkPixels } from "./bark";
 import { GROUND_FACES, type Stuff } from "./ground";
 import * as P from "./palette";
-import { ROOT_BLOCKS, ROOT_UP_BLOCK, type RootBlock } from "./roots";
+import { ROOT_UP_BLOCK, pillarTrunks, type RootBlock } from "./roots";
 import { ROOT_SKIN, rootBodies, type Skin } from "./tubes";
-import { BARK_BLOCKS, netPixels, veinPixels } from "./sheets";
-import { SOFT_BLOCKS, SOFT_RELIEF, SOFT_UNIT, softMaps, type HallSoft, type SoftMaps } from "./softHall";
+import { mossSkin } from "./moss";
+import { BARK_BLOCKS, netPixels } from "./sheets";
+import { SOFT_UNIT, softMaps, type HallSoft } from "./softHall";
+import { softLights, softStuff, stoneStuff, woodStuff, type SoftAsk } from "./softStuff";
+import { stoneSkin } from "./stones";
+import { reliefSkins, screeSkin } from "./relief";
 import { VEINS, type VeinWall } from "./veins";
+import { druseSkin } from "./crystals";
+import { pebbleSkin } from "./pebbles";
 import { BUILT_LIGHT, stage } from "./bridgeStage";
 import { MUSHROOM, POLES } from "./things";
+import { AIR, glowInto, hallGlow, hallQuality, shadowed, shown } from "./glow";
+import { hallField } from "./shade";
 
 /** where the bridge is along the river, and the wave of light that runs from it when it is built: blocks a second, and how far it runs before it is gone (the far wall is 16 away) */
 const BRIDGE_X = (POLES.west + POLES.east) / 2;
@@ -41,8 +53,17 @@ const VEIN_BREATH = 5;
 const TURN = Math.PI * 2;
 /** the breath of the root's light: how long one is, in seconds, and its lowest (the stump's: outer/site/data.ts) */
 const BREATH = { long: 4, low: 0.55, even: 0.8 } as const;
-/** the lamps: the one with no place, the even one, the one in the beam (by day; by night half), the one at the root */
-const LAMPS = { hall: 2.4, even: 0.8, beam: 20, beamReach: 13, root: 20, rootReach: 11, decay: 1.4 } as const;
+/**
+ * the lamps: the one with no place, the even one, the one in the beam (by day; by night half), the one at the root. the first two are low: the hall is dark, and what lights it is
+ * the beam, the lantern, the river and the veins (the lamps of the stage of a room do not burn here: kit/roomStage.ts)
+ */
+const LAMPS = { hall: 2.2, even: 0.9, beam: 45, beamReach: 13, root: 7, rootReach: 11, decay: 1.4 } as const;
+/**
+ * the lamp of the beam shines down and throws shadows (.local/tasks/hall-light.md): how wide its cone is (radians from straight down) and how soft its edge, the side of its map of
+ * shadows in points, how soft the edge of a shadow is (points of the map), from how near the lamp the map is made, and how far a face is taken off itself against stripes of its own
+ * shadow (`bias` in depth, `normal` along the face's own way)
+ */
+const SHADE = { cone: 1.2, edge: 0.7, map: 1024, soft: 2.5, near: 0.5, bias: -0.0015, normal: 0.05 } as const;
 /** how far a sheet of light hangs before the face it lights (it is no paint on the face: nearer than 0.03 it would flicker against it) */
 const OFF = 0.04;
 
@@ -66,6 +87,8 @@ const PROPS = 8;
 const FLOW = { arcs: 1.8, drawn: 0.4, wake: 3 } as const;
 /** the depth: the bed is seen this far from a bank; how much of it is seen at the bank itself; how far under the water the bed and the shoal seem to lie; how thick the water is in the middle and at a bank */
 const DEPTH = { shore: 1.6, seen: 0.8, bed: 0.75, shoal: 0.33, deep: 0.86, clear: 0.6 } as const;
+/** how much of its own colour the water is shown with (its glow is strong: the full of it would be the brightest thing of the hall) */
+const WATER_LEVEL = 0.68;
 /** one who wades: a ring every `every` seconds while it goes, each grows to `reach` blocks in `life` seconds, 3 of them live at once; a ring's line is `thick` to each side */
 const RINGS = { count: 3, reach: 1.5, life: 1.2, every: 0.4, thick: 0.06 } as const;
 /** the wake behind one who wades: how long, how fast one must go for it (blocks a second), how fast it comes and goes (a second to the power of minus one) */
@@ -112,59 +135,26 @@ function waterProps(): { x: number; z: number; half: number }[] {
 
 /** how thick the walls and the vault are (build.ts gives the walk their bodies): a sheet of a wall is as long as the wall with its corners */
 export const SHELL = 1;
+/** the names of the faces of the shell as they are drawn */
+const SHELL_NAMES = { n: "hall-wall-north", s: "hall-wall-south", w: "hall-wall-west", e: "hall-wall-east", v: "hall-vault" } as const;
 /**
- * the shine of the faces with a soft sheet (their relief is softHall.ts, `SOFT_RELIEF`): how sharp a glint is, how high over the water the light of the river is taken
- * to be (so the wet rim of a bank catches it), how strong its glint is and how much of it lies on a face turned to it, how fast it fades with the distance
+ * the root one goes up by glows from inside: its bark is amber, and its furrows are the darker amber (`dark` of the body's light) from the height `low` of the sheet of bark
+ * down, its ridges a little lighter (by `light`) from the height `ridge` up
  */
-const SHINE = { sharp: 20, over: 3, river: 1.6, lit: 0.55, fade: 0.007 } as const;
-/**
- * a second sheet over the first, where the hall says so. on a bank the wet earth: within `wet` blocks of the water (from all of it to none), its edge wavy, and not higher than
- * `wetHigh` (the platform is over the water's edge too). on a wall the moss: a band along the floor `moss` blocks high and up to `mossMore` higher in patches, raised by the cushions
- * of the moss itself; and over the water the earth of a wall is wet `damp` blocks up, darker by `dark` and shining by `gloss`
- */
-const OVER = { wet: [1, 1.7], wetHigh: 2, moss: 0.2, mossMore: 0.55, cushion: 0.35, damp: 1.5, dark: 0.45, gloss: 0.9 } as const;
-/**
- * the tones of the soft sheets in the hall (red, green and blue of the colour of the stuff; the lamps are as they were): a soft sheet has no painted shade in it as the old one had.
- * the bark darker and warmer, so the roots are the brown they were; the earth of the walls darker and colder, the vault darker than the walls: the hall is a dark place under the ground
- */
-const BARK_TONE = [0.8, 0.7, 0.6] as const;
-const WALL_TONE = [0.8, 0.84, 0.95] as const;
-const VAULT_TONE = [0.62, 0.68, 0.8] as const;
-/** the root one goes up by: under this lightness of the bark is a furrow, which is the light itself; over the second is the amber body */
-const ROOT_FURROW = [0.14, 0.23] as const;
+const ROOT_GLOW = { low: [0.08, 0.5], dark: 0.62, ridge: [0.5, 0.72], light: 0.5 } as const;
 /** the cushion of moss under the stair: how much of its height its wide low part is, and how far aside (west and south) its heap lies on it */
 const CUSHION_LOW = 0.55;
+/** the moss gives back this share of the light: it lies in the dark of a wall's foot and is no lamp */
+const MOSS_TONE = 0.55;
 const HEAP_ASIDE = 0.2;
+/** the crack of a vein of crystal: half its width for a link as wide as 1 (in blocks), how far it wanders aside of its link, and how bright it is */
+const CRACK = { half: 0.16, least: 0.028, wander: 0.045, bright: 0.85, sheet: 0.25, off: 0.05 } as const;
 const glsl = (n: number): string => n.toFixed(3);
-const OVER_AT: Readonly<Record<"wet" | "moss", string>> = {
-  wet: /* glsl */ `
-  float hallEdge = min(abs(vHallAt.z - uRiver.x), abs(vHallAt.z - uRiver.y)) + sin(vHallAt.x * 1.9) * 0.18 + sin(vHallAt.x * 5.3 + 1.7) * 0.07;
-  float hallOver = (1.0 - smoothstep(${glsl(OVER.wet[0])}, ${glsl(OVER.wet[1])}, hallEdge)) * step(vHallAt.y, ${glsl(OVER.wetHigh)});
-  float hallDamp = 0.0;`,
-  moss: /* glsl */ `
-  bool hallRiver = vHallAt.z > uRiver.x && vHallAt.z < uRiver.y;
-  float hallFloor = vHallAt.z < uRiver.x ? 0.0 : (hallRiver ? ${glsl(RIVER.top)} : ${glsl(BANK.top)});
-  float hallAlong = vHallAt.x + vHallAt.z;
-  float hallBand = ${glsl(OVER.moss)} + ${glsl(OVER.mossMore)} * max(0.0, sin(hallAlong * 0.9 + 0.6) * sin(hallAlong * 0.31 + 2.0));
-  float hallOver = 1.0 - smoothstep(hallBand * 0.5, hallBand, vHallAt.y - hallFloor - ${glsl(OVER.cushion)} * texture2D(uOverMap, hallOverUv).g);
-  float hallDamp = hallRiver ? 1.0 - clamp((vHallAt.y - hallFloor) / ${glsl(OVER.damp)}, 0.0, 1.0) : 0.0;
-  diffuseColor.rgb *= 1.0 - ${glsl(OVER.dark)} * hallDamp;`,
-};
-/** the shine of the river on a painted face, in the stuff of three.js after its own lamps are counted */
-const RIVER_SHINE = /* glsl */ `
-{
-  vec3 riverAt = vec3(mix(vHallAt.x, cameraPosition.x, 0.5), uRiver.z, clamp(vHallAt.z, uRiver.x + 3.0, uRiver.y - 3.0));
-  vec3 toRiver = riverAt - vHallAt;
-  float riverNear = 1.0 / (1.0 + dot(toRiver, toRiver) * ${SHINE.fade.toFixed(3)});
-  vec3 riverDir = normalize((viewMatrix * vec4(toRiver, 0.0)).xyz);
-  float riverFaces = max(dot(normal, riverDir), 0.0);
-  vec3 riverHalf = normalize(riverDir + normalize(vViewPosition));
-  reflectedLight.directSpecular += uRiverColour * (pow(max(dot(normal, riverHalf), 0.0), shininess) * specularStrength * step(0.0001, riverFaces) * riverNear * uRiver.w);
-  reflectedLight.directDiffuse += uRiverColour * diffuseColor.rgb * (riverFaces * riverNear * ${SHINE.lit.toFixed(2)});
-}`;
 
 type Three = typeof THREE;
-type Quad = { at: readonly (readonly [number, number, number])[]; uv?: readonly (readonly [number, number])[]; kind?: number; tint?: number; warm?: number };
+/** (`own`: three numbers of its own in place of a colour: the crack of a vein has them) */
+type Quad = { at: readonly (readonly [number, number, number])[]; uv?: readonly (readonly [number, number])[]; kind?: number; tint?: number; warm?: number; own?: readonly [number, number, number] };
+const CRACK_KIND = 4;
 
 /** flat four-cornered pieces as one shape: each has its corners (counter-clockwise as it is seen), and may have its own place on a picture, a kind, a colour and whether it is the beam's */
 function quads(three: Three, list: readonly Quad[]): THREE.BufferGeometry {
@@ -176,8 +166,11 @@ function quads(three: Three, list: readonly Quad[]): THREE.BufferGeometry {
       position.push(...p);
       uv.push(...(q.uv ?? plain)[n]);
       kind.push(q.kind ?? 0, q.warm ?? 0);
-      const c = raw(q.tint ?? 0);
-      tint.push(c.r, c.g, c.b);
+      if (q.own) tint.push(...q.own);
+      else {
+        const c = raw(q.tint ?? 0);
+        tint.push(c.r, c.g, c.b);
+      }
     });
     index.push(first, first + 1, first + 2, first, first + 2, first + 3);
   }
@@ -226,6 +219,32 @@ export function rootGeometry(three: Three, blocks: readonly RootBlock[]): THREE.
   geometry.setIndex(index);
   return geometry;
 }
+
+/** how far a deck keeps off a wall it lies at (its boards are no faces in the plane of the wall), and how far over the near bank a top is a deck's */
+const DECK_OFF = 0.012;
+const DECKED = BANK.top + 0.1;
+
+/** the sides of the root the platform and the stair are (ground.ts: the faces of bark): under a deck a side ends where the boards begin */
+function groundFlutes(): FluteFace[] {
+  return GROUND_FACES.flatMap((f): FluteFace[] => {
+    if (f.stuff !== "bark") return [];
+    const axis = f.n[0] !== 0 ? 0 : 2;
+    const across = axis === 0 ? 2 : 0;
+    const [as, ys] = [f.at.map((p) => p[across]), f.at.map((p) => p[1])];
+    const high = Math.max(...ys);
+    return [{ axis, side: f.n[axis] > 0 ? 1 : -1, at: f.at[0][axis], a0: Math.min(...as), a1: Math.max(...as), y0: Math.min(...ys), y1: high > DECKED ? high - DECK.thick : high }];
+  });
+}
+/** the decks of the hall's ground: the platform (a board along its two open edges) and every tread of the stair (its boards across the way up) */
+function hallDecks(): Deck[] {
+  return LEVELS.flatMap((l, n): Deck[] => {
+    const [x0, z1] = [l.x0 === EDGE.west ? l.x0 + DECK_OFF : l.x0, l.z1 === EDGE.south ? l.z1 - DECK_OFF : l.z1];
+    if (l.name === "platform") return [{ x0, x1: l.x1, z0: l.z0, z1, top: l.top, along: 0, seed: DECK_SEED + n, rims: [[2, -1], [0, 1]] }];
+    if (l.name.startsWith("stair.")) return [{ x0, x1: l.x1, z0: l.z0, z1, top: l.top, along: 2, seed: DECK_SEED + n }];
+    return [];
+  });
+}
+const DECK_SEED = 5200;
 
 /** the ribs of the vault and the roots of the walls as one shape (tubes.ts counts it): the bark lies along each root, and each corner has its tone */
 function skinGeometry(three: Three, skin: Skin): THREE.BufferGeometry {
@@ -297,6 +316,7 @@ uniform float uBeamStrength;
 uniform vec3 uBeamAt;
 uniform vec3 uAmber;
 uniform vec3 uAmberAt;
+uniform vec3 uAir;
 varying vec3 vAt;
 const float PIXEL = ${PIXEL.toFixed(1)};
 const float TURN = 6.2832;
@@ -415,7 +435,9 @@ void main() {
   float front = exp(-pow((gone - uWave.x) / 1.3, 2.0)) + 0.35 * smoothstep(uWave.x - 7.0, uWave.x, gone) * step(gone, uWave.x);
   colour += (uBright * 0.75 + uThread * 0.35) * front * uWave.y * (0.45 + 0.55 * glow);
   colour *= 1.0 + uWave.w;
-  gl_FragColor = vec4(colour, max(mix(${DEPTH.deep.toFixed(2)}, ${DEPTH.clear.toFixed(2)}, clear * clear), white * 0.95));
+  // (the water is the third light of the hall, after the boards in the beam and the lantern: it is shown a little under its own colour, through the air and by the curve of the hall)
+  gl_FragColor = vec4(colour * ${WATER_LEVEL.toFixed(2)}, max(mix(${DEPTH.deep.toFixed(2)}, ${DEPTH.clear.toFixed(2)}, clear * clear), white * 0.95));
+  ${shown("vAt", "uAir", AIR.water)}
 }`;
 
 /** what the water throws on what is round it: an even glow that is gone a few blocks from the water, and the net of glints, two layers of one picture that drift west */
@@ -455,22 +477,33 @@ void main() {
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 
-/** the sheets of light: a curtain of the beam (0), its patch on the ground (1), the sky in the slit (2), the light of a vein of crystal (3) */
+/**
+ * the sheets of light: a curtain of the beam (0), its patch on the ground (1), the sky in the slit (2), the light of a vein of crystal (3), and the vein itself (4): a thin crack
+ * of light with a soft edge that wanders a little aside of its link (its `tint` is no colour: how long the link is, half the width of the crack, the time of its breath)
+ */
 const GLOW = /* glsl */ `
 uniform float uTime;
 uniform vec3 uBeam;
 uniform float uBeamStrength;
+uniform vec3 uCrack;
 varying vec2 vUv;
 varying vec2 vKind;
 varying vec3 vTint;
 float soft(float t, float edge) { return smoothstep(0.0, edge, t) * smoothstep(1.0, 1.0 - edge, t); }
 void main() {
   float a = 1.0;
+  vec3 colour = mix(vTint, uBeam, vKind.y) * mix(1.0, uBeamStrength, vKind.y);
   if (vKind.x < 0.5) a = (0.16 + 0.84 * pow(vUv.y, 1.4)) * soft(vUv.x, 0.3) * (0.7 + 0.3 * sin(vUv.x * 31.0 + sin(vUv.x * 9.0 + uTime * 0.25) * 2.0)) * 0.55;
   else if (vKind.x < 1.5) a = soft(vUv.x, 0.3) * soft(vUv.y, 0.34) * 0.85;
   else if (vKind.x < 2.5) a = 1.0;
-  else a = exp(-pow((vUv.y - 0.5) * 5.0, 2.0)) * soft(vUv.x, 0.2) * (0.7 + 0.3 * sin(uTime * ${(TURN / VEIN_BREATH).toFixed(4)} + (vKind.x - 3.0) * 6.98)) * 0.25;
-  vec3 colour = mix(vTint, uBeam, vKind.y) * mix(1.0, uBeamStrength, vKind.y);
+  else if (vKind.x < 3.95) a = exp(-pow((vUv.y - 0.5) * 5.0, 2.0)) * soft(vUv.x, 0.2) * (0.7 + 0.3 * sin(uTime * ${(TURN / VEIN_BREATH).toFixed(4)} + (vKind.x - 3.0) * 6.98)) * 0.25;
+  else {
+    float along = vUv.x * vTint.x;
+    // (it wanders in the middle of a link and not at its ends, so two links meet)
+    float aside = (vUv.y - 0.5) * ${(CRACK.sheet * 2).toFixed(3)} + (sin(along * 7.0 + vTint.z * 9.0) + 0.5 * sin(along * 17.0 + vTint.z * 5.0)) * ${CRACK.wander.toFixed(3)} * sin(vUv.x * 3.1416);
+    a = (exp(-pow(aside / vTint.y, 2.0)) + 0.3 * exp(-pow(aside / (vTint.y * 3.5), 2.0))) * (0.75 + 0.25 * sin(uTime * ${(TURN / VEIN_BREATH).toFixed(4)} + vTint.z * 6.98)) * ${CRACK.bright.toFixed(2)};
+    colour = uCrack;
+  }
   gl_FragColor = vec4(colour * a, 1.0);
 }`;
 
@@ -529,7 +562,17 @@ function glowQuads(): Quad[] {
         [link.to[0] + ua + na, link.to[1] + uy + ny],
         [link.from[0] - ua + na, link.from[1] - uy + ny],
       ];
-      out.push({ at: flat.map(([a, y]) => onWall(v.wall, a, y, 0.04)), kind: 3 + ((v.phase % TURN) / TURN) * 0.9, tint: P.CRYSTAL_GLOW });
+      const breath = (v.phase % TURN) / TURN;
+      out.push({ at: flat.map(([a, y]) => onWall(v.wall, a, y, 0.04)), kind: 3 + breath * 0.9, tint: P.CRYSTAL_GLOW });
+      // the vein itself: a sheet along the link from end to end, the crack of light in its middle (`CRACK.sheet` to each side of the link is the room it wanders in)
+      const [ca, cy] = [(-dy / long) * CRACK.sheet, (da / long) * CRACK.sheet];
+      const crack: readonly (readonly [number, number])[] = [
+        [link.from[0] - ca, link.from[1] - cy],
+        [link.to[0] - ca, link.to[1] - cy],
+        [link.to[0] + ca, link.to[1] + cy],
+        [link.from[0] + ca, link.from[1] + cy],
+      ];
+      out.push({ at: crack.map(([a, y]) => onWall(v.wall, a, y, CRACK.off)), kind: CRACK_KIND, own: [long, Math.max(CRACK.least, link.wide * CRACK.half), breath] });
     }
   }
   return out;
@@ -539,24 +582,6 @@ function glowQuads(): Quad[] {
 const onWall = (wall: VeinWall, along: number, high: number, off: number): readonly [number, number, number] =>
   wall === "n" ? [along, high, EDGE.north + off] : wall === "w" ? [EDGE.west + off, high, along] : [EDGE.east - off, high, along];
 
-/** the druses of the veins: at each, three little crystals of three sizes that stand out of the wall, as boxes (width along the wall, height, how far out, and where beside the druse) */
-const CRYSTALS: readonly (readonly [number, number, number, number, number])[] = [
-  [0.3, 0.52, 0.34, 0, 0],
-  [0.2, 0.34, 0.24, 0.27, -0.06],
-  [0.16, 0.24, 0.2, -0.24, 0.1],
-];
-function druseBlocks(): RootBlock[] {
-  return VEINS.flatMap((v) =>
-    v.druses.flatMap(([along, high]) =>
-      CRYSTALS.map(([wide, tall, out, aside, up]): RootBlock => {
-        const a = onWall(v.wall, along + aside - wide / 2, high + up - tall / 2, 0);
-        const b = onWall(v.wall, along + aside + wide / 2, high + up + tall / 2, out);
-        return { min: [Math.min(a[0], b[0]), a[1], Math.min(a[2], b[2])], max: [Math.max(a[0], b[0]), b[1], Math.max(a[2], b[2])], grain: 1 };
-      }),
-    ),
-  );
-}
-
 export function hallLife(three: Three): Live {
   const group = new three.Group();
   group.name = "hall-life";
@@ -565,140 +590,125 @@ export function hallLife(three: Three): Live {
     made.push(thing);
     return thing;
   };
-  /** the textures of a soft sheet (softHall.ts): its colour, its map of normals, its map of gloss */
-  const soft = (kind: HallSoft): SoftMaps => softMaps(three, kind, keep);
-  const river = { value: new three.Vector4(RIVER_ZONE.z0, RIVER_ZONE.z1, RIVER.top + SHINE.over, SHINE.river) };
-  const riverColour = { value: raw(P.WATER.bright) };
-  /**
-   * the stuff of a face of the hall: its soft sheet with its relief and its gloss, and the shine of the river on it. the river is no lamp of three.js: its shine is counted in the
-   * stuff itself, from a point of the river across from the face and half way along to the eye, so a glint on a stone goes along with the one who walks. `over`: a second sheet lies
-   * over the first where the hall says so (`OVER_AT`), with its own relief and gloss; `veins`: the veins of crystal of a wall, laid over all by the place `veinUv` of each corner
-   */
-  const shiny = (kind: HallSoft, o: { vertexColors?: boolean; over?: readonly ["wet" | "moss", HallSoft]; veins?: THREE.Texture; tone?: readonly [number, number, number] } = {}): THREE.MeshPhongMaterial => {
-    const maps = soft(kind);
-    const material = keep(new three.MeshPhongMaterial({ ...maps, normalScale: new three.Vector2(SOFT_RELIEF, SOFT_RELIEF), vertexColors: o.vertexColors ?? false, shininess: SHINE.sharp, specular: raw(P.STONE.dark) }));
-    if (o.tone) material.color.setRGB(o.tone[0], o.tone[1], o.tone[2]);
-    const over = o.over ? { at: OVER_AT[o.over[0]], maps: soft(o.over[1]), scale: SOFT_BLOCKS[kind] / SOFT_BLOCKS[o.over[1]] } : null;
-    const veins = o.veins;
-    material.onBeforeCompile = (shader) => {
-      shader.uniforms.uRiver = river;
-      shader.uniforms.uRiverColour = riverColour;
-      if (over) Object.assign(shader.uniforms, { uOverMap: { value: over.maps.map }, uOverNormal: { value: over.maps.normalMap }, uOverGloss: { value: over.maps.specularMap } });
-      if (veins) shader.uniforms.uVeins = { value: veins };
-      shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", `#include <common>\nvarying vec3 vHallAt;${veins ? "\nattribute vec2 veinUv;\nvarying vec2 vVeinUv;" : ""}`)
-        .replace("#include <begin_vertex>", `#include <begin_vertex>\nvHallAt = (modelMatrix * vec4(transformed, 1.0)).xyz;${veins ? "\nvVeinUv = veinUv;" : ""}`);
-      const laid = over ? `\n  vec2 hallOverUv = vMapUv * ${glsl(over.scale)};${over.at}\n  diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * texture2D(uOverMap, hallOverUv).rgb, hallOver);` : "";
-      // (a vein has nothing where it is not, so what is taken between its pixels is its colour times how much of it is there)
-      const veined = veins ? `\n  vec4 hallVein = texture2D(uVeins, vVeinUv);\n  diffuseColor.rgb = diffuseColor.rgb * (1.0 - hallVein.a) + hallVein.rgb;` : "";
-      const gloss = `${over ? "\n  specularStrength = max(mix(specularStrength, texture2D(uOverGloss, hallOverUv).r, hallOver), hallDamp * " + glsl(OVER.gloss) + ");" : ""}${veins ? "\n  specularStrength = max(specularStrength, hallVein.a);" : ""}`;
-      const relief = over ? `\n  vec3 hallOverNormal = texture2D(uOverNormal, hallOverUv).xyz * 2.0 - 1.0;\n  hallOverNormal.xy *= normalScale;\n  normal = normalize(mix(normal, normalize(tbn * hallOverNormal), hallOver));` : "";
-      shader.fragmentShader = shader.fragmentShader
-        .replace(
-          "#include <common>",
-          `#include <common>\nvarying vec3 vHallAt;\nuniform vec4 uRiver;\nuniform vec3 uRiverColour;${over ? "\nuniform sampler2D uOverMap;\nuniform sampler2D uOverNormal;\nuniform sampler2D uOverGloss;" : ""}${veins ? "\nuniform sampler2D uVeins;\nvarying vec2 vVeinUv;" : ""}`,
-        )
-        .replace("#include <map_fragment>", `#include <map_fragment>${laid}${veined}`)
-        .replace("#include <specularmap_fragment>", `#include <specularmap_fragment>${gloss}`)
-        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>${relief}`)
-        .replace("#include <lights_fragment_end>", `#include <lights_fragment_end>\n${RIVER_SHINE}`);
-    };
-    // (three.js takes two stuffs with one text of `onBeforeCompile` for one program: each kind of this stuff says which it is)
-    material.customProgramCacheKey = () => `hall-${o.over?.[0] ?? "plain"}-${veins ? "veins" : "bare"}`;
-    return material;
-  };
+  /** the stuff of a face of the hall with a soft sheet, lit by the river from below and by the slit from above (softStuff.ts) */
+  const lights = softLights(three);
+  const shiny = (kind: HallSoft, ask: SoftAsk = {}): THREE.MeshStandardMaterial => softStuff(three, keep, lights, kind, ask);
   const smooth = (bytes: Uint8Array, w: number, h: number): THREE.DataTexture => keep(pixelTexture(bytes, w, h, { smooth: true, mipmaps: false }));
   const time = { value: 0 };
 
   /* ---------- the shell: the four walls and the vault, each one face with its sheet laid whole over it (the walk has their bodies from build.ts) ---------- */
-  const [wW, wE, wN, wS, wTop, wFoot] = [EDGE.west, EDGE.east, EDGE.north, EDGE.south, HALL.vault, RIVER.bed - SHELL];
-  const long = HALL.w + SHELL * 2;
   /**
    * a face of the shell with the soft earth on it. the earth goes round the hall as one band: a wall has it by how far along the walls its corner is (from the north-west corner
    * east, then south, west and north again: the way round is a whole number of sheets, so no corner of the hall has a seam) and by its height; the vault by its place over the floor.
-   * `vein`: the wall has veins of crystal, laid over the earth by `veinAt`, the places of its corners on the old painted sheet of the wall
+   * the earth of a wall is two sheets over one another (the sheet and its twin), and damp over the water; the veins of crystal are sheets of light before the walls (`glowQuads`)
    */
-  const face = (name: string, kind: HallSoft, at: Quad["at"], uv: NonNullable<Quad["uv"]>, n: readonly [number, number, number], vein?: VeinWall, veinAt?: NonNullable<Quad["uv"]>): THREE.Mesh => {
+  // (a face is a relief, relief.ts: beds of earth in steps, niches and swells, each corner with its tone, dark in a pit and under a step)
+  const walls = shiny("earth-wall", { twin: "earth-wall-twin", damp: true, vertexColors: true, cut: true });
+  const vault = shiny("earth-vault", { vertexColors: true, cut: true });
+  const earthen = (name: string, skin: { position: number[]; normal: number[]; lay: number[]; colour: number[]; index: number[] }, stuff: THREE.Material): THREE.Mesh => {
     const geometry = keep(new three.BufferGeometry());
-    geometry.setAttribute("position", new three.Float32BufferAttribute(at.flat(), 3));
-    geometry.setAttribute("normal", new three.Float32BufferAttribute(at.flatMap(() => [...n]), 3));
-    geometry.setAttribute("uv", new three.Float32BufferAttribute(uv.flat(), 2));
-    if (veinAt) geometry.setAttribute("veinUv", new three.Float32BufferAttribute(veinAt.flat(), 2));
-    geometry.setIndex([0, 1, 2, 0, 2, 3]);
-    let veins: THREE.Texture | undefined;
-    if (vein) {
-      const painted = veinPixels(vein);
-      veins = keep(dataTexture(painted.bytes, painted.width, painted.height, { clamp: true, anisotropy: 4 }));
-    }
-    const mesh = new three.Mesh(geometry, shiny(kind, kind === "earth-wall" ? { over: ["moss", "moss"], veins, tone: WALL_TONE } : { tone: VAULT_TONE }));
+    geometry.setAttribute("position", new three.Float32BufferAttribute(skin.position, 3));
+    geometry.setAttribute("normal", new three.Float32BufferAttribute(skin.normal, 3));
+    geometry.setAttribute("uv", new three.Float32BufferAttribute(skin.lay.map((blocks) => blocks / SOFT_UNIT), 2));
+    geometry.setAttribute("color", new three.Float32BufferAttribute(skin.colour, 3));
+    geometry.setIndex(skin.index);
+    const mesh = new three.Mesh(geometry, stuff);
     mesh.name = name;
     return mesh;
   };
-  // (the old sheet of the north wall is a block longer at each end than the hall is wide, as the wall is: a vein is laid by it)
-  const [u0, u1] = [SHELL / long, 1 - SHELL / long];
-  const whole: NonNullable<Quad["uv"]> = [[0, 0], [1, 0], [1, 1], [0, 1]];
-  const [yFoot, yTop] = [wFoot / SOFT_UNIT, wTop / SOFT_UNIT];
-  /** a wall from `from` to `to` blocks of the way round the hall */
-  const round = (from: number, to: number): NonNullable<Quad["uv"]> => [[from / SOFT_UNIT, yFoot], [to / SOFT_UNIT, yFoot], [to / SOFT_UNIT, yTop], [from / SOFT_UNIT, yTop]];
-  const [we, ns] = [HALL.w, HALL.h];
-  const shell = [
-    face("hall-wall-north", "earth-wall", [[wW, wFoot, wN], [wE, wFoot, wN], [wE, wTop, wN], [wW, wTop, wN]], round(0, we), [0, 0, 1], "n", [[u0, 0], [u1, 0], [u1, 1], [u0, 1]]),
-    face("hall-wall-south", "earth-wall", [[wE, wFoot, wS], [wW, wFoot, wS], [wW, wTop, wS], [wE, wTop, wS]], round(we + ns, we * 2 + ns), [0, 0, -1]),
-    face("hall-wall-west", "earth-wall", [[wW, wFoot, wS], [wW, wFoot, wN], [wW, wTop, wN], [wW, wTop, wS]], round(we * 2 + ns, (we + ns) * 2), [1, 0, 0], "w", whole),
-    face("hall-wall-east", "earth-wall", [[wE, wFoot, wN], [wE, wFoot, wS], [wE, wTop, wS], [wE, wTop, wN]], round(we, we + ns), [-1, 0, 0], "e", whole),
-    face("hall-vault", "earth-vault", [[wW, wTop, wN], [wE, wTop, wN], [wE, wTop, wS], [wW, wTop, wS]], [[wW / SOFT_UNIT, wN / SOFT_UNIT], [wE / SOFT_UNIT, wN / SOFT_UNIT], [wE / SOFT_UNIT, wS / SOFT_UNIT], [wW / SOFT_UNIT, wS / SOFT_UNIT]], [0, -1, 0]),
-  ];
+  const relief = reliefSkins();
+  const shell = relief.map((skin) => {
+    const mesh = earthen(SHELL_NAMES[skin.name], skin, skin.name === "v" ? vault : walls);
+    // (the whole net is the first numbers of its `index`, the coarse one the last: a weak device draws that)
+    mesh.geometry.setDrawRange(0, skin.index.length - skin.lite);
+    return mesh;
+  });
+  // the earth come down on the floor at the foot of the walls: one shape of the walls' earth
+  const scree = earthen("hall-scree", screeSkin(), walls);
+
+  /* ---------- the stones of the walls and the vault: cut shapes sunk into the earth, all one shape (stones.ts) ---------- */
+  const stony = stoneSkin();
+  const stoneGeometry = keep(new three.BufferGeometry());
+  stoneGeometry.setAttribute("position", new three.Float32BufferAttribute(stony.position, 3));
+  stoneGeometry.setAttribute("normal", new three.Float32BufferAttribute(stony.normal, 3));
+  stoneGeometry.setAttribute("color", new three.Float32BufferAttribute(stony.colour, 3));
+  stoneGeometry.setIndex(stony.index);
+  const stones = new three.Mesh(stoneGeometry, stoneStuff(three, keep, lights));
+  stones.name = "hall-stones";
 
   /* ---------- the big roots, and the root one goes up by ---------- */
-  const barkStuff = shiny("bark", { tone: BARK_TONE });
-  const roots = new three.Mesh(keep(rootGeometry(three, ROOT_BLOCKS)), barkStuff);
+  // (the wood of the hall is a shape and one clean colour, with no sheet: softStuff.ts, `woodStuff`. the sides of the two great roots of the far corners and of the root the
+  // platform and the stair are swell and fold, wood.ts; the tops of the platform and of the treads are decks of boards)
+  // (the roots have bark: a painted sheet in the manner of the trunks of the world's trees, 16 points to a block and not smoothed, bark.ts; the tone of a corner darkens it in a fold)
+  const barkSheet = barkPixels();
+  // (the new look has a smooth bark of clean furrows, src/look/hallSheets.ts, laid over as many blocks as the painted one)
+  const freshBark = (): THREE.DataTexture => {
+    const s = hallSheet("bark");
+    const t = keep(pixelTexture(s.color, s.size, s.size, { smooth: true }));
+    t.repeat.setScalar(barkSheet.side / 16 / 2);
+    // (its furrows go along a root)
+    t.rotation = Math.PI / 2;
+    return t;
+  };
+  const fresh = lookMode() === "new";
+  const rootWood = woodStuff(three, keep, lights, fresh ? P.WHITE_WOOD : P.WOOD.bark, false, fresh ? freshBark() : keep(pixelTexture(barkSheet.bytes, barkSheet.side, barkSheet.side)));
+  // (the two great roots of the far corners are round: swells and folds, a flaring foot of toes, narrower to the vault; roots.ts has their shape and wood.ts their net. they are
+  // one shape with the sides of the platform and the stair: one call to the screen)
+  const roots = new three.Mesh(keep(skinGeometry(three, joinSkins(flutedSkin(groundFlutes()), trunkSkin(pillarTrunks())))), rootWood);
   roots.name = "hall-roots";
-  // (the same bark, with a tone to a corner: lighter on the back of a root, darker on its sides and where it bends, green by the water)
-  const ribs = new three.Mesh(keep(skinGeometry(three, ROOT_SKIN)), shiny("bark", { vertexColors: true, tone: BARK_TONE }));
+  const decks = new three.Mesh(keep(skinGeometry(three, deckSkin(hallDecks()))), woodStuff(three, keep, lights, P.WOOD.deck, true));
+  decks.name = "hall-decks";
+  // (the ribs of the vault and the roots of the walls: round and plump, a tone to a corner: lighter on the back of a root, darker on its sides and where it bends, green by the water)
+  const ribs = new three.Mesh(keep(skinGeometry(three, ROOT_SKIN)), rootWood);
   ribs.name = "hall-ribs";
-  // (the root one goes up by is the same bark with the light inside it: amber, and it breathes)
-  const rootUp = keep(new three.MeshBasicMaterial({ map: soft("bark").map }));
-  // (its furrows are the light itself and its body is deep amber, the amber of the old stump above: the sheet of bark says only where a furrow is)
+  // (the root one goes up by is the same bark with the light inside it: amber, and it breathes. the picture it takes is the relief of the bark, whose fourth byte is the height:
+  // softHall.ts)
+  const rootUp = keep(new three.MeshBasicMaterial({ map: softMaps(three, "bark", keep).normalMap }));
+  // (its body is the amber of the old stump above and glows; a furrow is the same amber, darker, and a ridge a little lighter: no furrow is a line of light or a black line)
   rootUp.onBeforeCompile = (shader) => {
-    shader.uniforms.uFurrow = { value: raw(W.BLOCK_AMBER_GLOW) };
     shader.uniforms.uBody = { value: raw(W.BLOCK_AMBER) };
     shader.uniforms.uRidge = { value: raw(W.BLOCK_AMBER_LIGHT) };
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform vec3 uFurrow;\nuniform vec3 uBody;\nuniform vec3 uRidge;")
+      .replace("#include <common>", "#include <common>\nuniform vec3 uBody;\nuniform vec3 uRidge;")
       .replace(
         "#include <map_fragment>",
-        `#include <map_fragment>\n  float hallBark = dot(sampledDiffuseColor.rgb, vec3(1.0 / 3.0));\n  diffuseColor.rgb = diffuse * mix(mix(uFurrow, uBody, smoothstep(${glsl(ROOT_FURROW[0])}, ${glsl(ROOT_FURROW[1])}, hallBark)), uRidge, smoothstep(${glsl(ROOT_FURROW[1])}, ${glsl(ROOT_FURROW[1] * 2)}, hallBark) * 0.5);`,
+        `float hallHigh = texture2D(map, vMapUv).a;\n  vec3 hallAmber = mix(uBody, uRidge, smoothstep(${glsl(ROOT_GLOW.ridge[0])}, ${glsl(ROOT_GLOW.ridge[1])}, hallHigh) * ${glsl(ROOT_GLOW.light)});\n  diffuseColor.rgb = diffuse * hallAmber * mix(${glsl(ROOT_GLOW.dark)}, 1.0, smoothstep(${glsl(ROOT_GLOW.low[0])}, ${glsl(ROOT_GLOW.low[1])}, hallHigh));`,
       );
   };
   const up = new three.Mesh(keep(rootGeometry(three, [ROOT_UP_BLOCK])), rootUp);
   up.name = "hall-root-up";
   // the druses of the veins: little crystals with a body, that shine a little by themselves
-  const druseBoxes = druseBlocks();
-  // one face of each crystal shines: the one that looks along the wall. it is that face itself, of another stuff, and no sheet laid over it
-  const shines = (b: RootBlock): 0 | 2 => (b.max[0] - b.min[0] < b.max[2] - b.min[2] ? 2 : 0);
-  const sides: readonly (readonly [0 | 1 | 2, 1 | -1])[] = [[0, 1], [0, -1], [1, 1], [1, -1], [2, 1], [2, -1]];
-  const druses = new three.Mesh(
-    keep(rootGeometry(three, druseBoxes.map((b): RootBlock => ({ ...b, only: sides.filter(([axis, side]) => !(axis === shines(b) && side === 1)) })))),
-    keep(new three.MeshPhongMaterial({ color: raw(P.DRUSE.body), shininess: 70, specular: raw(P.DRUSE.edge), flatShading: true })),
-  );
+  // (cut prisms out of one place of the wall, crystals.ts: of one clean colour, each face with its own tone, and they give light by themselves; their halo on the wall is the
+  // light of the vein, glow.ts)
+  const crystal = druseSkin();
+  const druseGeometry = keep(new three.BufferGeometry());
+  druseGeometry.setAttribute("position", new three.Float32BufferAttribute(crystal.position, 3));
+  druseGeometry.setAttribute("color", new three.Float32BufferAttribute(crystal.colour, 3));
+  druseGeometry.setIndex(crystal.index);
+  const druses = new three.Mesh(druseGeometry, keep(new three.MeshBasicMaterial({ color: raw(P.DRUSE.lit), vertexColors: true })));
   druses.name = "hall-druses";
-  const lit = new three.Mesh(keep(rootGeometry(three, druseBoxes.map((b): RootBlock => ({ ...b, only: [[shines(b), 1]] })))), keep(new three.MeshBasicMaterial({ color: raw(P.DRUSE.lit) })));
-  lit.name = "hall-druses-lit";
 
   /* ---------- the ground: one skin, each face of the stuff of its piece (ground.ts) ---------- */
   // the trodden earth of the two banks and of the top of the platform, wet at the water; the wet earth of the sides of the banks and of the steps out of the water; the treads of the
   // stair are the bark of the root the stair is. every one lies by the place of its face in the hall (a top by x and z, a side by its way along and its height), so one piece of the
   // floor goes into the next with no seam; the sides of bark have their places from ground.ts, as the roots have
-  const banks = shiny("bank", { over: ["wet", "mud-wet"] });
+  // (the banks are clean trodden earth, darker and smoother along their two paths; their pebbles are round shapes that lie on them, pebbles.ts)
+  const banks = shiny("bank", { twin: "bank-twin", wet: "mud-wet", path: true });
+  const pebbly = pebbleSkin();
+  const pebbleGeometry = keep(new three.BufferGeometry());
+  pebbleGeometry.setAttribute("position", new three.Float32BufferAttribute(pebbly.position, 3));
+  pebbleGeometry.setAttribute("normal", new three.Float32BufferAttribute(pebbly.normal, 3));
+  pebbleGeometry.setAttribute("color", new three.Float32BufferAttribute(pebbly.colour, 3));
+  pebbleGeometry.setIndex(pebbly.index);
+  const pebbles = new three.Mesh(pebbleGeometry, woodStuff(three, keep, lights, P.WOOD.pebble));
+  pebbles.name = "hall-pebbles";
   const mud = shiny("mud-wet");
-  const stuffs: Record<Stuff, () => THREE.Material> = {
+  // (the top of the platform and of a tread is a deck, and a side of bark a side of the root that swells: both are drawn above, as shapes, and are no faces of a sheet here)
+  const stuffs: Partial<Record<Stuff, () => THREE.Material>> = {
     far: () => banks,
     near: () => banks,
-    platform: () => banks,
-    tread: () => barkStuff,
     out: () => mud,
-    bed: () => keep(new three.MeshPhongMaterial({ color: raw(P.BED), shininess: 4, specular: raw(P.EARTH_SPECULAR) })),
-    bark: () => barkStuff,
+    bed: () => glowInto(keep(new three.MeshPhongMaterial({ color: raw(P.BED), shininess: 4, specular: raw(P.EARTH_SPECULAR) }))),
     "side.near": () => mud,
     "side.far": () => mud,
   };
@@ -709,10 +719,10 @@ export function hallLife(three: Three): Live {
     for (const f of GROUND_FACES) {
       if (f.stuff !== stuff) continue;
       const first = position.length / 3;
-      f.at.forEach((p, k) => {
+      f.at.forEach((p) => {
         position.push(...p);
         normal.push(...f.n);
-        uv.push(...(stuff === "bark" ? f.uv[k] : laidAt(p, f.n)));
+        uv.push(...laidAt(p, f.n));
       });
       index.push(first, first + 1, first + 2, first, first + 2, first + 3);
     }
@@ -721,7 +731,7 @@ export function hallLife(three: Three): Live {
     geometry.setAttribute("normal", new three.Float32BufferAttribute(normal, 3));
     geometry.setAttribute("uv", new three.Float32BufferAttribute(uv, 2));
     geometry.setIndex(index);
-    const mesh = new three.Mesh(geometry, stuffs[stuff]());
+    const mesh = new three.Mesh(geometry, stuffs[stuff]?.() ?? banks);
     mesh.name = `hall-ground-${stuff}`;
     return mesh;
   });
@@ -730,6 +740,7 @@ export function hallLife(three: Three): Live {
   const seen: RootBlock["only"] = [[0, 1], [0, -1], [2, 1], [2, -1], [1, 1]];
   const [cx, cz, cw, cd] = [(CUSHION.x0 + CUSHION.x1) / 2, (CUSHION.z0 + CUSHION.z1) / 2, CUSHION.x1 - CUSHION.x0, CUSHION.z1 - CUSHION.z0];
   const [low, heap] = [BANK.top + CUSHION.high * CUSHION_LOW, BANK.top + CUSHION.high];
+  const mossStuff = shiny("moss", { tone: MOSS_TONE });
   const cushion = new three.Mesh(
     keep(
       rootGeometry(three, [
@@ -737,9 +748,18 @@ export function hallLife(three: Three): Live {
         { min: [cx - HEAP_ASIDE - (cw - 1) / 2, low, cz + HEAP_ASIDE - (cd - 1) / 2], max: [cx - HEAP_ASIDE + (cw - 1) / 2, heap, cz + HEAP_ASIDE + (cd - 1) / 2], grain: 0, only: seen },
       ]),
     ),
-    shiny("moss"),
+    mossStuff,
   );
   cushion.name = "hall-cushion";
+  /* ---------- the moss at the foot of the walls of the far bank: low cushions with no body (moss.ts) ---------- */
+  const mossy = mossSkin();
+  const mossGeometry = keep(new three.BufferGeometry());
+  mossGeometry.setAttribute("position", new three.Float32BufferAttribute(mossy.position, 3));
+  mossGeometry.setAttribute("normal", new three.Float32BufferAttribute(mossy.normal, 3));
+  mossGeometry.setAttribute("uv", new three.Float32BufferAttribute(mossy.uv, 2));
+  mossGeometry.setIndex(mossy.index);
+  const moss = new three.Mesh(mossGeometry, mossStuff);
+  moss.name = "hall-moss";
 
   /* ---------- the water ---------- */
   const [wide, across] = [EDGE.east - EDGE.west, RIVER_ZONE.z1 - RIVER_ZONE.z0];
@@ -761,6 +781,7 @@ export function hallLife(three: Three): Live {
       transparent: true,
       uniforms: {
         uLive: live,
+        uAir: { value: raw(P.AIR) },
         uFoam: { value: raw(P.WATER.foam) },
         uBed: { value: raw(P.WATER.bed) },
         uPebble: { value: raw(P.WATER.pebble) },
@@ -820,7 +841,7 @@ export function hallLife(three: Three): Live {
   glints.name = "hall-glints";
   const glow = new three.Mesh(
     keep(quads(three, glowQuads())),
-    keep(new three.ShaderMaterial({ ...added, side: three.DoubleSide, vertexShader: GLOW_VERTEX, fragmentShader: GLOW, uniforms: { uTime: time, uBeam: beam, uBeamStrength: beamStrength } })),
+    keep(new three.ShaderMaterial({ ...added, side: three.DoubleSide, vertexShader: GLOW_VERTEX, fragmentShader: GLOW, uniforms: { uTime: time, uBeam: beam, uBeamStrength: beamStrength, uCrack: { value: raw(P.CRYSTAL.core) } } })),
   );
   glow.name = "hall-glow";
   glints.renderOrder = 1;
@@ -829,15 +850,32 @@ export function hallLife(three: Three): Live {
   /* ---------- the lamps ---------- */
   const hall = new three.HemisphereLight(raw(P.LIGHT.above), raw(P.LIGHT.below), LAMPS.hall);
   const even = new three.AmbientLight(raw(P.LIGHT.even), LAMPS.even);
-  const beamLamp = new three.PointLight(raw(P.LIGHT.beamDay), LAMPS.beam, LAMPS.beamReach, LAMPS.decay);
+  // (the lamp of the beam shines down from where the beam is, and it alone throws shadows: of the hero, the boards, the post, the stair, the roots. its map of shadows is made anew
+  // only when something of that has moved)
+  const beamLamp = new three.SpotLight(raw(P.LIGHT.beamDay), LAMPS.beam, LAMPS.beamReach, SHADE.cone, SHADE.edge, LAMPS.decay);
   beamLamp.position.copy(beamAt);
+  beamLamp.target.position.set(beamAt.x, RIVER.bed, beamAt.z);
+  beamLamp.shadow.mapSize.set(SHADE.map, SHADE.map);
+  beamLamp.shadow.radius = SHADE.soft;
+  beamLamp.shadow.bias = SHADE.bias;
+  beamLamp.shadow.normalBias = SHADE.normal;
+  beamLamp.shadow.camera.near = SHADE.near;
+  beamLamp.shadow.autoUpdate = false;
+  // (the picture of the room the stuffs read the dark of the joints and the light of the veins from: shade.ts)
+  keep(hallField(three));
+  hallGlow.stale = true;
   const rootLamp = new three.PointLight(raw(W.BLOCK_AMBER_LIGHT), LAMPS.root, LAMPS.rootReach, LAMPS.decay);
   rootLamp.position.set(ROOT.x + 1.2, PLATFORM_TOP + 2, ROOT.z - 1.2);
-  group.add(...shell, ...ground, cushion, roots, ribs, up, druses, lit, water, glints, glow, hall, even, beamLamp, rootLamp);
+  group.add(...shell, scree, stones, ...ground, pebbles, cushion, moss, roots, decks, ribs, up, druses, water, glints, glow, hall, even, beamLamp, beamLamp.target, rootLamp);
+  // (the walls, the vault and the bed of the river only have shadows on them: nothing is behind them to have theirs)
+  shadowed(group, [...shell.map((m) => m.name), "hall-scree", "hall-ground-bed", "hall-moss"]);
+  /** where the hero was when the map of shadows was last made */
+  const shadeAt = { x: 0, y: 0, z: 0, facing: 0 };
 
   const [day, night] = [raw(P.BEAM.day), raw(P.BEAM.night)];
   const [lampDay, lampNight] = [raw(P.LIGHT.beamDay), raw(P.LIGHT.beamNight)];
   const breathe = (level: number): void => {
+    hallGlow.root.value = level;
     rootUp.color.setScalar(level);
     rootLamp.intensity = LAMPS.root * level;
   };
@@ -879,6 +917,29 @@ export function hallLife(three: Three): Live {
       beamStrength.value = 1 - 0.5 * tick.night;
       beamLamp.color.copy(lampDay).lerp(lampNight, tick.night);
       beamLamp.intensity = LAMPS.beam * beamStrength.value;
+      lights.night(tick.night);
+      // the map of shadows of the beam: there is one at the full level only (glow.ts), and it is made anew when the hero or a board has moved, not every frame
+      const full = hallQuality() === "full";
+      if (beamLamp.castShadow !== full) {
+        beamLamp.castShadow = full;
+        hallGlow.stale = true;
+      }
+      // (a weak device draws every second stone of the walls: stones.ts)
+      stoneGeometry.setDrawRange(0, full ? Infinity : stony.lite);
+      // (and the coarse net of the walls and the vault: relief.ts)
+      shell.forEach((mesh, k) => {
+        const [all, coarse] = [relief[k].index.length, relief[k].lite];
+        mesh.geometry.setDrawRange(full ? 0 : all - coarse, full ? all - coarse : coarse);
+      });
+      const hero = stage.hero;
+      if (hero && (hero.walks || hero.x !== shadeAt.x || hero.y !== shadeAt.y || hero.z !== shadeAt.z || hero.facing !== shadeAt.facing)) {
+        Object.assign(shadeAt, { x: hero.x, y: hero.y, z: hero.z, facing: hero.facing });
+        hallGlow.stale = true;
+      }
+      if (hallGlow.stale && full) {
+        beamLamp.shadow.needsUpdate = true;
+        hallGlow.stale = false;
+      }
       // the bridge is built (bridgeStage.ts counts it): the hall is a quarter lighter for good, and while the wave runs it goes along the river from the bridge
       const lighter = 1 + BUILT_LIGHT * stage.bright;
       const changed = lighter !== lightWas || stage.wave >= 0;
@@ -901,6 +962,7 @@ export function hallLife(three: Three): Live {
       wadeOn(tick.dt);
       // (the clock of the hall goes as the riddle's does: only the one who shoots it for a sheet slows it)
       time.value += tick.dt * stage.pace;
+      hallGlow.time.value = time.value;
       breathe(BREATH.low + (1 - BREATH.low) * (0.5 + 0.5 * Math.sin((time.value * Math.PI * 2) / BREATH.long)));
       return true;
     },

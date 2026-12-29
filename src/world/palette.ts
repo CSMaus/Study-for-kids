@@ -27,6 +27,22 @@ export const REWARD_EYE_BRIGHT = 0xf6d65a;
 export const PET_GREY = 0xa9adb9;
 export const PET_CREAM = 0xf3dcb4;
 export const PET_SCARF = 0x6fb7e8;
+/** the coats of the cats and rabbits that are stroked on the walk (pets.ts): the stripes of the tabby, the sand of a rabbit, the dark of a patch, and the heart that rises over one */
+export const PET_TABBY = 0xb98a5a;
+export const PET_STRIPE = 0x6e4a2c;
+export const PET_SANDY = 0xdcb980;
+export const PET_PATCH = 0x6b5a52;
+export const PET_HEART = 0xff5f9e;
+export const PET_RIM = 0xc9c5e6;
+/** the carrot a rabbit is fed (its thick end, its thin end, its leaves) */
+export const PET_CARROT = 0xff8a2a;
+export const PET_CARROT_TIP = 0xe86a1a;
+export const PET_CARROT_LEAF = 0x4fb44a;
+export const PET_CARROT_LEAF_DARK = 0x2f8a3a;
+/** the carrot the dragon has roasted, and the small flame it roasts it with (its outside, its heart) */
+export const PET_CARROT_ROAST = 0x9a4f1c;
+export const PET_FLAME = 0xff9a2e;
+export const PET_FLAME_CORE = 0xffe27a;
 export const SUN = 0xffffff;
 export const LAMP_LIGHT = 0xffb347;
 
@@ -40,7 +56,13 @@ export const BLADE_FOOT = 0x4f9c42;
 export const BLADE_BODY = 0x6cba52;
 export const BLADE_LIGHT = 0x92d46c;
 export const BLADE_TIP = 0xc2ec92;
-/** each clump of blades is tinted between these two: a cooler green and a warmer, sunnier one */
+/** the tufts of the new look (src/look): the colours of the painted ground (`grass.top`, src/look/faces.ts), dark at the foot and light at the tip, and their two faint tints */
+export const TUFT_DARK = 0x66bf4c;
+export const TUFT_BASE = 0x8ed95b;
+export const TUFT_LIGHT = 0xb4ec7a;
+export const TUFT_TINT_COOL = 0xf0fff2;
+export const TUFT_TINT_WARM = 0xfffbe0;
+/** each clump of blades of the old look is tinted between these two: a cooler green and a warmer, sunnier one */
 export const BLADE_TINT_COOL = 0xe4fff0;
 export const BLADE_TINT_WARM = 0xfff6c6;
 /**
@@ -245,7 +267,7 @@ export const TRAVEL_SWARM_CREAM = 0xf3e6cc;
 export const TRAVEL_SWARM_HAZE = 0xcfdcef;
 
 /**
- * the blocks of ice and of heat (world/blocks.ts; the owner, 26.12.2026: "кубики льда не выглядят таковыми, как и кубики огня"). a floe: clear light ice at its rim, deep blue in
+ * the blocks of ice and of heat (world/blocks.ts; 26.12.2026: each has to read as what it is). a floe: clear light ice at its rim, deep blue in
  * its depth, a bright edge, white cracks and frost, a blue shade under the frost, a cold light of its own at night. a stone of heat: a dark crust, lighter where it is worn, lava
  * in its cracks from red-orange to a yellow-white core, grey ash when it has gone out; and the warm light it throws
  */
@@ -300,6 +322,73 @@ export const BLOCK_CRATE_ROPE = 0xe6d3a0;
 // (the tag of planed wood on a crate, which its number is burnt on, and the scorched rim of the burn)
 export const BLOCK_CRATE_TAG = 0xfff1d2;
 export const BLOCK_CRATE_SCORCH = 0xd06a1c;
+
+// what is seen far beyond the fence of the world's edge (far.ts): the stones of the sea's shore and the dark rocks of the ridge in the sea, the foam where a creature breaks the water,
+// the whale (its back in two shades, its pale underside, the water of its spout), the sea serpent (its body in two shades, its crest, its eyes), and the far dragons, which are the red
+// dragon of the castle (src/castle/dragon/palette.ts: the dark back, the red sides, the sandy belly, the dark horns, the wing's skin from dark to orange, the amber eyes, the flame)
+export const FAR_SHORE_STONE = [0x9a9ca6, 0x7f828e] as const;
+export const FAR_RIDGE = [0x3f4354, 0x2f3242, 0x565a6c] as const;
+export const FAR_FOAM = 0xe8f4ff;
+export const FAR_WHALE = [0x27406e, 0x1d3158] as const;
+export const FAR_WHALE_BELLY = 0x9fb8d8;
+export const FAR_SPOUT = [0xffffff, 0xd4ecff] as const;
+export const FAR_SERPENT = [0x1f6b4a, 0x175639] as const;
+export const FAR_SERPENT_CREST = 0x8fdc9a;
+export const FAR_SERPENT_EYE = 0xffe23a;
+export const FAR_DRAGON_BACK = 0x5e0c18;
+export const FAR_DRAGON_SIDE = [0xc21d2b, 0xa61523] as const;
+export const FAR_DRAGON_BELLY = 0xf1d19a;
+export const FAR_DRAGON_HORN = 0x2c1a22;
+export const FAR_DRAGON_WING = [0x8c1622, 0xcc4530] as const;
+export const FAR_DRAGON_EYE = 0xffc23a;
+export const FAR_FIRE = [0xfff79e, 0xffc733, 0xff7314] as const;
+/** the silver the tops of the sea's waves take under the moon, and the gold of the sun's glints by day */
+export const FAR_MOON_GLINT = 0xcfe0ff;
+export const FAR_SUN_GLINT = 0xfff6d0;
+/** the sea by its depth: the turquoise of the shallows over the sand, and the dark blue far out (between them the water is of the river's shades, WATER_SHADES) */
+export const FAR_SEA_SHALLOW = 0x58cfc4;
+export const FAR_SEA_DEEP = 0x1f4396;
+/**
+ * the rock of the ridge in the sea, by its height: the dark wet foot at the water, the damp stone and the moss over it, the layers of the stone (cool slate and warm brown by turns), the
+ * pale stone of a bare top and the wet top of a low rock; the grass of a top is MOUNTAIN_HILL, and the bushes on it are of these greens
+ */
+export const FAR_ROCK_WET = 0x262b3d;
+export const FAR_ROCK_DAMP = 0x3d4358;
+export const FAR_ROCK_MOSS = [0x4f8a4c, 0x3f7344] as const;
+export const FAR_ROCK_LAYERS = [0x6d7289, 0x8a7f86, 0x596078, 0x9a8f8a, 0x777d94] as const;
+export const FAR_ROCK_TOP = 0xa9abba;
+export const FAR_ROCK_LEDGE = 0x8a8fa3;
+export const FAR_BUSH = [0x3f8a45, 0x58a852] as const;
+/**
+ * the mountains, by their height: the earth and the wood of the foot, the grass of the low shelves, the layers of the rock (grey, warm and blue by turns), the pale rock of a bare
+ * shelf, the snow and its shade on a side; and the colour of the air a far mountain goes into
+ */
+export const PEAK_EARTH = [0x7c705f, 0x6b6456] as const;
+export const PEAK_WOOD = [0x3f7d4a, 0x4c8c50] as const;
+export const PEAK_LAYERS = [0x7d8394, 0x94857c, 0x686f82, 0xa08f80, 0x5d6478] as const;
+export const PEAK_SHELF = [0xb4b8c4, 0xa2a7b5] as const;
+export const PEAK_SNOW_SHADE = [0xf6f9ff, 0xe4edfc] as const;
+export const PEAK_AIR = 0xb6d2f2;
+/** the dark of a gully between two spurs, the bare dark rock of a cliff in the snow, and the shade under the crowns of the wood of the foot */
+export const PEAK_CLEFT = [0x4d5366, 0x434959] as const;
+export const PEAK_CLIFF = [0x5f6679, 0x545b6e] as const;
+export const PEAK_WOOD_SHADE = [0x2f6239, 0x275531] as const;
+/** the light of the moon on the top of a rock by night, and on the sand of the beach (cold and pale) */
+export const FAR_MOON_RIM = 0x6f86c8;
+export const FAR_MOON_SAND = 0x8ea6e6;
+/**
+ * the painted backdrop of the mountains (farBack.ts): the air a far band goes into and the mist of a foot; the rock on the side of the light (warm, from the lightest) and in the
+ * shade (blue, to the darkest); the snow from the lit to the shaded; the wood of a slope from the lit to the darkest; the firs of the two near rows (the far row's lit side and its
+ * body, then the near row's); and the dark a band goes to by night
+ */
+export const BACK_AIR = 0xbcd8f4;
+export const BACK_MIST = 0xe2effc;
+export const BACK_ROCK_LIT = [0xf0dcc0, 0xd9bfa2, 0xb9a59c] as const;
+export const BACK_ROCK_SHADE = [0x8094bf, 0x657bad, 0x506496, 0x3f5183] as const;
+export const BACK_SNOW = [0xfffbf2, 0xe8f0fd, 0xbfd1f2, 0x9fb6e6] as const;
+export const BACK_WOOD = [0x6f9c72, 0x55855f, 0x3d6b62, 0x2f5559, 0x25464f] as const;
+export const BACK_FIR = [0x3f7a5c, 0x2c5c50, 0x2c6a48, 0x1b4636] as const;
+export const BACK_NIGHT = 0x0a1238;
 
 export type Rgb = readonly [number, number, number];
 

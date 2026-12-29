@@ -60,7 +60,7 @@ const HEAD_ROW = 1.3;
 
 /**
  * the words on the ground ("десятки", "ещё 4") moved forward until they stand clear in front of the things over them: a word a little in front of a row of cubes lay over the numbers on
- * their faces, seen from above (the owner, 23.12.2026: "тексты вылезают", 33 − 29 "десятки" under 3 and 4)
+ * their faces, seen from above (23.12.2026: in 33 − 29 the word "десятки" came out under 3 and 4)
  */
 export function clearHeads(step: Step): Step {
   if (!step.heads?.length) return step;
@@ -104,7 +104,7 @@ export function clearHeads(step: Step): Step {
 export const MANY_NUMBERS = 40;
 
 /**
- * a big count numbered as a good picture book numbers it (the owner, 24.12.2026: "где чисел слишком много для места, подписывай ряды, столбцы и итог"): the first row keeps every
+ * a big count numbered as a good picture book numbers it (24.12.2026: where the numbers have no room, the rows, the columns and the whole are numbered): the first row keeps every
  * number (1 … 9, how many in a row), every other row only its last (18, 27 … 81, the count going on row by row, and the last is the whole). a row is the things at one height and one
  * depth. what the way numbered itself is never taken off, and a count of MANY_NUMBERS or fewer keeps every number
  */

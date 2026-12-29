@@ -1,6 +1,6 @@
 import type { BuildPart, FlowerVariety } from "@/world/vocabulary";
 import { COLUMNS, RING, columnBlocks, frontThings, roofChain, stretchBlocks, withLast, WALL_LAYERS } from "../big-house/plan";
-import type { Chain, Stretch, Which } from "../big-house/plan";
+import type { Chain, Stretch, Style, Which } from "../big-house/plan";
 
 export type { Which };
 
@@ -47,7 +47,7 @@ export const DEFAULT_GARDENS = { garden: 7, small: 2 } as const;
 const SIDE_STRETCHES: readonly Stretch[] = RING.filter((s) => s !== "frontRight" && s !== "frontLeft");
 
 /** the rows of the walls, the second layer round the house from the right wall, the third back the other way, the fourth round again: each row a stretch of five */
-export function wallRows(which: Which): BuildPart[][] {
+export function wallRows(which: Style): BuildPart[][] {
   return WALL_LAYERS.flatMap((y, n) => {
     const back = n % 2 === 1;
     const stretches = back ? [...SIDE_STRETCHES].reverse() : SIDE_STRETCHES;
@@ -56,12 +56,12 @@ export function wallRows(which: Which): BuildPart[][] {
 }
 
 /** the rows of the front, a layer each, left of the door and then right of it; the door, the porch and the boxes grow with the last block */
-export function frontRows(which: Which): BuildPart[][] {
+export function frontRows(which: Style): BuildPart[][] {
   return WALL_LAYERS.map((y) => [...stretchBlocks(which, "frontLeft", y), ...stretchBlocks(which, "frontRight", y)]);
 }
 
 /** the rows of the roof: the columns from the right end, each from the eaves to the ridge */
-export const roofRows = (which: Which): BuildPart[][] => COLUMNS.map((i) => columnBlocks(which, i));
+export const roofRows = (which: Style): BuildPart[][] => COLUMNS.map((i) => columnBlocks(which, i));
 
 /** the nearest flower of the big garden, and the x of its two rows: along the right wall, outside the eaves; the small garden's rows in front of the house on the left */
 const GARDEN_NEAR = 3;
@@ -84,7 +84,7 @@ export function smallRows(c: number): BuildPart[][] {
 const rowsChain = (rows: readonly (readonly BuildPart[])[]): Chain => ({ parts: rows.flat(), extras: [] });
 
 /** the chains of a house, by family: the walls, the front with the door, the porch and the boxes, the roof with its back slope and chimney, and the two gardens of a size */
-export function chainsOf(which: Which, garden: number, small: number): Readonly<Record<Family, Chain>> {
+export function chainsOf(which: Style, garden: number, small: number): Readonly<Record<Family, Chain>> {
   return {
     walls: rowsChain(wallRows(which)),
     front: withLast(rowsChain(frontRows(which)), frontThings(which)),

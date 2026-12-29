@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ANNEX_IDS } from "../ids";
 import { CELL } from "../kit/reach";
-import { RIVER } from "../outer/site/data";
+import { inSea } from "@/world/far";
+import { RIVER, WORLD_SEED } from "../outer/site/data";
 import { bridgesOf, inRiver } from "../outer/site/river";
 import { stateAt } from "./access";
 import { canStand, cellOf, centreX, centreZ, reach, routeOver, settle, surfaces, type Stand } from "./grid";
@@ -84,8 +85,10 @@ describe("The river in the walk", () => {
       expect(way).not.toBeNull();
       expect((way as Stand[]).some((s) => onDeck(s.x, s.z))).toBe(true);
       expect((way as Stand[]).every((s) => !inRiver(s.x, s.z) || onDeck(s.x, s.z, RADIUS + CELL))).toBe(true);
-      // with the bridges kept off there is no way
-      expect(routeOver(place.cells, from, to, (x, z) => onDeck(x, z, 1))).toBeNull();
+      // with the bridges kept off there is no way on the ground: the river ends in the sea of the east (world/far.ts), and the one way round its end is through the sea's water
+      expect(routeOver(place.cells, from, to, (x, z) => onDeck(x, z, 1) || inSea(WORLD_SEED, x, z))).toBeNull();
+      const round = routeOver(place.cells, from, to, (x, z) => onDeck(x, z, 1));
+      expect(round === null || round.some((s) => inSea(WORLD_SEED, s.x, s.z))).toBe(true);
       // and each bridge alone is enough
       for (const b of bridges) {
         const others = (x: number, z: number): boolean => bridges.some((o) => o !== b && x > o.deck.x0 - 1 && x < o.deck.x1 + 1 && z > o.deck.z0 - 1 && z < o.deck.z1 + 1);

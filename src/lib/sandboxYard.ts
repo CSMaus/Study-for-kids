@@ -1,7 +1,9 @@
 import type { Progress } from "@/lessons/engine";
 import { villagePicture } from "@/lessons/topics/plots";
 import { isShutLeaf } from "@/world/houseShell";
-import { GROUND_TOP, type BuildPart, type Picture, type Vec2, type Word } from "@/world/vocabulary";
+import { GROUND_TOP, type BuildPart, type Picture, type Vec2, type Vec3, type Word } from "@/world/vocabulary";
+import { NOTHING_BUILT, type Built } from "./build/plots";
+import { shapeOf } from "./build/shapes";
 import { campYard } from "./campYard";
 import { BUILD_PLOTS, villageDressing } from "./villageMap";
 
@@ -18,8 +20,11 @@ export const SANDBOX_YARD = {
   x: [Math.min(...BUILD_PLOTS.map((p) => p.x[0])), Math.max(...BUILD_PLOTS.map((p) => p.x[1]))] as Vec2,
   z: [Math.min(...BUILD_PLOTS.map((p) => p.z[0])), Math.max(...BUILD_PLOTS.map((p) => p.z[1]))] as Vec2,
 } as const;
-/** a plot: how many of its rows (from the north) are sand and how many after them are earth, how high the sand, the earth and the rim of planks are, and how thick the rim is */
-const PLOT = { sand: 4, earth: 2, high: 0.14, bed: 0.1, rim: 0.26, thick: 0.16 } as const;
+/**
+ * a plot: how many of its last rows (the south) are earth, the rest sand; how high the sand, the earth and the rim of planks are, and how thick the rim is. the earth is as high as the sand
+ * (28.12.2026): what the child builds stands on either, on one level
+ */
+export const PLOT = { earth: 2, high: 0.14, bed: 0.14, rim: 0.26, thick: 0.16 } as const;
 /** the sign of the sandbox: where it stands (by the road of the south, beside the first plot), its post, and its board, which faces the road (+x) with a square of sand on it */
 export const SANDBOX_SIGN: Vec2 = [-2, 37.5];
 /**
@@ -38,7 +43,7 @@ function plotWord(plot: (typeof BUILD_PLOTS)[number]): Word {
   const parts: BuildPart[] = [];
   for (let x = x0; x <= x1; x++) {
     for (let z = z0; z <= z1; z++) {
-      const earth = z - z0 >= PLOT.sand;
+      const earth = z1 - z < PLOT.earth;
       const high = earth ? PLOT.bed : PLOT.high;
       parts.push({ kind: "box", material: earth ? "earth" : "sand", at: [x, GROUND_TOP + high / 2, z], size: [1, high, 1] });
     }
@@ -68,15 +73,44 @@ export function sandboxYard(): Picture {
   return [...BUILD_PLOTS.map(plotWord), signWord()];
 }
 
+/** the material of the world each material of building is drawn with and is a body of: the painted sheets of the village's own blocks (src/world/materials.ts) */
+export { BUILT_AS } from "./build/shapes";
+
+/** a block the child put is a whole cell */
+const BLOCK = 1;
+/** where a cell of a plot is in the world: the middle of the block that stands in it, on the sand */
+export function cellPlace(plot: (typeof BUILD_PLOTS)[number], cell: { x: number; y: number; z: number }): Vec3 {
+  return [plot.x[0] + cell.x, GROUND_TOP + PLOT.high + cell.y + BLOCK / 2, plot.z[0] + cell.z];
+}
+
 /**
- * the village as the walk of the castle is given it: the village of the child's progress (`villagePicture`, which the village's own page shows) with its roads, houses and wood, and the
- * plots of sand. `leaves`: the doors of the houses stand shut in the picture; the walk leaves them out and draws them itself (src/lib/villageMap.ts, `villageDressing`)
+ * what the child built on the plots (src/lib/build/plots.ts), as words of the world: a building for each plot that has a block on it, each block a box of its material standing on the
+ * sand or on the block under it. so it is drawn with the village (in the batches of its materials, by day and by night as the village is), and is a body as all the village is: the hero
+ * is stopped by it, jumps onto it and stands on it
  */
-export function walkVillage(progress: Progress, night: boolean, leaves = true): Picture {
+export function builtWords(built: Built): Picture {
+  return BUILD_PLOTS.flatMap((plot): Word[] => {
+    const blocks = built[plot.plot] ?? [];
+    if (blocks.length === 0) return [];
+    // a block is the boxes of its shape (src/lib/build/shapes.ts): most are one whole cell, a lantern is three small boxes, a bed of flowers is half a cell high
+    const parts: BuildPart[] = blocks.flatMap((b) => {
+      const [x, y, z] = cellPlace(plot, b);
+      return shapeOf(b.material).map((p): BuildPart => ({ kind: "box", material: p.as, at: [x, y - BLOCK / 2 + p.lift * BLOCK, z], size: [p.size[0] * BLOCK, p.size[1] * BLOCK, p.size[2] * BLOCK] }));
+    });
+    return [{ word: "build", parts, placed: parts.length, building: 0 }];
+  });
+}
+
+/**
+ * the village as the walk of the castle is given it: the village of the child's progress (`villagePicture`, which the village's own page shows) with its roads, houses and wood, the
+ * plots of sand, and what the child built on them (`built`; last, so the picture of a child who built nothing is as it was). `leaves`: the doors of the houses stand shut in the picture;
+ * the walk leaves them out and draws them itself (src/lib/villageMap.ts, `villageDressing`)
+ */
+export function walkVillage(progress: Progress, night: boolean, leaves = true, built: Built = NOTHING_BUILT): Picture {
   // the houses the child built have their doors shut as well: the walk draws those leaves too (`villageGates`)
   const village = leaves ? villagePicture(progress, undefined, night) : villagePicture(progress, undefined, night).map(withoutLeaf);
   // the training camp north of the river stands in the same picture (src/lib/campYard.ts)
-  return [...village, ...villageDressing(progress, leaves), ...sandboxYard(), ...campYard()];
+  return [...village, ...villageDressing(progress, leaves), ...sandboxYard(), ...campYard(), ...builtWords(built)];
 }
 
 /** a word with the shut leaf of a door left out (src/world/houseShell.ts, `isShutLeaf`) */

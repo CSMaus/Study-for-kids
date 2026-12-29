@@ -1,6 +1,8 @@
 import type * as THREE from "three";
 import { pageClock } from "../../kit/clock";
 import { softSheets, type SoftKind, type SoftTune } from "../../kit/soft";
+import { hallSheet } from "@/look/hallSheets";
+import { lookMode } from "@/look/mode";
 import * as P from "./palette";
 
 /**
@@ -10,11 +12,18 @@ import * as P from "./palette";
  * the last who took them lets go.
  */
 
-export type HallSoft = Extract<SoftKind, "earth-wall" | "earth-vault" | "bank" | "mud-wet" | "moss" | "bark" | "plank">;
+/** (a twin is the same earth out of another seed: softStuff.ts lays the two over one another, so the same stone is not met every two blocks of a wall) */
+export type HallSoft = Extract<SoftKind, "earth-wall" | "earth-vault" | "bank" | "mud-wet" | "moss" | "bark" | "plank"> | "earth-wall-twin" | "bank-twin";
 /** how strong the relief of every soft sheet of the hall is (the owner, 27.12.2026: 2.4 of the sample page) */
 export const SOFT_RELIEF = 2.4;
-/** how many blocks a sheet covers: the earth with its big stones 4 (a stone is not seen twice along a wall), the rest 2 */
-export const SOFT_BLOCKS: Readonly<Record<HallSoft, number>> = { "earth-wall": 4, "earth-vault": 4, bank: 4, "mud-wet": 2, moss: 2, bark: 2, plank: 2 };
+/**
+ * how many blocks a sheet covers: 2, so a block has 256 pixels of the earth and nothing of it is blurred from near; a twin a little more, so the two never repeat together; the
+ * vault 4 (it is 13 blocks over the eye, and its clods are to be seen from there)
+ */
+const FRESH = lookMode() === "new";
+/** (the sheets of the new look are laid of whole blocks, so a twin lies on the very same blocks) */
+const TWIN = FRESH ? 2 : 2.6;
+export const SOFT_BLOCKS: Readonly<Record<HallSoft, number>> = { "earth-wall": 2, "earth-wall-twin": TWIN, "earth-vault": 4, bank: 2, "bank-twin": TWIN, "mud-wet": 2, moss: 2, bark: 2, plank: 2 };
 
 const [BIG, SMALL] = [512, 256];
 /** the boards of a sheet of wood side by side (kit/soft.ts, `PL.planks`) */
@@ -26,37 +35,53 @@ const MOST_ANISOTROPY = 4;
 const QUARTER = Math.PI / 2;
 
 const STONES = { stoneDark: P.STONE.dark, stone: P.STONE.body, stoneLight: P.STONE.light } as const;
+const WALL = { ...P.EARTH, ...STONES, root: P.ROOTS.ridge } as const;
+const BANK = { ...P.TRODDEN, ...STONES } as const;
+/** the earth with nothing painted on it that has a form in the hall; and how many of the stones of its recipe the twin of a bank has */
+const BARE: SoftTune = { stones: 0, calm: true };
+/** (the trodden earth of the banks has no painted pebble: a pebble of a bank is a shape, pebbles.ts) */
+const CLEAN: SoftTune = { stones: 0 };
 /**
- * the hall is a dark place: the earth of its walls and of its vault has its stones 2.4 times rarer than the sheet of the sample page, none wider than 0.6 of a block (a radius of
- * 0.3 of a block on a sheet of 4), and a stone shines half as much as elsewhere, so the light of the river does not make light beads of them
+ * each sheet: which sheet of kit/soft.ts it is, its seed and its colours (all three those of the sample page the owner saw and said yes to: .local/textures/show.ts), its side in
+ * pixels; `turned`: it is laid a quarter round, so its furrows run along the first way of a face
  */
-const DARK_HALL: SoftTune = { stones: 0.42, stoneMost: 0.075 };
-const DULL = 0.6;
-/** each sheet: its seed and its colours (those of the sample page the owner saw), its side in pixels; `turned`: it is laid a quarter round, so its furrows run along the first way of a face */
-const PLANS: Readonly<Record<HallSoft, { seed: number; size: number; colors: Readonly<Record<string, number>>; turned?: true; tune?: SoftTune; gloss?: number }>> = {
-  "earth-wall": { seed: 11, size: BIG, colors: { ...P.EARTH, stoneDark: P.WALL_STONE.dark, stone: P.WALL_STONE.body, stoneLight: P.WALL_STONE.light, root: P.ROOTS.ridge }, tune: DARK_HALL, gloss: DULL },
-  "earth-vault": { seed: 23, size: BIG, colors: { ...P.VAULT, stoneDark: P.VAULT_STONE.dark, stone: P.VAULT_STONE.body, stoneLight: P.VAULT_STONE.light }, tune: DARK_HALL, gloss: DULL },
-  bank: { seed: 31, size: BIG, colors: { ...P.TRODDEN, ...STONES } },
-  // (the wet earth has no colour of the water in it: the turquoise on it is the light of the river)
-  "mud-wet": { seed: 47, size: SMALL, colors: { ...P.WET, ...STONES, water: P.WET.deep } },
-  moss: { seed: 53, size: SMALL, colors: { ...P.MOSS_SOFT } },
-  bark: { seed: 61, size: BIG, colors: { ...P.BARK_SOFT }, turned: true },
-  plank: { seed: 73, size: SMALL, colors: { ...P.BOARD } },
+const PLANS: Readonly<Record<HallSoft, { of: SoftKind; seed: number; size: number; colors: Readonly<Record<string, number>>; turned?: true; tune?: SoftTune }>> = {
+  // (the earth of the walls and of the vault is calm: its grain, its clods and thin cracks. it has no painted stone and no painted root: the stones of a wall are shapes
+  // (stones.ts), as its roots are (tubes.ts). the vault is the same earth in its own darker tones)
+  "earth-wall": { of: "earth-wall", seed: 11, size: BIG, colors: WALL, tune: BARE },
+  "earth-wall-twin": { of: "earth-wall", seed: 137, size: BIG, colors: WALL, tune: BARE },
+  "earth-vault": { of: "earth-wall", seed: 23, size: BIG, colors: { ...P.VAULT, ...STONES, root: P.ROOTS.ridge }, tune: BARE },
+  bank: { of: "bank", seed: 31, size: BIG, colors: BANK, tune: CLEAN },
+  "bank-twin": { of: "bank", seed: 211, size: BIG, colors: BANK, tune: CLEAN },
+  "mud-wet": { of: "mud-wet", seed: 47, size: SMALL, colors: { ...P.WET, ...STONES, water: P.WATER.edge } },
+  moss: { of: "moss", seed: 53, size: SMALL, colors: { ...P.MOSS } },
+  bark: { of: "bark", seed: 61, size: BIG, colors: { ...P.BARK }, turned: true },
+  plank: { of: "plank", seed: 73, size: SMALL, colors: { ...P.BOARD } },
 };
 export const HALL_SOFT = Object.keys(PLANS) as HallSoft[];
 
-/** a counted sheet: its colour and its normals (four bytes to a pixel, row 0 is v = 0), its gloss (one byte), and for the wood where along each board its joint is (0 to 1) */
+/**
+ * a counted sheet: its colour and its normals (four bytes to a pixel, row 0 is v = 0), its gloss (one byte), and for the wood where along each board its joint is (0 to 1). the
+ * fourth byte of the colour is how matt the place is (0 a mirror, 255 matt) and the fourth of the normals how high it is: softStuff.ts reads both, and a stuff that does not is
+ * not see-through, so the byte is nothing to it
+ */
 type Counted = { size: number; color: Uint8Array; normal: Uint8Array; gloss: Uint8Array; joints: readonly number[] };
 const COUNTED = new Map<HallSoft, Counted>();
+const ALPHA = 3;
+const BYTES = 4;
 
 export function softCounted(kind: HallSoft): Counted {
   const known = COUNTED.get(kind);
   if (known) return known;
   const plan = PLANS[kind];
-  const s = softSheets(kind, plan.colors, plan.seed, plan.size, plan.tune);
+  // (the new look has its own sheets: src/look/hallSheets.ts)
+  const s = FRESH ? hallSheet(kind) : softSheets(plan.of, plan.colors, plan.seed, plan.size, plan.tune);
   const gloss = new Uint8Array(s.size * s.size);
-  const gain = plan.gloss ?? GLOSS_GAIN;
-  for (let i = 0; i < gloss.length; i++) gloss[i] = Math.min(1, (1 - s.rough[i]) * gain) * BYTE;
+  for (let i = 0; i < gloss.length; i++) {
+    gloss[i] = Math.min(1, (1 - s.rough[i]) * GLOSS_GAIN) * BYTE;
+    s.color[i * BYTES + ALPHA] = s.rough[i] * BYTE;
+    s.normal[i * BYTES + ALPHA] = s.height[i] * BYTE;
+  }
   // the joint of a board is the deepest place along its middle
   const joints = Array.from({ length: PLANKS }, (_, k) => {
     const x = Math.floor(((k + 0.5) * s.size) / PLANKS);

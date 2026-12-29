@@ -208,8 +208,8 @@ const LID_HALF = VS * 2.1 * 0.25;
 const LIFT_PER = 30;
 const LIFT_MOST = 3;
 /**
- * the dragon that watches rests with its neck raised and its head held over the ground, looking at the building (the owner, 26.12.2026: "why is the dragon's head almost always half
- * in the ground?"): its head is lifted by `REST_RISE` units of the body lying and in what it does at the building, and the neck links are pitched up to the slope of the lift so the neck
+ * the dragon that watches rests with its neck raised and its head held over the ground, looking at the building (26.12.2026: its head used to be half
+ * in the ground): its head is lifted by `REST_RISE` units of the body lying and in what it does at the building, and the neck links are pitched up to the slope of the lift so the neck
  * is one line and not steps. and whatever the head does (its tilt to a low block, the lunge of a poke, the short fire), the lowest point of the head and of the jaw is kept at least
  * `CHIN_CLEAR` over the ground: what would go lower is lifted at once, and let down again slowly (`CLEAR_EASE` units a second) when there is room
  */

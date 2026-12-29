@@ -65,6 +65,13 @@ function built(...houses: [topic: string, which: "a" | "b", seed: number][]): Pr
   return { ...emptyProgress(), done };
 }
 const allBuilt = built(["addition", "a", 3], ["addition", "b", 4], ["multiplication", "a", 5], ["multiplication", "b", 6]);
+/** the middles of the sites an old save has its houses on (addition, then multiplication), as they were before the plot of division came: they may never move */
+const OLD_SITES: readonly Record<"a" | "b", [number, number]>[] = [
+  { a: [-33, 10], b: [33, 10] },
+  { a: [-33, 26], b: [33, 26] },
+];
+/** the lawns of the village's picture, which stand last in it */
+const LAWNS = 2;
 
 describe("The ground of the village", () => {
   it("gives every thing of the village its own ground: no site, lawn, house, plot of sand or the square lies on another, and no road crosses any but the square and the roads", () => {
@@ -336,13 +343,19 @@ describe("A save of before the village was laid out anew", () => {
     const before = villagePicture(allBuilt);
     expect(before.filter((w) => w.word === "build").length).toBeGreaterThanOrEqual(4);
     const layout = layoutOf(siteSizeOf(allBuilt));
-    PLOTS.forEach((_, row) =>
+    // the plots of the old save (addition and multiplication) stand first in the list and on the sites they had; the plot added after them (division, 28.12.2026) is empty in it
+    expect(PLOTS.slice(0, OLD_SITES.length).map((p) => p.id)).toEqual(["addition", "multiplication"]);
+    PLOTS.forEach((plot, row) =>
       HOUSE_WHICH.forEach((which) => {
         const [x, z] = layout.site(row, which);
         const site: Rect = { x0: x - layout.size[0] / 2, x1: x + layout.size[0] / 2, z0: z - layout.size[1] / 2, z1: z + layout.size[1] / 2 };
-        expect(itemsOf(before).items.some((i) => i.kind === "block" && inRect(site, i.at[0], i.at[2])), `${row} ${which}`).toBe(true);
+        const old = row < OLD_SITES.length;
+        if (old) expect([x, z], `${row} ${which}`).toEqual(OLD_SITES[row][which]);
+        expect(itemsOf(before).items.some((i) => i.kind === "block" && inRect(site, i.at[0], i.at[2])), `${plot.id} ${which}`).toBe(old);
       }),
     );
+    // the record itself is not touched by being read
+    expect(JSON.stringify(parseProgress(JSON.parse(JSON.stringify(allBuilt))).done)).toBe(JSON.stringify(allBuilt.done));
     // the walk's village holds the very same houses
     expect(walkVillage(allBuilt, false).slice(0, before.length)).toEqual(before);
     // with the doors drawn by the walk, the houses the child built stand without the shut leaf of their door (it opens on F, `villageGates`), and are the same in all else
@@ -379,6 +392,52 @@ describe("A save of before the village was laid out anew", () => {
       expect(canStand(place.cells, at.x, at.z, at.floor), `${x},${z}`).toBe(true);
     }
     expect(isSafe(place, place.spawns.village)).toBe(true);
+  });
+
+  it("puts the hero of an old save that stood where a site of division or its road lies now on that very point, and the houses of division, once built, on their own sites", () => {
+    // grass of before: the middle and the corners of the two sites, the far lane and the road to it
+    const NOW_DIVISION: readonly [number, number][] = [
+      [-34, 52],
+      [34, 52],
+      [-40, 47],
+      [28, 57],
+      [0, 55],
+      [0, 60.5],
+      [-20, 60.5],
+      [30, 61],
+    ];
+    const place = worldPlace({ picture: walkVillage(allBuilt, false, false), state: stateAt(0, [], false), gates: VILLAGE_GATES });
+    for (const [x, z] of NOW_DIVISION) {
+      const hero = parseSave({ version: 1, hero: { place: "world", by: "village", x, z, floor: 0, yaw: 0, pitch: 0 } }).hero!;
+      expect(canStand(place.cells, hero.x, hero.z, hero.floor), `${x},${z}`).toBe(true);
+    }
+    // with the houses of division built as well, each stands on its site, the four of before stand where they stood, and a point in a new house gives the door of the village
+    const more: Progress = { ...allBuilt, done: { ...allBuilt.done, ...built(["division", "a", 7], ["division", "b", 8]).done } };
+    const layout = layoutOf(siteSizeOf(more));
+    const blocks = itemsOf(villagePicture(more)).items.filter((i) => i.kind === "block");
+    const row = PLOTS.findIndex((p) => p.id === "division");
+    for (const which of HOUSE_WHICH) {
+      const [x, z] = layout.site(row, which);
+      expect(blocks.some((b) => Math.abs(b.at[0] - x) <= layout.size[0] / 2 && Math.abs(b.at[2] - z) <= layout.size[1] / 2), which).toBe(true);
+    }
+    // all that stands before the first site of division in the picture (the plots of before with their houses) is the same, word for word
+    const old = (picture: Picture) =>
+      JSON.stringify(
+        picture.slice(
+          0,
+          picture.findIndex((w) => w.word === "plot" && w.id === "division"),
+        ),
+      );
+    expect(old(villagePicture(more)) === old(villagePicture(allBuilt))).toBe(true);
+    expect(old(villagePicture(allBuilt)).length).toBeGreaterThan(LAWNS);
+    expect(villageGates(more).length).toBe(villageGates(allBuilt).length + HOUSE_WHICH.length);
+    const builtPlace = worldPlace({ picture: walkVillage(more, false, false), state: stateAt(0, [], false), gates: villageGates(more) });
+    for (const which of HOUSE_WHICH) {
+      const [x, z] = layout.site(row, which);
+      const hero = parseSave({ version: 1, hero: { place: "world", by: "village", x, z: z - 3, floor: 0, yaw: 0, pitch: 0 } }).hero!;
+      const at: Stand = canStand(builtPlace.cells, hero.x, hero.z, hero.floor) ? { x: hero.x, z: hero.z, floor: hero.floor } : builtPlace.spawns.village;
+      expect(canStand(builtPlace.cells, at.x, at.z, at.floor), which).toBe(true);
+    }
   });
 
   it("with what the sandbox kept in an old save still loads, and the village does not read it", () => {

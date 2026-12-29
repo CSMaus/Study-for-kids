@@ -9,9 +9,9 @@ import type { CastleState, Layer, RoomModule } from "../types";
 import { roomOpen, sealedIn } from "../walk/access";
 import { joinCastle, joinRecords, replaceRecord } from "./join";
 import { MAP_COLUMNS, MAP_LINKS, MAP_PLACES, MAP_ROWS, centreOf, linksOf, mapOf } from "./map";
-import { built, fresh, keep, lay, putDown, record, take, type Bridge } from "../burrow/hall/bridge";
-import { OPENINGS, SEALED_DOORS, bridgeOf, chestShut, doorPassable, doorSealed, findIn, isOpen, layersOf, open, openChest, roomBuilt, unsealDoor, withBridge } from "./rules";
-import { CASTLE_VERSION, DRAGON_PLACES, emptyCastle, isEmptyCastle, isNewerRecord, parseCastle, settled } from "./shape";
+import { RAIL_PAIRS, built, fresh, keep, kept as readBridge, lay, layRamp, putDown, railsOf, rampBuilt, rampOf, record, setRail, take, type Bridge } from "../burrow/hall/bridge";
+import { OPENINGS, SEALED_DOORS, bridgeOf, burrowChestOpen, chestShut, doorPassable, doorSealed, findIn, isOpen, layersOf, open, openBurrowChest, openChest, roomBuilt, unsealDoor, withBridge } from "./rules";
+import { CASTLE_VERSION, DRAGON_PLACES, castleOf, emptyCastle, isEmptyCastle, isNewerRecord, parseCastle, settled } from "./shape";
 
 /**
  * the state of the castle: how it is read and kept, how two are joined, what each opening does and what it leaves whole (the rooms can still be walked in every state of the layers, in any order
@@ -492,6 +492,83 @@ describe("The riddle of the burrow's bridge in the record", () => {
     expect(bridgeOf(again(withBridge(emptyCastle(), moved)))).toEqual(moved);
     const carried = take(moved, 2) as Bridge;
     expect(bridgeOf(again(withBridge(emptyCastle(), carried)))).toEqual({ ...moved, held: null });
+  });
+
+  it("keeps the chest on the ledge as a part of its own: shut in every older record, open for good once it is opened, through a board moved, a save read again and a join of either order", () => {
+    const again = (state: CastleState): CastleState => castleOf(JSON.parse(JSON.stringify(state)));
+    const shut = withBridge(emptyCastle(), BRIDGE);
+    expect([burrowChestOpen(emptyCastle()), burrowChestOpen(again(shut)), "chest" in (again(shut).burrow ?? {})]).toEqual([false, false, false]);
+    for (const state of [emptyCastle(), shut]) {
+      const open = openBurrowChest(state);
+      expect(burrowChestOpen(open)).toBe(true);
+      expect(again(open)).toEqual(open);
+      expect(openBurrowChest(open)).toBe(open);
+      expect(bridgeOf(open)).toEqual(bridgeOf(state));
+      // a board moved after that, and all of them put back as they were found, leave it open
+      for (const riddle of [BRIDGE, fresh()]) expect(burrowChestOpen(again(withBridge(open, riddle)))).toBe(true);
+      for (const [x, y] of [[open, shut], [shut, open], [open, emptyCastle()], [emptyCastle(), open]]) expect(burrowChestOpen(joinCastle(x, y))).toBe(true);
+    }
+    for (const chest of [{ version: 2, open: true }, { version: 1, open: 1 }, { version: 1 }, true]) expect(burrowChestOpen(again({ ...shut, burrow: { ...shut.burrow, chest } } as unknown as CastleState)), JSON.stringify(chest)).toBe(false);
+  });
+
+  it("keeps the ramp to the ledge as a part of its own: a record written before there was a ramp is read as it was, with no ramp; the boards of the ramp are written and read; a part that is no ramp of these boards is no riddle; a whole ramp stands in a join", () => {
+    const up = (b: Bridge, board: number): Bridge => (layRamp(take(b, board) as Bridge) as { next: Bridge }).next;
+    // (a record written before there was a ramp: the very text it had, read as it was and written as it was)
+    const oldText = JSON.stringify({ ...emptyCastle(), burrow: { version: 1, bridge: keep(BRIDGE) } });
+    const old = parseCastle(JSON.parse(oldText)) as CastleState;
+    expect(JSON.stringify(old)).toBe(oldText);
+    expect([rampOf(bridgeOf(old)), built(bridgeOf(old)), "ramp" in (old.burrow ?? {})]).toEqual([[], true, false]);
+    expect(withBridge(old, BRIDGE)).toBe(old);
+    // one board in the ramp, then both: each written beside the text of the bridge, which has no ramp in it
+    const [one, whole] = [up(BRIDGE, 1), up(up(BRIDGE, 1), 3)];
+    expect(rampBuilt(whole)).toBe(true);
+    for (const riddle of [one, whole]) {
+      const state = again(withBridge(old, riddle));
+      expect(state.burrow?.ramp).toEqual({ version: 1, laid: riddle.ramp });
+      expect(state.burrow?.bridge.includes("ramp")).toBe(false);
+      expect(bridgeOf(state)).toEqual(riddle);
+      expect(JSON.stringify(again(state))).toBe(JSON.stringify(state));
+      expect(withBridge(state, riddle)).toBe(state);
+    }
+    // the last board taken off again is written: the ramp's part is gone
+    expect(again(withBridge(withBridge(old, one), BRIDGE))).toEqual(old);
+    // a ramp of another number of version is no ramp: its boards are nowhere, so the riddle is the fresh one; so is one that is no row of these boards
+    const kept = withBridge(old, one);
+    for (const ramp of [{ version: 2, laid: [1] }, { version: 1, laid: [0] }, { version: 1, laid: "1" }, { version: 1 }, 5]) expect(bridgeOf(again({ ...kept, burrow: { ...kept.burrow, ramp } } as unknown as CastleState)), JSON.stringify(ramp)).toEqual(fresh());
+    // a whole ramp stays whole whatever the order of a join; of two that are not whole the second stands
+    const [a, b, bare] = [withBridge(old, whole), withBridge(old, one), old];
+    for (const [x, y] of [[a, b], [b, a], [a, bare], [bare, a]]) expect(rampBuilt(bridgeOf(joinCastle(x, y)))).toBe(true);
+    expect(rampOf(bridgeOf(joinCastle(b, bare)))).toEqual([]);
+    expect(rampOf(bridgeOf(joinCastle(bare, b)))).toEqual([1]);
+  });
+
+  it("keeps the railing of the built bridge with it: how many pairs stand is written and read, a record with none of it is a bridge with no railing, what is no count is none, and of two built bridges the one with more railing stands", () => {
+    const railed = (n: number): Bridge => Array.from({ length: n }).reduce<Bridge>((b) => setRail(b) as Bridge, BRIDGE);
+    // (a record written before there was a railing: read as it was, and written as it was)
+    const old = withBridge(emptyCastle(), BRIDGE);
+    expect(old.burrow?.bridge.includes("rails")).toBe(false);
+    expect(railsOf(bridgeOf(again(old)))).toBe(0);
+    for (const n of [1, 3, RAIL_PAIRS]) {
+      const back = again(withBridge(emptyCastle(), railed(n)));
+      expect(railsOf(bridgeOf(back)), `${n} pairs`).toBe(n);
+      expect(bridgeOf(back)).toEqual(railed(n));
+      expect(JSON.stringify(again(back))).toBe(JSON.stringify(back));
+    }
+    // no pair is set past the last, and none on a bridge that is not built
+    expect(setRail(railed(RAIL_PAIRS))).toBeNull();
+    expect(setRail(laidOn(fresh(), 1))).toBeNull();
+    // a count that is none: the bridge stands with no railing, or with as much as there can be
+    const text = (rails: unknown): CastleState => again({ ...emptyCastle(), burrow: { version: 1, bridge: JSON.stringify({ ...BRIDGE, rails }) } });
+    for (const rails of ["3", null, -2, Number.NaN]) expect(railsOf(bridgeOf(text(rails))), String(rails)).toBe(0);
+    expect(railsOf(bridgeOf(text(99)))).toBe(RAIL_PAIRS);
+    expect(railsOf(bridgeOf(text(2.7)))).toBe(2);
+    expect(railsOf(readBridge(JSON.stringify({ ...laidOn(fresh(), 1), rails: 4 })))).toBe(0);
+    // a board that is left is taken and put down, and the railing stands
+    expect(railsOf(putDown(take(railed(3), 1) as Bridge, { x: 1, z: 10, yaw: 90 }) as Bridge)).toBe(3);
+    // the join: the railing only grows, whatever the order
+    const base = { ...emptyCastle(), built: ["moat" as const] };
+    const [few, many, none] = [withBridge(base, railed(2)), withBridge(base, railed(5)), withBridge(base, BRIDGE)];
+    for (const [a, b] of [[few, many], [many, few], [none, many], [many, none]]) expect(railsOf(bridgeOf(joinRecords(a, b) as CastleState))).toBe(5);
   });
 
   it("joins as the last one moved till the bridge is built, and as the built one after: a board taken off stays off, a built bridge is not unbuilt, and a side with no riddle says nothing", () => {

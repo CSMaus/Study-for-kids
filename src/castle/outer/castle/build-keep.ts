@@ -1,6 +1,6 @@
-import { TY } from "./data";
+import { DRAGON_TOWER, TY, WH, WZ } from "./data";
 import { doorLeaf, lantern, windowFrame } from "./fittings";
-import { GLOWS, tower } from "./shapes";
+import { GLOWS, RING_OUT, tower } from "./shapes";
 import type { MatId, Plan } from "./plan";
 
 /**
@@ -11,6 +11,14 @@ import type { MatId, Plan } from "./plan";
 const HALL: { x0: number; x1: number; z0: number; z1: number; top: number } = { x0: -8, x1: 8, z0: -11, z1: -1, top: TY + 15 };
 const WINDOW_SILL = TY + 6;
 const WINDOW_HIGH = 6;
+/** the sill of the frame of a back window of the hall: the top of the back wall of the castle and the height of the frame's own gold sill, which lies on it */
+const BACK_SILL = TY + WH + 0.2;
+/** the window of each side of the hall that has a frame */
+const SIDE_WINDOW = -9;
+/** the glowing rose on the front of the hall: the foot of its middle row, the step from a piece to the next, and the size of a piece. its lowest row begins a hair over the dome's back (TY + 12) */
+const ROSE = { foot: TY + 12.82, step: 0.8, size: 0.7 } as const;
+/** where the ridge of the hall's roof runs */
+const RIDGE = -6;
 
 /** stage 7: the hall's walls with their windows, up to the eaves; the glowing rose on the front */
 export function buildHallWalls(plan: Plan): void {
@@ -36,12 +44,15 @@ export function buildHallWalls(plan: Plan): void {
       }
     }
   }
-  // the frames of the windows that are seen: the back's two, and the sides' two each (the middle one is inside the passage)
-  for (const x of [-5, 5]) windowFrame(plan.P.bind(plan), { axis: "z", face: z0 - 0.5, dir: -1, centre: x, sill: WINDOW_SILL, w: 1, h: WINDOW_HIGH });
-  for (const s of [-1, 1]) for (const z of [-9, -3]) windowFrame(plan.P.bind(plan), { axis: "x", face: s * (x1 + 0.5), dir: s as 1 | -1, centre: z, sill: WINDOW_SILL, w: 1, h: WINDOW_HIGH });
+  // the frames of the windows that are seen: the back's two, and the far one of each side (the middle one is inside the passage, and the near one is behind the stone of the little tower
+  // that stands at the corner: its frame stood in that stone). the back wall of the castle stands against the back of the hall up to its top, so the frame of a back window begins
+  // on the top of that wall, its sill lying on it, and frames what is seen over it
+  for (const x of [-5, 5]) windowFrame(plan.P.bind(plan), { axis: "z", face: z0 - 0.5, dir: -1, centre: x, sill: BACK_SILL, w: 1, h: WINDOW_SILL + WINDOW_HIGH - BACK_SILL });
+  for (const s of [-1, 1]) windowFrame(plan.P.bind(plan), { axis: "x", face: s * (x1 + 0.5), dir: s as 1 | -1, centre: SIDE_WINDOW, sill: WINDOW_SILL, w: 1, h: WINDOW_HIGH });
   plan.as("hall.rose");
   const rose: readonly (readonly [number, number, MatId])[] = [[0, 0, "glow"], [1, 0, "glowPink"], [-1, 0, "glowPink"], [0, 1, "glowBlue"], [0, -1, "glowBlue"], [1, 1, "glow"], [-1, 1, "glow"], [1, -1, "glow"], [-1, -1, "glow"]];
-  for (const o of rose) plan.P(o[2], o[0] * 0.95, TY + 12.3 + o[1] * 0.95, z1 + 0.58, 0.8, 0.8, 0.14, false);
+  // (the rose is over the dome of the vestibule and under the lamps of the eaves: its two lower rows stood in the back of the dome and were not seen once the vestibule was built)
+  for (const o of rose) plan.P(o[2], o[0] * ROSE.step, ROSE.foot + o[1] * ROSE.step, z1 + 0.58, ROSE.size, ROSE.size, 0.14, false);
 }
 
 /** stage 8: the gable roof with its eaves, and the gold points along the ridge */
@@ -62,7 +73,11 @@ export function buildHallRoof(plan: Plan): void {
       plan.P("wall", x1, y, z);
     }
   }
-  for (let x = x0 - 1; x <= x1 + 1; x += 2) plan.P("gold", x, top + 6.9, -6, 0.3, 0.7, 0.3, false);
+  // (no point stands where the shaft of the dragon's tower goes up through the ridge: the two middle ones stood whole in its stone)
+  for (let x = x0 - 1; x <= x1 + 1; x += 2) {
+    if (Math.hypot(x - DRAGON_TOWER.x, RIDGE - DRAGON_TOWER.z) <= DRAGON_TOWER.radius + RING_OUT) continue;
+    plan.P("gold", x, top + 6.9, RIDGE, 0.3, 0.7, 0.3, false);
+  }
 }
 
 /** stage 9: the vestibule in front of the hall: walls, the door with its leaf, the starry dome, the porch and the little stars of the dome */
@@ -155,6 +170,24 @@ export function buildPassages(plan: Plan): void {
   }
 }
 
+/** the roof of a house at the back wall (the kitchen, the library): where its ridge runs, how far the eaves of the lower course reach from the ridge, and how deep the upper course is */
+const BACK_ROOF = { ridge: -10, eaves: 2.1, top: 1.6 } as const;
+/** the face of the back wall that looks into the court: the roofs of the houses that stand against it end there */
+const BACK_FACE = -WZ + 0.5;
+
+/**
+ * one block's width of the roof of a house at the back wall, in two courses. the lower course ends at the face of the wall behind the house and does not lie in its stone
+ * (it reached 0.6 of a block into the wall); toward the court its eaves hang as they did
+ */
+function backRoof(plan: Plan, mat: MatId, x: number, y: number): void {
+  const front = BACK_ROOF.ridge + BACK_ROOF.eaves;
+  plan.P(mat, x, y, (BACK_FACE + front) / 2, 1, 1, front - BACK_FACE);
+  plan.P(mat, x, y + 1, BACK_ROOF.ridge, 1, 1, BACK_ROOF.top);
+}
+
+/** where the kitchen's chimney stands along its roof */
+const CHIMNEY_X = -14;
+
 /** stage 13: the kitchen at the west of the back wall: light plaster, a roof of terracotta tiles, the chimney with its glow; the smoke is made by the scene */
 export function buildKitchen(plan: Plan): void {
   plan.into("kitchen").as("kitchen");
@@ -172,12 +205,14 @@ export function buildKitchen(plan: Plan): void {
   }
   doorLeaf(plan.P.bind(plan), { axis: "z", at: -8.75, centre: -13, floor: TY + 1, w: 1, h: 2, thick: 0.3, dir: 1 });
   for (const x of [-15, -12]) windowFrame(plan.P.bind(plan), { axis: "z", face: -8.5, dir: 1, centre: x, sill: TY + 2, w: 1, h: 1 });
-  for (let k = 0; k < 2; k++) for (let x = -17; x <= -10; x++) plan.P("terracotta", x, TY + 5 + k, -10, 1, 1, k ? 1.6 : 4.2);
+  for (let x = -17; x <= -10; x++) backRoof(plan, "terracotta", x, TY + 5);
+  // (the chimney stands clear of the corner tower behind the kitchen: the tower's wall comes to x = -15 there, and the cap of the chimney, 1.3 wide, is a third of a block east of it.
+  // at x = -15 the chimney stood half in the stone of the tower)
   plan.as("kitchen.chimney");
-  plan.P("wall", -15, TY + 5, -10.6, 1, 3.4, 1);
-  plan.P("dark", -15, TY + 8.4, -10.6, 1.3, 0.3, 1.3);
-  plan.P("glow", -15, TY + 8.1, -10.6, 0.6, 0.3, 0.6, false);
-  plan.puff([-15, TY + 9.2, -10.6], 0.8);
+  plan.P("wall", CHIMNEY_X, TY + 5, -10.6, 1, 3.4, 1);
+  plan.P("dark", CHIMNEY_X, TY + 8.4, -10.6, 1.3, 0.3, 1.3);
+  plan.P("glow", CHIMNEY_X, TY + 8.1, -10.6, 0.6, 0.3, 0.6, false);
+  plan.puff([CHIMNEY_X, TY + 9.2, -10.6], 0.8);
   plan.as("lantern.kitchen");
   lantern(plan.P.bind(plan), -14, TY + 2.6, -8.5, 0, 1);
 }
@@ -199,8 +234,8 @@ export function buildLibrary(plan: Plan): void {
   }
   doorLeaf(plan.P.bind(plan), { axis: "z", at: -8.75, centre: 12, floor: TY + 1, w: 1, h: 2, thick: 0.3, dir: 1 });
   windowFrame(plan.P.bind(plan), { axis: "z", face: -8.5, dir: 1, centre: 13.5, sill: TY + 2, w: 2, h: 3 });
-  // (the roof stands a hair above the back wall's top, so the two do not lie in one plane where the eaves reach over the wall)
-  for (let k = 0; k < 2; k++) for (let x = 10; x <= 17; x++) plan.P("roofBlue", x, TY + 7 + k + 0.02, -10, 1, 1, k ? 1.6 : 4.2);
+  // (the roof stands a hair above the back wall's top, so the top of its lower course and the top of the wall behind it do not lie in one plane)
+  for (let x = 10; x <= 17; x++) backRoof(plan, "roofBlue", x, TY + 7 + 0.02);
   plan.P("gold", 13.5, TY + 5.2, -8.44, 2.3, 0.2, 0.14, false);
   plan.P("glowBlue", 13.5, TY + 9.1, -10, 0.5, 0.5, 0.5, false);
   plan.as("lantern.library");

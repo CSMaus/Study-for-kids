@@ -53,7 +53,7 @@ export const way: Way = {
     const mostBars = tensA + (plateFirst ? TEN : 0);
     const mostOnes = Math.max(onesA + (borrow ? TEN : 0), fireOnesAll);
     // the plate that will crumble stands where its ten bars will stand, in the middle of the column of the tens: in a column of its own it left that column empty, a gap of
-    // twenty blocks between the plate and the ones (100 − 1, the owner, 23.12.2026: "предметы разносятся")
+    // twenty blocks between the plate and the ones (100 − 1, 23.12.2026: the things stood too far apart)
     const base = placeColumns(hundreds - (plateFirst ? 1 : 0), mostBars, mostOnes, 0);
     const extra = mostBars > 0 ? (mostBars - 1) * (ICE_BAR_STEP - BAR_STEP) : 0;
     // room at the left of the first ice bar when a fire bar is to stand beside it

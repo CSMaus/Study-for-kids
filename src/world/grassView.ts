@@ -1,6 +1,8 @@
 import * as THREE from "three";
-import { CARD_H, CARD_KINDS, CARD_W, CARDS_PER_TILE, GRASS, TRIANGLES_PER_CARD, cardPixels, cardsFor, grassMask, mostTiles, tileDistance, tilesOf, type GrassMask, type Tile } from "./grass";
+import { CARD_H, CARD_KINDS, CARD_W, CARDS_PER_TILE, GRASS, GRASS_NEW, TRIANGLES_PER_CARD, TUFT_SIDE, cardPixels, cardsFor, grassMask, mostTiles, tileDistance, tilesOf, tuftPixels, type GrassMask, type Tile } from "./grass";
+import { lookMode } from "../look/mode";
 import type { Rect } from "./guest";
+import { createMeadow } from "./meadowView";
 import * as P from "./palette";
 import { channels } from "./palette";
 import { Holding, lone, pixelTexture } from "./shared";
@@ -68,47 +70,60 @@ float grassShare(float d) {
 }
 `;
 
-const VERTEX_BLADE = /* glsl */ `
+/**
+ * the shape of the grass of a look: the old one has single cards spread evenly; the new one (src/look) has tufts of `tuft` cards within `spread` blocks of the tuft's middle, the cards
+ * of a tuft turned across one another (`ownTurn`), wider and lower, lit more evenly (`ownLight`)
+ */
+type Shape = { tuft: number; spread: number; width: number; height: readonly [number, number]; ownTurn: number; ownLight: number };
+const OLD_SHAPE: Shape = { tuft: 1, spread: 0, width: GRASS.width, height: GRASS.height, ownTurn: OWN_TURN, ownLight: OWN_LIGHT };
+const NEW_SHAPE: Shape = { tuft: GRASS_NEW.tuft, spread: GRASS_NEW.spread, width: GRASS_NEW.width, height: GRASS_NEW.height, ownTurn: 2.2, ownLight: 0.12 };
+
+const vertexBlade = (o: Shape): string => /* glsl */ `
 float bladeCopy = float(gl_InstanceID);
 vec4 bladeTile = grassTiles[0];
 for (int k = 1; k < ${MOST_TILES}; k++) {
   if (k < grassTileCount && bladeCopy >= grassTiles[k].z) bladeTile = grassTiles[k];
 }
 vec3 tileAt = vec3(bladeTile.x, modelMatrix[3].y, bladeTile.y);
-float bladeId = bladeCopy - bladeTile.z;
+float bladeCard = bladeCopy - bladeTile.z;
+float bladeId = floor(bladeCard / ${f(o.tuft)});
+float bladeOf = bladeCard - bladeId * ${f(o.tuft)};
 vec2 tileSeed = vec2(grassHash(tileAt.xz * 0.173 + 3.1), grassHash(tileAt.zx * 0.291 + 7.7));
 vec2 bladeLocal = fract(tileSeed + bladeId * vec2(${f(EVEN[0])}, ${f(EVEN[1])})) * ${f(GRASS.tile)};
-vec2 bladeXz = tileAt.xz + bladeLocal;
-vec2 clumpCell = floor(bladeXz / ${f(GRASS.clump)});
+vec2 tuftXz = tileAt.xz + bladeLocal;
+vec2 bladeXz = tuftXz + (vec2(grassHash(tuftXz * 9.1 + bladeOf * 3.3), grassHash(tuftXz.yx * 6.7 + bladeOf * 5.9)) - 0.5) * ${f(2 * o.spread)};
+vec2 clumpCell = floor(tuftXz /${f(GRASS.clump)});
 float clumpTall = grassHash(clumpCell + 0.5);
 float clumpTurn = grassHash(clumpCell * 1.7 + 19.3);
 float clumpTint = grassHash(clumpCell * 2.3 + 41.1);
 float ownTall = grassHash(bladeXz * 3.7 + 1.3);
 float ownTurn = grassHash(bladeXz * 5.1 + 8.9);
 float ownKind = grassHash(bladeXz * 7.9 + 4.2);
-vec2 maskAt = (bladeXz - grassArea.xy) * grassArea.zw;
+vec2 maskAt = (tuftXz - grassArea.xy) * grassArea.zw;
 vec2 grows = (maskAt.x >= 0.0 && maskAt.y >= 0.0 && maskAt.x < 1.0 && maskAt.y < 1.0) ? texture(grassMask, maskAt).rg : vec2(0.0);
 float bladeDistance = distance(cameraPosition, vec3(bladeXz.x, tileAt.y, bladeXz.y));
-float bladeRank = (bladeId + 0.5) / ${f(CARDS_PER_TILE)};
+float bladeRank = (bladeId * ${f(o.tuft)} + 0.5) / ${f(CARDS_PER_TILE)};
 float bladeKeep = clamp((grassShare(bladeDistance) * grassQuality * grows.r - bladeRank) / ${f(SHARE_EDGE)}, 0.0, 1.0) * step(${f(0.5 / 255)}, grows.r);
-float bladeHeight = mix(${f(GRASS.height[0])}, ${f(GRASS.height[1])}, clumpTall * 0.65 + ownTall * 0.35) * mix(${f(GRASS.low)}, 1.0, grows.g) * mix(${f(THIN_LOW)}, 1.0, grows.r) * bladeKeep;
+float bladeHeight = mix(${f(o.height[0])}, ${f(o.height[1])}, clumpTall * 0.65 + ownTall * 0.35) * mix(${f(GRASS.low)}, 1.0, grows.g) * mix(${f(THIN_LOW)}, 1.0, grows.r) * bladeKeep;
 vec2 toCamera = cameraPosition.xz - bladeXz;
 toCamera = dot(toCamera, toCamera) > 0.000001 ? normalize(toCamera) : vec2(0.0, 1.0);
-float bladeTurn = (clumpTurn - 0.5) * ${f(CLUMP_TURN)} + (ownTurn - 0.5) * ${f(OWN_TURN)};
+float bladeTurn = (clumpTurn - 0.5) * ${f(CLUMP_TURN)} + (ownTurn - 0.5) * ${f(o.ownTurn)};
 vec2 facing = vec2(cos(bladeTurn) * toCamera.x - sin(bladeTurn) * toCamera.y, sin(bladeTurn) * toCamera.x + cos(bladeTurn) * toCamera.y);
 vec2 bladeRight = vec2(facing.y, -facing.x);
 float rise = position.y * position.y * bladeHeight;
 float bladeLean = floor((windLean(bladeXz) + (clumpTurn - 0.5) * ${f(CLUMP_LEAN)}) * rise * ${f(WIND.pixel)} + 0.5) / ${f(WIND.pixel)};
 vec3 bladePosition = vec3(bladeXz.x, 0.0, bladeXz.y)
-  + vec3(bladeRight.x, 0.0, bladeRight.y) * position.x * ${f(GRASS.width)} * bladeKeep
+  + vec3(bladeRight.x, 0.0, bladeRight.y) * position.x * ${f(o.width)} * bladeKeep
   + vec3(0.0, position.y * bladeHeight, 0.0)
   + vec3(windWay.x, 0.0, windWay.y) * bladeLean;
-vBladeTint = mix(grassCool, grassWarm, clumpTint) * (${f(1 - OWN_LIGHT / 2)} + ${f(OWN_LIGHT)} * ownTall);
+vBladeTint = mix(grassCool, grassWarm, clumpTint) * (${f(1 - o.ownLight / 2)} + ${f(o.ownLight)} * ownTall);
 float bladeKind = floor(ownKind * ${f(CARD_KINDS)});
 float bladeU = ownTurn < 0.5 ? uv.x : 1.0 - uv.x;
 `;
 
 export function createGrassField(): GrassField {
+  // the new look has a meadow of real tufts and flowers, not cards (meadowView.ts)
+  if (lookMode() === "new") return createMeadow();
   const holding = new Holding();
   const object = new THREE.Group();
   object.name = "grass";
@@ -120,8 +135,12 @@ export function createGrassField(): GrassField {
   base.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 1, 1], 2));
   base.setIndex([0, 1, 2, 2, 1, 3]);
 
-  const cards = holding.take("world.grass.cards", () =>
-    lone(pixelTexture(cardPixels(channels(P.BLADE_FOOT), channels(P.BLADE_BODY), channels(P.BLADE_LIGHT), channels(P.BLADE_TIP)), CARD_W * CARD_KINDS, CARD_H, { clamp: true, mipmaps: false, srgb: true })),
+  /* the new look (src/look) has its own picture, shape and tints of the grass, and a picture of the ground where the grass gathers at the feet of things */
+  const fresh = lookMode() === "new";
+  const cards = holding.take(fresh ? "world.grass.tufts" : "world.grass.cards", () =>
+    fresh
+      ? lone(pixelTexture(tuftPixels(channels(P.TUFT_DARK), channels(P.TUFT_BASE), channels(P.TUFT_LIGHT)), TUFT_SIDE * CARD_KINDS, TUFT_SIDE, { clamp: true, mipmaps: false, smooth: true, srgb: true }))
+      : lone(pixelTexture(cardPixels(channels(P.BLADE_FOOT), channels(P.BLADE_BODY), channels(P.BLADE_LIGHT), channels(P.BLADE_TIP)), CARD_W * CARD_KINDS, CARD_H, { clamp: true, mipmaps: false, srgb: true })),
   );
   let maskTexture: THREE.DataTexture | null = null;
   const uniforms = {
@@ -131,22 +150,22 @@ export function createGrassField(): GrassField {
     grassMask: { value: null as THREE.Texture | null },
     grassArea: { value: new THREE.Vector4() },
     grassQuality: { value: 1 },
-    grassCool: { value: new THREE.Color(P.BLADE_TINT_COOL) },
-    grassWarm: { value: new THREE.Color(P.BLADE_TINT_WARM) },
+    grassCool: { value: new THREE.Color(fresh ? P.TUFT_TINT_COOL : P.BLADE_TINT_COOL) },
+    grassWarm: { value: new THREE.Color(fresh ? P.TUFT_TINT_WARM : P.BLADE_TINT_WARM) },
   };
   const material = new THREE.MeshLambertMaterial({ map: cards, alphaTest: 0.5 });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\n${VERTEX_HEAD}`)
-      .replace("#include <uv_vertex>", `${VERTEX_BLADE}\n#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv = vec2((bladeU + bladeKind) / ${f(CARD_KINDS)}, uv.y);\n#endif`)
+      .replace("#include <uv_vertex>", `${vertexBlade(fresh ? NEW_SHAPE : OLD_SHAPE)}\n#include <uv_vertex>\n#ifdef USE_MAP\nvMapUv = vec2((bladeU + bladeKind) / ${f(CARD_KINDS)}, uv.y);\n#endif`)
       .replace("#include <beginnormal_vertex>", "vec3 objectNormal = vec3(0.0, 1.0, 0.0);")
       .replace("#include <begin_vertex>", "vec3 transformed = bladePosition;");
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", "#include <common>\nvarying vec3 vBladeTint;")
       .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb *= vBladeTint;");
   };
-  material.customProgramCacheKey = () => "world-grass";
+  material.customProgramCacheKey = () => (fresh ? "world-grass-new" : "world-grass");
 
   /*
    * all the tiles in one call: one mesh with the copies of every tile drawn one after another; the table of tiles (`grassTiles`: the corner of each, and the number of its first copy)
@@ -178,7 +197,7 @@ export function createGrassField(): GrassField {
   return {
     object,
     setGround(lawns, bare) {
-      mask = grassMask(lawns, bare);
+      mask = grassMask(lawns, bare, GRASS.maskPerBlock, fresh);
       tiles = tilesOf(mask);
       maskTexture?.dispose();
       // two numbers to a point: how thick the grass is (r) and how tall (g)

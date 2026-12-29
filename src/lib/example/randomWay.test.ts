@@ -5,7 +5,7 @@ import { FIRST_BLOCKS, RANGE_BLOCKS, blocksOf, keepsTo } from "./ranges";
 import { chooseWay, chosenOps, drawnFrom, lookTab, newSession, random, resetChoice, submit, toggleAll, toggleBlock, toggleOp, typed, type Session } from "./session";
 
 /**
- * the owner, 23.12.2026 (said again and again): "Случайный" gives an example only of the actions chosen (several at once) and only within the blocks ticked of each; an action chosen
+ * 23.12.2026: the button "Случайный" gives an example only of the actions chosen (several at once) and only within the blocks ticked of each; an action chosen
  * with nothing of it ticked is drawn from all its blocks; with nothing chosen ("Сбросить выбор") of anything. the choice is the session's: it stays when the sheet is closed, when a
  * tab is looked at, and when an example is typed or drawn
  */

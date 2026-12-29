@@ -8,6 +8,7 @@ import { lineText, textsOf } from "@/explain/texts";
 import i18n from "@/i18n";
 import type { TextRef } from "@/lessons/engine";
 import { TASK_TEXTS, answerTask, hintTask, linesOf, startTask, type CastleTask as Task } from "@/lessons/topics/castle";
+import { useAnswerBeat } from "@/lib/answerBeat";
 import { storyChoices } from "@/lib/castleTasks";
 import { browserSeed } from "@/lib/lessons";
 
@@ -34,6 +35,7 @@ const words = (ref: TextRef): string => lineText(TASK_TEXTS, ref.id, ref.values 
 export function CastleTask({ task, onOpen, proof = false }: CastleTaskProps) {
   const { t } = useTranslation();
   const [run, setRun] = useState(startTask);
+  const beat = useAnswerBeat();
   // the order of the answers: a seed of its own each time the story is shown, so the place of the right one is never learnt
   const [choices] = useState(() => storyChoices(task, browserSeed()));
   const lines = linesOf(task, hasLine);
@@ -57,7 +59,12 @@ export function CastleTask({ task, onOpen, proof = false }: CastleTaskProps) {
           choices={choices}
           solved={run.phase === "solved"}
           autoFocus={false}
-          onChoose={(input) => setRun((now) => answerTask(task, now, input))}
+          picked={beat.picked}
+          onChoose={(input) => {
+            // the number lights up at once, and what it does to the task comes after the beat (answerBeat.ts), as on a step of a house
+            const after = answerTask(task, run, input);
+            beat.hold(input, after.phase === "solved", () => setRun(after));
+          }}
           next={{ label: say("castle.task.build"), onClick: onOpen, data: { "data-castle": "next" } }}
           hintLabel={t("task.hint")}
           onHint={() => setRun(hintTask)}

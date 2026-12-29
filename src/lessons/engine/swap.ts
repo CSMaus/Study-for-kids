@@ -7,14 +7,14 @@ import { makeRng, mixSeed } from "./rng";
 import { choicesOfStep, parseAnswer, stepOf, submit } from "./run";
 import type { Fact, Lesson, LessonSpec, Run, Swap, Task } from "./types";
 
-// a new example after a slip (the owner, 23.12.2026: "the part is not built until the right answer is given; after a wrong answer the example is replaced, and the answer may
-// be another"). in a house a wrong answer puts the example out of the lesson and brings another for the same part: the blocks of the part that stand already may then be more or
+// a new example after a slip (23.12.2026: only a right answer builds the part, and a wrong one changes the example, often with its answer).
+// in a house a wrong answer puts the example out of the lesson and brings another for the same part: the blocks of the part that stand already may then be more or
 // fewer, and the parts after it, which the child has not seen, are chosen again where they no longer fit; what is built never changes. pure: the new example comes from the seed,
 // the step and the number of the replacement, weighed by the account of the device.
 
 /**
  * how many slips on one part are told "another"; after that a slip is told as in a lesson ("advice", the hint pointed to), and its example is replaced all the same. in a house the
- * example is replaced after every slip, with no bound (the owner, 26.12.2026: "the example must always be renewed, whole, with its answers")
+ * example is replaced after every slip, with no bound (26.12.2026: whole, its answers with it)
  */
 export const ANOTHER_PER_TASK = 3;
 

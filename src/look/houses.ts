@@ -1,0 +1,74 @@
+/**
+ * the houses of the village in the new look: the outside of a house is a model from a file (src/assets/look/house-game-pink.glb, house-game-blue.glb, made in the very sizes of the
+ * house of the game, src/world/houseShell.ts), stood where the house stands. the blocks of the house stay in the picture, so its bodies are as they were (the walls hold, the door
+ * is a doorway); only the drawing of the blocks of its outside is left out. the floor, the furniture and the leaf of the door are the game's.
+ */
+
+/** a house that stands: its middle, how its door is turned (quarter turns from +z), and its roof */
+export type HouseStand = { at: readonly [number, number]; door: number; pink: boolean };
+
+/** the houses that stand now (the village says them when it makes its picture) */
+const stands: HouseStand[] = [];
+export function noteHouses(list: readonly HouseStand[]): void {
+  stands.length = 0;
+  stands.push(...list);
+}
+export const houseStands = (): readonly HouseStand[] => stands;
+
+// (the middle models: walls of single bricks and a roof of single scales, 23 500 triangles a house. the full ones, `-full`, are 88 thousand a house: for a house the hero stands by)
+/** the fountain of the square: its middle (the village says it), its model in the sizes of the fountain of the game, and what of the picture the model stands for (the stone; the water is the game's) */
+const fountains: (readonly [number, number])[] = [];
+export function noteFountain(at: readonly [number, number] | null): void {
+  fountains.length = 0;
+  if (at) fountains.push(at);
+}
+export const fountainStands = (): readonly (readonly [number, number])[] => fountains;
+export const FOUNTAIN_MODEL = "fountain-game";
+const FOUNTAIN_REACH = 3.6;
+const FOUNTAIN_STONE = "stone";
+export function ofFountain(item: { kind: string; material?: string; at: readonly number[] }): boolean {
+  if (item.material !== FOUNTAIN_STONE || item.at.length < 3 || (item.kind !== "block" && item.kind !== "box")) return false;
+  return fountains.some(([x, z]) => Math.abs(item.at[0] - x) <= FOUNTAIN_REACH && Math.abs(item.at[2] - z) <= FOUNTAIN_REACH);
+}
+
+export const HOUSE_MODEL = { pink: "house-game-pink-mid", blue: "house-game-blue-mid" } as const;
+/** the outside of a house in its own cells (the door toward +z): its walls are on the cells four from its middle across and three along, its roof hangs a block and a half over them */
+const WALL = { x: 3.5, z: 2.5 } as const;
+const OVER = { x: 5.6, z: 4.6 } as const;
+/** the lowest middle of a block of a wall, the lowest middle of what lies over the walls (the belt, the roof, the chimney), and where the porch lies */
+const WALL_FROM = 0.9;
+const TOP_FROM = 4.9;
+const PORCH_Z = 3.5;
+const PORCH = "porch";
+const QUARTER = Math.PI / 2;
+
+/** how a model of a house is turned for the way its door looks out */
+export const houseTurn = (door: number): number => door * QUARTER;
+
+/** a point of the world in the cells of a house (the door toward +z) */
+function local(h: HouseStand, x: number, z: number): [number, number] {
+  const [dx, dz] = [x - h.at[0], z - h.at[1]];
+  switch (((h.door % 4) + 4) % 4) {
+    case 1:
+      return [-dz, dx];
+    case 2:
+      return [-dx, -dz];
+    case 3:
+      return [dz, -dx];
+    default:
+      return [dx, dz];
+  }
+}
+
+/** whether a block or a box of the picture is of the outside of a house that stands (a wall, a post, the belt, the roof, the chimney, a flower box, the porch): the model draws these */
+export function ofHouseShell(item: { kind: string; material?: string; at: readonly number[] }, houses: readonly HouseStand[] = stands): boolean {
+  if (item.at.length < 3 || (item.kind !== "block" && item.kind !== "box")) return false;
+  const [x, y, z] = item.at;
+  return houses.some((h) => {
+    const [lx, lz] = local(h, x, z);
+    if (Math.abs(lx) > OVER.x || Math.abs(lz) > OVER.z) return false;
+    if (item.material === PORCH && Math.abs(lz) > PORCH_Z) return true;
+    if (y >= TOP_FROM) return true;
+    return y >= WALL_FROM && (Math.abs(lx) >= WALL.x || Math.abs(lz) >= WALL.z);
+  });
+}

@@ -11,7 +11,7 @@ import { walkVillage } from "./sandboxYard";
 import { BUILD_PLOTS, VILLAGE_HOUSES, roadTiles, squareTiles } from "./villageMap";
 
 /**
- * the blades of grass in the village of the walk (the owner, 23.12.2026: "where is the grass between the houses and on the way to the sandbox?"): the site of the castle lays the lawn of
+ * the blades of grass in the village of the walk (23.12.2026: it was missing between the houses and by the way to the sandbox): the site of the castle lays the lawn of
  * the grass over the whole walk (castle/outer/site/data.ts, GRASS_LAWN), and the village's picture keeps it off its roads, its square, its houses and its plots of sand
  */
 

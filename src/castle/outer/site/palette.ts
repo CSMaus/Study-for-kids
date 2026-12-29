@@ -95,5 +95,7 @@ export const FENCE = {
   roofs: [0xd9435a, 0x3e6ea0, 0xf3c64a],
 } as const;
 
+/** a spark over a bowl of fire of the dragons */
+export const FIRE_SPARK = 0xffc247;
 /** the lantern's bulb: the colour of the glass and the colour it shines with; and the glow round it by night */
 export const BULB = { body: 0xffe9a0, shine: 0xffb347, halo: 0xffcf70 } as const;

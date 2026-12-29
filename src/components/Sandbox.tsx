@@ -6,6 +6,7 @@ import { ExamplePanel, ExampleSay, ExampleSteps, type ExampleMoves } from "@/com
 import { PracticeSay, SandboxPractice } from "@/components/SandboxPractice";
 import { SandboxNotes, SandboxSay } from "@/components/SandboxSay";
 import { choose, nextPractice, startPractice, type Practice } from "@/lib/example/practice";
+import { useAnswerBeat } from "@/lib/answerBeat";
 import { waysFor } from "@/lib/example/ways";
 import { SandboxTools } from "@/components/SandboxTools";
 import { SandboxWorld, type SandboxScene } from "@/components/SandboxWorld";
@@ -75,30 +76,35 @@ export function Sandbox() {
   // the child solving examples of the ranges chosen (the owner, 26.12.2026): null while the tab shows; `hinted` while the hint shows the example in hand over the picture
   const [practice, setPractice] = useState<Practice | null>(null);
   const [hinted, setHinted] = useState(false);
+  const beat = useAnswerBeat();
   const practiceMoves = {
     start: () => {
       setHinted(false);
       setPractice(startPractice(session, Math.random));
     },
     choose: (value: number) => {
-      if (!practice) return;
+      if (!practice || practice.solved || beat.busy()) return;
       const after = choose(practice, value, session, Math.random);
-      // a wrong number brings another example: the showing of the one that went is put away
-      if (after.example !== practice.example) setHinted(false);
-      setPractice(after);
+      // the number lights up at once; the praise, or the other example with its buttons, comes after the beat (answerBeat.ts), as on a step of a house
+      beat.hold(String(value), after.solved, () => {
+        // a wrong number brings another example: the showing of the one that went is put away
+        if (after.example !== practice.example) setHinted(false);
+        setPractice(after);
+      });
     },
     next: () => {
-      if (!practice) return;
+      if (!practice || beat.busy()) return;
       setHinted(false);
       setPractice(nextPractice(practice, session, Math.random));
     },
     hint: () => {
-      if (!practice) return;
+      if (!practice || beat.busy()) return;
       // the hint is the showing of this very example, step by step over the picture, when a way can show it
       if (waysFor(practice.example).length > 0) setSession((s) => S.start(s, practice.example));
       setHinted(true);
     },
     close: () => {
+      beat.drop();
       setPractice(null);
       setHinted(false);
     },
@@ -166,7 +172,7 @@ export function Sandbox() {
           tab === "build" ? (
             <SandboxSay state={state} />
           ) : practice && !hinted ? (
-            <PracticeSay practice={practice} />
+            <PracticeSay practice={practice} picked={beat.picked} />
           ) : (
             <>
               <ExampleSay session={session} />
@@ -226,7 +232,7 @@ export function Sandbox() {
           </TabsContent>
           <TabsContent value="example">
             {practice ? (
-              <SandboxPractice practice={practice} hinted={hinted} onChoose={practiceMoves.choose} onNext={practiceMoves.next} onHint={practiceMoves.hint} onClose={practiceMoves.close} />
+              <SandboxPractice practice={practice} hinted={hinted} picked={beat.picked} onChoose={practiceMoves.choose} onNext={practiceMoves.next} onHint={practiceMoves.hint} onClose={practiceMoves.close} />
             ) : (
               <ExamplePanel session={session} moves={moves} onPractice={practiceMoves.start} />
             )}

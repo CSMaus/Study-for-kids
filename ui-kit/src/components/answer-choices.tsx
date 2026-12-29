@@ -12,7 +12,10 @@ export function AnswerChoices({ className, ...props }: React.ComponentProps<"div
   return <div data-slot="answer-choices" data-part="row" role="group" className={className} {...props} />;
 }
 
-/** one answer of the row; `state` marks the one that was right once it was chosen */
-export function AnswerChoice({ state, className, ...props }: React.ComponentProps<"button"> & { state?: "right" }) {
+/**
+ * one answer of the row; `state` marks the one the child chose: "right" (gold, with a tick) once it was right, "wrong" (it sways once and dims) for the short while a wrong one
+ * is shown before another example comes
+ */
+export function AnswerChoice({ state, className, ...props }: React.ComponentProps<"button"> & { state?: "right" | "wrong" }) {
   return <button type="button" data-slot="answer-choices" data-part="choice" data-state={state} className={className} {...props} />;
 }

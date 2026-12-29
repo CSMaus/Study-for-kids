@@ -1,5 +1,5 @@
 /**
- * the middle of the passage through the atlas (owner, 26.12.2026: «торнадо определенно лучше чем портал!! но делай оба!! я буду выбирать в игре в меню способ!!»): the tornado or the
+ * the middle of the passage through the atlas (26.12.2026: both are made, the tornado is the preferred one, and the menu of the game has the choice): the tornado or the
  * portal. the falling apart and the putting together are the same for both. the settings of the game set it; `?travel=portal` or `?travel=tornado` in the address sets it for the checks.
  */
 export type TravelStyle = "tornado" | "portal";

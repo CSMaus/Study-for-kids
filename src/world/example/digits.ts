@@ -6,8 +6,8 @@ import * as C from "./palette";
 import { MARKER, SNOW_LOOKS, TEN, capAlong, headOf, markerAt, onMarker, sizeOf, type Thing, type Tone } from "./scene";
 
 /**
- * the numbers of the examples, as a part of the blocks (the owner, 26.12.2026: "сделать нормальными числа!! как часть кубиков", "но числа должны быть читабельны!!!", "она часть
- * блока и часть игры", "пиксельный шрифт не очень читабелен даже для взрослых", "они не выглядят как часть игры"). a number is not painted over its block and has no outline and
+ * the numbers of the examples, as a part of the blocks (26.12.2026: they belong to the game and to the block they
+ * are on, and are easy to read, which a font of pixels is not, even for a grown-up). a number is not painted over its block and has no outline and
  * no halo: it is a shape of the block. the figure is cut into the block or stands out of it, in steps on a grid four times finer than the texels of the block; its walls are lit
  * by the sun of the scene as it falls on that face, and its floor lies in the shadow of its wall. inside the figure is the block's own texture in another state:
  *   - ice: the same lattice of ice, finer and denser, white and matte (frost), standing a little out; the ice round it is darker and clearer;

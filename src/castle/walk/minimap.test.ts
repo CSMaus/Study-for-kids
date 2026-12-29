@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { textsOf } from "@/explain/texts";
 import { APPROVED_LANGUAGES, approvedTextProblems, type Approved } from "@/test/approved";
+import { SIGHTED } from "@/world/sighted";
 import { ANNEX_IDS, STAGE_IDS } from "../ids";
 import { chestShut } from "../state/rules";
 import { stateAt } from "./access";
@@ -137,7 +138,7 @@ describe("The small map of the walk", () => {
   });
 
   it("has its words in the approved files, in every language", () => {
-    const ids = ["map.open", "map.north", "place.world", ...GROUND_NAMES.map((name) => `place.${name}`), "time.day", "time.night", "goal.chest.here", "goal.chest.room"];
+    const ids = ["map.open", "map.north", "place.world", ...[...GROUND_NAMES, ...SIGHTED].map((name) => `place.${name}`), "time.day", "time.night", "goal.chest.here", "goal.chest.room"];
     const files: Approved = Object.fromEntries(APPROVED_LANGUAGES.map((code) => [code, textsOf("castle/hud", code) ?? undefined]));
     expect(approvedTextProblems(files, ids)).toEqual([]);
   });

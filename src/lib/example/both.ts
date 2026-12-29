@@ -4,8 +4,8 @@ import { BAR_STEP, BAR_Y, countLook, cube, foodLook, group, groupWidth, placeVal
 import type { Head, Step, Things } from "./steps";
 
 /**
- * both numbers of the example stand on the scene as things from the first step, each its own group with its word over it (the owner, 23.12.2026: «ОБА ЧИСЛА ДОЛЖНЫ БЫТЬ
- * ВИЗУАЛИЗИРОВАНЫ»; .local/sandbox-ideas.md «Оба числа видны и разложены»). adding: each number its own colour, tens as bars; taking away: the first of ice, the others of fire;
+ * both numbers of the example stand on the scene as things from the first step, each its own group with its word over it (23.12.2026: both numbers
+ * have to be seen; .local/sandbox-ideas.md «Оба числа видны и разложены»). adding: each number its own colour, tens as bars; taking away: the first of ice, the others of fire;
  * times: the rows and how many in each; sharing: all there is and the parts it is shared into. a way whose own first step does not show them all begins with this step
  */
 
@@ -81,7 +81,7 @@ const sceneKey = (step: Step): string =>
     .join("|");
 
 /**
- * the steps of a way begun by both numbers, shown once and then gone on with (the owner, 23.12.2026: "два шага показывают начальное значение, а потом заново перестраивают все"):
+ * the steps of a way begun by both numbers, shown once and then gone on with (23.12.2026: the first steps are not built anew by the ones after them):
  * - the way's own first step shows them both: as it is;
  * - a later step of the way shows them both as things (the towers stand side by side): the steps before it are left out, and it says both numbers;
  * - none does: the step of both numbers comes first, its things named as the things of the way they become (by look, in the order the way brings them), so they move to their

@@ -1,4 +1,7 @@
 {
+  "prefersReducedMotion": true,
+  "spinnerTipsEnabled": false,
+  "terminalProgressBarEnabled": false,
   "permissions": {
     "deny": [
       "Bash(sed *)",
@@ -14,6 +17,17 @@
     ]
   },
   "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "compact|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cat \"$CLAUDE_PROJECT_DIR/.local/NOW.md\" \"$CLAUDE_PROJECT_DIR/.local/AFTER-COMPACT.md\""
+          }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [
@@ -29,6 +43,15 @@
       }
     ],
     "PreToolUse": [
+      {
+        "matcher": "Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/brief-gate.sh\""
+          }
+        ]
+      },
       {
         "matcher": "Bash",
         "hooks": [

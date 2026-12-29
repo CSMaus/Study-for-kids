@@ -4,10 +4,15 @@ import { boxesOf } from "@/world/solids";
 import { GROUND_TOP, describe, yardOf, type Picture } from "@/world/vocabulary";
 import { YARD_MARGIN } from "@/world/wander";
 import { BURROW_WAY } from "../burrow/ids";
+import { towerStrips } from "@/look/masonry";
+import { lookMode } from "@/look/mode";
 import { castleOf } from "../outer/castle/assemble";
+import { ofTower } from "../outer/castle/plan";
 import { TY, type PartId } from "../outer/castle/data";
 import { BANK, BENCH, CAMP_GROUND, FOOTPRINT, LANTERN, RIVER, RIVER_BEYOND, WORLD_SEED } from "../outer/site/data";
-import { fenceLine, fenceOf } from "../outer/site/fence";
+import { RIDGE, SEA, inSea, ridgeOf } from "@/world/far";
+import { DRAGONS, ROADSIDES,dragonBodies, dragonsHere } from "../outer/dragons/plan";
+import { fenceLine, fenceOf, onShore } from "../outer/site/fence";
 import { riverGround } from "../outer/site/river";
 import { lifted, standing } from "../outer/site/marks";
 import { sitePlan } from "../outer/site/scatter";
@@ -41,7 +46,13 @@ const FENCE_CLEAR = 0.5;
 const EDGE_MARGIN = 1;
 type Walked = { x0: number; z0: number; w: number; h: number; inside: Uint8Array };
 function walkedOf(): Walked {
-  const line = fenceLine();
+  // the edge of the walk: the fence where it stands, and along the shore of the sea, where the fence is left out, the ridge of rock that closes the lagoon (world/far.ts, RIDGE): the
+  // hero is stopped there by the rocks, which are bodies, and the line runs through the middle of them. the fence goes north along the east side, so the ridge is taken from its
+  // south end to its north one
+  const whole = fenceLine();
+  const after = whole.findIndex((p, i) => !onShore(p) && onShore(whole[(i + whole.length - 1) % whole.length]));
+  const wattle = after < 0 ? whole : whole.map((_, k) => whole[(after + k) % whole.length]).filter((p) => !onShore(p));
+  const line: (readonly [number, number])[] = after < 0 ? whole : [...wattle, ...[...RIDGE.line].reverse()];
   const xs = line.map((p) => p[0]);
   const zs = line.map((p) => p[1]);
   const [x0, z0] = [Math.min(...xs) - EDGE_MARGIN, Math.min(...zs) - EDGE_MARGIN];
@@ -62,7 +73,7 @@ function walkedOf(): Walked {
     }
   }
   const span = Math.ceil(FENCE_CLEAR / CELL);
-  for (const [px, pz] of line) {
+  for (const [px, pz] of wattle) {
     const [pi, pj] = [Math.floor((px - x0) / CELL), Math.floor((pz - z0) / CELL)];
     for (let i = Math.max(0, pi - span); i <= Math.min(w - 1, pi + span); i++) {
       for (let j = Math.max(0, pj - span); j <= Math.min(h - 1, pj + span); j++) {
@@ -142,7 +153,7 @@ function villageSolids(picture: Picture): Solid[] {
     for (const b of boxesOf(item)) out.push(solid([b.min[0], b.min[1] - GROUND_TOP, b.min[2]], [b.max[0], b.max[1] - GROUND_TOP, b.max[2]], `village.${item.kind}`));
   }
   const set = visiblePlants(plants(WORLD_SEED), yardOf(picture, YARD_MARGIN));
-  const ground = [FOOTPRINT, ...riverGround()];
+  const ground = [FOOTPRINT, ...riverGround(), ...(dragonsHere() ? [DRAGONS, ...ROADSIDES] : [])];
   const clear = (feet: ReturnType<typeof plantFootprints>) => !feet.some((f) => touchesRects(ground, f));
   for (const t of set.trees.filter((p) => clear(plantFootprints(p)))) {
     for (const b of treeBlocks(t)) out.push(boxAt(b.at[0], b.at[1] - 1, b.at[2], 1, 1, 1, "plant.tree"));
@@ -167,6 +178,8 @@ function siteSolids(built: readonly PartId[]): Solid[] {
   }
   // the old stump by the river: its trunk stops the hero (the slit is not gone into, the top is over a jump), the low steps of its roots are stood on
   for (const b of stumpOf().bodies) out.push(solid(b.min, b.max, `site.stump.${b.name}`, b.step));
+  // the settlement of the dragons: its terraces and stairs are floors, its rocks, nests, caves and pillars stop the walker
+  for (const b of dragonBodies()) out.push(solid(b.min, b.max, `dragons.${b.name}`, b.step));
   const lift = lifted(built) ? TY : 0;
   for (const m of standing(built)) {
     if (!m.body) continue;
@@ -201,8 +214,16 @@ const BLOOM_NAME = "bloom.";
 function castleSolids(built: readonly PartId[]): { solids: Solid[]; water: Zone[] } {
   const solids: Solid[] = [];
   const water: Zone[] = [];
+  // in the new look a round tower is round, and so is its body (src/look/masonry.ts)
+  const round = lookMode() === "new" ? castleOf().plan.towers.filter((t) => built.includes(t.part)) : [];
+  for (const t of round)
+    for (const s of towerStrips(t)) {
+      const [x, z] = world(s.x, s.z);
+      solids.push(boxAt(x, t.y0, z, s.sx, t.high, s.sz, `castle.${t.name}`, true));
+    }
   for (const p of castleOf().plan.pieces) {
     if (!built.includes(p.part)) continue;
+    if (round.some((t) => ofTower(t, p))) continue;
     // a flower of the court stops no one (the owner, 26.12.2026: the court could not be walked for the bodies of everything in it): it is walked through as the grass is
     if (p.name.startsWith(BLOOM_NAME)) continue;
     const [x, z] = world(p.at[0], p.at[2]);
@@ -249,6 +270,31 @@ function openWater(cells: Cells, water: readonly Zone[]): Uint8Array {
   return wet;
 }
 
+/**
+ * the sea of the east (world/far.ts) is gone into as the river is (the orchestrator's word of 29.12.2026): from the beach its bed goes down a quarter of a block every `SEA.shelf`
+ * blocks out from the shore, so the hero walks into it, to the depth of the river's bed, where it goes on as it does in the river. the rocks of the ridge stand in it as bodies
+ */
+const SHELF_DROP = 0.25;
+function seaWater(cells: Cells, wet: Uint8Array): void {
+  for (let j = 0; j < cells.h; j++) {
+    for (let i = 0; i < cells.w; i++) {
+      const n = j * cells.w + i;
+      if (wet[n] === 1 || cells.floor[n] !== 0 || cells.deck[n] !== 0) continue;
+      const x = cells.x0 + (i + 1 / 2) * CELL;
+      const z = cells.z0 + (j + 1 / 2) * CELL;
+      if (!inSea(WORLD_SEED, x, z)) continue;
+      const out = Math.min(x - SEA.west, z - SEA.north, x < SEA.head ? SEA.south - z : Infinity);
+      wet[n] = 1;
+      cells.floor[n] = Math.max(WATER_FLOOR, -SHELF_DROP * (Math.floor(out / SEA.shelf) + 1));
+    }
+  }
+}
+
+/** the rocks of the ridge as the walk meets them: each a body from the ground up to its top; a low one of a ledge is a step that is jumped onto out of the water and stood on */
+function ridgeSolids(): Solid[] {
+  return ridgeOf(WORLD_SEED).map((r) => solid([r.x0, 0, r.z0], [r.x1, r.top, r.z1], r.ledge ? "sea.ledge" : "sea.ridge", r.ledge));
+}
+
 /** the benches of the path as seats: the place under the seat, its height, and the point it looks at, the way the bench faces */
 export function benchSeats(): Seat[] {
   return sitePlan().benches.map((b, n) => ({
@@ -292,6 +338,7 @@ const VILLAGE_ROUND = 7;
  */
 function groundsOf(picture: Picture): Ground[] {
   const out: Ground[] = [{ name: "camp", zone: CAMP_GROUND }];
+  if (dragonsHere()) out.push({ name: "dragons", zone: DRAGONS });
   const items = describe(picture).items;
   /** the box round some things of the picture, with a margin */
   const round = (list: readonly { at: readonly number[]; size: readonly number[] }[], by: number): Zone => {
@@ -322,7 +369,7 @@ export function* worldPlaceSteps(input: WorldInput, radius: number = RADIUS): St
   const castle = castleSolids(built);
   const village = villageSolids(input.picture);
   yield;
-  const solids = [...village, ...siteSolids(built), ...castle.solids];
+  const solids = [...village, ...siteSolids(built), ...castle.solids, ...ridgeSolids()];
   yield;
   // the grid is the box round the fence, and its floor is what is inside the fence: the hero is stopped by the wattle that is seen, and by nothing before it
   const edge = walked();
@@ -333,6 +380,7 @@ export function* worldPlaceSteps(input: WorldInput, radius: number = RADIUS): St
   yield* closeLowSteps(cells, solids, radius);
   // (the river runs on west under the arch of the fence: its water past the old edge is water as well)
   const wet = openWater(cells, [...castle.water, ...RIVER, ...RIVER_BEYOND]);
+  seaWater(cells, wet);
   // the doors of the houses: the cells of each shut leaf are taken (and freed again when it is opened)
   const gates = placeGates(cells, input.gates ?? [], radius, input.open ?? NONE_OPEN);
   const doors: DoorSpot[] = DOORS.map((d) => {

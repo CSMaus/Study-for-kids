@@ -31,6 +31,7 @@ const GROUPS: readonly (readonly MaterialId[])[] = [
   ["plaster", "doorLeaf", "pathTile", "brick"],
   ["flowerBox", "porch", "blossom", "sand"],
   ["squareTile", "water", "charred"],
+  ["amber", "moonstone"],
 ];
 const ROW_LENGTH = 9;
 const ROW_START = -4;

@@ -7,6 +7,7 @@ import { isPlaying } from "@/game/machine";
 import { changeSetting, isTouch, useGameHold, useGameSnapshot } from "@/lib/castleGame";
 import { heroLookOf } from "@/lib/heroLook";
 import { CastleGroundTitle, CastleMiniMap } from "./CastleMiniMap";
+import { CastleVillagerSay } from "./CastleVillagerSay";
 import { CastleWalkCover, CastleWalkFog, CastleWalkGo, CastleWalkJump, CastleWalkMark, CastleWalkPad, CastleWalkSay, CastleWalkStick, CastleWalkSurface } from "./CastleWalkPad";
 
 /**
@@ -80,6 +81,7 @@ function Overlay(o: WalkOverlay) {
       {/* while the hero sits it does not walk and does not jump: the circle and the button of the jump are away (X10) */}
       {sitting || o.travel ? null : <CastleWalkStick control={o.controls} />}
       {sitting || o.travel ? null : <CastleWalkJump control={o.controls} />}
+      <CastleVillagerSay shown={playing && !o.travel} />
       <CastleWalkSay id={o.said} />
       {/* at the castle's entrance and at the statuette of the dragon the key of action takes the hero on: the line of the key says so, as at a sign on a post */}
       {playing ? <CastleWalkGo id={o.go} keyed={!isTouch()} onAct={o.onAct} /> : null}
@@ -116,6 +118,8 @@ export function CastleWalkScreen(props: Omit<WalkViewProps, "overlay" | "onEvent
       else if (e.type === "stump") hold.game.bus.emit({ type: "stump", what: e.what, ...(e.n === undefined ? {} : { n: e.n }), ...(e.near === undefined ? {} : { near: e.near }) });
       // the boards of the bridge in the hall of the burrow
       else if (e.type === "plank") hold.game.bus.emit({ type: "plank", what: e.what, ...(e.n === undefined ? {} : { n: e.n }) });
+      // a cat or a rabbit was stroked, a heart rose over it
+      else if (e.type === "pet") hold.game.bus.emit({ type: "pet", what: e.what });
       else hold.game.bus.emit({ type: "door", id: e.id, ...(e.closed ? { closed: true } : {}), ...(e.sealed ? { sealed: true } : {}) });
     },
     [hold],

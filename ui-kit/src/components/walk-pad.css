@@ -84,6 +84,36 @@
   pointer-events: none;
 }
 
+/* the cloud of what a person of the world says: it stands over the head, its tail at the point the page gives */
+[data-slot="walk-pad"][data-part="bubble"] {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(280px, 60%);
+  padding: 10px 14px;
+  transform: translate(-50%, calc(-100% - 10px));
+  border-radius: 16px;
+  background: var(--c-card);
+  color: var(--c-card-foreground);
+  font-family: var(--font-body);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  pointer-events: none;
+}
+[data-slot="walk-pad"][data-part="bubble"]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  border: 10px solid transparent;
+  border-bottom-width: 0;
+  border-top-color: var(--c-card);
+  transform: translate(-50%, -1px);
+}
+
 /* the fog of a door: the screen goes to the colour of the fog in 0.3 of a second, and clears in 0.3; with less motion at once */
 [data-slot="walk-pad"][data-part="fog"] {
   position: absolute;

@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { lookMode } from "@/look/mode";
+import { softBoxes } from "@/look/softBox";
 import type { Tick } from "@/world/guest";
 import { MAP_ALWAYS } from "@/world/topmap";
 import type { DoorId } from "../ids";
@@ -351,6 +353,12 @@ export function* realizeRoomSteps(module: RoomModule, first: Library, outlook: O
   const ps = new THREE.Vector3();
   for (const [g, per] of batches) {
     for (const [mat, list] of per) {
+      if (lookMode() === "new") {
+        // (the new look: the boxes of a stuff are one shape with soft edges, look/softBox.ts; it is made a stuff at a time, so a room made ahead has no long step)
+        g.add(new THREE.Mesh(own(softBoxes(list)), mat));
+        yield;
+        continue;
+      }
       const mesh = new THREE.InstancedMesh(BOX, mat, list.length);
       list.forEach((o, i) => {
         ps.set(o.at[0], o.at[1] + o.size[1] / 2, o.at[2]);

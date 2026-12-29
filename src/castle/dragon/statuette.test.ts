@@ -5,7 +5,7 @@ import { createDragon } from "./dragon";
 import { makeStatuette } from "./statuette";
 
 /**
- * the statuette of the dragon in the vestibule (the owner's word of 22.12.2026: "the statuette must show the dragon as it is by its model, but with no animations"): it is the dragon's own model
+ * the statuette of the dragon in the vestibule (22.12.2026: the dragon's own model, standing still): it is the dragon's own model
  * in its pose on guard, every face of it, baked into a few meshes, scaled down to the asked length, and it has no frame, so nothing of it moves.
  */
 

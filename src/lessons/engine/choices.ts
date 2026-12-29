@@ -1,7 +1,7 @@
 import { makeRng, mixSeed } from "./rng";
 import type { Op, SlipKind } from "./types";
 
-// the answers a child chooses from in a house (the owner, 23.12.2026: "the answer is chosen, not typed, and the wrong ones must really test the child"). the wrong answers are
+// the answers a child chooses from in a house (23.12.2026: chosen and not typed, and the wrong ones have to be a real test). the wrong answers are
 // the slips a child of this age makes on that very example (a ten forgotten or added, a count of one too many, the smaller units taken from the larger, a row too
 // many or too few, the sum of the factors taken for their product), so none of them can be struck out at a glance: each is about as big as the answer and has as many digits,
 // unless it is the very slip of the example. pure: the same example and seed always give the same answers in the same order.
@@ -112,14 +112,14 @@ export function slipByDistance(answer: number, value: number): SlipKind | null {
 }
 
 /**
- * whether a number may not stand among the answers at all: one of the numbers of the example itself, or 1. the owner (23.12.2026): "10 : 2, then 1, 5 or 10, that is
- * obvious": a number read off the example is struck out at a glance and tests nothing
+ * whether a number may not stand among the answers at all: one of the numbers of the example itself, or 1 (23.12.2026: 1, 5 and 10 for
+ * 10 : 2 give the answer away): a number read off the example is struck out at a glance and tests nothing
  */
 const obvious = ({ a, b }: ChoiceExample, option: number): boolean => option === a || option === b || option === 1;
 
 /**
  * whether a wrong answer is not absurd beside the right one, whatever slip it is: no more than twice the answer and ten, and, for an answer of 20 or more, no less than a third
- * of it (the owner, 23.12.2026: "the wrong answers are never obvious or absurd")
+ * of it (23.12.2026: no wrong answer is seen to be wrong at a glance)
  */
 export function sensible(answer: number, option: number): boolean {
   return option > 0 && option <= 2 * answer + NEAR_LEAST && (answer < 2 * NEAR_LEAST || option * 3 >= answer);

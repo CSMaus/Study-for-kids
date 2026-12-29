@@ -6,7 +6,7 @@ import { launchBrowser } from "./browser.mjs";
 
 const PORT = Number(process.env.CDP_PORT || 9440);
 const [url = "http://localhost:1273/@fs/Users/kseni/Documents/GitHub/Study-for-kids/.local/textures/show.html", outDir = "shots/textures"] = process.argv.slice(2);
-const LARGE = ["earth-wall", "bank", "moss", "castle-stone"];
+const LARGE = ["earth-wall", "bank", "moss", "bark", "castle-stone"];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(outDir, { recursive: true });
 const b = await launchBrowser({ port: PORT });

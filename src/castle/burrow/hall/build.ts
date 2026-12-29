@@ -42,5 +42,5 @@ export function build(b: Builder): void {
   /* ---------- the things: what is left of the bridge, the boards in the beam, the lantern and the arch, the ledge with the chest ---------- */
   b.as("things");
   // (the boards are taken and carried: their bodies are made from where the riddle has them, walk/burrow.ts)
-  b.custom((three) => thingsLife(three), [...bridgeBodies(), ...farBodies()]);
+  b.custom((three) => thingsLife(three), [...bridgeBodies(), ...farBodies(false)]);
 }

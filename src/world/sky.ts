@@ -34,6 +34,10 @@ const RANGES: readonly Range[] = [
   [115, 55, 52, 4],
   [30, -150, 90, 7],
   [-110, -150, 80, 6],
+  // the south (the owner, 28.12.2026: the mountains stand round the whole world): behind the wood of the south fence, west of the sea
+  [-98, 114, 56, 5],
+  [-40, 152, 70, 6],
+  [24, 134, 54, 5],
 ];
 
 export const STEP_HEIGHT = 4;

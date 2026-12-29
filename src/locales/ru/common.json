@@ -111,7 +111,8 @@
       "house": "Домик",
       "topics": {
         "addition": "Сложение и вычитание",
-        "multiplication": "Умножение"
+        "multiplication": "Умножение",
+        "division": "Деление"
       },
       "new": "Новое задание",
       "step1": "1. Выберите тему и домик",
@@ -266,16 +267,19 @@
   "topic": {
     "plot": {
       "addition": "Сложение и вычитание",
-      "multiplication": "Умножение"
+      "multiplication": "Умножение",
+      "division": "Деление"
     },
     "lessonName": {
       "addition": "Сложение через десяток",
       "subtraction": "Вычитание через десяток",
-      "multiplication": "Умножение на 2, 3 и 5"
+      "multiplication": "Умножение на 2, 3 и 5",
+      "division": "Деление поровну"
     },
     "about": {
       "addition": "Здесь ты учишься складывать и вычитать числа через десяток.",
-      "multiplication": "Здесь ты учишься умножать на 2, 3 и 5."
+      "multiplication": "Здесь ты учишься умножать на 2, 3 и 5.",
+      "division": "Здесь ты учишься делить поровну."
     },
     "tile": {
       "lesson": "Урок: {{name}}",

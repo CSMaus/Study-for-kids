@@ -1,5 +1,5 @@
 import { DRAGON_TOWER, TY } from "./data";
-import { disc, ring } from "./shapes";
+import { RING_OUT, SIDES, disc, ring } from "./shapes";
 import type { Plan, Put } from "./plan";
 
 /**
@@ -14,6 +14,10 @@ export function buildDragonShaft(plan: Plan): void {
   const { x: cx, z: cz } = DRAGON_TOWER;
   const put: Put = (m, x, y, z, sx, sy, sz, body) => plan.P(m, x, y, z, sx, sy, sz, body);
   plan.into("dragon-shaft").as("dragon-tower");
+  // (the new look draws the shaft round: src/look/masonry.ts. a window is where nothing of the hall stands before it)
+  const half = Math.floor(DRAGON_TOWER.radius + RING_OUT) + 1 / 2;
+  const windows = SIDES.flatMap((way) => [4, 10, 16, 22].map((k) => ({ way, y: TY + k }))).filter(({ way, y }) => ![0, 1].some((up) => plan.isSolid(cx + way[0] * (half + 1 / 2), y + up, cz + way[1] * (half + 1 / 2))));
+  plan.towers.push({ part: "dragon-shaft", name: "dragon-tower", x: cx, z: cz, radius: Math.hypot(half, 1.5), y0: TY, high: 25, windows, roof: null });
   ring(put, "wall", cx, cz, DRAGON_TOWER.radius, TY, TY + 25, (x, y, z) => {
     const k = y - TY;
     if ((x === 0 || z === 0) && k > 3 && (k - 4) % 6 < 2) return "glass";

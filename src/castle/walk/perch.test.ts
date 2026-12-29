@@ -24,7 +24,7 @@ const SECONDS = 1.5;
 const LEFT = 0.2;
 const LOWER = 0.3;
 /** a thing that stops the hero is within this of its middle, in the height of its body */
-const [NEAR, HERO, OVER_FEET] = [0.6, 1.8, 0.05];
+const [NEAR, HERO] = [0.6, 1.8];
 
 /** the hero stands on a top and is asked to go one way for a while; the answer is where it is after */
 function leave(x: number, z: number, top: number, yaw: number, jump: boolean): Walker {
@@ -58,7 +58,7 @@ describe("The tops of the things of the world", () => {
           // (it is held when it neither came down nor went on over tops as high: it stands near where it began, and nothing that is seen and higher than its feet is beside it)
           const went = Math.hypot(w.x - mx, w.z - mz);
           const stopped = place.solids.some(({ body: o }) => {
-            if (o.shape !== "box" || o.max[1] <= w.floor + OVER_FEET || o.min[1] >= w.floor + HERO) return false;
+            if (o.shape !== "box" || o.max[1] <= w.floor + LOWER || o.min[1] >= w.floor + HERO) return false;
             return Math.hypot(Math.max(o.min[0] - w.x, 0, w.x - o.max[0]), Math.max(o.min[2] - w.z, 0, w.z - o.max[2])) <= NEAR;
           });
           if (w.floor > top - LOWER && went < BESIDE + 0.5 && !stopped) held.push(`top ${top.toFixed(2)} at ${mx.toFixed(1)}; ${mz.toFixed(1)}, ${jump ? "with a jump" : "on foot"} to the ${side}: still on ${w.floor.toFixed(2)} at ${w.x.toFixed(2)}; ${w.z.toFixed(2)}`);

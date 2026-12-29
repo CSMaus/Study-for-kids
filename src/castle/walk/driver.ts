@@ -1,7 +1,7 @@
 import type * as THREE from "three";
 import type { Driver, DriverFrame } from "@/world/guest";
 import { GROUND_TOP } from "@/world/vocabulary";
-import { cameraOf, followBehind, inside, newRig, type Blocker, type CameraMode, type CameraView } from "./camera";
+import { cameraOf, followBehind, glided, inside, newGlide, newRig, type Blocker, type CameraMode, type CameraView } from "./camera";
 import { advance, type Session } from "./session";
 import { CAMERA_DISTANCE, CAMERA_FARTHEST, CAMERA_NEAREST, CAMERA_NOTCH, FAR, FOV_TALL, FOV_WIDE, NEAR, THIRD_PERSON } from "./tuning";
 import { type Intent } from "./walker";
@@ -124,6 +124,7 @@ export type DriverHooks = {
 export function createWalkDriver(session: Session, control: Control, hooks: DriverHooks = {}): WalkDriver {
   const shown = { fov: FOV_WIDE, aspect: 1 };
   const rig = newRig(CAMERA_DISTANCE);
+  const glide = newGlide();
   let view: CameraView | null = null;
   let blockers: readonly Blocker[] = [];
   const paused = hooks.paused ?? (() => false);
@@ -148,16 +149,18 @@ export function createWalkDriver(session: Session, control: Control, hooks: Driv
       const now = place(stands ? 0 : tick.dt);
       hooks.shown?.(session, now, stands ? 0 : tick.dt, tick.still, tick.night);
       const lift = liftOf(session);
+      // (what is drawn glides where the camera leapt; the ray of a touch and the rule of the camera go by the camera itself)
+      const drawn = tick.still ? now : glided(now, glide, tick.dt);
       shown.fov = aspect < 1 ? FOV_TALL : FOV_WIDE;
       shown.aspect = aspect;
       const turned = before === null || before.mode !== now.mode || before.position.some((v, i) => v !== now.position[i]);
       return {
-        position: [now.position[0], now.position[1] + lift, now.position[2]],
-        target: [now.target[0], now.target[1] + lift, now.target[2]],
+        position: [drawn.position[0], drawn.position[1] + lift, drawn.position[2]],
+        target: [drawn.target[0], drawn.target[1] + lift, drawn.target[2]],
         near: NEAR,
         far: FAR,
         fov: shown.fov,
-        moving: moved || turned || (session.phase !== "walk" && !stands) || (!stands && session.walker.gait !== "stand") || hooks.busy?.() === true,
+        moving: moved || turned || drawn !== now || (session.phase !== "walk" && !stands) || (!stands && session.walker.gait !== "stand") || hooks.busy?.() === true,
       };
     },
     beforeDraw: (renderer) => hooks.beforeDraw?.(renderer),
@@ -167,7 +170,20 @@ export function createWalkDriver(session: Session, control: Control, hooks: Driv
     },
     camera() {
       const at = view ?? place(0);
-      return { mode: at.mode, wanted: control.view, distance: at.distance, asked: rig.asked, position: at.position, inside: inside(session.place, at, blockers) };
+      const { place: here } = session;
+      const bodies = blockers;
+      return {
+        mode: at.mode,
+        wanted: control.view,
+        distance: at.distance,
+        asked: rig.asked,
+        position: at.position,
+        // the rule is weighed only when it is asked for: it goes along the whole line of sight past every solid of the place, and the game asks for the position on every frame (by the
+        // castle it took a third of each frame)
+        get inside() {
+          return inside(here, at, bodies);
+        },
+      };
     },
   };
 }

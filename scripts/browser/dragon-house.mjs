@@ -759,7 +759,7 @@ try {
   }
 
   if (mode === "ruin") {
-    // the ruin down to the foot (run 9, 26.12.2026: «дом до основания может быть разрушен неправильными ответами!!»): on the second part, slips one after another, shots after 2, 5, 10
+    // the ruin down to the foot (run 9, 26.12.2026: wrong answers may bring the house down to it): on the second part, slips one after another, shots after 2, 5, 10
     // and 20 of them and once the house is down to its foot (the engine's count stops growing); a right answer mends it all; three slips more chip again; the right answer then mends and
     // builds; on the third part a chip, the mend, a chip again kept over a reload (the same holes), and the right answer that builds.
     // NIGHT=1: the way to the end of the house instead, and there the dragon's chips by its hook of development down to the foot (the night of the lesson comes only at the end, with

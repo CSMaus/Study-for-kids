@@ -6,8 +6,8 @@ import { THINGS, type Step } from "./steps";
 import { WAYS } from "./ways";
 
 /**
- * the things of a showing are the same things from step to step (the owner, 23.12.2026: "два шага показывают начальное значение, а потом заново перестраивают все" in every way of
- * division): both numbers are shown once, and the way goes on with those very things, which move and are not built anew. so between two steps a look never has things going and
+ * the things of a showing are the same things from step to step (23.12.2026: every way of division showed the numbers in two
+ * steps and then built all of it anew): both numbers are shown once, and the way goes on with those very things, which move and are not built anew. so between two steps a look never has things going and
  * new things of that look coming at once (a cube that crumbles from a bar or a bar that clicks from cubes is of another look), and no step shows the same as the step before it
  */
 const SAMPLES: Example[] = [

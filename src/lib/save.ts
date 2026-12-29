@@ -5,6 +5,8 @@ import { castleOf, isEmptyCastle, isNewerRecord, parseCastle } from "@/castle/st
 import type { CastleState } from "@/castle/types";
 import { mergeAccount, mergeProgress, parseAccount, parseProgress } from "@/lessons/engine";
 import type { Account, Done, Progress as Lessons } from "@/lessons/engine";
+import { PLOT_SPECS } from "@/lib/build/ground";
+import { BUILD_FIELD, hasBuild, isNewerBuild, joinSaved } from "@/lib/build/record";
 import { CASTLE_NAME } from "@/lib/castle";
 import { ACCOUNT_NAME, PROGRESS_NAME, today } from "@/lib/lessons";
 import { STORE_VERSION, parseStored } from "@/lib/store";
@@ -807,7 +809,8 @@ export function mergeSave(stored: Stored, save: Save): Result {
     [PROGRESS_NAME]: mergeProgress(parseProgress(stored.progress[PROGRESS_NAME]), lessonsOf(save)),
     [ACCOUNT_NAME]: mergeAccount(parseAccount(stored.progress[ACCOUNT_NAME]), save.study.tally),
   };
-  if (save.world.sandbox && !isRecord(stored.progress[SANDBOX_NAME])) progress[SANDBOX_NAME] = save.world.sandbox;
+  // the sandbox: the device's record stands, and the save's is taken when the device has none; what the child built on the plots of the village is joined plot by plot (src/lib/build/record.ts)
+  if (save.world.sandbox) progress[SANDBOX_NAME] = joinSaved(stored.progress[SANDBOX_NAME], save.world.sandbox, PLOT_SPECS);
   // what is built, open and found in either castle stays so; a save with no castle (silent, or empty) adds nothing and leaves the device's as it is
   if (save.world.castle && !isEmptyCastle(save.world.castle)) progress[CASTLE_NAME] = joinRecords(stored.progress[CASTLE_NAME], save.world.castle);
   const mine = stored.settings;
@@ -824,6 +827,10 @@ export function replaceSave(stored: Stored, save: Save): Result {
   const progress: Progress = { ...stored.progress, [PROGRESS_NAME]: lessonsOf(save), [ACCOUNT_NAME]: save.study.tally };
   delete progress[SANDBOX_NAME];
   if (save.world.sandbox) progress[SANDBOX_NAME] = save.world.sandbox;
+  // what the child built on the plots of the village: a save that says nothing of it (an old file, a child who never built) is silent, and the device's stays, as the castle's does; so
+  // does what a later app wrote on the device
+  const mine = stored.progress[SANDBOX_NAME];
+  if (hasBuild(mine) && (!hasBuild(save.world.sandbox) || isNewerBuild(mine))) progress[SANDBOX_NAME] = { ...save.world.sandbox, [BUILD_FIELD]: (mine as Record<string, unknown>)[BUILD_FIELD] };
   // a save that has a castle gives it whole (so the castle of the device is the save's, less than it was or not; an empty one takes the castle off the device); a save that has no field, which is every
   // old file and every code, is silent about it, and the device's stays. a castle of a later version on the device is not written over by either
   if (save.world.castle) {

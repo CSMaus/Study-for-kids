@@ -6,6 +6,17 @@ import { Holding, lone, pixelTexture } from "./shared";
 import { GROUND_TOP, type Vec2 } from "./vocabulary";
 import { WIND, WIND_GLSL } from "./wind";
 import { windUniforms } from "./windView";
+import { lookMode } from "../look/mode";
+import { modelNow, stand } from "../look/models";
+
+/**
+ * the light models of the bushes of the new look, how many times the model a bush is (the model is 0.73 high: a bush is to the hero's waist, the hero two blocks), how much bigger
+ * a tall bush is (to the hero's shoulder), and how the bushes are turned from one another
+ */
+const BUSH_MODEL = { plain: "bush-leafy", berry: "bush-berry-leafy" } as const;
+const BUSH_SIZE = 1.35;
+const BUSH_TALL = 1.45;
+const BUSH_TURN = 2.399;
 
 /**
  * the bushes of the world, drawn (bush.ts has their shape): every cluster of leaves of all the bushes given is one instanced batch with the grey picture of leaves, each cluster in
@@ -76,6 +87,14 @@ export function createBushLook(): BushLook {
 
 /** the two batches of a list of bushes standing on the ground at `foot`: the clusters, and the flowers and berries; none when the list is empty */
 export function bushMeshes(list: readonly BushSpot[], look: BushLook, foot: number = GROUND_TOP): THREE.InstancedMesh[] {
+  // in the new look a bush is the light model of a bush from a file (src/look/models.ts), a berry bush where the old one bloomed pink; until the files are here the old bushes stand
+  if (lookMode() === "new" && list.length > 0) {
+    const [plain, berry] = [modelNow(BUSH_MODEL.plain), modelNow(BUSH_MODEL.berry)];
+    if (plain && berry) {
+      const stood = (pink: boolean) => list.filter((b) => b.pink === pink).map((b, n) => ({ at: [b.at[0], foot, b.at[1]] as const, scale: BUSH_SIZE * (b.tall ? BUSH_TALL : 1), turn: n * BUSH_TURN }));
+      return [...(stood(false).length > 0 ? stand(plain, stood(false)) : []), ...(stood(true).length > 0 ? stand(berry, stood(true)) : [])];
+    }
+  }
   const dummy = new THREE.Object3D();
   const colour = new THREE.Color();
   const shapes = list.map((b) => ({ b, shape: bushShape(b.at, b.tall, b.pink) }));

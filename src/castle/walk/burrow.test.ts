@@ -3,16 +3,19 @@ import { textsOf } from "@/explain/texts";
 import { BURROW_IDS, BURROW_WAY } from "../burrow/ids";
 import { BANK, EDGE, HALL, PLATFORM, PLATFORM_TOP, RIVER, RIVER_ZONE, SHOAL, STAIR, data, groundAt } from "../burrow/hall/data";
 import { place as hall } from "../burrow/hall";
-import { BOARD, NOTCHES, POLES, TIES, boardBodies } from "../burrow/hall/things";
+import { BOARD, BOARDS, CHEST, LEDGE, NOTCHES, POLES, RAMP, RAMP_KNEE, RAMP_LOW, RAMP_MID, TIES, boardBodies, chestBodies, rampTop } from "../burrow/hall/things";
 import { ROOM_IDS } from "../ids";
 import { STEP_MOST } from "../kit/reach";
 import { ROOM_DATA, builtRooms } from "../rooms/registry";
-import { built, fresh, lay, take, type Bridge } from "../burrow/hall/bridge";
+import { RAIL_PAIRS, built, fresh, lay, layRamp, railsOf, rampBuilt, rampOf, take, type Bridge } from "../burrow/hall/bridge";
+import { railBodies } from "../burrow/hall/railing";
 import { bridgeOf, withBridge } from "../state/rules";
 import { emptyCastle, parseCastle } from "../state/shape";
-import { BOARD_GAP, DECK, isFree, laidPoses, tiesHidden } from "../burrow/hall/bridgeStage";
+import { BOARD_GAP, DECK, isFree, laidPoses, rampHead, tiesHidden } from "../burrow/hall/bridgeStage";
+
+const BOARDS_N = BOARDS.map((b) => b.n);
 import { UP_LINE, burrowPlace } from "./burrow";
-import { PLANK_LINES, doPlank, plankAct, plankLine } from "./planks";
+import { CHEST_LINE, PLANK_LINES, chestNear, doPlank, plankAct, plankLine } from "./planks";
 import { canStand, cellOf, centreX, centreZ, reach, cellOfNode } from "./grid";
 import { doorsBetween } from "./memory";
 import { inZone, type Place } from "./place";
@@ -60,7 +63,7 @@ describe("The names of the burrow", () => {
   it("is one way from the world for the memory of the walk, and has the lines of its keys and its name in four languages, with no long dash", () => {
     expect(doorsBetween("world", "hall")).toBe(1);
     for (const lang of ["ru", "en", "fr", "ko"] as const) {
-      for (const id of ["walk.stump.down", UP_LINE, "walk.ground.burrow", ...PLANK_LINES]) {
+      for (const id of ["walk.stump.down", UP_LINE, "walk.ground.burrow", ...PLANK_LINES, CHEST_LINE]) {
         const line = textsOf("castle/walk", lang)?.lines[id]?.trim();
         expect(line, `${lang} ${id}`).toBeTruthy();
         expect(/[–—]/.test(line ?? ""), `${lang} ${id}`).toBe(false);
@@ -477,6 +480,210 @@ describe("The boards of the bridge in the hall of the burrow", () => {
     expect(over?.event).toBe("over");
     expect(over?.next.held).toBe(4);
     expect(doPlank(take(laidOn(fresh(), 2), 1) as Bridge, { kind: "lay" })?.event).toBe("built");
+  });
+
+  it("keep the hero that carries one from every edge: with a board it stops on the bank before the water, walking or jumping, and on the end of a laid board; with none it falls in", () => {
+    const s = createSession(placeOf(laidOn(fresh(), 1)), BURROW_WAY);
+    const dry = (): boolean => !inWater(s.place, s.walker) && s.walker.lift === 0;
+    // off the bank east of the bridge, toward the water: with a board the bank holds, by a step and by a jump
+    putAt(s, 2, RIVER_ZONE.z1 + 0.6, BANK.top);
+    s.walker.carry = 2;
+    go(s, NORTH, 1.2);
+    go(s, NORTH, 1.5, { forward: 1, jump: true });
+    go(s, NORTH, 1, {});
+    expect([s.walker.floor, dry()]).toEqual([BANK.top, true]);
+    expect(s.walker.z).toBeGreaterThanOrEqual(RIVER_ZONE.z1);
+    expect(s.walker.z).toBeLessThan(RIVER_ZONE.z1 + 0.5);
+    // with no board the same step is a fall into the river, as it was
+    s.walker.carry = 0;
+    go(s, NORTH, 1.2);
+    go(s, NORTH, 0.8, {});
+    expect(inWater(s.place, s.walker)).toBe(true);
+    // with a board down onto the laid 3 (the bank is a block over it) and along it to its end: there it stands, by a step, by a jump and to both sides
+    const far = RIVER_ZONE.z1 - 6;
+    putAt(s, -1, RIVER_ZONE.z1 + 0.5, BANK.top);
+    s.walker.carry = 2;
+    go(s, NORTH, 4);
+    go(s, NORTH, 1.5, { forward: 1, jump: true });
+    go(s, NORTH, 1, {});
+    expect([s.walker.floor, dry()]).toEqual([expect.closeTo(DECK, 5), true]);
+    expect(s.walker.z).toBeGreaterThanOrEqual(far);
+    expect(s.walker.z).toBeLessThan(far + 0.5);
+    for (const yaw of [WEST, EAST]) {
+      go(s, yaw, 1.5);
+      go(s, yaw, 1.5, { forward: 1, jump: true });
+      go(s, yaw, 1, {});
+      expect([s.walker.floor, dry()], `to ${yaw}`).toEqual([expect.closeTo(DECK, 5), true]);
+    }
+    // and off the side of the stair it does not fall with a board
+    putAt(s, EDGE.west + 10.5, EDGE.south - 1.5, 6.5);
+    go(s, NORTH, 1);
+    expect(s.walker.floor).toBe(6.5);
+  });
+
+  it("have a railing set pair by pair once the bridge is built: the key sets eight pairs from where the bridge begins, the railing holds the one on the boards from both sides, walking and jumping, the way along is free, and one swims under it", () => {
+    const s = createSession(placeOf(laidOn(fresh(), 1)), BURROW_WAY);
+    putAt(s, -1, RIVER_ZONE.z1 + 0.6, BANK.top);
+    // (no railing on a bridge that is not built)
+    expect(plankAct(s.place, laidOn(fresh(), 1), s.walker)?.kind).toBe("takeoff");
+    let b = laidOn(laidOn(fresh(), 1), 2);
+    retarget(s, placeOf(b), BURROW_WAY);
+    const events: string[] = [];
+    for (let k = 0; k < RAIL_PAIRS; k++) {
+      const act = plankAct(s.place, b, s.walker);
+      expect(act?.kind, `pair ${k}`).toBe("rail");
+      expect(plankLine(act as NonNullable<typeof act>)).toBe("walk.burrow.rail");
+      const done = doPlank(b, act as NonNullable<typeof act>) as NonNullable<ReturnType<typeof doPlank>>;
+      events.push(done.event);
+      b = done.next;
+      expect(railsOf(b)).toBe(k + 1);
+      expect(railBodies(railsOf(b)).length).toBeGreaterThan(railBodies(k).length);
+    }
+    expect(events).toEqual([...Array.from({ length: RAIL_PAIRS - 1 }, () => "rail"), "railed"]);
+    expect(plankAct(s.place, b, s.walker)).toBeNull();
+    // (a board that is left is still taken and put down, and the railing stands)
+    expect(railsOf(take(b, 0) as Bridge)).toBe(RAIL_PAIRS);
+    // the railed bridge: over it dry, and from its middle neither side is left
+    retarget(s, placeOf(b), BURROW_WAY);
+    ontoBridge(s);
+    go(s, NORTH, 1);
+    for (const yaw of [WEST, EAST]) {
+      go(s, yaw, 1.5);
+      go(s, yaw, 2, { forward: 1, jump: true });
+      go(s, yaw, 1, {});
+      expect([s.walker.floor, s.walker.lift, inWater(s.place, s.walker)], `to ${yaw}`).toEqual([expect.closeTo(DECK, 5), 0, false]);
+      // (and its body, 0.3 about its middle, is in no vine: the vines are 0.19 out from the edges of the boards)
+      expect(s.walker.x).toBeGreaterThan(POLES.west + 0.2);
+      expect(s.walker.x).toBeLessThan(POLES.east - 0.2);
+    }
+    const heard = go(s, NORTH, 3.2);
+    expect(heard.some((e) => "surface" in e && e.surface === "water")).toBe(false);
+    expect(s.walker.z).toBeLessThan(RIVER_ZONE.z0);
+    // without the railing the same walk to the side is a fall
+    const bare = createSession(placeOf(laidOn(laidOn(fresh(), 1), 2)), BURROW_WAY);
+    ontoBridge(bare);
+    go(bare, WEST, 1.5);
+    go(bare, WEST, 1, {});
+    expect(inWater(bare.place, bare.walker)).toBe(true);
+    // and the one in the water goes under the railed bridge from one side of it to the other
+    retarget(bare, placeOf(b), BURROW_WAY);
+    for (let n = 0; n < 20 && bare.walker.x < POLES.east + 2; n++) go(bare, EAST, 1);
+    expect(bare.walker.x).toBeGreaterThan(POLES.east + 2);
+    expect(inWater(bare.place, bare.walker)).toBe(true);
+  });
+
+  it("that the built bridge left over are laid into the ramp to the ledge with the same key: the bare poles are not climbed, walking or jumping; each board is laid from where the boards end; the whole ramp is walked up onto the ledge and down again; with a board on the shoulder no side of it is fallen off", () => {
+    const bridge = laidOn(laidOn(fresh(), 1), 2);
+    const s = createSession(placeOf(bridge), BURROW_WAY);
+    let riddle = bridge;
+    const act = (kind: string): void => {
+      const what = plankAct(s.place, riddle, s.walker);
+      expect(what?.kind, `${kind} at ${s.walker.x.toFixed(2)}; ${s.walker.z.toFixed(2)} on ${s.walker.floor.toFixed(2)}`).toBe(kind);
+      riddle = (doPlank(riddle, what as NonNullable<typeof what>) as { next: Bridge }).next;
+      retarget(s, placeOf(riddle), BURROW_WAY);
+    };
+    // the bare poles: from before the foot the hero goes east along them, walking and jumping, and never stands higher than the knee of root at their foot (it walks between them)
+    for (const intent of [{ forward: 1 }, { forward: 1, jump: true }]) {
+      putAt(s, RAMP_LOW - 1.5, RAMP_MID, 0);
+      for (let n = 0; n < 240; n++) {
+        go(s, EAST, STEP, intent);
+        expect(s.walker.floor, JSON.stringify(intent)).toBeLessThanOrEqual(RAMP_KNEE.max[1] + 1e-6);
+      }
+    }
+    // with no board on the shoulder the key does nothing at the foot
+    putAt(s, RAMP_LOW - 0.3, RAMP_MID, RAMP_KNEE.max[1]);
+    expect(plankAct(s.place, riddle, s.walker)).toBeNull();
+    // the three boards, each brought to where the boards end: the 2 from before the foot, then the 1 and the other 2 from the end of the board before
+    const lays: readonly (readonly [number, number])[] = [[3, 0], [0, 2], [4, 3]];
+    for (const [board, cells] of lays) {
+      riddle = take(riddle, board) as Bridge;
+      s.walker.carry = BOARDS_N[board];
+      const head = rampHead(cells);
+      if (cells === 0) putAt(s, head - 0.3, RAMP_MID, RAMP_KNEE.max[1]);
+      else putAt(s, head - 0.6, RAMP_MID, s.place.cells.deck[cellOf(s.place.cells, head - 0.6, RAMP_MID)]);
+      // with the board on the shoulder the hero comes to the end of the boards and is held there, and at both sides of the ramp
+      if (cells > 0) {
+        const high = s.walker.floor;
+        for (const yaw of [EAST, NORTH, SOUTH]) {
+          go(s, yaw, 1, { forward: 1, jump: true });
+          go(s, yaw, 0.5, {});
+          expect(s.walker.floor, `held at ${cells} cells, going ${yaw.toFixed(1)}`).toBeGreaterThan(high - STEP_MOST);
+        }
+        expect(s.walker.x).toBeLessThan(head + 0.3);
+      }
+      act("lay");
+      s.walker.carry = 0;
+    }
+    expect([rampBuilt(riddle), rampOf(riddle)]).toEqual([true, [3, 0, 4]]);
+    // the last board of a ramp that is not whole is taken off from the end of the board before it
+    const part = (layRamp(take(bridge, 3) as Bridge) as { next: Bridge }).next;
+    const t = createSession(placeOf(part), BURROW_WAY);
+    putAt(t, rampHead(0) - 0.3, RAMP_MID, RAMP_KNEE.max[1]);
+    expect(plankAct(t.place, part, t.walker)).toEqual({ kind: "takeoff", ramp: true });
+    // the whole ramp: from before the foot east up the boards, no step of it over a step, then north over the sill onto the ledge, past the end of the chest
+    putAt(s, RAMP_LOW - 1.2, RAMP_MID, 0);
+    let [was, most] = [s.walker.floor, 0];
+    for (let n = 0; n < 400 && s.walker.x < LEDGE.x1 - 0.3; n++) {
+      go(s, EAST, STEP);
+      most = Math.max(most, s.walker.floor - was);
+      was = s.walker.floor;
+    }
+    expect(most).toBeLessThanOrEqual(STEP_MOST);
+    expect(s.walker.x).toBeGreaterThan(LEDGE.x1 - 0.4);
+    expect(Math.abs(s.walker.floor - rampTop(s.walker.x))).toBeLessThan(0.2);
+    go(s, NORTH, 1);
+    go(s, NORTH, 0.3, {});
+    expect([s.walker.floor, s.walker.lift]).toEqual([expect.closeTo(LEDGE.top, 5), 0]);
+    expect(s.walker.z).toBeLessThan(CHEST.z - CHEST.deep);
+    // along the ledge west, behind the chest
+    go(s, WEST, 0.5);
+    expect(s.walker.floor).toBeCloseTo(LEDGE.top, 5);
+    expect(s.walker.x).toBeLessThan(CHEST.x);
+    // and back: from the end of the ledge south over the sill, west down the boards to the floor
+    putAt(s, LEDGE.x1 - 0.3, LEDGE.z1 - 0.5, LEDGE.top);
+    go(s, SOUTH, 0.35);
+    go(s, SOUTH, 0.3, {});
+    expect(s.walker.z).toBeGreaterThan(RAMP.z0);
+    expect(Math.abs(s.walker.floor - rampTop(s.walker.x))).toBeLessThan(0.2);
+    go(s, WEST, 3);
+    go(s, WEST, 0.5, {});
+    expect(s.walker.floor).toBeCloseTo(0, 5);
+    expect(s.walker.x).toBeLessThan(RAMP_LOW);
+    expect(s.rescued).toBe(0);
+    // no one walks under the low end of the boards: from the south side of the foot going north the hero is stopped by them
+    putAt(s, RAMP_LOW + 1, RAMP.z0 + BOARD.wide + 1.2, 0);
+    go(s, NORTH, 2);
+    expect(s.walker.z).toBeGreaterThan(RAMP.z0 + BOARD.wide);
+    expect(s.walker.floor).toBe(0);
+  });
+
+  it("the chest on the ledge is opened from the ledge beside it and behind it, once, with no board on the shoulder; its lid then stands behind it, and the hero who stood there is moved out of it", () => {
+    const s = createSession(placeOf(fresh()), BURROW_WAY);
+    const [side, back] = [CHEST.x + CHEST.wide / 2 + 0.4, CHEST.z - CHEST.deep / 2 - 0.35];
+    for (const [x, z] of [[side, CHEST.z], [CHEST.x, back]] as const) {
+      putAt(s, x, z, LEDGE.top);
+      expect(chestNear(fresh(), false, s.walker), `at ${x}; ${z}`).toBe(true);
+      expect(chestNear(fresh(), true, s.walker)).toBe(false);
+      expect(chestNear(take(fresh(), 0) as Bridge, false, s.walker)).toBe(false);
+    }
+    // not from the far end of the ledge, nor from the floor under it
+    putAt(s, LEDGE.x0 + 1, CHEST.z, LEDGE.top);
+    expect(chestNear(fresh(), false, s.walker)).toBe(false);
+    putAt(s, CHEST.x, LEDGE.z1 + 0.5, 0);
+    expect(chestNear(fresh(), false, s.walker)).toBe(false);
+    // the lid is thrown back over where the hero stands
+    putAt(s, CHEST.x, back, LEDGE.top);
+    retarget(s, burrowPlace(hall, undefined, fresh(), true), BURROW_WAY);
+    const lid = chestBodies(true).flatMap((b) => (b.shape === "box" && b.max[1] > LEDGE.top + CHEST.body + 0.1 ? [b] : []));
+    expect(lid.length).toBeGreaterThan(0);
+    expect(s.walker.floor).toBeCloseTo(LEDGE.top, 5);
+    for (const b of lid) expect(Math.hypot(Math.max(b.min[0] - s.walker.x, 0, s.walker.x - b.max[0]), Math.max(b.min[2] - s.walker.z, 0, s.walker.z - b.max[2]))).toBeGreaterThan(0.2);
+    expect(Math.hypot(s.walker.x - CHEST.x, s.walker.z - back)).toBeLessThan(1);
+    // and one still goes round it: from its east side behind it to its west side
+    putAt(s, side, back - 0.6, LEDGE.top);
+    go(s, WEST, 1);
+    expect(s.walker.x).toBeLessThan(CHEST.x - CHEST.wide / 2);
+    expect(s.walker.floor).toBeCloseTo(LEDGE.top, 5);
   });
 
   it("weigh on the shoulder: with the 4 the hero goes 3 blocks a second, does not run, and its jump is the usual one, 1.2 blocks", () => {

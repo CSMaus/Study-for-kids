@@ -1,4 +1,4 @@
-import { fresh, keep, kept } from "../burrow/hall/bridge";
+import { fresh, keep, kept, rampOf, unramped, type Bridge } from "../burrow/hall/bridge";
 import { ANNEX_IDS, CHEST_ROOMS, DOOR_IDS, LINKS, ROOM_STAGE, STAGE_IDS, type RoomId } from "../ids";
 import type { CastleState } from "../types";
 
@@ -35,9 +35,21 @@ export const BURROW_VERSION = 1;
  */
 export function burrowOf(raw: unknown): CastleState["burrow"] {
   if (!isRecord(raw) || raw.version !== BURROW_VERSION || typeof raw.bridge !== "string") return undefined;
-  const bridge = keep(kept(raw.bridge));
-  return bridge === keep(fresh()) ? undefined : { version: BURROW_VERSION, bridge };
+  // (the ramp is a part of its own: one of another number of version, or none, is no ramp, and the bridge is read as it always was)
+  const up = isRecord(raw.ramp) && raw.ramp.version === RAMP_VERSION ? raw.ramp.laid : [];
+  const whole = kept(raw.bridge, up);
+  const [bridge, laid] = [keep(unramped(whole)), rampOf(whole)];
+  // (so is the chest on the ledge: once open it stays open, whatever the boards do)
+  const chest = isRecord(raw.chest) && raw.chest.version === BURROW_CHEST_VERSION && raw.chest.open === true ? { chest: { version: BURROW_CHEST_VERSION, open: true } as const } : {};
+  if (laid.length > 0) return { version: BURROW_VERSION, bridge, ramp: { version: RAMP_VERSION, laid: [...laid] }, ...chest };
+  return bridge === keep(fresh()) && !("chest" in chest) ? undefined : { version: BURROW_VERSION, bridge, ...chest };
 }
+/** the number of version of the part of the chest on the ledge */
+export const BURROW_CHEST_VERSION = 1;
+/** the number of version of the ramp's part of the field of the burrow */
+export const RAMP_VERSION = 1;
+/** the riddle a field of the burrow holds, with its ramp: the fresh one when there is none */
+export const riddleOf = (burrow: CastleState["burrow"]): Bridge => kept(burrow?.bridge ?? null, burrow?.ramp?.laid ?? []);
 
 /**
  * the state as a child can have made it, which is the only kind of state that is kept: a record that is read, or two that are joined, can say what the game never does, and this puts it right

@@ -28,7 +28,7 @@ export type GameLessonProps = {
 export function GameLesson({ spec, occasion, onDone, doneLabel, done, frame }: GameLessonProps) {
   const { t } = useTranslation();
   // the one runner and the one answer panel of a lesson, the page's own (LessonRun, LessonPanel): only the frame is the game's
-  const { lesson, view, text, onAnswer, onHint, onNext } = useLessonRunner({ spec, occasion });
+  const { lesson, view, text, picked, onAnswer, onHint, onNext } = useLessonRunner({ spec, occasion });
   // the panel of the next step takes the focus once the child has gone on
   const [advanced, setAdvanced] = useState(false);
 
@@ -67,11 +67,12 @@ export function GameLesson({ spec, occasion, onDone, doneLabel, done, frame }: G
         {view.part ? t("task.progress.house", { task: view.position.task, tasks: view.position.tasks, part: text(view.part) }) : t("task.progress.step", { step: view.position.step, steps: view.position.steps })}
       </Caption>
       {/* the line the page writes over its picture: the entry, the number as tens and ones, the way after a right answer. the dialogue has no picture of its own to write on */}
-      <StepLines view={view} text={text} />
+      <StepLines view={view} text={text} picked={picked} />
       <StepForm
         key={view.position.step}
         view={view}
         text={text}
+        picked={picked}
         autoFocus={advanced}
         onSubmit={onAnswer}
         onHint={onHint}

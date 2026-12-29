@@ -1,6 +1,6 @@
 // the edge of the world (the wattle fence, src/castle/outer/site/fence.ts), looked at in the game itself, on the walk, with the child's own camera (behind the hero):
 //   CDP_PORT=9397 node scripts/browser/fence-shots.mjs            (MODE=asis: the four edges as they are, by day, and the numbers of the ground; MODE=look (default): the sheet of the look)
-//   ONLY=near,close   SIZES=844,1280   TIMES=day,night   SHEET=0 leaves the sheet out   COST=0 leaves the measure of the cost out
+//   ONLY=near,close   SIZES=844,1280   TIMES=day,night   SHEET=0 leaves the sheet out   COST=0 leaves the measure of the cost out   CASTLE=all builds the annexes too (default: built)
 // frames: shots/world-fence/<view>-<width>-<time>.png; the sheet: shots/world-fence/look1.png (MODE=asis: asis.png).
 // starts its own headless shell by the common rules (browser.mjs) and stops it; needs the dev server on :1273
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -54,7 +54,7 @@ const until = async (tab, expression, most = 30000) => {
 const SEED = `(async () => {
   const { storeCastle } = await import("/src/lib/castle.ts");
   const { previewState } = await import("/src/castle/state/preview.ts");
-  storeCastle(previewState("built"));
+  storeCastle(previewState(${JSON.stringify(process.env.CASTLE ?? "built")}));
   await (await import("/src/i18n.ts")).default.changeLanguage("en");
   return "seeded";
 })()`;
@@ -154,6 +154,11 @@ try {
     }
   }
 
+  // (WITH: frames shot by an earlier run that the sheet shows first, as [{ id, words }]: «before» beside «after». each is the frame of that view at the first size by day)
+  for (const view of JSON.parse(process.env.WITH ?? "[]").reverse()) {
+    VIEWS.unshift(view);
+    shot.unshift({ file: `${DIR}${view.id}-${sizes[0][0]}-day.png`, view, w: sizes[0][0], h: sizes[0][1], time: "day" });
+  }
   /* the sheet: every frame at its own size, with its name under it; the day and the night of a view side by side */
   if (process.env.SHEET !== "0" && shot.length > 0) {
     const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;");
@@ -171,7 +176,7 @@ try {
       for (let i = 0; i < single.length; i += 2) rows.push(`<section>${single.slice(i, i + 2).map(figure).join("")}</section>`);
     }
     const width = Math.max(...sizes.map(([w]) => w)) * 2 + 60;
-    const title = MODE === "asis" ? "Край мира как есть: четыре стороны (кадры из игры, камера за спиной героя)" : "Край мира: плетень, лист вида (кадры из игры, камера за спиной героя)";
+    const title = process.env.TITLE ? process.env.TITLE : MODE === "asis" ? "Край мира как есть: четыре стороны (кадры из игры, камера за спиной героя)" : "Край мира: плетень, лист вида (кадры из игры, камера за спиной героя)";
     const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
 body { margin: 16px; background: #1d1b2e; color: #eee; font: 18px/1.3 system-ui, sans-serif; width: ${width - 32}px; }
 h1 { font-size: 24px; margin: 0 0 12px; } section { display: flex; gap: 16px; margin-bottom: 18px; align-items: flex-start; }

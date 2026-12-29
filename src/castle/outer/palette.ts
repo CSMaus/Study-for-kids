@@ -33,6 +33,10 @@ export const HEDGE = { base: c(58, 132, 66), high: c(120, 196, 104) } as const;
 export const GLASS = { base: c(255, 236, 170), line: c(110, 84, 50), shine: 0xffc24a } as const;
 export const PANE = { base: c(206, 238, 246), line: c(255, 255, 255), shine: 0xa8ffd8 } as const;
 
+/* ---------- the new look (src/look/masonry.ts): the scales of the roofs of the round towers, and their panes by day; the page of prototypes has these colours ---------- */
+export const SCALES = { blue: 0x5f9fe8, teal: 0x3fbfae, navy: 0x5a6fc4 } as const;
+export const PANE_BLUE = 0xa9dcf5;
+
 /* ---------- plain colours (the prototype's flat materials) ---------- */
 export const BUTTER = 0xf6e6b8;
 export const TERRACOTTA = 0xc8643c;

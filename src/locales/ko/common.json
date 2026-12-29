@@ -111,7 +111,8 @@
       "house": "집",
       "topics": {
         "addition": "덧셈과 뺄셈",
-        "multiplication": "곱셈"
+        "multiplication": "곱셈",
+        "division": "나눗셈"
       },
       "new": "새 숙제",
       "step1": "1. 주제와 집을 골라 주세요",
@@ -266,16 +267,19 @@
   "topic": {
     "plot": {
       "addition": "덧셈과 뺄셈",
-      "multiplication": "곱셈"
+      "multiplication": "곱셈",
+      "division": "나눗셈"
     },
     "lessonName": {
       "addition": "10을 넘는 덧셈",
       "subtraction": "10을 넘는 뺄셈",
-      "multiplication": "2, 3, 5 곱하기"
+      "multiplication": "2, 3, 5 곱하기",
+      "division": "똑같이 나누기"
     },
     "about": {
       "addition": "여기서 10을 넘는 덧셈과 뺄셈을 배워요.",
-      "multiplication": "여기서 2, 3, 5 곱하기를 배워요."
+      "multiplication": "여기서 2, 3, 5 곱하기를 배워요.",
+      "division": "여기서 똑같이 나누기를 배워요."
     },
     "tile": {
       "lesson": "수업: {{name}}",

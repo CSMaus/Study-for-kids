@@ -4,8 +4,8 @@ import type { Vec3 } from "./vocabulary";
 
 /**
  * what lives round the blocks of ice and of heat (world/blocks.ts; the task: .local/sandbox/blocks-ice-fire.md, sections 4, 5 and 6б). all of it belongs to a group of blocks (a
- * column, a row), never to a block, and each kind is one batch with a most it never goes over: five hundred blocks cost what five cost (the owner, 26.12.2026: "ты подумал, что
- * будет, если у нас в одном кадре будет 100 блоков? а 200 или 500?").
+ * column, a row), never to a block, and each kind is one batch with a most it never goes over: five hundred blocks cost what five cost (26.12.2026: a frame
+ * may hold that many).
  *   - over the heat, real flame: tongues in the texels of the game that sway, tear off and go out, so the outline of a stone of heat is not a cube. high tongues only on the
  *     blocks with nothing over them; embers fly up in an arc and go out; a thin smoke rises; a warm light lies on the ground and wavers with the flame, strong at night; the
  *     ground under the stones is scorched;

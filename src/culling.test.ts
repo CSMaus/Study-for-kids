@@ -26,6 +26,7 @@ const DRAWN_ALWAYS: Record<string, { count: number; why: string }> = {
   "./castle/walk/splash.ts": { count: 1, why: "the drops of a splash fly free of the hero, every frame anew (and none is drawn when there is no splash)" },
   "./castle/burrow/hall/thingsLife.ts": { count: 1, why: "the motes of dust in the beam of the burrow's hall: the vertex shader lifts each along the beam, out of the bounds of where its points lie" },
   "./castle/outer/site/stumpView.ts": { count: 1, why: "the crumbs of bark and the sparks of the old stump: a few small boxes that fly free of where they are kept, there only while they fly (hidden otherwise)" },
+  "./lib/build/site.ts": { count: 1, why: "the plot the child builds on: its batches of blocks, its crumbs and its grid are written anew at every move, over one plot the camera stands over; one helper marks them all" },
   "./world/travel/engine.ts": {
     count: 1,
     why: "the passage of cubes: its one batch of blocks, its sparks, the ground behind the whirl, the rune, the portal's ring, the tornado's column and swarm, the hero's figure and the planes of blur and bloom are placed by the vertex shader in the camera's own space (or cover the whole screen); their geometry has no bounds of where they are, and they are drawn only while a passage goes. one helper marks them all",

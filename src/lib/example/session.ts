@@ -35,7 +35,7 @@ export type Session = {
   /** the tab whose blocks the sheet shows, named by its first action (TABS); addition and subtraction at first. it changes only by a tab of the sheet, never by an example shown */
   readonly op: Op;
   /**
-   * the actions chosen, several at once: the random example is of these only (the owner, 23.12.2026, again: "random должен показывать из выбранных"). nothing chosen ("Сбросить
+   * the actions chosen, several at once: the random example is of these only (23.12.2026). nothing chosen ("Сбросить
    * выбор") is every action. an example typed or drawn never changes it
    */
   readonly ops: readonly Op[];

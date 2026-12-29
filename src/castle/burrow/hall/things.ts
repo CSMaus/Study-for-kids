@@ -104,8 +104,80 @@ export function boardBody(b: Board): Body[] {
 const N = EDGE.north;
 /** the ledge west of the arch, a shelf 4 blocks over the far floor; a root lies under its edge and two stand under its ends */
 export const LEDGE = { x0: -7, x1: 0, z0: N, z1: N + 3, top: 4, lip: 0.45 } as const;
-/** the chest on the edge of the ledge (it does not open yet): 1.2 by 0.8, 0.9 high with its round lid */
+/** the chest on the edge of the ledge: 1.2 by 0.8, 0.9 high with its round lid, which is thrown back on its hinge (`CHEST_HINGE`) */
 export const CHEST = { x: -1.4, z: LEDGE.z1 - 0.6, wide: 1.2, deep: 0.8, body: 0.55, lid: 0.35 } as const;
+
+/* ---------- the ramp to the ledge ---------- */
+
+/** how steep the ramp is: the sine of its slope (so that 5 cells of boards on the poles come from the floor to the top of the ledge's edge) */
+const RAMP_SIN = 0.3593;
+const RAMP_COS = Math.sqrt(1 - RAMP_SIN * RAMP_SIN);
+/**
+ * the ramp to the ledge (.local/tasks/hall-chest.md): two poles lean from the far floor up to the west end of the ledge, along its face and clear of the roots under it, with five
+ * pairs of notches as the poles of the bridge have. the boards the built bridge left over are laid into them from the foot up, and are 5 cells together: then the ramp is a gangway with
+ * cross cleats, walked up to the ledge. `top` is where the top of its boards ends (along the wall, up): level with the root on the ledge's edge; `z0` its side by the ledge. a place on
+ * it is told by how far up the slope it is from the foot of the poles and how far over their under side (`rampAt`); `steps` cleats to a cell, each a step of its body
+ */
+/** (it rises east, to the end of the ledge the chest stands at: its foot is west of the ledge, off the way from the bridge to the arch, and the one who comes over the bridge walks under it) */
+export const RAMP = { cells: 5, steps: 4, top: [LEDGE.x1, LEDGE.top + 0.06], z0: LEDGE.z1 + 0.55, sin: RAMP_SIN, cos: RAMP_COS, pole: POLES.thick, deep: POLES.thick + BOARD.thick, long: 5 * CELL } as const;
+/** the foot of the poles (the lower corner of their end): along the wall, up */
+export const RAMP_FOOT_AT: readonly [number, number] = [RAMP.top[0] - RAMP.long * RAMP.cos + RAMP.deep * RAMP.sin, RAMP.top[1] - RAMP.long * RAMP.sin - RAMP.deep * RAMP.cos];
+/** the middle of the ramp across */
+export const RAMP_MID = RAMP.z0 + BOARD.wide / 2;
+/** a place of the ramp: so far up the slope from the foot, so far over the under side of the poles */
+export const rampAt = (d: number, h: number): readonly [number, number] => [RAMP_FOOT_AT[0] + d * RAMP.cos - h * RAMP.sin, RAMP_FOOT_AT[1] + d * RAMP.sin + h * RAMP.cos];
+/** where the top of the boards begins at the foot (along the wall), and how high the top of the boards is over a place along the wall */
+export const RAMP_LOW = RAMP.top[0] - RAMP.long * RAMP.cos;
+export const rampTop = (x: number): number => RAMP.top[1] - ((RAMP.top[0] - x) * RAMP.sin) / RAMP.cos;
+/** how far along the wall a step of the ramp's body goes */
+const RAMP_RUN = (RAMP.long * RAMP.cos) / (RAMP.cells * RAMP.steps);
+/** a step of the body of the ramp's boards, 0 at the foot: a box from cleat to cleat, as high as the board is at its middle (nowhere a tenth of a block from the wood) */
+export function rampStep(k: number): Body {
+  const [x0, x1] = [RAMP_LOW + k * RAMP_RUN, RAMP_LOW + (k + 1) * RAMP_RUN];
+  const top = rampTop((x0 + x1) / 2);
+  return { shape: "box", min: [x0, top - BOARD.thick, RAMP.z0], max: [x1, top, RAMP.z0 + BOARD.wide], step: true, deck: true };
+}
+/** the bodies of the poles of the ramp: each pole a row of boxes along its slope, that stop the hero and are stood on by no one (walk/burrow.ts puts them in the grid as the railing) */
+export function rampPoleBodies(): Body[] {
+  const end = rampAt(0, RAMP.pole)[0];
+  return Array.from({ length: RAMP.cells * RAMP.steps }, (_, k) => {
+    const [x0, x1] = [Math.max(end, RAMP_LOW + k * RAMP_RUN), RAMP_LOW + (k + 1) * RAMP_RUN];
+    const top = rampTop((x0 + x1) / 2) - BOARD.thick / RAMP.cos;
+    return [RAMP.z0, RAMP.z0 + BOARD.wide].map((z): Body => ({ shape: "box", min: [x0, top - RAMP.pole / RAMP.cos, z - RAMP.pole / 2], max: [x1, top, z + RAMP.pole / 2] }));
+  }).flat();
+}
+/** the knee of root before the foot of the ramp: a low step onto its first board */
+export const RAMP_KNEE: RootBlock = { min: [RAMP_LOW - 0.6, 0, RAMP.z0], max: [RAMP_LOW - 0.02, 0.25, RAMP.z0 + BOARD.wide], grain: 0 };
+/** the sill at the top of the ramp: a piece of root between the north pole and the root on the ledge's edge, level with both, that one steps over onto the ledge (its side against that root is not drawn) */
+export const RAMP_SILL: RootBlock = { min: [LEDGE.x1 - 1.4, LEDGE.top - 0.38, LEDGE.z1 + 0.22], max: [LEDGE.x1, LEDGE.top + 0.06, RAMP.z0 - RAMP.pole / 2 - 0.01], grain: 0, only: [[0, -1], [0, 1], [1, -1], [1, 1], [2, 1]] };
+/**
+ * the wood of the ramp as it is drawn, in the ramp's own measures (along the slope from the foot, over the under side of the poles, across from its middle; thingsLife.ts turns it
+ * into the hall): the poles (their under side, outer side and ends), the notches (the top and the inner side of each pole by each cell, the first cell at the foot, two faces to a
+ * block and four to a cell, as `notchBlocks`), the vines between the cells, and the cleats of the whole ramp (on the boards, their under side not drawn)
+ */
+const RAMP_SIDES = [[-BOARD.wide / 2, 1], [BOARD.wide / 2, -1]] as const;
+export function rampPoleBlocks(): RootBlock[] {
+  return RAMP_SIDES.map(([z, inner]): RootBlock => ({ min: [0, 0, z - RAMP.pole / 2], max: [RAMP.long, RAMP.pole, z + RAMP.pole / 2], grain: 2, only: [[1, -1], [2, -inner as 1 | -1], [0, -1], [0, 1]] }));
+}
+export function rampNotchBlocks(): RootBlock[] {
+  return Array.from({ length: RAMP.cells }, (_, k) => RAMP_SIDES.map(([z, inner]): RootBlock => ({ min: [k * CELL, 0, z - RAMP.pole / 2], max: [(k + 1) * CELL, RAMP.pole, z + RAMP.pole / 2], grain: 2, only: [[2, inner], [1, 1]] }))).flat();
+}
+/** (a vine of the ramp is a stub on each pole, a quarter of a block toward the other: the hero walks between the bare poles, and a vine from pole to pole would hang in its way with no body) */
+export function rampTieBlocks(): RootBlock[] {
+  const [inside, stub] = [BOARD.wide / 2 - RAMP.pole / 2, 0.25];
+  return Array.from({ length: RAMP.cells + 1 }, (_, k) => {
+    const d = Math.min(RAMP.long - POLES.tie / 2, Math.max(POLES.tie / 2, k * CELL));
+    return RAMP_SIDES.map(([, inner]): RootBlock => ({ min: [d - POLES.tie / 2, 0.06, inner > 0 ? -inside : inside - stub], max: [d + POLES.tie / 2, 0.06 + POLES.tie, inner > 0 ? -inside + stub : inside], grain: 2, only: [[0, -1], [0, 1], [1, -1], [1, 1], [2, inner]] }));
+  }).flat();
+}
+export const RAMP_CLEAT = { wide: 0.1, high: 0.06, inset: 0.1 } as const;
+export function rampCleatBlocks(): RootBlock[] {
+  const every = RAMP.long / (RAMP.cells * RAMP.steps);
+  return Array.from({ length: RAMP.cells * RAMP.steps - 1 }, (_, k): RootBlock => {
+    const d = (k + 1) * every;
+    return { min: [d - RAMP_CLEAT.wide / 2, RAMP.deep, -BOARD.wide / 2 + RAMP_CLEAT.inset], max: [d + RAMP_CLEAT.wide / 2, RAMP.deep + RAMP_CLEAT.high, BOARD.wide / 2 - RAMP_CLEAT.inset], grain: 2, only: [[0, -1], [0, 1], [1, 1], [2, -1], [2, 1]] };
+  });
+}
 
 /** the arch of two roots that have grown into one over the way on: where its opening is on the north wall, and how far the roots stand out of the wall */
 export const ARCH = { x0: 3.6, x1: 6, high: 3.5, out: 0.6 } as const;
@@ -150,39 +222,86 @@ export function woodBlocks(): RootBlock[] {
     { min: [LEDGE.x0 - 0.15, LEDGE.top - LEDGE.lip, LEDGE.z1], max: [LEDGE.x1 + 0.15, LEDGE.top + 0.06, LEDGE.z1 + 0.22], grain: 0 },
     ...LEDGE_ROOTS,
     ...ARCH_FEET,
+    RAMP_KNEE,
+    RAMP_SILL,
   ];
 }
 
 /** a box of a thing that is painted a colour to a face, with the name of its colour */
 export type ToneBox = { min: Vec3; max: Vec3; tone: "wood" | "dark" | "band" | "rim" | "lock" | "stem" | "foot" };
 /** how far the gold of the chest stands out of its wood */
-const PROUD = 0.03;
+export const CHEST_PROUD = 0.03;
+const PROUD = CHEST_PROUD;
 const CHEST_LID: readonly (readonly [number, number, number])[] = [
   [0, CHEST.lid * 0.46, 1],
   [CHEST.lid * 0.46, CHEST.lid * 0.8, 0.84],
   [CHEST.lid * 0.8, CHEST.lid, 0.56],
 ];
+/** the chest is hollow: how thick its walls and its floor are */
+export const CHEST_WALL = 0.07;
+/** the hinge of the lid: the outer edge of the rim at the back of the chest, along the ledge's depth and up. the open lid stands straight up on it */
+export const CHEST_HINGE = { z: CHEST.z - CHEST.deep / 2 - PROUD, y: LEDGE.top + CHEST.body } as const;
+/** where the wood and the gold of the chest take turns along it, from its middle: wood, gold, wood, gold, wood (every second length is gold) */
+const CHEST_CUTS = ((w: number): readonly number[] => [-w, -0.72 * w - 0.07, -0.72 * w + 0.07, 0.72 * w - 0.07, 0.72 * w + 0.07, w])(CHEST.wide / 2);
 /**
- * the chest as boxes that stand on and beside one another, none in another: its body and its round lid of three layers are cut along into wood, gold, wood, gold, wood (the gold of a
- * band is a piece of its own, a little larger than the wood beside it, and no hoop put round the wood); a rim of lighter gold lies between the body and the lid; the lock is before it
+ * the body of the chest as boxes that stand on and beside one another, none in another: four walls round a floor, the long ones cut along into wood and gold (the gold of a band is a
+ * piece of its own, a little larger than the wood beside it, and no hoop put round the wood); a rim of lighter gold lies on the walls; the lock is before it
  */
 export function chestBoxes(): ToneBox[] {
-  const [cx, cy, cz, cw, cd] = [CHEST.x, LEDGE.top, CHEST.z, CHEST.wide / 2, CHEST.deep / 2];
+  const [cx, cy, cz, cw, cd, wall] = [CHEST.x, LEDGE.top, CHEST.z, CHEST.wide / 2, CHEST.deep / 2, CHEST_WALL];
   const lidFoot = cy + CHEST.body;
   const rimFoot = lidFoot - 0.07;
-  const cuts = [-cw, -0.72 * cw - 0.07, -0.72 * cw + 0.07, 0.72 * cw - 0.07, 0.72 * cw + 0.07, cw];
   const out: ToneBox[] = [];
-  const row = (y0: number, y1: number, deep: number, tone: ToneBox["tone"], over: number, lift: number): void =>
-    cuts.slice(1).forEach((x1, k) => {
+  const along = (side: 1 | -1, from: number, to: number): readonly [number, number] => (side > 0 ? [cz + from, cz + to] : [cz - to, cz - from]);
+  for (const side of [1, -1] as const) {
+    CHEST_CUTS.slice(1).forEach((x1, k) => {
       const gold = k % 2 === 1;
-      const p = gold ? PROUD : 0;
-      out.push({ min: [cx + cuts[k], y0 + (gold ? lift : 0), cz - deep - p], max: [cx + x1, y1 + (gold ? over : 0), cz + deep + p], tone: gold ? "band" : tone });
+      const [z0, z1] = along(side, cd - wall, cd + (gold ? PROUD : 0));
+      out.push({ min: [cx + CHEST_CUTS[k], cy, z0], max: [cx + x1, rimFoot, z1], tone: gold ? "band" : "wood" });
     });
-  row(cy, rimFoot, cd, "wood", 0, 0);
-  out.push({ min: [cx - cw - PROUD, rimFoot, cz - cd - PROUD], max: [cx + cw + PROUD, lidFoot, cz + cd + PROUD], tone: "rim" });
-  CHEST_LID.forEach(([from, to, deep], k) => row(lidFoot + from, lidFoot + to, cd * deep, "dark", PROUD, k ? PROUD : 0));
-  out.push({ min: [cx - 0.13, lidFoot - 0.3, cz + cd + PROUD], max: [cx + 0.13, lidFoot + 0.05, cz + cd + 0.1], tone: "lock" });
+    const [z0, z1] = along(side, cd - wall, cd + PROUD);
+    out.push({ min: [cx - cw - PROUD, rimFoot, z0], max: [cx + cw + PROUD, lidFoot, z1], tone: "rim" });
+    const [x0, x1, x2] = side > 0 ? [cx + cw - wall, cx + cw, cx + cw + PROUD] : [cx - cw, cx - cw + wall, cx - cw + wall];
+    out.push({ min: [x0, cy, cz - cd + wall], max: [x1, rimFoot, cz + cd - wall], tone: "wood" });
+    out.push({ min: [side > 0 ? x0 : x0 - PROUD, rimFoot, cz - cd + wall], max: [x2, lidFoot, cz + cd - wall], tone: "rim" });
+  }
+  out.push({ min: [cx - cw + wall, cy, cz - cd + wall], max: [cx + cw - wall, cy + wall, cz + cd - wall], tone: "dark" });
+  out.push({ min: [cx - 0.13, lidFoot - 0.3, cz + cd + PROUD], max: [cx + 0.13, lidFoot, cz + cd + 0.1], tone: "lock" });
   return out;
+}
+/** the lid as it lies shut, of three layers cut as the body is, with the tongue of the lock; its places are told from the hinge (across from the middle of the chest), for it turns there */
+export function chestLidBoxes(): ToneBox[] {
+  const middle = CHEST.deep / 2 + PROUD;
+  const out: ToneBox[] = [];
+  CHEST_LID.forEach(([from, to, share], layer) =>
+    CHEST_CUTS.slice(1).forEach((x1, k) => {
+      const gold = k % 2 === 1;
+      const half = (CHEST.deep / 2) * share + (gold ? PROUD : 0);
+      out.push({ min: [CHEST_CUTS[k], from + (gold && layer ? PROUD : 0), middle - half], max: [x1, to + (gold ? PROUD : 0), middle + half], tone: gold ? "band" : "dark" });
+    }),
+  );
+  // (it lies against the wood of the lid's front, and as far out as the lock under it)
+  out.push({ min: [-0.13, 0, CHEST.deep + PROUD], max: [0.13, 0.05, CHEST.deep + PROUD + 0.1], tone: "lock" });
+  return out;
+}
+/**
+ * the bodies of the chest, shut or open. shut it is one box and the layers of its lid; open it is its walls and its floor, with the lid standing on its hinge behind it (each layer of the
+ * lid turned a quarter: what was up is north, what was south is up)
+ */
+export function chestBodies(open: boolean): Body[] {
+  const box = (min: Vec3, max: Vec3): Body => ({ shape: "box", min, max });
+  const [cx, cy, cz, cw, cd, wall] = [CHEST.x, LEDGE.top, CHEST.z, CHEST.wide / 2, CHEST.deep / 2, CHEST_WALL];
+  const top = cy + CHEST.body;
+  if (!open) return [box([cx - cw, cy, cz - cd], [cx + cw, top, cz + cd]), ...CHEST_LID.map(([from, to, deep]) => box([cx - cw, top + from, cz - cd * deep], [cx + cw, top + to, cz + cd * deep]))];
+  const middle = top + cd + PROUD;
+  return [
+    box([cx - cw, cy, cz - cd], [cx + cw, top, cz - cd + wall]),
+    box([cx - cw, cy, cz + cd - wall], [cx + cw, top, cz + cd]),
+    box([cx - cw, cy, cz - cd + wall], [cx - cw + wall, top, cz + cd - wall]),
+    box([cx + cw - wall, cy, cz - cd + wall], [cx + cw, top, cz + cd - wall]),
+    box([cx - cw + wall, cy, cz - cd + wall], [cx + cw - wall, cy + wall, cz + cd - wall]),
+    ...CHEST_LID.map(([from, to, deep]) => box([cx - cw, middle - cd * deep, CHEST_HINGE.z - to], [cx + cw, middle + cd * deep, CHEST_HINGE.z - from])),
+  ];
 }
 
 /** the mushroom lantern east of the arch: taller than the hero, a bell of a cap 1.6 wide; it burns amber */
@@ -239,9 +358,9 @@ const ARCH_BODY_HIGH = 2.2;
  * lantern and each layer of its cap (one does not walk under the rim of the cap), the feet of the arch, and the root of the arch where it comes down to them: a root leans, and a body
  * is a box that stands straight, so each length of it is two boxes one over the other, each where that half of the length is
  */
-export function farBodies(): Body[] {
+/** (`chest`: with the chest as it stands shut, for the light and the relief that are counted once; the walk makes the bodies of the chest itself, as it is now: walk/burrow.ts) */
+export function farBodies(chest = true): Body[] {
   const box = (min: Vec3, max: Vec3): Body => ({ shape: "box", min, max });
-  const [cx, cy, cz, cw, cd] = [CHEST.x, LEDGE.top, CHEST.z, CHEST.wide / 2, CHEST.deep / 2];
   const arch: Body[] = [];
   ARCH_WAY.slice(1).forEach((to, k) => {
     const from = ARCH_WAY[k];
@@ -256,9 +375,13 @@ export function farBodies(): Body[] {
   });
   return [
     box([LEDGE.x0, 0, LEDGE.z0], [LEDGE.x1, LEDGE.top, LEDGE.z1]),
+    // (the top of the ledge is a floor for the one who came up the ramp; the sill before it, with the root on the ledge's edge behind it, is stepped over; the knee is the step onto the ramp)
+    { shape: "box", min: [LEDGE.x0, LEDGE.top - BOARD.thick, LEDGE.z0], max: [LEDGE.x1, LEDGE.top, LEDGE.z1], step: true, deck: true },
+    { shape: "box", min: [RAMP_SILL.min[0], RAMP_SILL.min[1], LEDGE.z1], max: [RAMP_SILL.max[0], RAMP_SILL.max[1], RAMP.z0], step: true, deck: true },
+    // (the knee is a floor over the floor, and no rise of the ground: walk/burrow.ts closes the ground under it)
+    { shape: "box", min: RAMP_KNEE.min, max: RAMP_KNEE.max, step: true, deck: true },
     ...LEDGE_ROOTS.map((r) => box(r.min, r.max)),
-    box([cx - cw, cy, cz - cd], [cx + cw, cy + CHEST.body, cz + cd]),
-    ...CHEST_LID.map(([from, to, deep]) => box([cx - cw, cy + CHEST.body + from, cz - cd * deep], [cx + cw, cy + CHEST.body + to, cz + cd * deep])),
+    ...(chest ? chestBodies(false) : []),
     box(stemBoxes()[1].min, stemBoxes()[1].max),
     ...capBoxes().map((c) => box(c.min, c.max)),
     ...ARCH_FEET.map((f) => box(f.min, f.max)),

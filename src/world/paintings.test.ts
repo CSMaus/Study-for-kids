@@ -4,7 +4,7 @@ import { PAINT, type PaintKey } from "./palette";
 import { BOARD, GRID_HOUSE, HOME, PAINTING_IDS, SIDE, SIGN, artOf, atlas, placeSize, type Art, type PaintingId } from "./paintings";
 
 /**
- * the pictures on the walls of the houses of the village (the owner's word of 22.12.2026: "the laws of mathematics shown"): every sum drawn in them is counted here from the points of the
+ * the pictures on the walls of the houses of the village (22.12.2026: they show laws of mathematics): every sum drawn in them is counted here from the points of the
  * picture itself, so a picture never shows a sum that is wrong
  */
 

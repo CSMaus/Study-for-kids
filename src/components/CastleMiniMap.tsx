@@ -7,6 +7,7 @@ import type { GroundName } from "@/castle/walk/place";
 import { MAP_SPAN, type MapFrame } from "@/castle/walk/minimap";
 import type { WalkMap } from "@/castle/walk/WalkView";
 import { lineText } from "@/explain/texts";
+import { onSight, type Sighted } from "@/world/sighted";
 
 /**
  * the small map of the walk on the page (docs/story-pack-k2-cas-fix/30-GAME-SCREEN.md, section 4): the round map of the kit with the picture the walk takes from above, and under it the name
@@ -20,7 +21,7 @@ type Seen = Pick<MapFrame, "place" | "room" | "marks" | "taken" | "ground">;
 const NOTHING: Seen = { place: "world", room: null, marks: [], taken: false, ground: null };
 
 /** the grounds whose name is shown over the walk as a title when the hero first comes into them in a walk, and how long the title stays, in milliseconds */
-const TITLED: readonly GroundName[] = ["camp"];
+const TITLED: readonly GroundName[] = ["camp", "dragons"];
 const TITLE_STAYS = 3200;
 
 /**
@@ -28,8 +29,19 @@ const TITLE_STAYS = 3200;
  * `TITLED`, its name is shown for a while. the camera does not move for it
  */
 export function CastleGroundTitle({ map, shown }: { map: WalkMap; shown: boolean }) {
-  const [title, setTitle] = useState<GroundName | null>(null);
-  const greeted = useRef(new Set<GroundName>());
+  const [title, setTitle] = useState<GroundName | Sighted | null>(null);
+  const greeted = useRef(new Set<GroundName | Sighted>());
+
+  // a great beast of the sea is named the same way, the first time it is seen near in a walk
+  useEffect(
+    () =>
+      onSight((beast) => {
+        if (!shown || greeted.current.has(beast)) return;
+        greeted.current.add(beast);
+        setTitle(beast);
+      }),
+    [shown],
+  );
 
   useEffect(
     () =>

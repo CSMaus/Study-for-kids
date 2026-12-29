@@ -1344,7 +1344,7 @@ export function createTravelEngine(renderer: THREE.WebGLRenderer): TravelEngine 
     motion.uSpinW.value = g <= 0 || g < spinLastG ? 0 : motion.uSpinW.value + (g - spinLastG) * spinK;
     spinLastG = g;
     // under the hero looking up, carried round by the whirl (slower than its wall, so the wall is seen to go past), rising up the funnel, shaken a little by the wind; rising up the
-    // axis into the light as the place left goes (owner: «где движения??»)
+    // axis into the light as the place left goes (the movement has to be seen)
     const a = 0.8 + 1.4 * motion.uSpinW.value;
     // (near the axis: the foot of the funnel goes round 1.6 m out, and a camera in its wall sees only the nearest blocks, huge)
     const shake = 0.035 * vort;

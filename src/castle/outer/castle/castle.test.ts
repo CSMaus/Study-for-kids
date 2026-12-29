@@ -53,6 +53,16 @@ const ENTERING = new Set<string>([
   "terrace|greenhouse", // the greenhouse's near end stands on the terrace
   "fountain|vestibule.porch", // the fountain's rim lies over the edge of the porch's pavement
 ]);
+/** a piece of a thing may stand this deep in a piece of a thing of another part and be told as touching it */
+const JOIN_DEEP = 0.05;
+/** the chimney of the kitchen stands this far from the corner tower at the least */
+const CHIMNEY_CLEAR = 0.3;
+/** the pairs of things of two parts that stand in one another by design (the names sorted, a bar between), each with its reason */
+// (there were forty-two, each a thing that stood in another: a house in a tower, eaves in a wall, a cap in a tower's stone. the builders part them now: what is built after a round tower
+// is cut by it (plan.ts, `round`), the cap of a tooth by the tower that will rise beside it, a roof ends at the wall behind it, a hung thing lies on the face it hangs on. the list is empty
+// and stays the place for a pair that is truly joined, with its reason)
+const JOINED = new Map<string, string>([]);
+
 /** a thing is let into the wall, or the wall's stone into another's, when they are the one fortress: towers, walls, the hall, the vestibule, the shaft */
 const FORTRESS = /^(wall\.|tower\.|hall|vestibule|dragon-tower|passage|kitchen|library|greenhouse|star-tower|gate|nest|brazier|lamp-post)/;
 const isFortress = (name: string) => FORTRESS.test(name);
@@ -150,6 +160,29 @@ describe("Things that enter one another", () => {
       found.set(key, Math.max(found.get(key) ?? 0, depth));
     });
     expect([...found].slice(0, 12)).toEqual([]);
+  });
+
+  // (the first check lets every stone of the fortress stand in every other, so a chimney half in the wall of a tower passed it: the owner's bug of 28.12.2026. this one names each pair)
+  it("has no piece of a thing standing deeper than 0.05 in a piece of a thing of another part, but for the pairs that are joined by design, each named with its reason", () => {
+    const boxes = castle.plan.pieces.map(boxOf);
+    const found = new Map<string, number>();
+    const met = new Set<string>();
+    pairs(boxes, 0, (i, j, depth) => {
+      if (depth <= JOIN_DEEP) return;
+      const [a, b] = [boxes[i], boxes[j]];
+      if (a.name === b.name || a.part === b.part) return;
+      const key = [a.name, b.name].sort().join("|");
+      if (JOINED.has(key)) met.add(key);
+      else found.set(key, Math.max(found.get(key) ?? 0, depth));
+    });
+    expect([...found].map(([key, depth]) => `${key} ${depth.toFixed(2)}`)).toEqual([]);
+    // (and the list names no pair that is not there: a pair that was parted is taken out of it)
+    expect([...JOINED.keys()].filter((key) => !met.has(key))).toEqual([]);
+    // the chimney of the kitchen is clear of the corner tower behind it by 0.3 of a block and more
+    const [chimney, tower] = [boxes.filter((b) => b.name === "kitchen.chimney"), boxes.filter((b) => b.name === "tower.corner.2")];
+    const gap = Math.min(...chimney.flatMap((c) => tower.map((t) => Math.max(...[0, 1, 2].map((k) => Math.max(c.min[k] - t.max[k], t.min[k] - c.max[k]))))));
+    expect(chimney.length).toBeGreaterThan(0);
+    expect(gap).toBeGreaterThanOrEqual(CHIMNEY_CLEAR - 1e-9);
   });
 });
 

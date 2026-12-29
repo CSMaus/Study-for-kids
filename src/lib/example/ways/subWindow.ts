@@ -10,7 +10,7 @@ const ROWS = [2, 6] as const;
 const ACROSS = [3, 10] as const;
 /**
  * a fire cube comes up against the front of its cube of the window, face to face. at 2.5 in front the fire hung in the air before the wall as high as the window, and its numbers
- * lay over the numbers of the ice below (48 − 23, the owner's list of 24.12.2026: "огонь стоит над льдом")
+ * lay over the numbers of the ice below (48 − 23, 24.12.2026)
  */
 const OUT = 1;
 

@@ -1,0 +1,1864 @@
+{
+  "tree-round": {
+    "tris": 13128,
+    "meshes": 3,
+    "names": [
+      "bark",
+      "leaf",
+      "leafLight"
+    ],
+    "min": [
+      -1.109,
+      -0.063,
+      -0.913
+    ],
+    "max": [
+      0.939,
+      2.417,
+      0.968
+    ],
+    "bytes": 388896
+  },
+  "tree-blossom": {
+    "tris": 47400,
+    "meshes": 5,
+    "names": [
+      "bark",
+      "blossom",
+      "blossomLight",
+      "foam",
+      "gold"
+    ],
+    "min": [
+      -0.984,
+      -0.064,
+      -0.939
+    ],
+    "max": [
+      0.927,
+      2.417,
+      1.052
+    ],
+    "bytes": 1070556
+  },
+  "tree-tall": {
+    "tris": 6840,
+    "meshes": 3,
+    "names": [
+      "bark",
+      "leaf",
+      "leafLight"
+    ],
+    "min": [
+      -0.925,
+      -0.061,
+      -0.76
+    ],
+    "max": [
+      0.751,
+      3.394,
+      0.776
+    ],
+    "bytes": 225168
+  },
+  "tree-round-far": {
+    "tris": 1270,
+    "meshes": 3,
+    "names": [
+      "bark",
+      "leaf",
+      "leafLight"
+    ],
+    "min": [
+      -1.109,
+      -0.063,
+      -0.913
+    ],
+    "max": [
+      0.895,
+      2.417,
+      0.938
+    ],
+    "bytes": 104372
+  },
+  "tree-blossom-far": {
+    "tris": 1446,
+    "meshes": 5,
+    "names": [
+      "bark",
+      "blossom",
+      "blossomLight",
+      "foam",
+      "gold"
+    ],
+    "min": [
+      -0.935,
+      -0.064,
+      -0.92
+    ],
+    "max": [
+      0.927,
+      2.417,
+      1.052
+    ],
+    "bytes": 119968
+  },
+  "tree-tall-far": {
+    "tris": 1182,
+    "meshes": 3,
+    "names": [
+      "bark",
+      "leaf",
+      "leafLight"
+    ],
+    "min": [
+      -0.925,
+      -0.061,
+      -0.76
+    ],
+    "max": [
+      0.751,
+      3.394,
+      0.776
+    ],
+    "bytes": 114508
+  },
+  "bush": {
+    "tris": 6288,
+    "meshes": 2,
+    "names": [
+      "bush",
+      "leafLight"
+    ],
+    "min": [
+      -0.618,
+      -0.014,
+      -0.497
+    ],
+    "max": [
+      0.681,
+      0.728,
+      0.467
+    ],
+    "bytes": 166588
+  },
+  "bush-berry": {
+    "tris": 19616,
+    "meshes": 4,
+    "names": [
+      "bush",
+      "leafLight",
+      "berry",
+      "foam"
+    ],
+    "min": [
+      -0.618,
+      -0.014,
+      -0.497
+    ],
+    "max": [
+      0.681,
+      0.728,
+      0.467
+    ],
+    "bytes": 432744
+  },
+  "rock": {
+    "tris": 240,
+    "meshes": 2,
+    "names": [
+      "stoneLight",
+      "stone"
+    ],
+    "min": [
+      -0.44,
+      -0.015,
+      -0.345
+    ],
+    "max": [
+      0.558,
+      0.55,
+      0.379
+    ],
+    "bytes": 30164
+  },
+  "flower-0": {
+    "tris": 9628,
+    "meshes": 4,
+    "names": [
+      "leafDark",
+      "leaf",
+      "petal0",
+      "gold"
+    ],
+    "min": [
+      -0.097,
+      0,
+      -0.103
+    ],
+    "max": [
+      0.106,
+      0.296,
+      0.103
+    ],
+    "bytes": 195104
+  },
+  "flower-1": {
+    "tris": 6128,
+    "meshes": 4,
+    "names": [
+      "leafDark",
+      "leaf",
+      "petal1",
+      "gold"
+    ],
+    "min": [
+      -0.097,
+      0,
+      -0.064
+    ],
+    "max": [
+      0.097,
+      0.356,
+      0.064
+    ],
+    "bytes": 125452
+  },
+  "flower-2": {
+    "tris": 6128,
+    "meshes": 3,
+    "names": [
+      "leafDark",
+      "leaf",
+      "foam"
+    ],
+    "min": [
+      -0.097,
+      0,
+      -0.056
+    ],
+    "max": [
+      0.097,
+      0.38,
+      0.062
+    ],
+    "bytes": 124504
+  },
+  "mushroom": {
+    "tris": 9628,
+    "meshes": 4,
+    "names": [
+      "stem",
+      "cap",
+      "path",
+      "capDots"
+    ],
+    "min": [
+      -0.34,
+      -0.02,
+      -0.34
+    ],
+    "max": [
+      0.34,
+      0.623,
+      0.34
+    ],
+    "bytes": 194916
+  },
+  "hero-0": {
+    "tris": 62692,
+    "meshes": 13,
+    "names": [
+      "trousersTex",
+      "stoneDarkTex",
+      "flat85",
+      "shirtTex",
+      "stoneLightTex",
+      "trousersTex2",
+      "castleDeepTex",
+      "flat30",
+      "hairTex",
+      "blossomDarkTex",
+      "hairTex2",
+      "roofPinkLightTex",
+      "blossomLightTex"
+    ],
+    "min": [
+      -0.49,
+      0.013,
+      -0.908
+    ],
+    "max": [
+      0.49,
+      1.96,
+      0.431
+    ],
+    "bytes": 2156524
+  },
+  "hero-1": {
+    "tris": 47132,
+    "meshes": 13,
+    "names": [
+      "roofBlueDarkTex",
+      "roofBlueTex",
+      "flat85",
+      "roofTealLightTex",
+      "roofTealLightTex2",
+      "trousersTex",
+      "roofTealLightTex3",
+      "stoneLightTex",
+      "flat30",
+      "barkDark",
+      "barkDark2",
+      "dirtDarkTex",
+      "barkDark3"
+    ],
+    "min": [
+      -0.49,
+      0.013,
+      -0.48
+    ],
+    "max": [
+      0.49,
+      2.03,
+      0.445
+    ],
+    "bytes": 1828156
+  },
+  "hero-2": {
+    "tris": 58612,
+    "meshes": 12,
+    "names": [
+      "roofTealTex",
+      "roofTealLightTex",
+      "flat85",
+      "hairTex",
+      "blossomDarkTex",
+      "roofTealDarkTex",
+      "blossomDarkTex2",
+      "flat30",
+      "goldTex",
+      "plankTex",
+      "windowGlowTex",
+      "flat40"
+    ],
+    "min": [
+      -0.773,
+      0.013,
+      -0.48
+    ],
+    "max": [
+      0.773,
+      1.96,
+      0.431
+    ],
+    "bytes": 2011604
+  },
+  "hero-3": {
+    "tris": 46924,
+    "meshes": 12,
+    "names": [
+      "ironTex",
+      "stoneDarkTex",
+      "flat85",
+      "goldTex",
+      "plankTex",
+      "ironTex2",
+      "plankTex2",
+      "wallShadeTex",
+      "flat30",
+      "ironTex3",
+      "ironTex4",
+      "ironTex5"
+    ],
+    "min": [
+      -0.49,
+      0.013,
+      -0.48
+    ],
+    "max": [
+      0.49,
+      1.96,
+      0.431
+    ],
+    "bytes": 1759180
+  },
+  "cat-ginger": {
+    "tris": 44776,
+    "meshes": 9,
+    "names": [
+      "plankTex",
+      "castleShadeTex",
+      "castleDeepTex",
+      "plankTex2",
+      "flat85",
+      "foamTex",
+      "plankTex3",
+      "plankTex4",
+      "flat30"
+    ],
+    "min": [
+      -0.342,
+      0,
+      -0.633
+    ],
+    "max": [
+      0.342,
+      1.116,
+      0.725
+    ],
+    "bytes": 1896476
+  },
+  "cat-black": {
+    "tris": 46140,
+    "meshes": 9,
+    "names": [
+      "ironTex",
+      "ironTex2",
+      "ironTex3",
+      "flat85",
+      "castleShadeTex",
+      "ironTex4",
+      "ironTex5",
+      "ironTex6",
+      "flat30"
+    ],
+    "min": [
+      -0.342,
+      0,
+      -0.633
+    ],
+    "max": [
+      0.342,
+      1.116,
+      0.725
+    ],
+    "bytes": 1943856
+  },
+  "bunny-white": {
+    "tris": 45168,
+    "meshes": 7,
+    "names": [
+      "shirtTex",
+      "castleShadeTex",
+      "petal1Tex",
+      "blossomLightTex",
+      "flat85",
+      "castleDeepTex",
+      "flat30"
+    ],
+    "min": [
+      -0.335,
+      0,
+      -0.465
+    ],
+    "max": [
+      0.335,
+      1.309,
+      0.498
+    ],
+    "bytes": 1669124
+  },
+  "bunny-sandy": {
+    "tris": 45168,
+    "meshes": 7,
+    "names": [
+      "pathStoneTex",
+      "mortarTex",
+      "wallShadeTex",
+      "capDotsTex",
+      "flat85",
+      "wallShadeTex2",
+      "flat30"
+    ],
+    "min": [
+      -0.398,
+      0,
+      -0.465
+    ],
+    "max": [
+      0.449,
+      1.261,
+      0.498
+    ],
+    "bytes": 1699920
+  },
+  "house-pink": {
+    "tris": 368628,
+    "meshes": 26,
+    "names": [
+      "flat85",
+      "stoneDarkTex",
+      "stoneTex",
+      "stoneLightTex",
+      "wallShadeTex",
+      "capDotsTex",
+      "wallDeepTex",
+      "dirtDarkTex",
+      "barkDark",
+      "paneGlow",
+      "foamClear",
+      "roofPinkTex",
+      "plankTex",
+      "barkDark2",
+      "doorTex",
+      "flat50",
+      "flat35",
+      "flat30",
+      "plankDarkTex",
+      "plankTex2",
+      "plankDarkTex2",
+      "lampGlowGlow",
+      "brickDarkTex",
+      "brickLightTex",
+      "brickTex",
+      "foamClear2"
+    ],
+    "min": [
+      -4.075,
+      -0.03,
+      -3.353
+    ],
+    "max": [
+      4.075,
+      8.8,
+      3.95
+    ],
+    "bytes": 16632768
+  },
+  "house-blue": {
+    "tris": 368628,
+    "meshes": 26,
+    "names": [
+      "flat85",
+      "stoneDarkTex",
+      "stoneTex",
+      "stoneLightTex",
+      "wallShadeTex",
+      "capDotsTex",
+      "wallDeepTex",
+      "dirtDarkTex",
+      "barkDark",
+      "paneGlow",
+      "foamClear",
+      "roofBlueTex",
+      "plankTex",
+      "barkDark2",
+      "doorTex",
+      "flat50",
+      "flat35",
+      "flat30",
+      "plankDarkTex",
+      "plankTex2",
+      "plankDarkTex2",
+      "lampGlowGlow",
+      "brickDarkTex",
+      "brickLightTex",
+      "brickTex",
+      "foamClear2"
+    ],
+    "min": [
+      -4.075,
+      -0.03,
+      -3.353
+    ],
+    "max": [
+      4.075,
+      8.8,
+      3.95
+    ],
+    "bytes": 16633124
+  },
+  "lantern": {
+    "tris": 6300,
+    "meshes": 5,
+    "names": [
+      "barkDark",
+      "stoneTex",
+      "lampGlowGlow",
+      "iron",
+      "gold"
+    ],
+    "min": [
+      -0.24,
+      0,
+      -0.24
+    ],
+    "max": [
+      0.24,
+      2.205,
+      0.24
+    ],
+    "bytes": 277112
+  },
+  "fountain": {
+    "tris": 21856,
+    "meshes": 7,
+    "names": [
+      "flat85",
+      "stoneTex",
+      "stoneLightTex",
+      "stoneDarkTex",
+      "castleShadeTex",
+      "waterClear",
+      "moonClearUnlit"
+    ],
+    "min": [
+      -1.612,
+      0,
+      -1.59
+    ],
+    "max": [
+      1.612,
+      1.89,
+      1.59
+    ],
+    "bytes": 751348
+  },
+  "flower-0-far": {
+    "tris": 50,
+    "meshes": 1,
+    "names": [
+      "flat85"
+    ],
+    "min": [
+      -0.096,
+      0,
+      -0.103
+    ],
+    "max": [
+      0.106,
+      0.296,
+      0.103
+    ],
+    "bytes": 5496
+  },
+  "flower-1-far": {
+    "tris": 46,
+    "meshes": 1,
+    "names": [
+      "flat85"
+    ],
+    "min": [
+      -0.096,
+      0,
+      -0.064
+    ],
+    "max": [
+      0.096,
+      0.356,
+      0.064
+    ],
+    "bytes": 6044
+  },
+  "flower-2-far": {
+    "tris": 46,
+    "meshes": 1,
+    "names": [
+      "flat85"
+    ],
+    "min": [
+      -0.096,
+      0,
+      -0.056
+    ],
+    "max": [
+      0.096,
+      0.38,
+      0.062
+    ],
+    "bytes": 6012
+  },
+  "bush-far": {
+    "tris": 256,
+    "meshes": 1,
+    "names": [
+      "flat85"
+    ],
+    "min": [
+      -0.609,
+      -0.008,
+      -0.366
+    ],
+    "max": [
+      0.614,
+      0.728,
+      0.444
+    ],
+    "bytes": 17436
+  },
+  "bush-berry-far": {
+    "tris": 368,
+    "meshes": 2,
+    "names": [
+      "flat85",
+      "flat852"
+    ],
+    "min": [
+      -0.609,
+      -0.008,
+      -0.366
+    ],
+    "max": [
+      0.614,
+      0.728,
+      0.467
+    ],
+    "bytes": 31348
+  },
+  "mushroom-far": {
+    "tris": 180,
+    "meshes": 1,
+    "names": [
+      "flat85"
+    ],
+    "min": [
+      -0.34,
+      -0.02,
+      -0.34
+    ],
+    "max": [
+      0.34,
+      0.623,
+      0.34
+    ],
+    "bytes": 12412
+  },
+  "lantern-far": {
+    "tris": 132,
+    "meshes": 2,
+    "names": [
+      "flat85",
+      "lampGlowGlow"
+    ],
+    "min": [
+      -0.24,
+      0,
+      -0.24
+    ],
+    "max": [
+      0.24,
+      2.205,
+      0.24
+    ],
+    "bytes": 12816
+  },
+  "fountain-far": {
+    "tris": 2456,
+    "meshes": 4,
+    "names": [
+      "flat85",
+      "stoneLightTex",
+      "waterClear",
+      "moonClearUnlit"
+    ],
+    "min": [
+      -1.621,
+      0,
+      -1.59
+    ],
+    "max": [
+      1.621,
+      1.89,
+      1.59
+    ],
+    "bytes": 113800
+  },
+  "house-game-pink": {
+    "tris": 3276,
+    "meshes": 4,
+    "names": [
+      "flat85",
+      "brickTex",
+      "roofPinkTex",
+      "paneGlow"
+    ],
+    "min": [
+      -5.5,
+      0.5,
+      -4.56
+    ],
+    "max": [
+      5.5,
+      10.922,
+      4.6
+    ],
+    "bytes": 241916
+  },
+  "house-game-blue": {
+    "tris": 3276,
+    "meshes": 4,
+    "names": [
+      "flat85",
+      "brickTex",
+      "roofBlueTex",
+      "paneGlow"
+    ],
+    "min": [
+      -5.5,
+      0.5,
+      -4.56
+    ],
+    "max": [
+      5.5,
+      10.922,
+      4.6
+    ],
+    "bytes": 241888
+  },
+  "house-game-pink-full": {
+    "tris": 87926,
+    "meshes": 5,
+    "names": [
+      "flat85",
+      "sheetTex",
+      "paneGlow",
+      "foamClear",
+      "lampGlowGlow"
+    ],
+    "min": [
+      -5.515,
+      0.5,
+      -4.486
+    ],
+    "max": [
+      5.515,
+      10.91,
+      4.49
+    ],
+    "bytes": 7028852
+  },
+  "house-game-pink-mid": {
+    "tris": 23500,
+    "meshes": 5,
+    "names": [
+      "flat85",
+      "sheetTex",
+      "paneGlow",
+      "foamClear",
+      "lampGlowGlow"
+    ],
+    "min": [
+      -5.515,
+      0.5,
+      -4.505
+    ],
+    "max": [
+      5.515,
+      10.91,
+      4.505
+    ],
+    "bytes": 1485576
+  },
+  "house-game-blue-full": {
+    "tris": 87926,
+    "meshes": 5,
+    "names": [
+      "flat85",
+      "sheetTex",
+      "paneGlow",
+      "foamClear",
+      "lampGlowGlow"
+    ],
+    "min": [
+      -5.515,
+      0.5,
+      -4.486
+    ],
+    "max": [
+      5.515,
+      10.91,
+      4.49
+    ],
+    "bytes": 7029028
+  },
+  "house-game-blue-mid": {
+    "tris": 23500,
+    "meshes": 5,
+    "names": [
+      "flat85",
+      "sheetTex",
+      "paneGlow",
+      "foamClear",
+      "lampGlowGlow"
+    ],
+    "min": [
+      -5.515,
+      0.5,
+      -4.505
+    ],
+    "max": [
+      5.515,
+      10.91,
+      4.505
+    ],
+    "bytes": 1485388
+  },
+  "cat-ginger-far": {
+    "tris": 2220,
+    "meshes": 2,
+    "names": [
+      "plankTex",
+      "flat85"
+    ],
+    "min": [
+      -0.342,
+      0,
+      -0.629
+    ],
+    "max": [
+      0.342,
+      1.116,
+      0.725
+    ],
+    "bytes": 150796
+  },
+  "cat-black-far": {
+    "tris": 1868,
+    "meshes": 2,
+    "names": [
+      "ironTex",
+      "flat85"
+    ],
+    "min": [
+      -0.342,
+      0,
+      -0.629
+    ],
+    "max": [
+      0.342,
+      1.116,
+      0.725
+    ],
+    "bytes": 133020
+  },
+  "bunny-white-far": {
+    "tris": 1848,
+    "meshes": 2,
+    "names": [
+      "shirtTex",
+      "flat85"
+    ],
+    "min": [
+      -0.335,
+      0,
+      -0.465
+    ],
+    "max": [
+      0.335,
+      1.306,
+      0.498
+    ],
+    "bytes": 121744
+  },
+  "bunny-sandy-far": {
+    "tris": 1848,
+    "meshes": 2,
+    "names": [
+      "flat85",
+      "mortarTex"
+    ],
+    "min": [
+      -0.387,
+      0,
+      -0.465
+    ],
+    "max": [
+      0.436,
+      1.25,
+      0.498
+    ],
+    "bytes": 128684
+  },
+  "hero-0-far": {
+    "tris": 3256,
+    "meshes": 3,
+    "names": [
+      "flat85",
+      "hairTex",
+      "roofPinkLightTex"
+    ],
+    "min": [
+      -0.52,
+      0.013,
+      -0.853
+    ],
+    "max": [
+      0.52,
+      1.96,
+      0.447
+    ],
+    "bytes": 189196
+  },
+  "hero-1-far": {
+    "tris": 3732,
+    "meshes": 3,
+    "names": [
+      "flat85",
+      "barkDark",
+      "barkDark2"
+    ],
+    "min": [
+      -0.52,
+      0.013,
+      -0.497
+    ],
+    "max": [
+      0.52,
+      2.053,
+      0.497
+    ],
+    "bytes": 229892
+  },
+  "hero-2-far": {
+    "tris": 3572,
+    "meshes": 3,
+    "names": [
+      "flat85",
+      "blossomDarkTex",
+      "goldTex"
+    ],
+    "min": [
+      -0.773,
+      0.013,
+      -0.495
+    ],
+    "max": [
+      0.773,
+      1.96,
+      0.447
+    ],
+    "bytes": 201308
+  },
+  "hero-3-far": {
+    "tris": 2560,
+    "meshes": 3,
+    "names": [
+      "flat85",
+      "plankTex",
+      "ironTex"
+    ],
+    "min": [
+      -0.52,
+      0.013,
+      -0.48
+    ],
+    "max": [
+      0.52,
+      1.96,
+      0.447
+    ],
+    "bytes": 162024
+  },
+  "fountain-game": {
+    "tris": 8684,
+    "meshes": 2,
+    "names": [
+      "sheetTex",
+      "flat85"
+    ],
+    "min": [
+      -3.5,
+      0.5,
+      -3.5
+    ],
+    "max": [
+      3.5,
+      3.12,
+      3.5
+    ],
+    "bytes": 693372
+  },
+  "bed-2x2": {
+    "tris": 5092,
+    "meshes": 1,
+    "names": [
+      "flat85"
+    ],
+    "min": [
+      -1.005,
+      -0.06,
+      -1.005
+    ],
+    "max": [
+      1.005,
+      0.25,
+      1.005
+    ],
+    "bytes": 205412
+  },
+  "bed-3x2": {
+    "tris": 7372,
+    "meshes": 1,
+    "names": [
+      "flat85"
+    ],
+    "min": [
+      -1.505,
+      -0.06,
+      -1.005
+    ],
+    "max": [
+      1.505,
+      0.25,
+      1.005
+    ],
+    "bytes": 289508
+  },
+  "bed-3x3": {
+    "tris": 10660,
+    "meshes": 1,
+    "names": [
+      "flat85"
+    ],
+    "min": [
+      -1.505,
+      -0.06,
+      -1.505
+    ],
+    "max": [
+      1.505,
+      0.25,
+      1.505
+    ],
+    "bytes": 404496
+  },
+  "bunch-0": {
+    "tris": 1252,
+    "meshes": 1,
+    "names": [
+      "flat85"
+    ],
+    "min": [
+      -0.5,
+      0.04,
+      -0.519
+    ],
+    "max": [
+      0.501,
+      0.747,
+      0.473
+    ],
+    "bytes": 65168
+  },
+  "tuft-0": {
+    "tris": 18,
+    "meshes": 1,
+    "names": [
+      "foam"
+    ],
+    "min": [
+      -0.098,
+      0,
+      -0.148
+    ],
+    "max": [
+      0.166,
+      0.25,
+      0.078
+    ],
+    "bytes": 2648
+  },
+  "bunch-1": {
+    "tris": 2258,
+    "meshes": 1,
+    "names": [
+      "flat85"
+    ],
+    "min": [
+      -0.491,
+      0.04,
+      -0.461
+    ],
+    "max": [
+      0.49,
+      0.893,
+      0.428
+    ],
+    "bytes": 88268
+  },
+  "tuft-1": {
+    "tris": 21,
+    "meshes": 1,
+    "names": [
+      "foam"
+    ],
+    "min": [
+      -0.14,
+      0,
+      -0.164
+    ],
+    "max": [
+      0.147,
+      0.269,
+      0.128
+    ],
+    "bytes": 2848
+  },
+  "bunch-2": {
+    "tris": 2204,
+    "meshes": 1,
+    "names": [
+      "flat85"
+    ],
+    "min": [
+      -0.513,
+      0.04,
+      -0.462
+    ],
+    "max": [
+      0.491,
+      0.952,
+      0.423
+    ],
+    "bytes": 86740
+  },
+  "tuft-2": {
+    "tris": 24,
+    "meshes": 1,
+    "names": [
+      "foam"
+    ],
+    "min": [
+      -0.067,
+      0,
+      -0.164
+    ],
+    "max": [
+      0.128,
+      0.269,
+      0.149
+    ],
+    "bytes": 3044
+  },
+  "whale": {
+    "tris": 29168,
+    "meshes": 1,
+    "names": [
+      "beast0"
+    ],
+    "min": [
+      -3.929,
+      -1.981,
+      -2.482
+    ],
+    "max": [
+      4.546,
+      2.785,
+      2.704
+    ],
+    "bytes": 869856
+  },
+  "serpent": {
+    "tris": 30808,
+    "meshes": 2,
+    "names": [
+      "beast0",
+      "beast1"
+    ],
+    "min": [
+      -1.006,
+      -1.209,
+      -1.98
+    ],
+    "max": [
+      7.076,
+      2.894,
+      0.975
+    ],
+    "bytes": 1497004
+  },
+  "tree-round-leafy": {
+    "tris": 2498,
+    "meshes": 2,
+    "names": [
+      "bark",
+      "leafy"
+    ],
+    "min": [
+      -1.088,
+      -0.063,
+      -1.105
+    ],
+    "max": [
+      1.149,
+      2.487,
+      1.173
+    ],
+    "bytes": 217948
+  },
+  "tree-blossom-leafy": {
+    "tris": 2535,
+    "meshes": 2,
+    "names": [
+      "bark",
+      "leafy"
+    ],
+    "min": [
+      -1.147,
+      -0.064,
+      -1.137
+    ],
+    "max": [
+      1.124,
+      2.468,
+      1.105
+    ],
+    "bytes": 219148
+  },
+  "bush-leafy": {
+    "tris": 1183,
+    "meshes": 1,
+    "names": [
+      "leafy"
+    ],
+    "min": [
+      -0.734,
+      -0.187,
+      -0.689
+    ],
+    "max": [
+      0.773,
+      0.871,
+      0.527
+    ],
+    "bytes": 89376
+  },
+  "bush-berry-leafy": {
+    "tris": 2211,
+    "meshes": 2,
+    "names": [
+      "leafy",
+      "berry"
+    ],
+    "min": [
+      -0.743,
+      -0.179,
+      -0.695
+    ],
+    "max": [
+      0.799,
+      0.865,
+      0.531
+    ],
+    "bytes": 108884
+  },
+  "dragon-nest": {
+    "tris": 2664,
+    "meshes": 1,
+    "names": [
+      "flat85"
+    ],
+    "min": [
+      -1.891,
+      -0.03,
+      -1.851
+    ],
+    "max": [
+      1.885,
+      0.954,
+      1.885
+    ],
+    "bytes": 104456
+  },
+  "dragon-cave": {
+    "tris": 2176,
+    "meshes": 4,
+    "names": [
+      "flat85",
+      "amberGlow",
+      "amberGlow2",
+      "goldGlow"
+    ],
+    "min": [
+      -2.185,
+      -0.05,
+      -1.65
+    ],
+    "max": [
+      2.185,
+      4.221,
+      0.9
+    ],
+    "bytes": 121896
+  },
+  "dragon-gate": {
+    "tris": 1188,
+    "meshes": 1,
+    "names": [
+      "flat85"
+    ],
+    "min": [
+      -3.5,
+      0,
+      -0.8
+    ],
+    "max": [
+      3.5,
+      6.333,
+      0.8
+    ],
+    "bytes": 74148
+  },
+  "dragon-perch": {
+    "tris": 308,
+    "meshes": 1,
+    "names": [
+      "flat85"
+    ],
+    "min": [
+      -0.95,
+      0,
+      -0.95
+    ],
+    "max": [
+      0.95,
+      5.36,
+      0.95
+    ],
+    "bytes": 27396
+  },
+  "dragon-bowl": {
+    "tris": 336,
+    "meshes": 4,
+    "names": [
+      "flat85",
+      "amberGlow",
+      "amberGlow2",
+      "goldGlow"
+    ],
+    "min": [
+      -0.808,
+      0,
+      -0.85
+    ],
+    "max": [
+      0.808,
+      2.51,
+      0.85
+    ],
+    "bytes": 17468
+  },
+  "dragon-flag": {
+    "tris": 450,
+    "meshes": 1,
+    "names": [
+      "flat85"
+    ],
+    "min": [
+      -0.1,
+      0,
+      -0.1
+    ],
+    "max": [
+      0.95,
+      3.56,
+      0.1
+    ],
+    "bytes": 17528
+  },
+  "dragon-eggs-ember": {
+    "tris": 9216,
+    "meshes": 3,
+    "names": [
+      "egg-ember",
+      "egg-ember",
+      "egg-ember"
+    ],
+    "min": [
+      -1.004,
+      0.01,
+      -0.794
+    ],
+    "max": [
+      0.959,
+      1.215,
+      1.042
+    ],
+    "bytes": 316428
+  },
+  "dragon-eggs-bronze": {
+    "tris": 9216,
+    "meshes": 3,
+    "names": [
+      "egg-bronze",
+      "egg-bronze",
+      "egg-bronze"
+    ],
+    "min": [
+      -1.004,
+      0.01,
+      -0.794
+    ],
+    "max": [
+      0.959,
+      1.215,
+      1.042
+    ],
+    "bytes": 302760
+  },
+  "dragon-eggs-pearl": {
+    "tris": 17856,
+    "meshes": 6,
+    "names": [
+      "egg-pearl",
+      "egg-pearl-leaves",
+      "egg-pearl",
+      "egg-pearl-leaves",
+      "egg-pearl",
+      "egg-pearl-leaves"
+    ],
+    "min": [
+      -1.101,
+      -0.109,
+      -0.888
+    ],
+    "max": [
+      1.011,
+      1.215,
+      1.105
+    ],
+    "bytes": 559012
+  },
+  "dragon-eggs-opal": {
+    "tris": 9216,
+    "meshes": 3,
+    "names": [
+      "egg-opal",
+      "egg-opal",
+      "egg-opal"
+    ],
+    "min": [
+      -1.004,
+      0.01,
+      -0.794
+    ],
+    "max": [
+      0.959,
+      1.215,
+      1.042
+    ],
+    "bytes": 331288
+  },
+  "dragon-eggs-frost": {
+    "tris": 9216,
+    "meshes": 3,
+    "names": [
+      "egg-frost",
+      "egg-frost",
+      "egg-frost"
+    ],
+    "min": [
+      -1.004,
+      0.01,
+      -0.794
+    ],
+    "max": [
+      0.959,
+      1.215,
+      1.042
+    ],
+    "bytes": 308172
+  },
+  "dragon-sit": {
+    "tris": 4312,
+    "meshes": 5,
+    "names": [
+      "block",
+      "lid",
+      "ember",
+      "hat",
+      "square"
+    ],
+    "min": [
+      -2.6,
+      -2.85,
+      -1.6
+    ],
+    "max": [
+      2.2,
+      7.35,
+      1.6
+    ],
+    "bytes": 653768
+  },
+  "pet-cat-ginger": {
+    "tris": 8908,
+    "meshes": 6,
+    "names": [
+      "body",
+      "head",
+      "open",
+      "shut",
+      "leg",
+      "tail"
+    ],
+    "min": [
+      -0.342,
+      -0.28,
+      -0.41
+    ],
+    "max": [
+      0.342,
+      0.649,
+      0.493
+    ],
+    "bytes": 281324
+  },
+  "pet-cat-grey": {
+    "tris": 7696,
+    "meshes": 6,
+    "names": [
+      "body",
+      "head",
+      "open",
+      "shut",
+      "leg",
+      "tail"
+    ],
+    "min": [
+      -0.342,
+      -0.28,
+      -0.41
+    ],
+    "max": [
+      0.342,
+      0.637,
+      0.493
+    ],
+    "bytes": 247068
+  },
+  "pet-cat-black": {
+    "tris": 7936,
+    "meshes": 6,
+    "names": [
+      "body",
+      "head",
+      "open",
+      "shut",
+      "leg",
+      "tail"
+    ],
+    "min": [
+      -0.342,
+      -0.28,
+      -0.41
+    ],
+    "max": [
+      0.342,
+      0.637,
+      0.493
+    ],
+    "bytes": 254872
+  },
+  "pet-cat-patched": {
+    "tris": 8816,
+    "meshes": 6,
+    "names": [
+      "body",
+      "head",
+      "open",
+      "shut",
+      "leg",
+      "tail"
+    ],
+    "min": [
+      -0.342,
+      -0.28,
+      -0.41
+    ],
+    "max": [
+      0.342,
+      0.65,
+      0.493
+    ],
+    "bytes": 278900
+  },
+  "pet-cat-tabby": {
+    "tris": 8908,
+    "meshes": 6,
+    "names": [
+      "body",
+      "head",
+      "open",
+      "shut",
+      "leg",
+      "tail"
+    ],
+    "min": [
+      -0.342,
+      -0.28,
+      -0.41
+    ],
+    "max": [
+      0.342,
+      0.649,
+      0.493
+    ],
+    "bytes": 281408
+  },
+  "pet-bunny-white": {
+    "tris": 10580,
+    "meshes": 8,
+    "names": [
+      "body",
+      "head",
+      "open",
+      "shut",
+      "nose",
+      "earL",
+      "earR",
+      "foot"
+    ],
+    "min": [
+      -0.335,
+      -0.25,
+      -0.419
+    ],
+    "max": [
+      0.335,
+      0.54,
+      0.46
+    ],
+    "bytes": 322648
+  },
+  "pet-bunny-grey": {
+    "tris": 10580,
+    "meshes": 8,
+    "names": [
+      "body",
+      "head",
+      "open",
+      "shut",
+      "nose",
+      "earL",
+      "earR",
+      "foot"
+    ],
+    "min": [
+      -0.335,
+      -0.25,
+      -0.419
+    ],
+    "max": [
+      0.335,
+      0.54,
+      0.46
+    ],
+    "bytes": 322672
+  },
+  "pet-bunny-sandy": {
+    "tris": 10580,
+    "meshes": 8,
+    "names": [
+      "body",
+      "head",
+      "open",
+      "shut",
+      "nose",
+      "earL",
+      "earR",
+      "foot"
+    ],
+    "min": [
+      -0.335,
+      -0.25,
+      -0.419
+    ],
+    "max": [
+      0.349,
+      0.54,
+      0.46
+    ],
+    "bytes": 322668
+  },
+  "pet-bunny-spotted": {
+    "tris": 11084,
+    "meshes": 8,
+    "names": [
+      "body",
+      "head",
+      "open",
+      "shut",
+      "nose",
+      "earL",
+      "earR",
+      "foot"
+    ],
+    "min": [
+      -0.335,
+      -0.25,
+      -0.419
+    ],
+    "max": [
+      0.335,
+      0.55,
+      0.46
+    ],
+    "bytes": 337512
+  },
+  "hero-parts": {
+    "tris": 36888,
+    "meshes": 22,
+    "names": [
+      "hips/trousers/all",
+      "torso/shirt/all",
+      "torso/skin/all",
+      "thigh.right/trousers/all",
+      "shin.right/trousers/all",
+      "shin.right/fixed/all",
+      "arm.right/shirt/all",
+      "arm.right/skin/all",
+      "thigh.left/trousers/all",
+      "shin.left/trousers/all",
+      "shin.left/fixed/all",
+      "arm.left/shirt/all",
+      "arm.left/skin/all",
+      "head/skin/all",
+      "head/fixed/all",
+      "head/hair/all",
+      "head/hair/ponytail",
+      "head/fixed/ponytail",
+      "head/hair/short",
+      "head/hair/long",
+      "head/hair/pigtails",
+      "head/fixed/pigtails"
+    ],
+    "min": [
+      -0.711,
+      -0.505,
+      -0.835
+    ],
+    "max": [
+      0.711,
+      0.819,
+      0.395
+    ],
+    "bytes": 1633948
+  },
+  "dragon-flyer": {
+    "tris": 21896,
+    "meshes": 8,
+    "names": [
+      "body",
+      "tail0",
+      "tail1",
+      "tail2",
+      "wing.left",
+      "wing.right",
+      "tip.left",
+      "tip.right"
+    ],
+    "min": [
+      -4.419,
+      -1.179,
+      -3.49
+    ],
+    "max": [
+      4.419,
+      2.706,
+      7.037
+    ],
+    "bytes": 673716
+  }
+}

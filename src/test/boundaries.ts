@@ -13,10 +13,15 @@
  * the part counts the same as an alias.
  */
 
-export type Part = "world" | "engine" | "topics" | "castle" | "shell";
+export type Part = "look" | "world" | "engine" | "topics" | "castle" | "shell";
 
-/** the parts that have borders and the folders they live in, from src/ */
+/**
+ * the parts that have borders and the folders they live in, from src/.
+ * `look` (28.12.2026) is the set of pictures and models of a look of the game (the old one of pixels or the new painted one, src/look/): it lies under the world and the castle,
+ * which may ask it for a picture or a model, and it depends on nothing of the app but its own files in src/assets/look/
+ */
 export const PART_FOLDERS: Record<Exclude<Part, "shell">, string> = {
+  look: "look/",
   world: "world/",
   engine: "lessons/engine/",
   topics: "lessons/topics/",
@@ -25,10 +30,11 @@ export const PART_FOLDERS: Record<Exclude<Part, "shell">, string> = {
 
 /** what each part may import of the app, as paths from src/ (a folder ends in a slash) */
 export const ALLOWED: Record<Exclude<Part, "shell">, string[]> = {
-  world: ["world/", "test/", "lib/storyClock"],
+  look: ["look/", "assets/look/", "test/"],
+  world: ["world/", "look/", "test/", "lib/storyClock"],
   engine: ["lessons/engine/", "test/"],
   topics: ["lessons/engine/", "lessons/topics/", "world/", "explain/", "test/", "lib/storyClock"],
-  castle: ["castle/", "world/", "explain/", "test/", "lib/storyClock"],
+  castle: ["castle/", "world/", "look/", "explain/", "test/", "lib/storyClock"],
 };
 
 /** the packages a part may not import */

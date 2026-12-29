@@ -2,9 +2,8 @@ import * as THREE from "three";
 import * as P from "./palette";
 
 /**
- * the blocks of ice, of heat and of a toy's colour, as a stuff of the world (the owner, 26.12.2026: "кубики льда не выглядят таковыми, как и кубики огня, очень некрасиво, надо
- * полностью переделать их дизайн"; "цифра, это часть блока, это либо вдавлина, либо наоборот рельеф выступающий"; "ты можешь делать объём через карты нормали. ты подумал, что
- * будет, если у нас в одном кадре будет 100 блоков? а 200 или 500?"). the task: .local/sandbox/blocks-ice-fire.md.
+ * the blocks of ice, of heat and of a toy's colour, as a stuff of the world (26.12.2026: ice has to read as ice and
+ * fire as fire; a number is a part of its block, cut into it or standing out of it; the relief may come from normal maps; and a frame may hold 100, 200 or 500 blocks). the task: .local/sandbox/blocks-ice-fire.md.
  *
  * one stuff and one program for all the blocks of a kind, drawn as instances: five hundred floes are one call to the screen. what a block is (its number, the face the number is
  * on, the grain of its own pattern, its state) is told for each instance (BLOCK_ATTRIBUTES). nothing is seen through and nothing is sorted:
@@ -505,7 +504,7 @@ export function createBlocks(): Blocks {
     vec3 bCorner = sign(vec3(bHash(vec2(bSeed, 1.0)) - 0.5, bHash(vec2(bSeed, 2.0)) - 0.5, bHash(vec2(bSeed, 3.0)) - 0.5));
     vec3 bOther = sign(vec3(bHash(vec2(bSeed, 4.0)) - 0.5, bHash(vec2(bSeed, 5.0)) - 0.5, bHash(vec2(bSeed, 6.0)) - 0.5));
     float bChip = max(dot(bStep, bCorner) - (1.41 - CHIP * (0.5 + bHash(vec2(bSeed, 7.0)))), dot(bStep, bOther) - (1.41 - CHIP * bHash(vec2(bSeed, 8.0))));
-    // no point of a block is ever left out (the owner, 26.12.2026: the corners "просто исчезают"): the outline of a block is always its whole cube, and a chip is a facet of
+    // no point of a block is ever left out (26.12.2026: the corners seemed to vanish): the outline of a block is always its whole cube, and a chip is a facet of
     // another shade on a corner that stands free (not under another block, not inside a bar)
     bChip = step(0.0, bChip) * (1.0 - step(0.5, vState.w)) * (1.0 - mod(bFlags, 2.0));
     // the thin dark seam at the very rim of a face: two blocks side by side are two blocks, and a corner is seen against the grass and the sky

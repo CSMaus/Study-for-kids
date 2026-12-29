@@ -114,6 +114,8 @@ export const data: BurrowData = {
   set: null,
   third: "walk.ground.burrow",
   grid: { w: HALL.w, h: HALL.h, wallHeight: HALL.vault },
+  // (the hall is dark: the beam, the lantern, the river and the veins light it, and the lamps of the stage of a room do not burn in it)
+  ownLight: true,
   floor: (gx, gy) => gx >= 0 && gx < HALL.w && gy >= 0 && gy < HALL.h,
   doors: [],
   chests: [],

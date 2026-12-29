@@ -1,7 +1,9 @@
 import { between, makeRng } from "@/world/rng";
 import { mountains } from "@/world/sky";
 import { treeBlocks } from "@/world/layout";
-import { FENCE, RIVER, RIVER_BEYOND, TREES_APART, WORLD_SEED, type Vec2, type Vec3 } from "./data";
+import { SEA, inFarShore } from "@/world/far";
+import { ROUND_DRAGONS, dragonsHere, fenceOut, inDragons, onRoadside } from "../dragons/plan";
+import { CROWN, FENCE, RIVER, RIVER_BEYOND, TREES_APART, WORLD_SEED, type Vec2, type Vec3 } from "./data";
 import * as P from "./palette";
 import type { Tree } from "./scatter";
 
@@ -39,6 +41,8 @@ export type Fence = {
 
 const STEP = 0.25;
 const CURVE_STEPS = 10;
+/** no tree of the edge stands nearer than this to the settlement of the dragons */
+const DRAGONS_CLEAR = 4;
 const far = (a: Vec2, b: Vec2): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
 const mix = (a: Vec2, b: Vec2, t: number): Vec2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 /** the turn about the upright that lays a box's own x along a direction of the ground */
@@ -74,7 +78,8 @@ export function insideLine(line: readonly Vec2[], x: number, z: number): boolean
 
 /** the line of the fence: the corners rounded, then swayed to either side by two slow waves that close on themselves */
 export function fenceLine(): Vec2[] {
-  const corners = FENCE.corners;
+  // (in the new look the edge of the world goes round the settlement of the dragons in the west: outer/dragons/plan.ts)
+  const corners: readonly Vec3[] = dragonsHere() ? [...FENCE.corners, ...ROUND_DRAGONS] : FENCE.corners;
   const rough: Vec2[] = [];
   corners.forEach(([x, z, r], i) => {
     const prev = corners[(i + corners.length - 1) % corners.length];
@@ -101,6 +106,12 @@ export function fenceLine(): Vec2[] {
   return resample(swayed, STEP);
 }
 
+/**
+ * where the fence is left out: along the shore of the sea of the east (world/far.ts, SEA; the orchestrator's word of 29.12.2026: the east edge of the world is the shore). the points of
+ * its east side between the sea's north shore and its south one; the fence ends at a post at each end of the run
+ */
+const SHORE_ROUND = { x: 4, north: 2 } as const;
+export const onShore = (p: Vec2): boolean => p[0] > SEA.west - SHORE_ROUND.x && p[1] > SEA.north - SHORE_ROUND.north && p[1] < SEA.south;
 const WATER = [...RIVER, ...RIVER_BEYOND];
 const inWater = (p: Vec2, round: number): boolean => WATER.some((r) => p[0] > r.x0 - round && p[0] < r.x1 + round && p[1] > r.z0 - round && p[1] < r.z1 + round);
 /** the steps of the world's mountains as the ground each covers */
@@ -127,8 +138,9 @@ export function fenceOf(standing: readonly Tree[] = [], seed: number = FENCE.see
   const tone = (): number => P.FENCE.tones[Math.floor(rng() * P.FENCE.tones.length)];
   const box = (x: number, y: number, z: number, size: Vec3, colour: number, yaw = 0, roll = 0): void => void out.pieces.push({ at: [x, y, z], size, yaw, roll, colour });
 
-  /* ---------- where the line is over the water: the runs of its points, each an arch ---------- */
-  const wet = line.map((p) => inWater(p, FENCE.arch.bank));
+  /* ---------- where the line is over the water: the runs of its points, each an arch; and where it is left out, along the shore of the sea ---------- */
+  const shore = line.map((p) => onShore(p) || fenceOut(p));
+  const wet = line.map((p, i) => shore[i] || inWater(p, FENCE.arch.bank));
   const start = wet.findIndex((w, i) => !w && wet[(i + n - 1) % n]);
   const first = start < 0 ? 0 : start;
   /** the stretches of fence between two arches, as [from, to] in points counted on from `first` (to may be over n) */
@@ -154,8 +166,8 @@ export function fenceOf(standing: readonly Tree[] = [], seed: number = FENCE.see
     knots.forEach((i, k) => {
       const p = at(i);
       out.knots.push(p);
-      // a pier of an arch stands at the ends of a stretch that ends at the water; a post everywhere else
-      if (start >= 0 && (k === 0 || k === count)) return;
+      // a pier of an arch stands at the ends of a stretch that ends at the river; a post everywhere else, and at the end of the fence by the sea
+      if (start >= 0 && (k === 0 || k === count) && !shore[((i % n) + n) % n]) return;
       const inn = inward(i);
       const along: Vec2 = [-inn[1], inn[0]];
       out.stakes.push({ at: p, wide: FENCE.post.wide, high: FENCE.post.high + between(rng, -0.08, 0.1), yaw: yawOf(along), lean: [between(rng, -0.02, 0.02), between(rng, -0.02, 0.02)], tone: tone(), post: true });
@@ -244,6 +256,8 @@ export function fenceOf(standing: readonly Tree[] = [], seed: number = FENCE.see
   if (start >= 0) {
     stretches.forEach(([, to], s) => {
       const next = stretches[(s + 1) % stretches.length][0];
+      // the run along the shore of the sea has no arch: the fence ends there at a post
+      if (shore[((to % n) + n) % n]) return;
       const [a, b] = [at(to), at(next)];
       const A = FENCE.arch;
       const length = far(a, b);
@@ -304,7 +318,9 @@ export function fenceOf(standing: readonly Tree[] = [], seed: number = FENCE.see
         if (insideLine(line, spot[0], spot[1]) !== inside || nearLine(spot, band.near - 0.5)) continue;
         // a tree before the fence stands on the ground that was not walked before the fence was put: nothing of the village or of the site is there
         if (inside && spot[0] > walked.x0 && spot[0] < walked.x1 && spot[1] > walked.z0 && spot[1] < walked.z1) continue;
-        if (onMountain(spot, 2) || inWater(spot, 2) || !apart(spot)) continue;
+        if (onMountain(spot, 2) || inWater(spot, 2) || !apart(spot) || inDragons(spot[0], spot[1], DRAGONS_CLEAR) || onRoadside(spot[0], spot[1], 1)) continue;
+        // no tree of the edge stands where the fence is left out, nor on the beach, nor in the sea
+        if (shore[((j % n) + n) % n] || [-CROWN, CROWN].some((dx) => [-CROWN, CROWN].some((dz) => inFarShore(WORLD_SEED, spot[0] + dx, spot[1] + dz)))) continue;
         taken.push(spot);
         list.push({ at: spot, height: FENCE.wood.heights[Math.floor(woodRng() * FENCE.wood.heights.length)], pink: false, ring: false });
         break;

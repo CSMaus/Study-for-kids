@@ -79,6 +79,14 @@ export type GameEvent =
    * a sign of what it was built of was burnt into the rail (`burn`, `n` which)
    */
   | { type: "plank"; what: string; n?: number }
+  /**
+   * a block on a plot of sand of the village did something that is heard (src/lib/build/site.ts): it landed, said by its material (`sand`, `planks`, `cobble`, `turf`), was taken off
+   * with the spade (`take`), and the building was ended (`done`)
+   */
+  | { type: "block"; what: string }
+  /** an animal of the walk was stroked (src/world/pets.ts): a cat (`cat`, it purrs), a rabbit (`bunny`, it snuffles and thumps), and each heart that rises over it (`heart`) */
+  /** and the carrot of the walk (src/castle/walk/carrot.ts): it is taken from the table (`take`), a rabbit bites it (`crunch`), a cat sniffs it (`sniff`); the dragon is glad of a touch (`purr`), roasts the carrot (`roast`) and swallows it (`gulp`) */
+  | { type: "pet"; what: "cat" | "bunny" | "heart" | "crunch" | "sniff" | "take" | "purr" | "roast" | "gulp" }
   /** a setting was changed */
   | { type: "setting"; id: string; value: string | number | boolean }
   /** how the hero looks was changed (the editor of the hero) */

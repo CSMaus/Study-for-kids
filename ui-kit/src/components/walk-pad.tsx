@@ -8,7 +8,15 @@ import "./walk-pad.css";
  * the look is written for the slot in walk-pad.css, in the colours of the theme; the page writes none of it.
  */
 /** `jump` is the round button under the right thumb, on a screen that is touched */
-export type WalkPart = "pad" | "surface" | "stick" | "knob" | "fog" | "say" | "hint" | "mark" | "jump";
+export type WalkPart = "pad" | "surface" | "stick" | "knob" | "fog" | "say" | "hint" | "mark" | "jump" | "bubble";
+
+const percent = (v: number): string => `${v * 100}%`;
+/** where the cloud of what a person of the world says stands: its tail is at `x` and `y`, each from -1 at the left and the bottom to 1 at the right and the top */
+const bubbleAt = (x: number, y: number) => ({ left: percent((x + 1) / 2), top: percent((1 - y) / 2) });
+/** the cloud is moved after the one who speaks, on every frame, with no drawing of the page */
+export function moveBubble(el: HTMLElement, x: number, y: number): void {
+  Object.assign(el.style, bubbleAt(x, y));
+}
 
 type WalkPadProps = React.ComponentProps<"div"> & {
   part?: WalkPart;
@@ -27,8 +35,7 @@ type WalkPadProps = React.ComponentProps<"div"> & {
 const KNOB_TRAVEL = 68;
 
 export function WalkPad({ part = "pad", x = 0, y = 0, half = 0, aspect = 1, state, still, className, ...props }: WalkPadProps) {
-  const percent = (v: number): string => `${v * 100}%`;
   const knob = part === "knob" ? { transform: `translate(${x * KNOB_TRAVEL}%, ${y * KNOB_TRAVEL}%)` } : undefined;
-  const mark = part === "mark" ? { left: percent((x + 1) / 2), top: percent((1 - y) / 2), width: percent(half / aspect), height: percent(half) } : undefined;
+  const mark = part === "mark" ? { left: percent((x + 1) / 2), top: percent((1 - y) / 2), width: percent(half / aspect), height: percent(half) } : part === "bubble" ? bubbleAt(x, y) : undefined;
   return <div data-slot="walk-pad" data-part={part} data-state={state} data-still={still ? "" : undefined} style={knob ?? mark} className={className} {...props} />;
 }

@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import { boxBody, recordRoom, solidsShown } from "../../kit/builder";
 import { LAYERS, type Body } from "../../types";
 import { asRoom } from "../types";
-import { fresh } from "./bridge";
-import { plankBodies } from "./bridgeStage";
+import { RAIL_PAIRS, fresh, lay, layRamp, railsOf, setRail, take, type Bridge } from "./bridge";
+import { chestBodies, rampPoleBodies } from "./things";
+import { move, plankBodies, stage } from "./bridgeStage";
+import { railBodies } from "./railing";
 import { EDGE, HALL, RIVER, groundAt } from "./data";
 import { place } from "./index";
 import { RIBS } from "./ribs";
@@ -59,7 +61,10 @@ function boxTris(min: V, max: V, o: Omit<Tri, "p" | "n">): Tri[] {
 }
 
 /** everything the hall draws, as triangles; every body of it; and the bodies its living things bring (those of the kit's boxes are the boxes themselves) */
-function hall(): { tris: Tri[]; bodies: Body[]; own: Body[]; release(): void } {
+function hall(bridge: Bridge, chest: boolean): { tris: Tri[]; bodies: Body[]; own: Body[]; release(): void } {
+  // (the things are drawn from the riddle as the page has it: bridgeStage.ts)
+  move(bridge, null);
+  stage.chest = chest;
   const items = recordRoom(asRoom(place)).items;
   const tris: Tri[] = [];
   const own: Body[] = [];
@@ -76,7 +81,7 @@ function hall(): { tris: Tri[]; bodies: Body[]; own: Body[]; release(): void } {
     if (!(made instanceof THREE.Object3D) && made.release) released.push(made.release);
     object.updateMatrixWorld(true);
     object.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return;
+      if (!(o instanceof THREE.Mesh) || !o.visible) return;
       const geometry = o.geometry as THREE.BufferGeometry;
       const material = o.material as THREE.Material;
       const [position, index] = [geometry.getAttribute("position"), geometry.getIndex()];
@@ -86,14 +91,16 @@ function hall(): { tris: Tri[]; bodies: Body[]; own: Body[]; release(): void } {
         return [v.x, v.y, v.z];
       };
       const kind = { of: o.name, writes: material.depthWrite, both: material.side === THREE.DoubleSide, offset: material.polygonOffset, thing: !material.transparent };
-      for (let k = 0; k < (index ? index.count : position.count); k += 3) {
+      // (only what of the shape is drawn: a shape may be drawn in part, as the railing is while it is being set)
+      const [first, all] = [geometry.drawRange.start, index ? index.count : position.count];
+      for (let k = first; k < Math.min(all, first + geometry.drawRange.count); k += 3) {
         const t = tri(at(k), at(k + 1), at(k + 2), kind);
         if (t) tris.push(t);
       }
     });
   }
-  // (the boards are no bodies of the builder: the walk makes them from where the riddle has them, here as one finds it)
-  const planks = plankBodies(fresh());
+  // (the boards, the railing and the chest are no bodies of the builder: the walk makes them from where the riddle has them)
+  const planks = [...plankBodies(bridge), ...railBodies(railsOf(bridge)), ...rampPoleBodies(), ...chestBodies(chest)];
   own.push(...planks);
   return { tris, bodies: [...solidsShown(items, LAYERS).map((s) => s.body), ...planks], own, release: () => released.forEach((r) => r()) };
 }
@@ -157,8 +164,18 @@ function pierces(a: Tri, b: Tri): V | null {
   return null;
 }
 
-describe("the hall of the burrow: a body is the picture, a thing is in no other thing, and no two faces lie in one plane", () => {
-  const { tris, bodies, own, release } = hall();
+/** the bridge built of the 3 and the 4, with its railing whole */
+const RAILED = Array.from({ length: RAIL_PAIRS }).reduce<Bridge>((b) => setRail(b) as Bridge, [1, 2].reduce<Bridge>((b, board) => (lay(take(b, board) as Bridge) as { next: Bridge }).next, fresh()));
+
+/** and the ramp to the ledge whole, of the boards that bridge left over: the 1, the first 2 and the second 2 */
+const RAMPED = [0, 3, 4].reduce<Bridge>((b, board) => (layRamp(take(b, board) as Bridge) as { next: Bridge }).next, RAILED);
+
+describe.each([
+  ["as one finds it", fresh(), false],
+  ["with the bridge built and its railing whole", RAILED, false],
+  ["with the ramp to the ledge whole too, and the chest on it open", RAMPED, true],
+] as const)("the hall of the burrow %s: a body is the picture, a thing is in no other thing, and no two faces lie in one plane", (_, bridge, chest) => {
+  const { tris, bodies, own, release } = hall(bridge, chest);
   const things = tris.filter((t) => t.thing);
   const thingBounds = things.map(boundsOf);
 

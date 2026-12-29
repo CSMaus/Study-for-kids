@@ -94,7 +94,7 @@ export async function launchBrowser({ port = BROWSER_PORT, wait = 20000 } = {}) 
   for (const name of readdirSync(PROFILES)) if (name.startsWith("run-") && !alive(Number(name.split("-").at(-1)))) drop(join(PROFILES, name));
   const profile = join(PROFILES, `run-${Date.now()}-${process.pid}`);
   mkdirSync(profile, { recursive: true });
-  const child = spawn(file, [`--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, ...BROWSER_KEYS], { stdio: "ignore" });
+  const child = spawn(file, [`--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, ...BROWSER_KEYS, ...(process.env.FREE === "1" ? ["--disable-gpu-vsync", "--disable-frame-rate-limit"] : [])], { stdio: "ignore" });
   let stopped = false;
   const atExit = () => {
     if (stopped) return;

@@ -1,7 +1,7 @@
-import { built, covered, lay, lengthOf, putDown, take, takeOff, type Bridge, type Lying } from "../burrow/hall/bridge";
-import { DECK, headOf, isFree, lyingBodies, type StageEvent } from "../burrow/hall/bridgeStage";
+import { RAIL_PAIRS, built, covered, lay, layRamp, lengthOf, putDown, railsOf, rampBuilt, rampCovered, rampOf, setRail, take, takeOff, takeOffRamp, type Bridge, type Lying } from "../burrow/hall/bridge";
+import { DECK, headOf, isFree, lyingBodies, rampHead, type StageEvent } from "../burrow/hall/bridgeStage";
 import { BANK, CUSHION, RIVER_ZONE, groundAt } from "../burrow/hall/data";
-import { BOARD, CELL, POLES } from "../burrow/hall/things";
+import { BOARD, CELL, CHEST, LEDGE, POLES, RAMP, RAMP_KNEE, rampTop } from "../burrow/hall/things";
 import { ROOT_FEET } from "../burrow/hall/tubes";
 import { cellOf } from "./grid";
 import type { Place } from "./place";
@@ -13,7 +13,9 @@ import type { Walker } from "./walker";
  * and does it to the riddle (hall/bridge.ts); it draws nothing and makes no place: the page makes the place again after a move (WalkView.tsx).
  */
 
-export type PlankAct = { kind: "take"; board: number } | { kind: "put"; at: Lying } | { kind: "lay" } | { kind: "takeoff" };
+/** (`rail`: on the built bridge the next pair of posts of its railing is set, with the rails to it from the pair before: hall/railing.ts) */
+/** (`ramp`: the board is laid into the ramp to the ledge, or its last board is taken off, by the same two acts as at the bridge: hall/things.ts, `RAMP`) */
+export type PlankAct = { kind: "take"; board: number } | { kind: "put"; at: Lying } | { kind: "lay"; ramp?: true } | { kind: "takeoff"; ramp?: true } | { kind: "rail" };
 
 /** a board on the ground is taken from this near */
 const REACH = 2;
@@ -37,6 +39,18 @@ function atHead(w: Hero, cells: number): boolean {
   const z = headOf(cells);
   if (w.x < POLES.west - HEAD.side || w.x > POLES.east + HEAD.side || w.z > z + HEAD.back) return false;
   return cells === 0 ? w.z >= z && w.floor >= BANK.top - NEAR && w.floor <= BANK.top + BOARD.thick + NEAR : w.z >= z - HEAD.on && Math.abs(w.floor - DECK) < NEAR;
+}
+
+/** on the ramp the floor of the hero is the step it stands on, this near the top of the board there */
+const SLOPE = 0.25;
+/**
+ * the hero stands where the ramp of so many cells ends: before its foot (on the far floor or on the knee of root there) when it has none, else on the end of its last board; as far
+ * back from the end, and as far to each side of the poles, as at the bridge
+ */
+function atRampHead(w: Hero, cells: number): boolean {
+  const x = rampHead(cells);
+  if (w.z < RAMP.z0 - HEAD.side || w.z > RAMP.z0 + BOARD.wide + HEAD.side || w.x < x - HEAD.back || w.x > x + HEAD.on) return false;
+  return cells === 0 ? w.floor <= RAMP_KNEE.max[1] + NEAR : Math.abs(w.floor - rampTop(w.x)) < SLOPE;
 }
 
 /** every cell of a piece of a bank is its bare dry floor: no thing stands on it, no board lies on it, and it is not the moss under the stair */
@@ -80,9 +94,13 @@ export function plankAct(place: Place, s: Bridge, w: Hero): PlankAct | null {
   if (w.lift !== 0) return null;
   if (s.held !== null) {
     if (!built(s) && atHead(w, covered(s))) return { kind: "lay" };
+    // what the built bridge left over goes into the ramp to the ledge, from where its boards end
+    if (built(s) && !rampBuilt(s) && atRampHead(w, rampCovered(s))) return { kind: "lay", ramp: true };
     const at = putSpot(place, s, w);
     return at ? { kind: "put", at } : null;
   }
+  // where the built bridge begins, on the near bank by the poles or on the first cell of the boards, the next pair of posts of the railing is set while it is not whole
+  if (built(s) && railsOf(s) < RAIL_PAIRS && (atHead(w, 0) || (w.z < RIVER_ZONE.z1 && w.z >= headOf(1) && Math.abs(w.floor - DECK) < NEAR))) return { kind: "rail" };
   // the nearest board on the ground that nothing lies on and the hero does not stand on
   let best: number | null = null;
   let least = REACH;
@@ -97,6 +115,8 @@ export function plankAct(place: Place, s: Bridge, w: Hero): PlankAct | null {
   }
   if (best !== null) return { kind: "take", board: best };
   if (s.laid.length > 0 && !built(s) && atHead(w, covered(s) - lengthOf(s.laid[s.laid.length - 1]))) return { kind: "takeoff" };
+  const up = rampOf(s);
+  if (up.length > 0 && !rampBuilt(s) && atRampHead(w, rampCovered(s) - lengthOf(up[up.length - 1]))) return { kind: "takeoff", ramp: true };
   return null;
 }
 
@@ -110,15 +130,30 @@ export function doPlank(s: Bridge, act: PlankAct): { next: Bridge; event: StageE
     const next = putDown(s, act.at);
     return next && { next, event: "put" };
   }
+  if (act.kind === "rail") {
+    const next = setRail(s);
+    return next && { next, event: railsOf(next) === RAIL_PAIRS ? "railed" : "rail" };
+  }
   if (act.kind === "takeoff") {
-    const next = takeOff(s);
+    const next = act.ramp ? takeOffRamp(s) : takeOff(s);
     return next && { next, event: "off" };
   }
-  const laid = lay(s);
+  const laid = act.ramp ? layRamp(s) : lay(s);
   if (!laid) return null;
-  return "next" in laid ? { next: laid.next, event: built(laid.next) ? "built" : "laid" } : { next: s, event: "over" };
+  // (the bridge is built by its last board; the ramp's last board is laid as any other, the bridge stands already)
+  return "next" in laid ? { next: laid.next, event: built(laid.next) && !act.ramp ? "built" : "laid" } : { next: s, event: "over" };
 }
+
+/** the chest on the ledge is opened from this near its body */
+const CHEST_REACH = 1;
+/** the key would open the chest on the ledge: it is shut, the hero stands on the ledge by it, with no board on the shoulder */
+export function chestNear(s: Bridge, opened: boolean, w: Hero): boolean {
+  if (opened || s.held !== null || w.lift !== 0 || Math.abs(w.floor - LEDGE.top) > NEAR) return false;
+  return Math.hypot(Math.max(Math.abs(w.x - CHEST.x) - CHEST.wide / 2, 0), Math.max(Math.abs(w.z - CHEST.z) - CHEST.deep / 2, 0)) <= CHEST_REACH;
+}
+/** the line of the key of action by the chest */
+export const CHEST_LINE = "walk.burrow.chest";
 
 /** the line of the key of action for an act with the boards */
 export const plankLine = (act: PlankAct): string => (act.kind === "take" ? `walk.burrow.take${lengthOf(act.board)}` : `walk.burrow.${act.kind}`);
-export const PLANK_LINES = ["walk.burrow.take1", "walk.burrow.take2", "walk.burrow.take3", "walk.burrow.take4", "walk.burrow.put", "walk.burrow.lay", "walk.burrow.takeoff"] as const;
+export const PLANK_LINES = ["walk.burrow.take1", "walk.burrow.take2", "walk.burrow.take3", "walk.burrow.take4", "walk.burrow.put", "walk.burrow.lay", "walk.burrow.takeoff", "walk.burrow.rail"] as const;

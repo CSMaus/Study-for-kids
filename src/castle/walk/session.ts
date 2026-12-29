@@ -142,6 +142,11 @@ export function landOn(place: Place, x: number, z: number, most: number = LAND_R
     const at: Stand = { x: cx, z: cz, floor: floorAtPoint(c, cx, cz, 0) };
     if (good(at)) return at;
   }
+  // a point far from all ground that is walked (a corner of the grid behind the ridge of the sea, or behind a mountain): it is brought toward where one comes into the place, a
+  // reach at a time, until ground is near it
+  const home = Object.values(place.spawns)[0];
+  const gap = home ? Math.hypot(home.x - px, home.z - pz) : 0;
+  if (home && gap > most) return landOn(place, px + ((home.x - px) / gap) * most, pz + ((home.z - pz) / gap) * most, most);
   return null;
 }
 

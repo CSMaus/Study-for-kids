@@ -13,12 +13,19 @@ import type { BuildExtra, BuildPart, BuildWord, DecorWord, FenceSpec, FinaleWord
  */
 
 export type Which = "a" | "b";
+/** the look of a house: the letter for the houses that have the look of their letter, or a look of its own (`LOOK`); every function of this file that takes the letter takes a look */
+export type Style = Which | "divA" | "divB";
 
 /** what each house is made of: the walls stone and the roof pink at the training, plaster and blue at home; the course under the walls differs so it is not lost in the walls */
-export const LOOK: Readonly<Record<Which, HouseLook>> = {
+export const LOOK: Readonly<Record<Style, HouseLook>> = {
   a: { walls: "stone", base: "brick", roof: "roofPink" },
   b: { walls: "plaster", base: "stone", roof: "roofBlue" },
+  // the houses of division (28.12.2026): the same materials of the world set another way, so no house of the village looks like them: stone under a blue roof, planks under a pink one
+  divA: { walls: "stone", base: "brick", roof: "roofBlue" },
+  divB: { walls: "planks", base: "stone", roof: "roofPink" },
 };
+/** the looks a house may have: the two of the houses of addition and multiplication (the letters), and the two of the houses of division */
+export const STYLES: readonly Style[] = ["a", "b", "divA", "divB"];
 
 /** the cells of the back wall that are posts of logs: the back wall between them is five cells, a row of five for multiplication */
 export const BACK_POSTS: readonly number[] = [-3, 3];
@@ -34,8 +41,8 @@ export const COLUMN = 5;
 /** the roles of the shell that stand from the start: the frame */
 const FRAME_ROLES: readonly ShellRole[] = ["floor", "base", "post", "lintel", "belt", "gable"];
 
-const shells = new Map<Which, ShellPart[]>();
-const shellOf = (which: Which): ShellPart[] => {
+const shells = new Map<Style, ShellPart[]>();
+const shellOf = (which: Style): ShellPart[] => {
   let found = shells.get(which);
   if (!found) {
     found = shellParts(LOOK[which], { backPosts: BACK_POSTS });
@@ -47,7 +54,7 @@ const shellOf = (which: Which): ShellPart[] => {
 const same = (part: BuildPart, i: number, y: number, k: number): boolean => part.kind === "block" && part.at[0] === i && part.at[1] === y && part.at[2] === k;
 
 /** the frame of the house, which the rabbits put up and which stands from the start */
-export function frameParts(which: Which): BuildPart[] {
+export function frameParts(which: Style): BuildPart[] {
   return shellOf(which)
     .filter((p) => FRAME_ROLES.includes(p.role))
     .map((p) => p.part);
@@ -57,16 +64,16 @@ export function frameParts(which: Which): BuildPart[] {
 const GROUND_LAYER = 1;
 
 /**
- * the blocks of the frame the dragon may chip off (the owner, 26.12.2026: «дом до основания может быть разрушен неправильными ответами!!»): every block of the frame above its foot,
+ * the blocks of the frame the dragon may chip off (26.12.2026: wrong answers may bring the house down to its foot): every block of the frame above its foot,
  * the posts, the lintel, the belt and the gables. the foot stays: the floor and the lowest row of the frame on the ground. the engine is told how many they are (the lesson's
  * `frameBlocks`), the picture which they are (houseDragon.ts, `chipQueueOf`), both from here, so the two always agree
  */
-export function frameChippable(which: Which): BuildPart[] {
+export function frameChippable(which: Style): BuildPart[] {
   return frameParts(which).filter((p) => p.kind === "block" && p.at[1] > GROUND_LAYER);
 }
 
 /** the block of the shell at a cell of the walls or the roof */
-function cellOf(which: Which, i: number, y: number, k: number): BuildPart {
+function cellOf(which: Style, i: number, y: number, k: number): BuildPart {
   const found = shellOf(which).find((p) => same(p.part, i, y, k));
   if (!found) throw new Error(`the house has no block at ${i}, ${y}, ${k}`);
   return found.part;
@@ -109,19 +116,19 @@ export type Stretch = keyof typeof WALL_STRETCHES;
 export const RING: readonly Stretch[] = ["frontRight", "right", "back", "left", "frontLeft"];
 
 /** the blocks of a stretch of the walls on a layer, in the order of the walk, or the other way round */
-export function stretchBlocks(which: Which, stretch: Stretch, y: number, backward = false): BuildPart[] {
+export function stretchBlocks(which: Style, stretch: Stretch, y: number, backward = false): BuildPart[] {
   const cells = WALL_STRETCHES[stretch].map(([i, k]) => cellOf(which, i, y, k));
   return backward ? cells.reverse() : cells;
 }
 
 /** the blocks of a column of the front slope of the roof with the ridge, from the eaves up (or the ridge down) */
-export function columnBlocks(which: Which, i: number, down = false): BuildPart[] {
+export function columnBlocks(which: Style, i: number, down = false): BuildPart[] {
   const blocks = Array.from({ length: COLUMN }, (_, n) => cellOf(which, i, HOUSE.wall + 1 + n, ROOF_HALF - 1 - n));
   return down ? blocks.reverse() : blocks;
 }
 
 /** the back slope of a column, the eaves to the ridge, and the chimney when it stands in the column */
-export function columnBack(which: Which, i: number): BuildPart[] {
+export function columnBack(which: Style, i: number): BuildPart[] {
   return shellOf(which)
     .filter((p) => (p.role === "back" || p.role === "chimney") && p.part.kind === "block" && p.part.at[0] === i)
     .map((p) => p.part);
@@ -134,7 +141,7 @@ export const COLUMNS: readonly number[] = Array.from({ length: ROOF_HALF * 2 + 1
 export type Chain = { readonly parts: readonly BuildPart[]; readonly extras: readonly BuildExtra[] };
 
 /** the columns of the roof as a chain, the columns `order` in turn (each with its blocks in its own order), the back slope and the chimney of a column growing with its last block */
-export function roofChain(which: Which, columns: readonly (readonly BuildPart[])[], order: readonly number[]): Chain {
+export function roofChain(which: Style, columns: readonly (readonly BuildPart[])[], order: readonly number[]): Chain {
   const parts: BuildPart[] = [];
   const extras: BuildExtra[] = [];
   columns.forEach((column, n) => {
@@ -145,7 +152,7 @@ export function roofChain(which: Which, columns: readonly (readonly BuildPart[])
 }
 
 /** what stands with the last blocks of the walls and is no part: the door (shut), the porch and the flower boxes under the front windows */
-export function frontThings(which: Which): BuildPart[] {
+export function frontThings(which: Style): BuildPart[] {
   return [
     shutLeaf(),
     ...shellOf(which)
@@ -190,13 +197,13 @@ export function yardWord(flowers: readonly FlowerSpot[], standing: boolean): Dec
 }
 
 /** the room inside: the furniture of a room of a villager with no bed, and one picture of the topic on the back wall in its frame */
-export function roomParts(which: Which, art: string): { parts: BuildPart[]; painting: PaintingWord } {
+export function roomParts(which: Style, art: string): { parts: BuildPart[]; painting: PaintingWord } {
   const { frame, painting } = backWallPicture(art);
   return { parts: [...plainRoom(LOOK[which].roof), frame], painting };
 }
 
 /** a word of the frame of the house: it stands, and the first time it is in the picture it grows in, with no number */
-export function frameWord(which: Which): BuildWord {
+export function frameWord(which: Style): BuildWord {
   const parts = frameParts(which);
   return { word: "build", parts, placed: parts.length, building: 0, settle: true };
 }
@@ -219,7 +226,7 @@ export function namedWord(parts: readonly BuildPart[], flowers: readonly FlowerS
 }
 
 /** the frame, the walls, the roof and the things of a house that may be named: for the word that names the whole house */
-export function houseBlocks(which: Which, chains: readonly Chain[]): BuildPart[] {
+export function houseBlocks(which: Style, chains: readonly Chain[]): BuildPart[] {
   return [...frameParts(which), ...chains.flatMap(allOf), ...frontThings(which)];
 }
 
@@ -233,7 +240,7 @@ export const YARD_REACH: readonly BuildPart[] = [
  * the finished house by day or at its end: the frame, the walls with the door, the porch and the boxes, the roof with its back slope and chimney, the flowers of the topic,
  * the room with its picture, and the yard. at the end (`finale`) the room and the yard grow in, the night falls and the cat sits by the path
  */
-export function finishedWords(which: Which, built: readonly Chain[], yardFlowers: readonly FlowerSpot[], art: string, finale: boolean): Word[] {
+export function finishedWords(which: Style, built: readonly Chain[], yardFlowers: readonly FlowerSpot[], art: string, finale: boolean): Word[] {
   const room = roomParts(which, art);
   const words: Word[] = [frameWord(which), ...built.map(standingWord), { word: "build", parts: room.parts, placed: room.parts.length, building: 0, settle: true }, room.painting, yardWord(yardFlowers, !finale)];
   if (finale) words.push({ word: "finale", cat: CAT } satisfies FinaleWord);

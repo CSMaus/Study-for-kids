@@ -6,7 +6,7 @@ import { GROUND_TOP, type BuildPart, type FenceSpec, type FlowerVariety, type Pe
 export { HOUSE, type HouseLook };
 
 /**
- * the houses of the village that are walked into (the owner's word of 22.12.2026: "make them prettier, with doors ... use the beauty of the houses of the lesson and the homework"): the houses
+ * the houses of the village that are walked into (22.12.2026: they have doors and are as fine as the houses the child builds): the houses
  * of the villagers and the houses of the trainings stand round the square, made in the manner of the houses the child builds (src/lessons/topics/house-addsub/house.ts) but big enough to walk
  * into: a course of stone under the walls, logs at the corners and round the top of the walls, windows with flower boxes under the front ones, a roof of two slopes in steps with a ridge and
  * a chimney of bricks, the gables filled, a porch with two lamps, and a door of one leaf on a hinge that opens inward (src/castle/walk/gates.ts; the walk draws the leaf, the other pictures a
@@ -126,7 +126,7 @@ const shell = (look: HouseLook): BuildPart[] => shellParts(look).map((p) => p.pa
 /* ---------------------------------------------------------------- the pictures on the walls */
 
 /**
- * the pictures of a house (the owner's word of 22.12.2026: "make them interesting, the laws of mathematics shown, not a cross of bricks"), drawn in src/world/paintings.ts: in a house of a
+ * the pictures of a house (22.12.2026: each shows a law of mathematics), drawn in src/world/paintings.ts: in a house of a
  * training a board of chalk on the back wall with the law of its training, a picture of the same way of counting on each side wall, and the sign of the training over the door outside;
  * in a house of a villager a picture over the bed, one on the back wall and one by the lamp
  */
@@ -208,7 +208,7 @@ export const BOARD_REACH = 1.8;
 /* ---------------------------------------------------------------- the yard in front of a house */
 
 /**
- * the yard in front of a house (the owner's word of 22.12.2026: "each house a small piece of ground in front of it with a bush or a few flowers, and all of them different"): from the porch
+ * the yard in front of a house (22.12.2026: every house has one, planted, and no two are alike): from the porch
  * to a low fence of posts and rails with a gate in the middle, a path of tiles from the porch to the gate, and on each side of the path what the house has, in its own cells (across, out
  * from the middle of the house): bushes, flowers, and beds of earth. the fence is low enough to jump over, and the gate is open, so the door is reached without a jump
  */
@@ -253,6 +253,15 @@ function yardWords(house: VillageHouse): Word[] {
     { word: "decor", tiles: yardPath(house), standing: true },
     ...house.yard.bushes.map((b): Word => ({ word: "bush", at: place(house, b.at), ...(b.tall ? { tall: true } : {}), ...(b.pink ? { pink: true } : {}) })),
   ];
+}
+
+/** the beds and the flowers of a yard in the cells of the world, for the models of the new look (src/look/beds.ts) */
+export function yardBeds(house: VillageHouse): { beds: { at: Vec2; size: Vec2 }[]; flowers: { at: Vec2; shape: FlowerVariety }[] } {
+  const across = house.door % 2 === 1;
+  return {
+    beds: house.yard.beds.map((b) => ({ at: place(house, b.at), size: across ? ([b.size[1], b.size[0]] as Vec2) : b.size })),
+    flowers: house.yard.flowers.map(([i, k, shape]) => ({ at: place(house, [i, k]), shape })),
+  };
 }
 
 /** the flowers and the beds of earth of a yard, as parts of the house's build */

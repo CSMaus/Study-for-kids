@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { paintedTexture } from "../look/faces";
+import { lookMode } from "../look/mode";
 import { SEE_THROUGH, TILE, faceTextures, paint } from "./materials";
 import * as P from "./palette";
 import { lone, pixelTexture, type Holding } from "./shared";
@@ -12,8 +14,15 @@ import { lone, pixelTexture, type Holding } from "./shared";
 export const WATER_OPACITY = 0.8;
 
 /** the texture of a face: its pixels sharp when it is near and smoothed between levels of detail when it is far, so it does not glitter when the camera or a thing moves */
-export function textureOf(id: string, anisotropy = 1): THREE.DataTexture {
+/** the old picture of a face, of pixels, in either look: for what reads the pixels themselves (the tiles of the numbers of the sandbox) */
+export function pixelTextureOf(id: string, anisotropy = 1): THREE.DataTexture {
   return pixelTexture(paint(id), TILE, TILE, { clamp: true, srgb: true, anisotropy });
+}
+
+export function textureOf(id: string, anisotropy = 1): THREE.Texture {
+  // the new look (src/look) has painted pictures of the faces; where it has none, or the look is the old one, the picture is the old one of pixels
+  const painted = lookMode() === "new" ? paintedTexture(id, anisotropy) : null;
+  return painted ?? pixelTexture(paint(id), TILE, TILE, { clamp: true, srgb: true, anisotropy });
 }
 
 const textureKey = (id: string, anisotropy: number): string => `world.texture|${id}|${anisotropy}`;
@@ -22,7 +31,7 @@ const seeThrough = new Set(SEE_THROUGH.map((id) => faceTextures(id).side));
 const WINDOW = "window";
 
 /** the texture of a face, held by `holding` until it lets go */
-export function faceTexture(holding: Holding, id: string, anisotropy: number): THREE.DataTexture {
+export function faceTexture(holding: Holding, id: string, anisotropy: number): THREE.Texture {
   return holding.take(textureKey(id, anisotropy), () => lone(textureOf(id, anisotropy)));
 }
 

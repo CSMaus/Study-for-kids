@@ -30,6 +30,8 @@ export type CameraView = {
   distance: number;
   /** the point above the shoulder the camera turns about */
   pivot: Vec3;
+  /** how far aside of the head that point is (none in the first person) */
+  side?: number;
 };
 
 const NO_BLOCKERS: readonly Blocker[] = [];
@@ -168,7 +170,48 @@ export function inside(place: Place, view: CameraView, blockers: readonly Blocke
   return true;
 }
 
-export const newRig = (asked: number): Rig => ({ asked, distance: asked, close: false, idle: 0 });
+/**
+ * the camera that is shown. `cameraOf` puts it at once before what comes between it and the hero (a tree, a lamp, a corner), which is a leap of some blocks from one frame to the next. here
+ * a leap is made a short glide: what the camera has leapt is kept as a slip along its way back, which dies out with no jerk at either end. what goes smoothly by itself is not touched
+ */
+export type Glide = { slip: [number, number, number]; speed: [number, number, number]; last: CameraView | null };
+export const newGlide = (): Glide => ({ slip: [0, 0, 0], speed: [0, 0, 0], last: null });
+/** a change of the distance larger than this in one frame is a leap, in blocks; how stiff the glide is (a second); a slip under this is none; a hero that went this far in a frame was brought elsewhere */
+const LEAP = 0.12;
+const LEAP_IN = 0.02;
+const LEAP_ASIDE = 0.03;
+const GLIDE_RATE = 13;
+const GLIDE_END = 0.004;
+const BROUGHT = 1.5;
+
+export function glided(view: CameraView, g: Glide, dt: number): CameraView {
+  const drawn = g.last;
+  g.last = view;
+  const { slip, speed } = g;
+  const stop = (): CameraView => {
+    slip.fill(0);
+    speed.fill(0);
+    return view;
+  };
+  if (drawn === null || Math.hypot(view.pivot[0] - drawn.pivot[0], view.pivot[1] - drawn.pivot[1], view.pivot[2] - drawn.pivot[2]) > BROUGHT) return stop();
+  // (the point above the shoulder leaps too: beside a trunk it is drawn in for a frame or two, and the whole picture went a third of a block aside and back)
+  const aside = Math.abs((drawn.side ?? 0) - (view.side ?? 0)) > LEAP_ASIDE;
+  // (inward the camera is put at once, so even a small step in is a leap: as the look turns past a crown it came in by tenths of a block, a frame yes and two frames no)
+  if (Math.abs(drawn.distance - view.distance) > LEAP || drawn.distance - view.distance > LEAP_IN || aside || drawn.mode !== view.mode) for (let i = 0; i < AXES; i++) slip[i] += drawn.position[i] - view.position[i];
+  if (slip[0] === 0 && slip[1] === 0 && slip[2] === 0) return view;
+  // a spring with no swing, counted exactly, so a long frame does not throw it
+  const fade = Math.exp(-GLIDE_RATE * dt);
+  for (let i = 0; i < AXES; i++) {
+    const push = (speed[i] + GLIDE_RATE * slip[i]) * dt;
+    speed[i] = (speed[i] - GLIDE_RATE * push) * fade;
+    slip[i] = (slip[i] + push) * fade;
+  }
+  if (Math.hypot(...slip) < GLIDE_END) return stop();
+  const move = (p: Vec3): Vec3 => [p[0] + slip[0], p[1] + slip[1], p[2] + slip[2]];
+  return { ...view, position: move(view.position), target: move(view.target) };
+}
+
+export const newRig =(asked: number): Rig => ({ asked, distance: asked, close: false, idle: 0 });
 
 /**
  * the camera of the third person comes round behind the hero's back (tuning.ts, `CAMERA_FOLLOW_*`): the look is turned toward the way the body faces while the hero goes, a while after the
@@ -218,5 +261,5 @@ export function cameraOf(place: Place, w: Walker, wanted: CameraMode, rig: Rig, 
     return first();
   }
   const position: Vec3 = [pivot[0] + back[0] * rig.distance, pivot[1] + back[1] * rig.distance, pivot[2] + back[2] * rig.distance];
-  return { position, target: [position[0] + look[0] * LOOK_REACH, position[1] + look[1] * LOOK_REACH, position[2] + look[2] * LOOK_REACH], mode: "third", distance: rig.distance, pivot };
+  return { position, target: [position[0] + look[0] * LOOK_REACH, position[1] + look[1] * LOOK_REACH, position[2] + look[2] * LOOK_REACH], mode: "third", distance: rig.distance, pivot, side };
 }

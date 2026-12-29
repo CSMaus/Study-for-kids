@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { lookMode } from "@/look/mode";
 import { asSeenFromAbove } from "@/world/topmap";
 import { OUTSIDE_VIEW } from "../kit/outlook";
 import * as P from "../palette";
@@ -36,8 +37,9 @@ const POINTS = 3;
 /**
  * the square of the picture laid on the screen, as the small map always looked: the colours as the screen shows them, brightened once more by the curve of sRGB (the picture of the map
  * was always a little lighter than the scene, which keeps it readable). `twice`: the screen of the world shows the colours through that curve already (a room's raw colours are shown as
- * they are written), so the picture's linear colours go through it twice there
+ * they are written), so the picture's linear colours go through it twice there (1), or a part of the way: the colours of the new look are light by themselves, and its lamps by night too
  */
+const BRIGHTEN = { day: 0.4, night: 0.2 } as const;
 const LAY_VERTEX = `
 uniform mat3 uvTransform;
 varying vec2 vUv;
@@ -47,14 +49,14 @@ void main() {
 }`;
 const LAY_FRAGMENT = `
 uniform sampler2D map;
-uniform bool twice;
+uniform float twice;
 varying vec2 vUv;
 vec3 toSrgb(vec3 c) {
   return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
 }
 void main() {
   vec4 t = texture2D(map, vUv);
-  vec3 shown = twice ? toSrgb(t.rgb) : t.rgb;
+  vec3 shown = mix(t.rgb, toSrgb(t.rgb), twice);
   gl_FragColor = vec4(toSrgb(shown), t.a);
 }`;
 
@@ -143,7 +145,7 @@ export function createMapPicture(): MapPicture {
   const layMaterial = new THREE.ShaderMaterial({
     vertexShader: LAY_VERTEX,
     fragmentShader: LAY_FRAGMENT,
-    uniforms: { map: { value: null }, uvTransform: { value: new THREE.Matrix3() }, twice: { value: false } },
+    uniforms: { map: { value: null }, uvTransform: { value: new THREE.Matrix3() }, twice: { value: 0 } },
     transparent: true,
     depthTest: false,
     depthWrite: false,
@@ -267,7 +269,8 @@ export function createMapPicture(): MapPicture {
     texture.updateMatrix();
     layMaterial.uniforms.map.value = texture;
     layMaterial.uniforms.uvTransform.value.copy(texture.matrix);
-    layMaterial.uniforms.twice.value = renderer.outputColorSpace === THREE.SRGBColorSpace;
+    const share = lookMode() === "new" ? BRIGHTEN.day + (BRIGHTEN.night - BRIGHTEN.day) * m.night : 1;
+    layMaterial.uniforms.twice.value = renderer.outputColorSpace === THREE.SRGBColorSpace ? share : 0;
     layScene.background = glass.setHex(P.MAP_GLASS, renderer.outputColorSpace);
     const ratio = renderer.getPixelRatio();
     renderer.getViewport(kept.viewport);

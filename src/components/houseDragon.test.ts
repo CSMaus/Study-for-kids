@@ -126,7 +126,7 @@ function chipsOf(lesson: Lesson, task: number, total: number): { from: number; s
   return out;
 }
 
-// 26.12.2026 (the owner: «разрушение проходит один раз и все!! … где починка??», «дом до основания может быть разрушен неправильными ответами!!»; run 9): the dragon may take the whole
+// 26.12.2026 (run 9; the ruin is not done with after one time, it is mended, and wrong answers may bring the house down to its foot): the dragon may take the whole
 // house down to its foot, a chip at every slip. whatever is off, the next chip takes a block the camera sees at that moment (the back wall shows once the front one is gone), and never a
 // block of the part in hand, of the foot (the floor and the lowest row of the frame), a flower or a block the rabbits laid. before, six blocks at most were off
 describe("The ruin of a house down to its foot", () => {
@@ -212,7 +212,7 @@ describe("The ruin of a house down to its foot", () => {
   });
 });
 
-// 26.12.2026 (run 10, «дыры не прыгают»): after every slip the part in hand comes with another example (`swapExample`), and with it the rabbits' blocks of the part are more or fewer.
+// 26.12.2026 (run 10, the holes stay where they are): after every slip the part in hand comes with another example (`swapExample`), and with it the rabbits' blocks of the part are more or fewer.
 // the holes the child has seen must not move to other blocks till they are mended: the queue of the chips is the same for every example a part may take. before (run 9) it was worked out
 // of the whole picture, and about one new example in fifteen moved holes already made (scratchRuin.test.ts measured it)
 describe("The holes of a house over the examples of a part", () => {
