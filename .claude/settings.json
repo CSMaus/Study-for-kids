@@ -36,7 +36,9 @@
           },
           {
             "type": "command",
-            "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/idle-gate.sh\""
+            "command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/idle-gate.sh\"",
+            "asyncRewake": true,
+            "timeout": 300
           }
         ]
       }

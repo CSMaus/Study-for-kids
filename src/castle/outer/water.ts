@@ -165,6 +165,9 @@ const bankLight = (() => {
 
 /* ---------- the water as it is drawn ---------- */
 
+/** the grass over the banks: it stands by pieces this long; its forms, each from how far and how many times wider its teeth are */
+const FRINGE = { piece: 20, forms: [[0, 1], [36, 3], [80, 8]], hold: 0.05 } as const;
+
 export type Channel = {
   /** the bed with its banks, the water and the cover, in the blocks of whoever asked: the ground is at height 0 */
   object: THREE.Group;
@@ -236,14 +239,27 @@ export function createWater(): Water {
       mesh(covers, coverMaterial, ORDER.cover, "water.cover");
       // (in the new look the grass hangs over the banks that are lawn: drawn before the cover, which would hide what is under the ground)
       const lawns = fresh && lawn ? banksOf(rects).flatMap((b) => lawnOf(b, lawn)) : [];
-      if (lawns.length > 0) {
-        const geometry = fringeGeometry(lawns);
-        const grass = new THREE.Mesh(geometry, fringe);
-        made.push(geometry);
-        grass.name = "water.fringe";
-        grass.userData[NO_SHADE] = true;
-        grass.renderOrder = ORDER.fringe;
-        object.add(grass);
+      // (by pieces of the bank: a piece out of the picture is not drawn, and one far off has wider teeth)
+      const pieces = new Map<string, Bank[]>();
+      for (const b of lawns) {
+        const key = `${Math.floor((b.x0 + b.x1) / 2 / FRINGE.piece)}:${Math.floor((b.z0 + b.z1) / 2 / FRINGE.piece)}`;
+        pieces.set(key, [...(pieces.get(key) ?? []), b]);
+      }
+      for (const banks of pieces.values()) {
+        const lod = new THREE.LOD();
+        const box = new THREE.Box3();
+        for (const b of banks) box.expandByPoint(new THREE.Vector3(b.x0, 0, b.z0)).expandByPoint(new THREE.Vector3(b.x1, 0, b.z1));
+        box.getCenter(lod.position);
+        for (const [from, coarse] of FRINGE.forms) {
+          const geometry = fringeGeometry(banks, coarse).translate(-lod.position.x, 0, -lod.position.z);
+          const grass = new THREE.Mesh(geometry, fringe);
+          made.push(geometry);
+          grass.name = "water.fringe";
+          grass.userData[NO_SHADE] = true;
+          grass.renderOrder = ORDER.fringe;
+          lod.addLevel(grass, from, FRINGE.hold);
+        }
+        object.add(lod);
       }
       return {
         object,

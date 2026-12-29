@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { ROADS_TO } from "@/castle/outer/dragons/plan";
 import { RIVER } from "@/castle/outer/site/data";
 import { stateAt } from "@/castle/walk/access";
 import { canStand, routeOver, settle, type Stand } from "@/castle/walk/grid";
@@ -85,6 +86,15 @@ describe("The ground of the village", () => {
         }),
       );
     }
+  });
+
+  it("lets the road to the dragons go round it: it lies on nothing of the village, and ends beside the road of the west", () => {
+    for (const progress of [emptyProgress(), allBuilt])
+      for (const { id, rect } of villageGround(progress)) for (const road of ROADS_TO) expect(overlap(road, rect), id).toBe(false);
+    const west = villageGround(emptyProgress()).find((g) => g.id === "road.west");
+    const end = ROADS_TO[ROADS_TO.length - 1];
+    expect((west?.rect.x0 ?? Infinity) - end.x1).toBeLessThanOrEqual(1);
+    expect(end.z0 < (west?.rect.z1 ?? 0) && end.z1 > (west?.rect.z0 ?? 0)).toBe(true);
   });
 
   it("sets the seven houses round the square, each with a yard in front of its door, a path of tiles through the yard to its gate, and the gate on the square or a road", () => {

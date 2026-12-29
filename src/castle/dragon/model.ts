@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { makeLook, type DragonLook } from "./look";
 import * as P from "./palette";
+import { JointedSkin, ballsOf, type Form } from "./skin";
 import { BACK_LINK, FRONT_LINK, NSEG, bodyRad, frameOf, linkAt, spine, type Frame } from "./spine";
 import { Atlas, chk, flatCol, G_CLAW, G_EMBER, G_EYE, G_SCALE, GLOW_KINDS, Grid, hsh, redCol, V, VS, type ColourFn } from "./voxel";
 
@@ -65,8 +66,10 @@ export type Rig = {
   dispose(): void;
 };
 
-/** what a part's grid made: its faces for each kind of glow, the joint they follow, and the thing whose showing shows them */
-type Piece = { bone: THREE.Object3D; show: THREE.Object3D; geometries: (THREE.BufferGeometry | null)[] };
+/** what a part's grid made: its faces for each kind of glow (whole, then in the larger blocks of `AFAR`), the joint they follow, and the thing whose showing shows them */
+type Piece = { bone: THREE.Object3D; show: THREE.Object3D; forms: (THREE.BufferGeometry | null)[][] };
+/** how many times larger the blocks of the forms for afar are */
+const AFAR: readonly number[] = [2, 4];
 const BONES_PER_CORNER = 4;
 /** the whole weight of a corner's one bone, as a byte read as a part of one */
 const WHOLE_WEIGHT = 255;
@@ -201,6 +204,8 @@ function* rigSteps(raw: boolean): Generator<void, Rig, void> {
   const made: THREE.BufferGeometry[] = [];
   const atlas = new Atlas();
   const pieces: Piece[] = [];
+  // (the dragon of a room is always near: it has no forms for afar)
+  const afar = raw ? [] : AFAR;
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -215,8 +220,9 @@ function* rigSteps(raw: boolean): Generator<void, Rig, void> {
   const fingC: ColourFn = (_x, _y, _z, i, j, k) => [BACK[chk(i, j, k)], 0];
   /** the faces of a grid, a part at each step, kept to be drawn following the joint `into`, shown with `show` (the body by default) */
   function* put(g: Grid, into: THREE.Object3D, show: THREE.Object3D = body): Generator<void, void, void> {
-    const geometries = yield* g.geometrySteps(raw, atlas);
-    pieces.push({ bone: into, show, geometries });
+    const forms = [yield* g.geometrySteps(raw, atlas)];
+    for (const times of afar) forms.push(yield* (yield* g.coarser(times)).geometrySteps(raw, atlas));
+    pieces.push({ bone: into, show, forms });
   }
 
   function halo(parent: THREE.Object3D, x: number, y: number, z: number, s: number): void {
@@ -751,31 +757,39 @@ function* rigSteps(raw: boolean): Generator<void, Rig, void> {
   for (const show of new Set(pieces.map((p) => p.show))) {
     for (let kind = 0; kind < GLOW_KINDS; kind++) {
       const material = kind ? look.look.glow[kind] : look.look.vox;
-      const list: THREE.BufferGeometry[] = [];
-      for (const p of pieces) {
-        const g = p.geometries[kind];
-        if (p.show !== show || !g) continue;
-        const corners = g.getAttribute("position").count;
-        const index = new Uint8Array(corners * BONES_PER_CORNER);
-        const weight = new Uint8Array(corners * BONES_PER_CORNER);
-        const bone = bones.indexOf(p.bone);
-        for (let c = 0; c < corners; c++) {
-          index[c * BONES_PER_CORNER] = bone;
-          weight[c * BONES_PER_CORNER] = WHOLE_WEIGHT;
+      if (!material) continue;
+      const forms: Form[] = [];
+      for (const [n, times] of [1, ...afar].entries()) {
+        const list: THREE.BufferGeometry[] = [];
+        for (const p of pieces) {
+          const g = p.forms[n][kind];
+          if (p.show !== show || !g) continue;
+          const corners = g.getAttribute("position").count;
+          const index = new Uint8Array(corners * BONES_PER_CORNER);
+          const weight = new Uint8Array(corners * BONES_PER_CORNER);
+          const bone = bones.indexOf(p.bone);
+          for (let c = 0; c < corners; c++) {
+            index[c * BONES_PER_CORNER] = bone;
+            weight[c * BONES_PER_CORNER] = WHOLE_WEIGHT;
+          }
+          g.setAttribute("skinIndex", new THREE.Uint8BufferAttribute(index, BONES_PER_CORNER));
+          g.setAttribute("skinWeight", new THREE.Uint8BufferAttribute(weight, BONES_PER_CORNER, true));
+          list.push(g);
         }
-        g.setAttribute("skinIndex", new THREE.Uint8BufferAttribute(index, BONES_PER_CORNER));
-        g.setAttribute("skinWeight", new THREE.Uint8BufferAttribute(weight, BONES_PER_CORNER, true));
-        list.push(g);
+        // (a kind of which no larger block is left keeps its finer form)
+        if (list.length === 0) break;
+        const merged = mergeGeometries(list, false);
+        list.forEach((g) => g.dispose());
+        made.push(merged);
+        ballsOf(merged);
+        forms.push({ times, geometry: merged });
+        yield;
       }
-      if (!material || list.length === 0) continue;
-      const merged = mergeGeometries(list, false);
-      list.forEach((g) => g.dispose());
-      made.push(merged);
-      const mesh = new THREE.SkinnedMesh(merged, material);
-      mesh.frustumCulled = false;
+      if (forms.length === 0) continue;
+      const mesh = new JointedSkin(forms[0].geometry, material);
+      mesh.forms = forms.length > 1 ? forms : [];
       show.add(mesh);
       mesh.bind(skeleton, new THREE.Matrix4());
-      yield;
     }
   }
   const atlasTexture = atlas.texture();

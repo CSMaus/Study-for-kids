@@ -4,7 +4,9 @@ import { EDGE, HALL, RIVER } from "./data";
 import { groundBodies } from "./ground";
 import { SHELL, hallLife } from "./life";
 import { pillarBodies, rootUpBody } from "./roots";
+import { reliefWarm } from "./relief";
 import { softWarm } from "./softHall";
+import { stoneWarm } from "./stones";
 import { bridgeBodies, farBodies } from "./things";
 import { thingsLife } from "./thingsLife";
 import { rootBodies } from "./tubes";
@@ -32,12 +34,19 @@ function shellBodies(): Body[] {
   ];
 }
 
+/** what the hall counts before it is made, in steps: its soft sheets, the relief of its walls, and the stones that lie on the relief */
+function* hallWarm(): Generator<void, void, void> {
+  yield* softWarm();
+  yield* reliefWarm();
+  yield* stoneWarm();
+}
+
 export function build(b: Builder): void {
   /* ---------- what lives: the ground, the cushion of moss under the stair, the big roots, the root one goes up by, the water and its light, the beam, the lamps ---------- */
   b.into("always").as("life");
   // (the lamps of the kit burn brighter by night, `b.light`: the burrow has its own light, the same whatever the hour above but for its beam, so its lamps are made there)
   // (the soft sheets of the hall are counted ahead, one at a step: softHall.ts)
-  b.custom((three) => hallLife(three), [...shellBodies(), ...groundBodies(), rootUpBody(), ...pillarBodies(), ...rootBodies()], { warm: softWarm });
+  b.custom((three) => hallLife(three), [...shellBodies(), ...groundBodies(), rootUpBody(), ...pillarBodies(), ...rootBodies()], { warm: hallWarm });
 
   /* ---------- the things: what is left of the bridge, the boards in the beam, the lantern and the arch, the ledge with the chest ---------- */
   b.as("things");

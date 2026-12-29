@@ -7,6 +7,7 @@ import { GROUND_TOP } from "./vocabulary";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { lookMode } from "../look/mode";
 import { heartShape, heartTurn } from "../look/heart";
+import { plainer } from "../look/forms";
 import { hasModel, model, type Model } from "../look/models";
 
 /** the soft edge of a part of an animal in the new look (of a box one long), and how many steps round it */
@@ -161,10 +162,19 @@ export type PetsGuest = Guest & {
   pets(): readonly Pet[];
 };
 
-/** a joint of the new look: which joint of the animal it turns with, and its number in the batch */
-type SoftJoint = { name: Joint; id: number };
+/**
+ * the lighter forms of a part of an animal (look/forms.ts): from how far the eye they are taken, in blocks, and the cell of their grid, in blocks (never more than about four points of the
+ * screen). an animal farther than `none` is a few points of the screen and is not drawn. the batch keeps `room` times the space of the whole shapes for them
+ */
+const PET_FORMS = { from: [4, 9, 20], cell: [0.02, 0.045, 0.1], none: 90, room: 2.2, hold: 0.9, step: 1, /** the form that throws the shadow */ shade: 2 } as const;
+/** a joint of the new look: which joint of the animal it turns with, its number in the batch, and the forms of its shape there (the whole one, then the lighter ones as they are made) */
+type SoftJoint = { name: Joint; id: number; forms: readonly number[] };
 type SoftPets = {
   mesh: THREE.BatchedMesh;
+  /** where the eye was when the animals were drawn last */
+  eye: THREE.Vector3;
+  /** makes the lighter forms of one part; called once a frame, so no frame waits for all of them */
+  lighten(): void;
   /** the joints of every animal, in the order of the animals */
   joints: readonly (readonly SoftJoint[])[];
   /** where every animal is and how it is turned (x, z, heading): the shadow of the sun reads from it who walks (view.ts `shade`) */
@@ -187,19 +197,56 @@ function softPets(pets: readonly Pet[], then: (made: SoftPets) => void): void {
       const [points, corners] = [...models.values()].flatMap((f) => f.parts).reduce(([a, b], { geometry: g }) => [a + g.attributes.position.count, b + (g.index?.count ?? 0)], [0, 0]);
       const count = pets.reduce((n, p) => n + (models.get(nameOf(p))?.parts ?? []).reduce((k, q) => k + (SHARED[q.material.name]?.length ?? 1), 0), 0);
       const material = new THREE.MeshLambertMaterial({ color: P.WHITE, vertexColors: true });
-      const mesh = new THREE.BatchedMesh(count, points, corners, material);
+      const mesh = new THREE.BatchedMesh(count, Math.ceil(points * PET_FORMS.room), Math.ceil(corners * PET_FORMS.room), material);
       mesh.name = "pets-soft";
+      // (the batch sorts out what is in the picture in this very call, so it is made after ours)
+      const eye = new THREE.Vector3();
+      const sortOut = mesh.onBeforeRender;
+      mesh.onBeforeRender = function (this: THREE.BatchedMesh, ...told) {
+        // (the count of the shadow calls it too, with the eye of the sun and with no scene)
+        if (told[1]) {
+          eye.setFromMatrixPosition(told[2].matrixWorld);
+          sortOut.apply(this, told);
+          return;
+        }
+        // (the shadow is thrown by a lighter form: what is drawn is listed in this call, so the form of the picture is back right after it)
+        const worn = joints.flatMap((list) => list.map(({ id, forms }) => [id, mesh.getGeometryIdAt(id), forms[Math.min(PET_FORMS.shade, forms.length - 1)]] as const));
+        for (const [id, , shade] of worn) mesh.setGeometryIdAt(id, shade);
+        sortOut.apply(this, told);
+        for (const [id, picture] of worn) mesh.setGeometryIdAt(id, picture);
+      };
       // (nothing of them is seen through: they need no order, and each joint out of the picture is left out by itself)
       mesh.sortObjects = false;
-      const shapes = new Map<string, readonly (readonly [string, number])[]>();
-      for (const [key, { parts }] of models) shapes.set(key, parts.map((q) => [q.material.name, mesh.addGeometry(q.geometry)] as const));
-      const joints = pets.map((p) => (shapes.get(nameOf(p)) ?? []).flatMap(([part, shape]) => (SHARED[part] ?? [part as Joint]).map((name) => ({ name, id: mesh.addInstance(shape) }))));
+      const shapes = new Map<string, readonly (readonly [string, number[]])[]>();
+      const waiting: { whole: THREE.BufferGeometry; forms: number[] }[] = [];
+      for (const [key, { parts }] of models)
+        shapes.set(
+          key,
+          parts.map((q) => {
+            const forms = [mesh.addGeometry(q.geometry)];
+            waiting.push({ whole: q.geometry, forms });
+            return [q.material.name, forms] as const;
+          }),
+        );
+      const joints = pets.map((p) => (shapes.get(nameOf(p)) ?? []).flatMap(([part, forms]) => (SHARED[part] ?? [part as Joint]).map((name) => ({ name, id: mesh.addInstance(forms[0]), forms }))));
       const movers = new Float32Array(pets.length * 3);
       mesh.userData.movers = movers;
       then({
         mesh,
+        eye,
         joints,
         movers,
+        lighten() {
+          const next = waiting.shift();
+          if (!next) return;
+          let last = next.whole;
+          for (const cell of PET_FORMS.cell) {
+            // (a part that has no lighter form of its own at this distance keeps the one before it)
+            const made = plainer(last, cell);
+            next.forms.push(made ? mesh.addGeometry(made) : next.forms[next.forms.length - 1]);
+            last = made ?? last;
+          }
+        },
         dispose() {
           mesh.removeFromParent();
           mesh.dispose();
@@ -246,6 +293,9 @@ export function createPets(seed: number, spots: readonly PetSpot[], free: Free):
   // in the new look the animals are the ones of the sample (src/assets/look/pet-<kind>-<coat>.glb), taken apart by the same joints; till their files are here they are the boxes above
   let soft: SoftPets | null = null;
   let gone0 = false;
+  /** the form each animal is drawn in now */
+  const formOf: number[] = [];
+  const eyeWas = new THREE.Vector3();
   if (lookMode() === "new")
     softPets(pets, (made) => {
       if (gone0) return made.dispose();
@@ -328,10 +378,20 @@ export function createPets(seed: number, spots: readonly PetSpot[], free: Free):
       if (pose.roll !== 0) root.multiply(compose(tmp, 0, ROLL_PIVOT, 0, 0, 0, pose.roll * Math.PI)).multiply(compose(tmp, 0, -ROLL_PIVOT, 0));
       const drawn = soft;
       if (drawn) {
-        for (const { name, id } of drawn.joints[k]) {
+        const away = Math.hypot(p.x - drawn.eye.x, y - drawn.eye.y, p.z - drawn.eye.z);
+        // (a form is left only when the animal is well past its bound, so it does not change to and fro)
+        let form = formOf[k] ?? 0;
+        while (form < PET_FORMS.from.length && away > PET_FORMS.from[form]) form++;
+        while (form > 0 && away < PET_FORMS.from[form - 1] * PET_FORMS.hold) form--;
+        formOf[k] = form;
+        for (const { name, id, forms } of drawn.joints[k]) {
           const seen = !((name === "open" && pose.eyesShut) || (name === "shut" && !pose.eyesShut));
-          drawn.mesh.setVisibleAt(id, seen);
-          if (seen) drawn.mesh.setMatrixAt(id, m.copy(root).multiply(jointOf(p.kind, name, pose)));
+          drawn.mesh.setVisibleAt(id, seen && away < PET_FORMS.none);
+          // (one too far to be drawn has its place all the same: the ball round all of them is found by it)
+          if (!seen) continue;
+          const shape = forms[Math.min(form, forms.length - 1)];
+          if (drawn.mesh.getGeometryIdAt(id) !== shape) drawn.mesh.setGeometryIdAt(id, shape);
+          drawn.mesh.setMatrixAt(id, m.copy(root).multiply(jointOf(p.kind, name, pose)));
         }
         drawn.movers[k * 3] = p.x;
         drawn.movers[k * 3 + 1] = p.z;
@@ -384,9 +444,13 @@ export function createPets(seed: number, spots: readonly PetSpot[], free: Free):
     object,
     footprints: [],
     advance(tick) {
+      soft?.lighten();
       const stroked = pets.some(answers);
       // with less motion nothing walks: the picture is made again only while a heart rises, and once when it comes to stand
-      if (tick.still && !stroked && stillWas === true) return false;
+      // (and when the eye has come nearer or gone away: the forms go by it)
+      const moved = soft !== null && soft.eye.distanceTo(eyeWas) > PET_FORMS.step;
+      if (tick.still && !stroked && !moved && stillWas === true) return false;
+      if (soft) eyeWas.copy(soft.eye);
       stillWas = tick.still;
       pets = pets.map((p) => {
         const next = stepPet(p, tick.dt, hero, rng, free, tick.still);

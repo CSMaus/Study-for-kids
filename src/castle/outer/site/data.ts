@@ -237,6 +237,8 @@ export const FENCE = {
   /** the ground that was walked before the fence was put (walk/world.ts, BOUNDS, and a block round it): the village and the site have their things on it, so no tree of the edge is put there */
   walked: { x0: -61, x1: 43, z0: -87, z1: 63 },
   wood: { seed: 41, inner: { near: 2.5, far: 9, every: 16 }, outer: { near: 2.5, far: 10.5, every: 8 }, heights: [3, 4] as readonly number[], tries: 6 },
+  /** the wood on both sides of the road to the gate of the dragons: rows along the road, so far from its middle, a tree in every `every` blocks of a row, moved by up to `stray` */
+  grove: { seed: 7, rows: [8.5, 13.5] as readonly number[], every: 4.5, stray: 0.9 },
 } as const;
 
 /* ---------- the benches and the lanterns of the path ---------- */
@@ -246,7 +248,7 @@ export const BENCHES: readonly { at: number; side: -1 | 1 }[] = [{ at: 0.15, sid
 /** a bench: the seat's length along the path, its depth, its height, the leg and the back; the seat is sat on at this height, looking at the path */
 export const BENCH = { length: 1.8, depth: 0.6, seat: 0.45, thick: 0.1, leg: 0.16, back: 0.45, away: 0.5 } as const;
 /** the lanterns along the path: the length of path between two, how far from its middle one stands, the post and the bulb; the first at `first` of the path's length */
-export const LANTERN = { every: 5, first: 0.1, off: 2.1, post: [0.2, 1.5, 0.2] as Vec3, bulb: 0.45, halo: 0.9 } as const;
+export const LANTERN = { every: 5, first: 0.1, off: 2.1, post: [0.2, 1.5, 0.2] as Vec3, bulb: 0.45, halo: 0.9, /** the soft spot of light of the new look: how wide, and how high over the ground the light of the model is */ spot: { size: 2.6, high: 1.72 } } as const;
 
 /* ---------- the marks on the site ---------- */
 

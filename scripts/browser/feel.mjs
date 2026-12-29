@@ -1,7 +1,7 @@
 // how the walk feels under the hand, at the size of a computer (1512x860 with two points of the screen for one of the page): the time of every frame while the hero stands, turns and walks,
 // the place of the camera on every frame while an animal is stroked and while the child builds on the sand, and what the processor is busy with. numbers, not pictures:
 //   CDP_PORT=9398 node scripts/browser/feel.mjs
-//   PARTS=stand,turn,walk,pet,build (default: every part)   SIZE=1512x860   DPR=2   TOP=14 the lines of the profile   QUALITY=low   LOOK=classic
+//   PARTS=stand,turn,walk,pet,build (default: these five; also ways, places, rooms, poses)  SIZE=1512x860   DPR=2   TOP=14 the lines of the profile   QUALITY=low   LOOK=classic
 // starts its own headless shell by the common rules (browser.mjs) and stops it; needs the dev server on :1273
 import { mkdirSync, writeFileSync } from "node:fs";
 import { browserOnPort, launchBrowser } from "./browser.mjs";
@@ -43,14 +43,16 @@ const key = (tab, type, k, code, vk) => tab.send("Input.dispatchKeyEvent", { typ
 
 /** records while `act` goes; gives the rows and prints the time of the frames, and what the processor did */
 async function record(tab, name, ms, act = async () => {}) {
-  await tab.send("Profiler.enable");
-  await tab.send("Profiler.start");
+  // PLAIN=1: only the frames are timed, and nobody looks at the processor (the profile itself may hold a frame)
+  const plain = process.env.PLAIN === "1";
+  if (!plain) await tab.send("Profiler.enable");
+  if (!plain) await tab.send("Profiler.start");
   await tab.evaluate(`window.__feel.rows = []; window.__feel.on = true; "ok"`);
   const from = Date.now();
   await act();
   await pause(Math.max(0, ms - (Date.now() - from)));
   const rows = JSON.parse(await tab.evaluate(`window.__feel.on = false; JSON.stringify(window.__feel.rows)`));
-  const profile = (await tab.send("Profiler.stop")).result.profile;
+  const profile = plain ? { nodes: [], samples: [], timeDeltas: [], startTime: 0, endTime: 0 } : (await tab.send("Profiler.stop")).result.profile;
   const gaps = rows.slice(1).map((r, i) => r[0] - rows[i][0]);
   const sorted = [...gaps].sort((a, b) => a - b);
   const at = (q) => (sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * q))] ?? 0).toFixed(1);
@@ -58,6 +60,32 @@ async function record(tab, name, ms, act = async () => {}) {
   console.log(`${name}: ${gaps.length} frames, middle ${at(0.5)} ms, 95% ${at(0.95)} ms, worst ${at(1)} ms, over 25 ms: ${gaps.filter((g) => g > 25).length}; ${info}`);
   const own = new Map();
   const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+  // LONG=1: when each long frame came and where the hero was, and the functions that worked in it, the longest first
+  if (process.env.LONG === "1") {
+    const above = new Map();
+    for (const n of profile.nodes) for (const c of n.children ?? []) above.set(c, n.id);
+    const ends = [];
+    profile.timeDeltas.reduce((t, d, i) => (ends[i] = t + d), profile.startTime);
+    // (the clock of the page and the clock of the profile begin apart: the profile's own is laid by the end of both)
+    const shift = profile.endTime / 1000 - rows[rows.length - 1][0];
+    gaps.forEach((g, i) => {
+      if (g <= 20) return;
+      const [from, to] = [(rows[i][0] + shift) * 1000 - 30000, (rows[i + 1][0] + shift) * 1000 + 30000];
+      const work = new Map();
+      profile.samples.forEach((id, k) => {
+        if (ends[k] < from || ends[k] > to || profile.timeDeltas[k] < 3000) return;
+        // (with who called it, three deep)
+        const chain = [];
+        for (let n = id; n && chain.length < 4; n = above.get(n)) {
+          const f = byId.get(n).callFrame;
+          chain.push(`${f.functionName || "(no name)"} ${f.url.split("/").pop().split("?")[0]}:${f.lineNumber + 1}`);
+        }
+        const label = chain.join(" < ");
+        work.set(label, (work.get(label) ?? 0) + profile.timeDeltas[k] / 1000);
+      });
+      console.log(`   long ${g.toFixed(0)} ms at ${(rows[i][0] - rows[0][0]).toFixed(0)} ms, hero ${rows[i].slice(8, 11).map((v) => v.toFixed(1)).join(" ")}: ${[...work].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([l, ms]) => `${ms.toFixed(0)} ${l}`).join(", ")}`);
+    });
+  }
   profile.samples.forEach((id, i) => {
     const f = byId.get(id).callFrame;
     const label = `${f.functionName || "(no name)"} ${f.url.split("/").slice(-2).join("/").split("?")[0]}:${f.lineNumber + 1}`;
@@ -65,7 +93,8 @@ async function record(tab, name, ms, act = async () => {}) {
   });
   // the shaders first drawn with while this went on (each is a halt of a tenth of a second): the end of the key of each tells the stuff and its settings
   const made = await tab.evaluate(`(() => { const list = [...document.querySelectorAll("canvas")].find((c) => c.__info).__info().shaders(); const old = window.__programs ?? new Map(); const now = new Map(list.map((p) => [p.id, p.name + " " + p.key.slice(0, 60) + " ... " + p.key.slice(-260)])); window.__programs = now; return old.size ? [...now].filter(([id]) => !old.has(id)).map(([, k]) => k).join("\\n") : "(first look: " + now.size + " shaders)"; })()`);
-  if (process.env.LONG === "1" && made) console.log(`   new shaders:\n${made}`);
+  // (the keys are long: they are told with WHAT=1, else only how many)
+  if (process.env.LONG === "1" && made) console.log(process.env.WHAT === "1" ? `   new shaders:\n${made}` : `   new shaders: ${made.split("\n").length}`);
   // LONG=1: what the processor did in the longest unbroken piece of work of one function or its callees is not told by the sums: the functions at the top of the stack in slices of 25 ms and more
   if (process.env.LONG === "1") {
     const parent = new Map();
@@ -118,7 +147,7 @@ const WHAT = `(async () => {
     for (const [name, kind] of [["onBeforeRender", "eye"], ["onBeforeShadow", "sun"]]) {
       const own = Object.prototype.hasOwnProperty.call(o, name);
       const was = o[name];
-      o[name] = function (...a) { row[kind]++; if (kind === "eye") { const s = o.boundingSphere ?? o.geometry.boundingSphere; const c = a[2].position; if (s) { const m = s.center.clone().applyMatrix4(o.matrixWorld); row.far = Math.hypot(m.x - c.x, m.z - c.z); } } return was.apply(this, a); };
+      o[name] = function (...a) { if (kind === "eye") { const told = was.apply(this, a); if (o.count === 0 || o.geometry.drawRange.count === 0) return told; row.eye++; const s = o.boundingSphere ?? o.geometry.boundingSphere; const c = a[2].position; if (s) { const m = s.center.clone().applyMatrix4(o.matrixWorld); row.far = Math.hypot(m.x - c.x, m.z - c.z); } return told; } row[kind]++; return was.apply(this, a); };
       back.push(() => { if (own) o[name] = was; else delete o[name]; });
     }
   });
@@ -126,7 +155,7 @@ const WHAT = `(async () => {
   await new Promise((done) => { const from = performance.now(); const tick = () => { frames++; performance.now() - from > 500 ? done() : requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
   back.forEach((f) => f());
   const label = (o) => { const names = []; for (let p = o; p; p = p.parent) if (p.name) names.push(p.name); return (names.slice(0, 3).join(" < ") || "(no name)") + " [" + ([].concat(o.material)[0].name || [].concat(o.material)[0].type) + "]"; };
-  const rows = [...seen.values()].filter((r) => r.eye || r.sun).map((r) => { const g = r.o.geometry; const one = Math.min((g.index ?? g.attributes.position).count, g.drawRange.count) / 3; const copies = r.o.isInstancedMesh ? r.o.count : 1; return { label: label(r.o), one, copies, all: one * copies, eye: r.eye, sun: r.sun, far: r.far }; }).sort((a, b) => b.all - a.all);
+  const rows = [...seen.values()].filter((r) => r.eye || r.sun).map((r) => { const g = r.o.geometry; const one = r.o.isBatchedMesh ? r.o._multiDrawCounts.slice(0, r.o._multiDrawCount).reduce((s, n) => s + n, 0) / 3 : Math.min((g.index ?? g.attributes.position).count, g.drawRange.count) / 3; const copies = r.o.isInstancedMesh ? r.o.count : 1; return { label: label(r.o), one, copies, all: one * copies, eye: r.eye, sun: r.sun, far: r.far }; }).sort((a, b) => b.all - a.all);
   const sum = (k) => rows.filter((r) => r[k]).reduce((s, r) => s + r.all, 0);
   // the same by kinds: the things of one model stand in many pieces
   const kinds = new Map();
@@ -183,10 +212,30 @@ try {
       await key(tab, "keyUp", "w", "KeyW", 87);
     }));
   }
+  // PARTS=ways: every stair and path of the dwelling of the dragons (mountain.ts, WAYS) is gone by the key W, up and then down: RED when the hero does not come to its end
+  if (parts.includes("ways")) {
+    const { ways, front } = JSON.parse(await tab.evaluate(`(async () => { const m = await import("/src/castle/outer/dragons/mountain.ts"); return JSON.stringify({ ways: m.WAYS, front: m.MOUNTAIN_FRONT }); })()`));
+    for (const w of ways)
+      for (const [from, to] of [[w.from, w.to], [w.to, w.from]]) {
+        const [x0, z0, x1, z1] = [front - from[0], from[1], front - to[0], to[1]];
+        const name = `way ${from.join(" ")} to ${to.join(" ")}`;
+        // (a thing may stand on the very end of a way: the hero is put a little along it then)
+        const put = await tab.evaluate(`[0, 0.05, 0.1, 0.15, 0.2].some((t) => [0, 0.5, 1].some((d) => window.__walk.put(${x0} + (${x1 - x0}) * t, ${z0} + (${z1 - z0}) * t, ${Math.atan2(x1 - x0, z1 - z0)}, -0.1, ${from[2]} + d * Math.sign(${to[2] - from[2]}))))`);
+        await pause(300);
+        await key(tab, "keyDown", "w", "KeyW", 87);
+        const long = Math.hypot(x1 - x0, z1 - z0);
+        // looked at in every frame, and steered to the end as a player steers: between two rare looks the hero ran past it
+        const came = put && (await tab.evaluate(`new Promise((done) => { const end = performance.now() + ${3000 + long * 500}; const look = () => { const h = window.__walk.where(); const [dx, dz] = [${x1} - h.x, ${z1} - h.z]; if (Math.hypot(dx, dz) < 1.5 && Math.abs(h.floor - ${to[2]}) < 1.1) return done(true); if (performance.now() > end) return done(false); window.__walk.turn(Math.atan2(dx, dz), -0.1); requestAnimationFrame(look); }; look(); })`));
+        await key(tab, "keyUp", "w", "KeyW", 87);
+        const h = JSON.parse(await tab.evaluate(`JSON.stringify(window.__walk.where())`));
+        if (!came) red++;
+        console.log(`${came ? "ok " : "RED"} ${name} (put ${put}): at u ${(front - h.x).toFixed(1)} z ${h.z.toFixed(1)} floor ${h.floor.toFixed(1)}`);
+      }
+  }
   // PARTS=places: the hero goes forward by the key in the dearest places of the world; where it came to is told (the stairs of the dragons are climbed: the floor goes up)
   if (parts.includes("places")) {
     const W = -Math.PI / 2;
-    const PLACES = [["beach", 40, 10, -W, 0], ["court", -14, -44, Math.PI, 2], ["castle, the bridge", -13, -24, Math.PI, 0], ["castle, the south meadow", 8, -22, Math.PI + 0.5, 0], ["castle, the east side", 26, -40, Math.PI + 0.4, 0], ["castle, the north side", -10, -80, 0, 0], ["village", 0, 32, Math.PI, 0], ["dragons, the first stair", -74, 0.5, W, 0], ["dragons, the second stair", -84, 10.5, W, 2], ["dragons, the third stair", -91, -10.5, W, 4]];
+    const PLACES = [["beach", 40, 10, -W, 0], ["court", -14, -44, Math.PI, 2], ["castle, the bridge", -11, -23, Math.PI, 0.3], ["castle, the south meadow", 8, -22, Math.PI + 0.5, 0], ["castle, the east side", 26, -40, Math.PI + 0.4, 0], ["castle, the north side", -10, -80, 0, 0], ["village", 0, 32, Math.PI, 0], ["dragons, the road", -72, 0, W, 0], ["dragons, the first stair", -108, 0.5, W, 0], ["dragons, the second stair", -132, 14.5, W, 3], ["dragons, the third stair", -154, 0, W, 7], ["dragons, the summit", -184.2, 3.5, -W, 18], ["dragons, springs", -137, 36, 4.9, 2], ["dragons, mine", -149, -22, Math.PI, 7], ["dragons, ledge", -154, -37, -W, 11]];
     // every title shown over the walk is written down (the name of a place, the whale seen from the shore). ONLY=beach takes the places whose name begins so
     await tab.evaluate(`(() => { window.__titles = []; new MutationObserver(() => { const t = document.querySelector('[data-game="place.title"]')?.textContent; if (t && !window.__titles.includes(t)) window.__titles.push(t); }).observe(document.body, { childList: true, subtree: true, characterData: true }); return "ok"; })()`);
     for (const [name, x, z, yaw, floor] of PLACES.filter((p) => p[0].startsWith(process.env.ONLY ?? ""))) {
@@ -207,6 +256,78 @@ try {
     if (process.env.ONLY === "beach") await until(tab, `window.__titles.length > 0`, 32000);
     console.log(`titles: ${await tab.evaluate(`window.__titles.join(", ")`)}`);
     if (process.env.ONLY === "beach") await tab.shoot(`${DIR}whale-title.png`);
+  }
+  // PARTS=rooms: the hero looks round by the mouse in every room of the castle and in the hall under the stump; the way into each is timed too (the frames from the door to the walk again)
+  if (parts.includes("rooms")) {
+    // PROBE=1: what the making of the first room waits for: the free moments the page gives (how many, how many late, their time), and the asking whether the shaders are made
+    if (process.env.PROBE === "1") {
+      await tab.evaluate(`(() => {
+        const p = (window.__probe = { idle: 0, late: 0, time: 0, work: 0, asked: 0, yes: 0, link: 0 });
+        const own = window.requestIdleCallback.bind(window);
+        window.requestIdleCallback = (run, o) => own((d) => { p.idle++; if (d.didTimeout) p.late++; p.time += d.timeRemaining(); const t = performance.now(); run(d); p.work += performance.now() - t; }, o);
+        const gl = WebGL2RenderingContext.prototype;
+        const [ask, link] = [gl.getProgramParameter, gl.linkProgram];
+        gl.getProgramParameter = function (program, what) { const r = ask.call(this, program, what); if (what === 0x91b1) { p.asked++; if (r) p.yes++; } return r; };
+        gl.linkProgram = function (program) { p.link++; return link.call(this, program); };
+        window.__walk.go("entry");
+      })(); "ok"`);
+      for (let n = 0; n < 12; n++) {
+        await pause(2500);
+        console.log(await tab.evaluate(`JSON.stringify({ ...window.__probe, where: window.__walk.where().place + " " + window.__walk.where().phase, busy: window.__walk.busy() })`));
+      }
+      process.exit(0);
+    }
+    const walks = (place) => until(tab, `window.__walk.where().phase === "walk" && window.__walk.where().place ${place}`);
+    // (a door is gone through both ways: into the room, and back to the one it is in)
+    for (const [link, place, back] of [["entry", "vestibule"], ["portal", "throne"], ["hall-west", "greenhouse", "throne"], ["hall-east", "tower", "throne"], ["portal", "vestibule"], ["gallery-west", "bedroom", "vestibule"], ["gallery-east", "music", "vestibule"], ["niche-west", "kitchen", "vestibule"], ["niche-east", "library", "vestibule"], ["gallery-nest", "nest", "vestibule"], ["entry", "world"]]) {
+      await record(tab, `into ${place}`, 3000, async () => {
+        await tab.evaluate(`window.__walk.go("${link}"); "ok"`);
+        if (!(await walks(`=== "${place}"`))) console.log(`RED never came into ${place}`);
+      });
+      if (place !== "world") await record(tab, `looks round in ${place}`, 2600, () => mouse(6, 0, 300, 8));
+      if (!back) continue;
+      await tab.evaluate(`window.__walk.go("${link}"); "ok"`);
+      await walks(`=== "${back}"`);
+      await pause(600);
+    }
+  }
+  // PARTS=hall: only the way down into the hall under the stump
+  if (parts.includes("rooms") || parts.includes("hall")) {
+    const walks = (place) => until(tab, `window.__walk.where().phase === "walk" && window.__walk.where().place ${place}`);
+    for (const x of [-14.2, -15.7]) {
+      await tab.evaluate(`window.__walk.put(${x}, -18.5, ${-Math.PI / 2}, 0, 0)`);
+      await key(tab, "keyDown", "w", "KeyW", 87);
+      await pause(120);
+      await key(tab, "keyUp", "w", "KeyW", 87);
+      await pause(1500);
+      await tab.evaluate(`window.__walk.put(${x}, -18.5, ${-Math.PI / 2}, 0, 0)`);
+    }
+    await until(tab, `document.querySelector('[data-walk="go"]')`, 6000);
+    // PROBE=1: the shaders made in the hall itself, after it was made ready (each holds a frame), each beside the likest one that was made before
+    if (process.env.PROBE === "1")
+      await tab.evaluate(`(() => { const list = (window.__links = []); const gl = WebGL2RenderingContext.prototype; const link = gl.linkProgram; gl.linkProgram = function (p) { list.push(window.__walk.where().place); return link.call(this, p); }; return "ok"; })()`);
+    if (process.env.PROBE === "1")
+      setTimeout(async () => {
+        const told = await tab.evaluate(`(() => {
+          const all = [...document.querySelectorAll("canvas")].find((c) => c.__info).__info().shaders().sort((a, b) => a.id - b.id);
+          const late = window.__links.filter((p) => p === "hall").length;
+          const parts = (p) => p.key.split(",");
+          const [old, now] = [all.slice(0, all.length - late), all.slice(all.length - late)];
+          return "made ready " + (window.__links.length - late) + ", made in the hall " + late + "\\n" + now.map((p) => {
+            const a = parts(p);
+            const near = old.map((q) => { const b = parts(q); return { q, off: a.length === b.length ? a.map((v, i) => (v === b[i] ? null : i + ": " + b[i].slice(0, 60) + " -> " + v.slice(0, 60))).filter(Boolean) : null }; }).filter((x) => x.off).sort((x, y) => x.off.length - y.off.length)[0];
+            return p.name + " " + a[0].slice(0, 30) + " | " + (near ? near.off.slice(0, 6).join("; ") : "nothing like it");
+          }).join("\\n");
+        })()`);
+        console.log(told);
+      }, 5000);
+    await record(tab, "down into the hall", 3000, async () => {
+      await key(tab, "keyDown", "f", "KeyF", 70);
+      await key(tab, "keyUp", "f", "KeyF", 70);
+      if (!(await walks(`=== "hall"`))) console.log("RED never came into the hall");
+    });
+    await record(tab, "looks round in the hall", 2600, () => mouse(6, 0, 300, 8));
+    if (process.env.WHAT === "1") console.log(await tab.evaluate(WHAT));
   }
   // PARTS=poses: the hero runs, jumps and sits down on the nearest bench, a picture of each (shots/feel/pose-*.png)
   if (parts.includes("poses")) {

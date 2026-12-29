@@ -18,7 +18,7 @@ export const FOV = 60;
  * apart on the village camera
  */
 export const NEAR = 1;
-export const FAR = 600;
+export const FAR = 700;
 /** the bits of the depth buffer a phone may be counted on for, and the closest two faces of the scene may be to say apart */
 export const DEPTH_BITS = 24;
 export const MIN_GAP = 0.01;

@@ -229,10 +229,19 @@ export function createSite(plan: SitePlan = sitePlan()): Site {
     if (tinted.length > 0) boxes(root, BOX, materials.tinted(), tinted);
     boxes(root, BOX, materials.bulb, bulbs);
   }
-  // the glow round a bulb: a larger block of light added to what is behind it, there by night only
-  const haloMaterial = new THREE.MeshBasicMaterial({ color: new THREE.Color(P.BULB.halo), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  // the glow round a bulb, added to what is behind it, there by night only: a larger block of light, and in the new look a soft round spot
+  const shining = { color: new THREE.Color(P.BULB.halo), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false } as const;
+  const haloMaterial = dressed
+    ? new THREE.PointsMaterial({ ...shining, size: LANTERN.spot.size, map: library.picture(SOFT.id, SOFT.width, SOFT.height, SOFT.paint, { clamp: true, smooth: true }) })
+    : new THREE.MeshBasicMaterial(shining);
   owned.push(haloMaterial);
-  const halo = boxes(root, BOX, haloMaterial, bulbs.map((b): Placed => ({ at: b.at, size: [LANTERN.halo, LANTERN.halo, LANTERN.halo] })));
+  let halo: THREE.Object3D;
+  if (dressed) {
+    const spots = new THREE.BufferGeometry().setFromPoints(plan.lanterns.map((l) => new THREE.Vector3(l.at[0], GROUND_TOP + LANTERN.spot.high, l.at[1])));
+    owned.push(spots);
+    halo = new THREE.Points(spots, haloMaterial);
+    root.add(halo);
+  } else halo = boxes(root, BOX, haloMaterial, bulbs.map((b): Placed => ({ at: b.at, size: [LANTERN.halo, LANTERN.halo, LANTERN.halo] })));
   halo.renderOrder = 2;
   halo.visible = false;
 

@@ -1,6 +1,8 @@
 /** the longest a call waits for the page to be idle, in ms; and the wait in a browser that cannot tell when it is idle */
 const IDLE_MOST = 2000;
 const IDLE_PLAIN = 300;
+/** the longest the next moment of a piece-by-piece work is waited for on a page that is never idle, in ms */
+const IDLE_NEXT = 200;
 /** the ms of an idle moment kept free at its end, so that work done in it does not run over into the next frame */
 const IDLE_MARGIN = 2;
 /**
@@ -17,7 +19,7 @@ const BRISK_BUDGET = 12;
 const BRISK_GAP = 4;
 const BRISK_FIRST = 16;
 
-type Deadline = { timeRemaining(): number };
+type Deadline = { timeRemaining(): number; didTimeout?: boolean };
 type IdleApi = { requestIdleCallback?: (run: (deadline: Deadline) => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
 
 const now = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
@@ -35,10 +37,17 @@ function plain(run: (more: () => boolean) => void, wait: number, budget: number 
  * a call once the page is idle (work that is not to hold up what is on the screen); the function given back calls it off. the call is given `more`, which tells whether the idle moment
  * has time left; in a browser that cannot tell, the moment is PLAIN_BUDGET ms long (`plainBudget`)
  */
-export function whenIdle(run: (more: () => boolean) => void, plainWait: number = IDLE_PLAIN, plainBudget: number = PLAIN_BUDGET): () => void {
+export function whenIdle(run: (more: () => boolean) => void, plainWait: number = IDLE_PLAIN, plainBudget: number = PLAIN_BUDGET, most: number = IDLE_MOST): () => void {
   const idle = globalThis as unknown as IdleApi;
   if (typeof idle.requestIdleCallback === "function") {
-    const id = idle.requestIdleCallback((deadline) => run(() => deadline.timeRemaining() > IDLE_MARGIN), { timeout: IDLE_MOST });
+    const id = idle.requestIdleCallback(
+      (deadline) => {
+        // a busy page has no idle moments: the late one has no time of its own, and is worked in by the clock (a piece in every two seconds took minutes)
+        const start = now();
+        run(deadline.didTimeout ? () => now() - start < plainBudget : () => deadline.timeRemaining() > IDLE_MARGIN);
+      },
+      { timeout: most },
+    );
     return () => idle.cancelIdleCallback?.(id);
   }
   return plain(run, plainWait, plainBudget);
@@ -70,6 +79,7 @@ export function inIdleMoments(run: (more: () => boolean) => boolean, brisk = fal
       },
       brisk ? (first ? BRISK_FIRST : BRISK_GAP) : first ? IDLE_PLAIN : PLAIN_GAP,
       brisk ? BRISK_BUDGET : PLAIN_BUDGET,
+      first ? IDLE_MOST : IDLE_NEXT,
     );
     first = false;
   };

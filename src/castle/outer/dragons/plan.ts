@@ -1,194 +1,238 @@
 import { towerStrips } from "@/look/masonry";
 import { lookMode } from "@/look/mode";
 import type { Rect } from "@/world/guest";
+import { STEMS_IN, greens, isBunch, type Green } from "./greens";
+import { MINE_LANTERNS, mineBodies } from "./mine";
+import { LAND, MINE, MOUNTAIN_FRONT, SHAFT, fromWalked, mountainHigh, roofAt, walkedHigh } from "./mountain";
 
 /**
- * the settlement of the dragons (the new look only): it lies west of the world behind the wattle fence, and one goes in by a passage in the fence, under a great gate. behind the gate is a
- * court, then three terraces with stairs from one to the next, nests with eggs of five kinds, caves with warm light, and a snowy ridge at the back. everything here is told in two numbers:
- * `u`, how deep one is in from the front (west), and `z`, along the front. this file tells where things are and what of them is a body; view.ts draws them.
+ * the dwelling of the dragons (the new look only): a mountain in the west (mountain.ts) with a gate, a court, three terraces, ledges and paths between them cut into its east face. one
+ * leaves the village by the passage in the wattle fence, goes along a road through the wood, and comes to the gate. everything here is told in two numbers: `u`, how deep one is in from
+ * the gate (west), and `z`, along the front. this file tells where the things stand and what is a body; rock.ts and view.ts draw.
  */
 
-/** the front of the settlement along x, how deep it goes, and half its width */
-export const FRONT = -70;
-const DEEP = 38;
-const HALF = 22;
-export const DRAGONS: Rect = { x0: FRONT - DEEP, x1: FRONT, z0: -HALF, z1: HALF };
+/** the front of the mountain along x, and the ground it takes */
+export const FRONT = MOUNTAIN_FRONT;
+export const DRAGONS: Rect = { x0: FRONT - LAND.deep, x1: FRONT, z0: -LAND.half, z1: LAND.half };
+/** where one leaves the village: the west side of the wattle fence (site/data.ts, FENCE) */
+const EXIT = -70;
 /** the road from the gate through the wood toward the village, and the glade along it where no tree stands, so the gate is seen from afar */
-export const ROAD: Rect = { x0: FRONT, x1: FRONT + 30, z0: -2, z1: 2 };
-/** near the village it turns south and comes to the end of the village's road of the west (lib/villageMap.ts, ROADS) */
-export const ROADS_TO: readonly Rect[] = [ROAD, { x0: -46, x1: -43, z0: 2, z1: 20 }, { x0: -43, x1: -42, z0: 18, z1: 20 }];
-const GLADE = { gate: 4, turn: 2 } as const;
+export const ROAD: Rect = { x0: FRONT, x1: EXIT + 20, z0: -2, z1: 2 };
+/** near the village it turns south, goes round the lawn beside the first site (lessons/topics/plots.ts), and comes between the two lawns to the end of the village's road of the west (lib/villageMap.ts, ROADS) */
+const TURN: Rect = { x0: ROAD.x1 - 3, x1: ROAD.x1, z0: ROAD.z1, z1: 19 };
+export const ROADS_TO: readonly Rect[] = [ROAD, TURN, { x0: TURN.x1, x1: -42, z0: TURN.z1 - 2, z1: TURN.z1 }];
+/** (`on`: the glade goes on past the turn, so the gate is seen from the village) */
+const GLADE = { gate: 4, turn: 2, on: 14 } as const;
 export const ROADSIDES: readonly Rect[] = [
-  { x0: ROAD.x0, x1: ROAD.x1 + GLADE.gate, z0: ROAD.z0 - GLADE.gate, z1: ROAD.z1 + GLADE.gate },
-  { x0: -46 - GLADE.turn, x1: -42, z0: 2, z1: 20 + GLADE.turn },
+  { x0: ROAD.x0, x1: ROAD.x1 + GLADE.on, z0: ROAD.z0 - GLADE.gate, z1: ROAD.z1 + GLADE.gate },
+  { x0: TURN.x0 - GLADE.turn, x1: -42, z0: TURN.z0, z1: TURN.z1 + GLADE.turn },
 ];
 const within = (r: Rect, x: number, z: number, round: number): boolean => x > r.x0 - round && x < r.x1 + round && z > r.z0 - round && z < r.z1 + round;
 export const onRoadside = (x: number, z: number, round = 0): boolean => dragonsHere() && ROADSIDES.some((r) => within(r, x, z, round));
 export const onRoad = (x: number, z: number): boolean => ROADS_TO.some((r) => within(r, x, z, 0));
 
-/** whether the settlement is there: it is a part of the new look */
+/** whether the dwelling is there: it is a part of the new look */
 export const dragonsHere = (): boolean => lookMode() === "new";
-/** whether a point lies in the settlement, or `round` blocks from it */
-export const inDragons = (x: number, z: number, round = 0): boolean => dragonsHere() && x > DRAGONS.x0 - round && x < DRAGONS.x1 + round && z > DRAGONS.z0 - round && z < DRAGONS.z1 + round;
+/** whether a point lies on the ground of the mountain, or `round` blocks from it */
+export const inDragons = (x: number, z: number, round = 0): boolean => dragonsHere() && within(DRAGONS, x, z, round);
 
-/** the corners the line of the world's edge gets, after its last one: it goes round the settlement inside its outer rocks ([x, z, the radius of the corner], as FENCE.corners) */
+/**
+ * the way the line of the world's edge goes after its last corner: out through the passage, along both sides of the wood road, and round the walked part of the mountain, through rock that
+ * no one can climb ([x, z, the radius of the corner], as FENCE.corners)
+ */
+const EDGE = { road: 17, front: 0.2, side: 52, deep: 104 } as const;
 export const ROUND_DRAGONS: readonly (readonly [number, number, number])[] = [
-  [FRONT, -HALF + 2, 1],
-  [FRONT - DEEP + 3, -HALF + 2, 1],
-  [FRONT - DEEP + 3, HALF - 2, 1],
-  [FRONT, HALF - 2, 1],
+  [EXIT, -EDGE.road, 2],
+  [FRONT + EDGE.front, -EDGE.road, 1],
+  [FRONT + EDGE.front, -EDGE.side, 1],
+  [FRONT - EDGE.deep, -EDGE.side, 2],
+  [FRONT - EDGE.deep, EDGE.side, 2],
+  [FRONT + EDGE.front, EDGE.side, 1],
+  [FRONT + EDGE.front, EDGE.road, 1],
+  [EXIT, EDGE.road, 2],
 ];
-/** where the wattle fence is left out: along the front of the settlement and inside it, where its rocks are the edge */
-const OUT = { front: 1.5, side: 0.4 } as const;
-export const fenceOut = (p: readonly [number, number]): boolean => dragonsHere() && p[0] < FRONT + OUT.front && p[1] > DRAGONS.z0 - OUT.side && p[1] < DRAGONS.z1 + OUT.side;
-
-/* ---------- the ground: a height for every whole block ---------- */
-
-/** the terraces: how deep each begins (its edge steps a block to and fro) and how high it is; the last ones are the ridge */
-const TERRACES = [
-  { from: 11, high: 2, sway: 1 },
-  { from: 19, high: 4, sway: 1 },
-  { from: 26, high: 6, sway: 1 },
-  { from: 33, high: 11, sway: 0 },
-  { from: 35, high: 13, sway: 1 },
-  { from: 37, high: 15, sway: 0 },
-] as const;
-/** the stairs: to which terrace each goes up, and from where to where along z; a step is half a block high and one deep */
-const STAIRS = [
-  { to: 0, z0: -2, z1: 2 },
-  { to: 1, z0: 9, z1: 12 },
-  { to: 2, z0: -12, z1: -9 },
-] as const;
-const STEP = 0.5;
-/** the wall of rock at the front, the way through it, and the rocks at the sides */
-const WALL = { deep: 2, high: 4, gate: 6 } as const;
-const SIDE = { wide: 2, high: 5, rise: 0.22 } as const;
-export const SNOW_FROM = 12;
-/** half the width of the way through the wall */
-export const WAY_WIDE = WALL.gate;
-
-const hash = (a: number, b: number): number => {
-  const s = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453;
-  return s - Math.floor(s);
-};
-/** where a terrace begins at a place along the front; under a stair the edge is straight */
-function edge(n: number, z: number): number {
-  const t = TERRACES[n];
-  const stair = STAIRS.find((s) => s.to === n && z > s.z0 && z < s.z1);
-  const at = stair ? (stair.z0 + stair.z1) / 2 : z;
-  return t.from + (t.sway && Math.sin(at * 0.33 + n * 1.3) > 0 ? 1 : 0);
-}
-
-/** the height of the ground at a point `u` deep and `z` along: 0 is the ground of the world */
-export function groundHigh(u: number, z: number): number {
-  if (u < 0 || u >= DEEP || Math.abs(z) >= HALF) return 0;
-  const [cu, cz] = [Math.floor(u) + 0.5, Math.floor(z) + 0.5];
-  if (Math.abs(cz) > HALF - SIDE.wide) return SIDE.high + Math.floor(cu * SIDE.rise + hash(Math.floor(cu / 2), Math.floor(cz / 2)) * 2);
-  if (cu < WALL.deep) return Math.abs(cz) < WALL.gate ? 0 : WALL.high + Math.floor(hash(Math.floor(cz / 2), 3) * 2.4);
-  let high = 0;
-  TERRACES.forEach((t, n) => {
-    if (cu > edge(n, cz)) high = t.high;
-  });
-  for (const s of STAIRS) {
-    if (cz < s.z0 || cz > s.z1) continue;
-    const top = TERRACES[s.to].high;
-    const down = Math.ceil(edge(s.to, cz) - cu);
-    if (down >= 1 && top - down * STEP > high) high = top - down * STEP;
-  }
-  return high;
-}
+/** where the wattle fence is left out: along the front of the mountain and inside it, where the rock is the edge. the fence of the road goes on until it touches the rock */
+const OUT = { touch: 0.15, along: 0.9, corner: 1.2 } as const;
+export const fenceOut = (p: readonly [number, number]): boolean => dragonsHere() && Math.abs(p[1]) < LAND.half && p[0] < FRONT + (Math.abs(p[1]) > EDGE.road + OUT.corner ? OUT.along : OUT.touch);
 
 /* ---------- the things ---------- */
 
 export type EggKind = "ember" | "bronze" | "pearl" | "opal" | "frost";
-export type Thing = { model: string; u: number; z: number; y: number; scale: number };
-const SIZE = { gate: 1.7, nest: 1.25, cave: 1.4, perch: 1.3, bowl: 1.2, flag: 1.3 } as const;
-/** the nests with the eggs of each kind; the caves (`back`: how far before the wall the middle of one stands, so nothing of it goes into the rock) */
-export const NESTS: readonly { kind: EggKind; u: number; z: number }[] = [
-  { kind: "ember", u: 15.5, z: -12 },
-  { kind: "bronze", u: 15.5, z: 15.5 },
-  { kind: "pearl", u: 23, z: 2 },
-  { kind: "opal", u: 23, z: -16.4 },
-  { kind: "frost", u: 30, z: 6.5 },
+export type Thing = { model: string; u: number; z: number; y: number; scale: number; turn: number };
+const SIZE = { gate: 1.7, cave: 1.4, perch: 1.3, bowl: 1.2, flag: 1.3 } as const;
+/** a model looks toward +z; turned a quarter it looks out of the gate, toward +x */
+const QUARTER = Math.PI / 2;
+
+export type Nest = { u: number; z: number; kind: EggKind; size: number };
+const nest = (u: number, z: number, kind: EggKind, size: number): Nest => ({ u, z, kind, size });
+/** the clutches: a nest with eggs of one kind, and how big it is */
+export const NESTS: readonly Nest[] = [
+  nest(30, -19, "ember", 1.3),
+  nest(35, -7, "bronze", 1.1),
+  nest(29.5, 8, "pearl", 1.25),
+  nest(35, 21, "opal", 1.15),
+  nest(30, 16, "bronze", 0.95),
+  nest(34.5, -21.9, "pearl", 0.9),
+  nest(51, -5, "opal", 1.3),
+  nest(51.5, 7, "ember", 1.2),
+  nest(56, -8, "frost", 1.05),
+  nest(56, 9, "pearl", 1.1),
+  nest(74.2, -8.2, "frost", 1.35),
+  nest(73, 8, "opal", 1.2),
+  nest(92, 5.2, "ember", 1.45),
+  nest(39.7, 41.6, "ember", 1.2),
+  nest(51.6, 42.3, "bronze", 1.15),
+  nest(46, 30.9, "ember", 1),
+  nest(59, -40.6, "frost", 1.25),
+  nest(66, -40.5, "pearl", 1.1),
+  nest(61, -32, "opal", 1),
+  nest(14.8, -29.2, "bronze", 1.15),
+  nest(18.7, -29.4, "opal", 0.95),
+  nest(22, 41.5, "pearl", 1.1),
+  nest(80.5, -30, "frost", 1.2),
 ];
-const CAVE = { wall: 33, back: 1.78, at: [-13.5, 0, 13.5] } as const;
+type Turned = { u: number; z: number; turn: number };
+/** the caves: where the middle of one stands, and which way its mouth looks */
+export const CAVES: readonly Turned[] = [
+  { u: 57.5, z: -15, turn: QUARTER },
+  { u: 57.5, z: 16.5, turn: QUARTER },
+  { u: 79.5, z: -8.5, turn: QUARTER },
+  { u: 79.5, z: 0, turn: QUARTER },
+  { u: 46, z: 42.4, turn: Math.PI },
+  { u: 35.5, z: -17, turn: QUARTER },
+  { u: 35.5, z: 7.5, turn: QUARTER },
+];
+type Spot = readonly [u: number, z: number];
+const PERCHES: readonly Spot[] = [[6, -8], [6, 8], [47.6, 0], [71.5, -12], [71.5, 12], [41.5, 31.5]];
+export const BOWLS: readonly Spot[] = [[5, -5.5], [5, 5.5], [18.5, -4.5], [18.5, 4.5], [27.5, -4.5], [27.5, 4.5], [58.5, -4], [58.5, 4], [71.5, -4], [71.5, 4], [88.5, 9], [57, -37]];
+export const FLAGS: readonly Spot[] = [[1.5, -9.7], [1.5, 9.7], [1.5, -17], [1.5, 17], [1.5, -27], [1.5, 27], [1.5, -37], [1.5, 37]];
 const GATE_U = 1;
-const PERCHES = [[6, -14], [6, 14], [23, 12]] as const;
-/** the dragons that sit on the two perches by the gate: the top of a perch (5.36 of its model), and which way each looks (they look out over the wall; a turn is a whole quarter, for the tail lies round the square shaft) */
+/** the dragons sit on the tops of the perches (5.36 of its model) and look out over the wall */
 const PERCH_TOP = 5.36;
 export const SEAT_SIZE = SIZE.perch;
-export const SEATS = PERCHES.slice(0, 2).map(([u, z]) => ({ u, z, y: groundHigh(u, z) + PERCH_TOP * SIZE.perch, turn: 0 }));
-export const BOWLS = [[4.5, -8], [4.5, 8], [9.4, -3.8], [9.4, 3.8], [29.5, -6.6]] as const;
-const FLAGS = [[1, -8.5], [1, 8.5], [1, -16.5], [1, 16.5]] as const;
+export const SEATS = PERCHES.map(([u, z]) => ({ u, z, y: mountainHigh(u, z) + PERCH_TOP * SIZE.perch, turn: 0 }));
 /** the eggs lie on the straw, this high in the model of the nest */
 const STRAW = 0.3;
 
 export const xOf = (u: number): number => FRONT - u;
 
 export function things(): Thing[] {
-  const on = (model: string, u: number, z: number, scale: number, lift = 0): Thing => ({ model, u, z, y: groundHigh(u, z) + lift, scale });
+  const on = (model: string, u: number, z: number, scale: number, lift = 0, turn: number = QUARTER): Thing => ({ model, u, z, y: mountainHigh(u, z) + lift, scale, turn });
   return [
     on("dragon-gate", GATE_U, 0, SIZE.gate),
-    ...NESTS.flatMap((n) => [on("dragon-nest", n.u, n.z, SIZE.nest), on(`dragon-eggs-${n.kind}`, n.u, n.z, SIZE.nest, STRAW * SIZE.nest)]),
-    ...CAVE.at.map((z) => on("dragon-cave", CAVE.wall - CAVE.back * SIZE.cave, z, SIZE.cave)),
+    ...NESTS.flatMap((n, i) => [on("dragon-nest", n.u, n.z, n.size, 0, i), on(`dragon-eggs-${n.kind}`, n.u, n.z, n.size, STRAW * n.size, i)]),
+    ...CAVES.map((c) => on("dragon-cave", c.u, c.z, SIZE.cave, 0, c.turn)),
     ...PERCHES.map(([u, z]) => on("dragon-perch", u, z, SIZE.perch)),
     ...BOWLS.map(([u, z]) => on("dragon-bowl", u, z, SIZE.bowl)),
     ...FLAGS.map(([u, z]) => on("dragon-flag", u, z, SIZE.flag)),
+    ...GREENS.map((g): Thing => ({ model: g.model, u: g.u, z: g.z, y: g.high - (isBunch(g.model) ? STEMS_IN : 0), scale: g.scale, turn: g.turn })),
   ];
 }
+/** the round of the ground each thing takes: nothing grows and no stone lies there */
+const ROOM = { nest: 2.15, cave: 4.6, perch: 1.6, bowl: 1.1, lantern: 0.5, gate: 1.6, mine: 7.5 } as const;
+export const GREENS: readonly Green[] = greens([
+  ...NESTS.map((n) => ({ u: n.u, z: n.z, round: ROOM.nest * n.size })),
+  ...CAVES.map((c) => ({ u: c.u, z: c.z, round: ROOM.cave })),
+  ...PERCHES.map(([u, z]) => ({ u, z, round: ROOM.perch })),
+  ...BOWLS.map(([u, z]) => ({ u, z, round: ROOM.bowl })),
+  ...[-1, 1].map((side) => ({ u: GATE_U, z: side * 4.3, round: ROOM.gate })),
+  { u: MINE.u, z: SHAFT.front + 2, round: ROOM.mine },
+]);
 export const BOWL_SIZE = SIZE.bowl;
-/** the fires that light the settlement: over every bowl, and before the mouth of every cave (`u`, height over the ground, `z`, how far the light reaches) */
-export const FIRES: readonly (readonly [u: number, y: number, z: number, reach: number])[] = [
-  ...BOWLS.map(([u, z]) => [u, groundHigh(u, z) + 1.8 * SIZE.bowl, z, 8] as const),
-  ...CAVE.at.map((z) => {
-    const u = CAVE.wall - CAVE.back * SIZE.cave - 1;
-    return [u, groundHigh(u, z) + 1.3, z, 6.5] as const;
-  }),
+
+/** a fire: where its foot is, how big it is, how it is turned, and how far its light reaches from `glow` over the foot */
+export type Fire = { u: number; y: number; z: number; size: number; turn: number; reach: number; glow: number };
+const FIRE = { bowl: { lift: 1.02, size: 1.5, reach: 8, glow: 0.95 }, cave: { lift: 0.25, size: 1.9, back: 0.5, reach: 6.5, glow: 1.05 } } as const;
+export const FIRES: readonly Fire[] = [
+  ...BOWLS.map(([u, z], n): Fire => ({ u, y: mountainHigh(u, z) + FIRE.bowl.lift * SIZE.bowl, z, size: FIRE.bowl.size, turn: n, reach: FIRE.bowl.reach, glow: FIRE.bowl.glow })),
+  ...CAVES.map((c): Fire => ({ u: c.u + Math.sin(c.turn) * FIRE.cave.back, y: mountainHigh(c.u, c.z) + FIRE.cave.lift, z: c.z - Math.cos(c.turn) * FIRE.cave.back, size: FIRE.cave.size, turn: c.turn + QUARTER, reach: FIRE.cave.reach, glow: FIRE.cave.glow })),
 ];
 
 /* ---------- the bodies ---------- */
 
 export type DragonBody = { min: readonly [number, number, number]; max: readonly [number, number, number]; name: string; step: boolean };
 /** the measures of the models that are bodies, before they are made larger */
-const BODY = { nest: { radius: 1.75, high: 0.95 }, post: { off: 1.45, half: 0.4, from: -1.4, to: 0.5, high: 2 }, hood: { half: 2.2, from: -1.75, to: 0.95, y0: 1.95, y1: 3.65 }, pillar: { off: 2.5, half: 0.6, high: 4 }, beam: { half: 3.5, deep: 0.8, y0: 4, y1: 5.18 }, shaft: 0.7, cap: { half: 0.95, y0: 5, y1: 5.36 }, bowl: { half: 0.6, high: 1.25 } } as const;
+const BODY = { nest: { radius: 1.75, high: 0.95 }, post: { off: 1.45, half: 0.4, from: -1.4, to: 0.5, high: 2 }, hood: { half: 2.2, from: -1.75, to: 0.95, y0: 1.95, y1: 3.65 }, pillar: { off: 2.5, half: 0.6, high: 4 }, beam: { half: 3.5, deep: 0.8, y0: 4, y1: 5.18 }, shaft: 0.7, cap: { half: 0.95, y0: 5, y1: 5.36 }, bowl: { half: 0.6, high: 1.25 }, lantern: { half: 0.2, high: 2 } } as const;
 
-/** everything of the settlement that stops the hero or is stood on: the ground in runs of blocks of one height, and the things */
-export function dragonBodies(): DragonBody[] {
-  if (!dragonsHere()) return [];
-  const out: DragonBody[] = [];
-  const box = (name: string, u0: number, u1: number, y0: number, y1: number, z0: number, z1: number, step = false): void => void out.push({ name, step, min: [FRONT - u1, y0, z0], max: [FRONT - u0, y1, z1] });
-  for (let i = 0; i < DEEP; i++) {
-    for (let z = -HALF; z < HALF; ) {
-      const high = groundHigh(i + 0.5, z + 0.5);
-      let to = z + 1;
-      while (to < HALF && groundHigh(i + 0.5, to + 0.5) === high) to++;
-      if (high > 0) box("ground", i, i + 1, 0, high, z, to, true);
-      z = to;
+/** the rock is a body this far from what is walked (the hero and the camera behind come no farther) */
+const ROCK_NEAR = 12;
+const GROUND = { deep: LAND.deep, half: EDGE.side + ROCK_NEAR } as const;
+/** the ground as bodies: blocks of one height that lie together are one body. what is walked is stood on, the rock is not */
+function groundBodies(add: (name: string, u0: number, u1: number, high: number, z0: number, z1: number, step: boolean) => void): void {
+  const wide = GROUND.half * 2;
+  /** the height of a block that is a body (the rock less than nothing), and nothing where there is none */
+  const kind = new Float32Array(GROUND.deep * wide);
+  for (let i = 0; i < GROUND.deep; i++)
+    for (let j = 0; j < wide; j++) {
+      const [u, z] = [i + 1 / 2, j - GROUND.half + 1 / 2];
+      const walked = walkedHigh(u, z);
+      kind[i * wide + j] = walked ?? (fromWalked(u, z) < ROCK_NEAR ? -mountainHigh(u, z) : 0);
     }
+  for (let i = 0; i < GROUND.deep; i++)
+    for (let j = 0; j < wide; j++) {
+      const k = kind[i * wide + j];
+      if (k === 0) continue;
+      let to = j + 1;
+      while (to < wide && kind[i * wide + to] === k) to++;
+      let end = i + 1;
+      while (end < GROUND.deep && kind.subarray(end * wide + j, end * wide + to).every((other) => other === k)) end++;
+      for (let n = i; n < end; n++) kind.fill(0, n * wide + j, n * wide + to);
+      add(k > 0 ? "ground" : "rock", i, end, Math.abs(k), j - GROUND.half, to - GROUND.half, k > 0);
+    }
+}
+
+/** the things that stop the hero */
+export function thingBodies(): DragonBody[] {
+  const out: DragonBody[] = [];
+  const box = (name: string, u0: number, u1: number, y0: number, y1: number, z0: number, z1: number): void => void out.push({ name, step: false, min: [FRONT - u1, y0, z0], max: [FRONT - u0, y1, z1] });
+  // (each thing has its number in the names of its bodies: `nest.3`, `cave.2.hood`)
+  for (const [i, n] of NESTS.entries()) {
+    const y = mountainHigh(n.u, n.z);
+    for (const s of towerStrips({ x: n.u, z: n.z, radius: BODY.nest.radius * n.size })) box(`nest.${i}`, s.x - s.sx / 2, s.x + s.sx / 2, y, y + BODY.nest.high * n.size, s.z - s.sz / 2, s.z + s.sz / 2);
   }
-  for (const n of NESTS) {
-    const y = groundHigh(n.u, n.z);
-    for (const s of towerStrips({ x: n.u, z: n.z, radius: BODY.nest.radius * SIZE.nest })) box("nest", s.x - s.sx / 2, s.x + s.sx / 2, y, y + BODY.nest.high * SIZE.nest, s.z - s.sz / 2, s.z + s.sz / 2);
-  }
-  for (const z of CAVE.at) {
-    const [k, u] = [SIZE.cave, CAVE.wall - CAVE.back * SIZE.cave];
-    const y = groundHigh(u, z);
-    for (const side of [-1, 1]) box("cave", u - BODY.post.to * k, u - BODY.post.from * k, y, y + BODY.post.high * k, z + (side * BODY.post.off - BODY.post.half) * k, z + (side * BODY.post.off + BODY.post.half) * k);
-    box("cave.hood", u - BODY.hood.to * k, u - BODY.hood.from * k, y + BODY.hood.y0 * k, y + BODY.hood.y1 * k, z - BODY.hood.half * k, z + BODY.hood.half * k);
+  for (const [i, c] of CAVES.entries()) {
+    const [k, y] = [SIZE.cave, mountainHigh(c.u, c.z)];
+    // (the way its mouth looks, as steps of u and z; its side lies across that)
+    const [fu, fz] = [-Math.round(Math.sin(c.turn)), Math.round(Math.cos(c.turn))];
+    const part = (name: string, side0: number, side1: number, from: number, to: number, y0: number, y1: number): void => {
+      const [u, z] = [[from * fu + side0 * fz, to * fu + side1 * fz], [from * fz + side0 * fu, to * fz + side1 * fu]].map((p) => p.map((v) => v * k));
+      box(name, c.u + Math.min(...u), c.u + Math.max(...u), y + y0 * k, y + y1 * k, c.z + Math.min(...z), c.z + Math.max(...z));
+    };
+    for (const side of [-1, 1]) part(`cave.${i}`, side * BODY.post.off - BODY.post.half, side * BODY.post.off + BODY.post.half, BODY.post.from, BODY.post.to, 0, BODY.post.high);
+    part(`cave.${i}.hood`,-BODY.hood.half, BODY.hood.half, BODY.hood.from, BODY.hood.to, BODY.hood.y0, BODY.hood.y1);
   }
   const g = SIZE.gate;
   for (const side of [-1, 1]) box("gate", GATE_U - BODY.pillar.half * g, GATE_U + BODY.pillar.half * g, 0, BODY.pillar.high * g, (side * BODY.pillar.off - BODY.pillar.half) * g, (side * BODY.pillar.off + BODY.pillar.half) * g);
   box("gate.beam", GATE_U - BODY.beam.deep * g, GATE_U + BODY.beam.deep * g, BODY.beam.y0 * g, BODY.beam.y1 * g, -BODY.beam.half * g, BODY.beam.half * g);
-  for (const [u, z] of PERCHES) {
-    const [k, y] = [SIZE.perch, groundHigh(u, z)];
-    box("perch", u - BODY.shaft * k, u + BODY.shaft * k, y, y + BODY.cap.y0 * k, z - BODY.shaft * k, z + BODY.shaft * k);
-    box("perch.cap", u - BODY.cap.half * k, u + BODY.cap.half * k, y + BODY.cap.y0 * k, y + BODY.cap.y1 * k, z - BODY.cap.half * k, z + BODY.cap.half * k);
+  for (const [i, [u, z]] of PERCHES.entries()) {
+    const [k, y] = [SIZE.perch, mountainHigh(u, z)];
+    box(`perch.${i}`,u - BODY.shaft * k, u + BODY.shaft * k, y, y + BODY.cap.y0 * k, z - BODY.shaft * k, z + BODY.shaft * k);
+    box(`perch.${i}.cap`,u - BODY.cap.half * k, u + BODY.cap.half * k, y + BODY.cap.y0 * k, y + BODY.cap.y1 * k, z - BODY.cap.half * k, z + BODY.cap.half * k);
   }
-  for (const [u, z] of BOWLS) {
-    const [k, y] = [SIZE.bowl, groundHigh(u, z)];
-    box("bowl", u - BODY.bowl.half * k, u + BODY.bowl.half * k, y, y + BODY.bowl.high * k, z - BODY.bowl.half * k, z + BODY.bowl.half * k);
+  for (const [i, [u, z]] of BOWLS.entries()) {
+    const [k, y] = [SIZE.bowl, mountainHigh(u, z)];
+    box(`bowl.${i}`,u - BODY.bowl.half * k, u + BODY.bowl.half * k, y, y + BODY.bowl.high * k, z - BODY.bowl.half * k, z + BODY.bowl.half * k);
   }
+  for (const [i, l] of MINE_LANTERNS.entries()) box(`lantern.${i}`, l.u - BODY.lantern.half, l.u + BODY.lantern.half, MINE.high, MINE.high + BODY.lantern.high, l.z - BODY.lantern.half, l.z + BODY.lantern.half);
+  for (const [i, g] of GREENS.entries()) if (g.body) box(`green.${i}`, g.u - g.body.half, g.u + g.body.half, g.high, g.high + g.body.high, g.z - g.body.half, g.z + g.body.half);
+  for (const b of mineBodies()) out.push({ ...b, step: false });
   return out;
 }
-export const SIZE_U = DEEP;
-export const HALF_Z = HALF;
+/** the rock over the shaft of the mine */
+function roofBodies(): DragonBody[] {
+  const out: DragonBody[] = [];
+  for (let u = MINE.u - SHAFT.half; u < MINE.u + SHAFT.half; u++)
+    for (let z: number = SHAFT.back; z < SHAFT.front; z++) {
+      const roof = roofAt(u + 1 / 2, z + 1 / 2);
+      if (roof) out.push({ name: "roof", step: false, min: [FRONT - u - 1, roof.from, z], max: [FRONT - u, roof.to, z + 1] });
+    }
+  return out;
+}
+
+/** everything of the dwelling that stops the hero or is stood on: the ground, the rock beside it, and the things */
+export function dragonBodies(): DragonBody[] {
+  if (!dragonsHere()) return [];
+  const out: DragonBody[] = [];
+  groundBodies((name, u0, u1, high, z0, z1, step) => void out.push({ name, step, min: [FRONT - u1, 0, z0], max: [FRONT - u0, high, z1] }));
+  return [...out, ...roofBodies(), ...thingBodies()];
+}

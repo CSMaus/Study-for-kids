@@ -6,7 +6,7 @@ import { beachStuff, seaStuff } from "@/look/water";
 import { createBeasts } from "./farBeasts";
 import { createFlyers } from "./farFlyers";
 import { SAND_LEVEL, SEA, SEA_COVER, SEA_LEVEL, farCount, farLand, farLife, whaleSpot, type Eye, type Flat } from "./far";
-import { BACK, backFields, backFirs, backdrop, columnAt, turnTo } from "./farBack";
+import { BACK, backFields, backFirs, backdrop, columnAt, spreadAt, turnTo } from "./farBack";
 import { SKINS, TILE, TILES, fieldFaces, mountainFields, ridgeLook, rockTiles } from "./farRock";
 import * as P from "./palette";
 import { skyBodyAt } from "./sky";
@@ -222,9 +222,9 @@ vec3 farShape = farBackNight * (${glsl(BACK_LOOK.dark)} + ${glsl(BACK_LOOK.pale)
 farShape = mix(farShape, farRim, ${glsl(BACK_LOOK.rim)} * step(farPaint.a, ${glsl(BACK_LOOK.edge)}));
 vec3 farGlow = farIsBack * vColor.rgb * mix(farPaint.rgb, farShape, farNight);
 diffuseColor.rgb *= 1.0 - farIsBack;`;
-/** the haze of the scene takes the backdrop as if it stood `BACK_LOOK.haze` of its way off: by day it is clear (its own air is painted), and in a passage, when the haze closes in, it goes into it with the rest */
+/** (where the second number of a tile is under one, the thing stands that much farther than the haze is to know: the west of the backdrop and its firs, farBack.ts, `spreadAt`.) the haze of the scene takes the backdrop as if it stood `BACK_LOOK.haze` of its way off: by day it is clear (its own air is painted), and in a passage, when the haze closes in, it goes into it with the rest */
 const LAND_FOG = `#ifdef USE_FOG
-gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(fogNear, fogFar, vFogDepth * mix(1.0, ${glsl(BACK_LOOK.haze)}, farIsBack)));
+gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(fogNear, fogFar, vFogDepth * min(vFarTile.y, 1.0) * mix(1.0, ${glsl(BACK_LOOK.haze)}, farIsBack)));
 #endif`;
 const LAND_FRAGMENT = `#include <emissivemap_fragment>
 totalEmissiveRadiance += farGlow;
@@ -249,6 +249,8 @@ export type FarView = {
  * beach are models: a stone is `stone` of the side told for it
  */
 const OPEN = { out: 16, before: 3, over: 6, stone: 1.1, tuft: 1.5 } as const;
+/** the ridge of rock in the sea in the new look: how long a piece of it is, and from how far it is laid of plain blocks */
+const RIDGE_PIECES = { long: 24, plain: 45, hold: 0.05 } as const;
 /** the sheet of the open sea: the lagoon's side to the headland, and the north */
 const OPEN_SEA: readonly Flat[] = [
   { x0: SEA.west, x1: SEA.head, z0: SEA.north, z1: SEA.south },
@@ -332,13 +334,13 @@ export function createFar(seed: number): FarView {
   // (with each corner go its place on the fine picture of the stone and the picture's tiles, farRock.ts; what is no rock has the plain tile. the third number of the tiles is how
   // much of the moon's light the sand takes by night)
   const [position, normal, colour, fine, tile, index]: number[][] = [[], [], [], [], [], []];
-  const corner = (x: number, y: number, z: number, n: readonly [number, number, number], hex: number, moon = 0): void => {
+  const corner = (x: number, y: number, z: number, n: readonly [number, number, number], hex: number, moon = 0, nearer = 1): void => {
     tint.set(hex);
     position.push(x, y, z);
     normal.push(...n);
     colour.push(tint.r, tint.g, tint.b);
     fine.push(0, 0);
-    tile.push(...SKINS.plain, moon);
+    tile.push(SKINS.plain[0], SKINS.plain[1] * nearer, moon);
   };
   const quad = (): void => {
     const first = position.length / 3 - CORNERS;
@@ -362,9 +364,10 @@ export function createFar(seed: number): FarView {
     sandOf({ ...f, x0: damp }, DAMP.dark, DAMP.moon);
   });
   for (const b of [...(fresh ? [] : [...land.boxes, ...ridge.bushes]), ...backFirs(seed)]) {
+    const nearer = 1 / spreadAt(turnTo(b.at[0], b.at[2])[0]);
     for (const [n, corners] of FACES) {
       for (const c of corners) {
-        corner(b.at[0] + (c[0] * b.size[0]) / 2, b.at[1] + (c[1] * b.size[1]) / 2, b.at[2] + (c[2] * b.size[2]) / 2, n, b.colour);
+        corner(b.at[0] + (c[0] * b.size[0]) / 2, b.at[1] + (c[1] * b.size[1]) / 2, b.at[2] + (c[2] * b.size[2]) / 2, n, b.colour, 0, nearer);
         // the top of a box is lighter than its sides, and a side is darker toward its foot: a rock is not one flat colour
         const shade = n[1] > 0 ? TOP_LIGHT : c[1] < 0 ? FOOT_DARK : 1;
         for (let k = 1; k <= 3; k++) colour[colour.length - k] *= shade;
@@ -403,31 +406,35 @@ export function createFar(seed: number): FarView {
       const light = facing[1] > 0 ? BODY_LIGHT.top : BODY_LIGHT.dark + (BODY_LIGHT.lit - BODY_LIGHT.dark) * (1 + toSun) / 2;
       for (let c = 0; c < CORNERS; c++) {
         const [x, y, z] = [corners[c * 3], corners[c * 3 + 1], corners[c * 3 + 2]];
-        const row = Math.max(0, Math.min(band.rows - BACK_LOOK.inset, (y - foot) / point - (facing[1] > 0 ? 1 / 2 : 0)));
+        const turn = turnTo(x, z)[0];
+        const spread = spreadAt(turn);
+        const row = Math.max(0, Math.min(band.rows - BACK_LOOK.inset, (y - foot) / (point * spread) - (facing[1] > 0 ? 1 / 2 : 0)));
         position.push(x, y, z);
         normal.push(...facing);
         colour.push(light, light, light);
-        fine.push(columnAt(turnTo(x, z)[0]) / back.wide, (band.row0 + row) / back.tall);
-        tile.push(-1, 1, 0);
+        fine.push(columnAt(turn) / back.wide, (band.row0 + row) / back.tall);
+        // (the second number of a piece of the backdrop: how much nearer the haze takes it to be, so what stands farther is as clear as it was)
+        tile.push(-1, 1 / spread, 0);
       }
       quad();
     });
   }
   for (const [n, band] of back.bands.entries()) {
     if (bodies.some((b) => b.band === n)) continue;
-    const top = foot + band.rows * band.radius * BACK.point;
+    const tall = band.rows * band.radius * BACK.point;
     for (let n = 0; n < BACK.segments; n++) {
       const [c0, c1] = [Math.round((n * back.wide) / BACK.segments), Math.round(((n + 1) * back.wide) / BACK.segments)];
       if (!band.high.subarray(c0, c1).some((rows) => rows > 0)) continue;
       const [v0, v1] = [band.row0 / back.tall, (band.row0 + band.rows - BACK_LOOK.inset) / back.tall];
       // (seen from the middle the round goes on to the left: the corners go counter-clockwise from the lower left)
-      for (const [c, y, v] of [[c1, foot, v0], [c0, foot, v0], [c0, top, v1], [c1, top, v1]] as const) {
+      for (const [c, up, v] of [[c1, 0, v0], [c0, 0, v0], [c0, tall, v1], [c1, tall, v1]] as const) {
         const turn = BACK.from + c * BACK.point;
-        position.push(BACK.centre[0] - Math.sin(turn) * band.radius, y, BACK.centre[1] - Math.cos(turn) * band.radius);
+        const spread = spreadAt(turn);
+        position.push(BACK.centre[0] - Math.sin(turn) * band.radius * spread, foot + up * spread, BACK.centre[1] - Math.cos(turn) * band.radius * spread);
         normal.push(Math.sin(turn), 0, Math.cos(turn));
         colour.push(1, 1, 1);
         fine.push(c / back.wide, v);
-        tile.push(-1, 1, 0);
+        tile.push(-1, 1 / spread, 0);
       }
       quad();
     }
@@ -491,12 +498,24 @@ export function createFar(seed: number): FarView {
     sandMesh(from, SEA.west, [[SEA.north - SEA.sand, SEA.south]]);
     const north = SEA.west + OPEN.out - OPEN.before;
     sandMesh(north - SEA.beach, north, [[-SEA.far / 4, SEA.north]]);
-    const stones = ridgeGeometry(land.ridge, GROUND_TOP, GROUND_TOP - SEA_LEVEL + 0.4);
+    // (the ridge stands by pieces: one out of the picture is not drawn, and one far off is laid of plain blocks)
     const stuff = ridgeMaterial();
-    const rockMesh = new THREE.Mesh(stones, stuff);
-    rockMesh.name = "far.ridge";
-    owned.push(stones, stuff, rocks.texture);
-    object.add(rockMesh, beasts.object);
+    owned.push(stuff, rocks.texture);
+    const pieceOf = (r: { z0: number }): number => Math.floor(r.z0 / RIDGE_PIECES.long);
+    for (const piece of new Set(land.ridge.map(pieceOf))) {
+      const lod = new THREE.LOD();
+      for (const plain of [false, true]) {
+        const stones = ridgeGeometry(land.ridge, GROUND_TOP, GROUND_TOP - SEA_LEVEL + 0.4, plain, (r) => pieceOf(r) === piece);
+        stones.computeBoundingSphere();
+        if (!plain && stones.boundingSphere) lod.position.copy(stones.boundingSphere.center);
+        const rockMesh = new THREE.Mesh(stones.translate(-lod.position.x, -lod.position.y, -lod.position.z), stuff);
+        rockMesh.name = "far.ridge";
+        owned.push(stones);
+        lod.addLevel(rockMesh, plain ? RIDGE_PIECES.plain : 0, RIDGE_PIECES.hold);
+      }
+      object.add(lod);
+    }
+    object.add(beasts.object);
     // (a stone and a tuft of the old look were boxes: a stone is a model where the box stood, a tuft of three blades is one model where its first blade stood)
     const isTuft = (hex: number): boolean => P.MOUNTAIN_HILL.some((h) => h === hex);
     const placeOf = (list: typeof land.boxes, scaleOf: (b: (typeof land.boxes)[number]) => number): Stood[] =>

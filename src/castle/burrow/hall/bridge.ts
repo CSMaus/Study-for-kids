@@ -65,14 +65,15 @@ export function layRamp(s: Bridge): { next: Bridge } | { over: number } | null {
 export function takeOffRamp(s: Bridge): Bridge | null {
   const off = s.held === null ? offOf(RAMP_CELLS, rampOf(s)) : null;
   if (!off) return null;
-  const { ramp: _, ...rest } = { ...railed(s), held: off.board, laid: s.laid, lying: s.lying };
+  const rest = unramped({ ...railed(s), held: off.board, laid: s.laid, lying: s.lying });
   return off.laid.length > 0 ? { ...rest, ramp: off.laid } : rest;
 }
 /** what is burnt when the ramp is whole, as "1 + 2 + 2 = 5"; null before */
 export const rampRecord = (s: Bridge): string | null => recordOf(RAMP_CELLS, rampOf(s));
 /** the riddle without its ramp, and the boards of its ramp: the two parts it is kept as (state/shape.ts) */
 export function unramped(s: Bridge): Bridge {
-  const { ramp: _, ...rest } = s;
+  const rest = { ...s };
+  delete rest.ramp;
   return rest;
 }
 export const lengthOf = (board: number): number => BOARDS[board].n;

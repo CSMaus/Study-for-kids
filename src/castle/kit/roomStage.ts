@@ -6,7 +6,7 @@ import type { RoomId } from "../ids";
 import type { Layers, RoomModule, View, ViewName } from "../types";
 import { raw, type Library } from "./library";
 import { skyOutlook, type Outlook } from "./outlook";
-import { createPreparer, roomsNextTo, type Preparer } from "./prepare";
+import { createPreparer, roomsNextTo, type Inside, type Preparer } from "./prepare";
 import { realizeRoom, type RoomScene } from "./realize";
 
 /**
@@ -59,7 +59,7 @@ export type RoomStage = Stage & {
    * when the room may be shown with `using` without being made in one long step: it is made ahead (begun now when it was not), a little in each free moment and more while this is waited for.
    * at once when the room is kept with that library, or the library has made something already (the room is made as before)
    */
-  ready(room: RoomId, using: Library, renderer: THREE.WebGLRenderer | null): Promise<void>;
+  ready(room: Inside, using: Library, renderer: THREE.WebGLRenderer | null): Promise<void>;
   /** a driver (the walk) leads the camera in place of the controls of the fly-round, with its own planes, and every wall is shown; null gives the camera back */
   lead(driver: Driver | null): void;
   dispose(): void;

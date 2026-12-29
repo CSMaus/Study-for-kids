@@ -27,8 +27,25 @@ export const RIM = 128;
  * `fade`; a band's foot is `sink` blocks under the ground; what flies within `thick` blocks of a band flies over its outline; a band is `segments` flat pieces; a band is `margin`
  * blocks lower than the pass of the sun asks
  */
-export const BACK = { centre: [0, 0] as const, point: 0.004, from: -1.3, to: Math.PI + 0.95, fade: 0.4, sink: 2, thick: 6, segments: 64, margin: 1.5 } as const;
+export const BACK = { centre: [0, 0] as const, point: 0.004, from: -1.3, to: Math.PI + 0.95, fade: 0.4, sink: 2, thick: 6, segments: 128, margin: 1.5 } as const;
 const WIDE = Math.round((BACK.to - BACK.from) / BACK.point);
+
+/**
+ * the west of the round stands farther, for the mountain the dragons live in lies before it (castle/outer/dragons/mountain.ts): there everything of the backdrop is `times` as far
+ * from the middle and as many times larger, so from the middle of the world it is the same picture, whole, only farther. it goes over from one to the other between the turns `rise`
+ * (past the pass of the sun, before the north shoulder's foot) and `fall` (the low place between the west and the hills of the south), in degrees
+ */
+const WEST = { times: 2, rise: [27, 40], fall: [138, 152] } as const;
+/** how many times farther (and larger) the backdrop is at a turn of the round */
+export function spreadAt(turn: number): number {
+  const round = Math.PI * 2;
+  const at = (((turn % round) + round) % round) / RAD;
+  const ease = ([from, to]: readonly [number, number]): number => {
+    const t = Math.min(1, Math.max(0, (at - from) / (to - from)));
+    return t * t * (3 - 2 * t);
+  };
+  return 1 + (WEST.times - 1) * ease(WEST.rise) * (1 - ease(WEST.fall));
+}
 
 /** a band: how far it stands, the rows of its picture, how much of the air is in its colours, and the mist of its foot (to which row, and how thick at the very foot) */
 type Band = { radius: number; rows: number; air: number; mist: number; thick: number };
@@ -267,8 +284,9 @@ function finish(s: Sheet, band: Band): Float32Array {
   const [cx, cz] = BACK.centre;
   for (let c = 0; c < WIDE; c++) {
     const [dx, dz] = [-Math.sin(turnOf(c)), -Math.cos(turnOf(c))];
-    const pass = Math.min(...[-BACK.thick, 0, BACK.thick].map((off) => sunPass(cx + dx * (band.radius + off), cz + dz * (band.radius + off))));
-    const most = Math.max(0, Math.floor((pass - BACK.margin - FOOT_Y) / pointOf(band)));
+    const spread = spreadAt(turnOf(c));
+    const pass = Math.min(...[-BACK.thick, 0, BACK.thick].map((off) => sunPass(cx + dx * (band.radius * spread + off), cz + dz * (band.radius * spread + off))));
+    const most = Math.max(0, Math.floor((pass - BACK.margin - FOOT_Y) / (pointOf(band) * spread)));
     for (let r = most; r < s.rows; r++) s.px.fill(0, (r * WIDE + c) * CHANNELS, (r * WIDE + c + 1) * CHANNELS);
   }
   for (let c = 0; c < WIDE; c++) {
@@ -375,8 +393,9 @@ export function backFirs(seed: number): BackFir[] {
     const turns = F.step / radius;
     for (let k = Math.ceil((BACK.from + BACK.fade) / turns); (k + 1) * turns < BACK.to - BACK.fade; k++) {
       const turn = (k + hash(k, row, seed + F.key)) * turns;
-      const [x, z] = [Math.round(cx - Math.sin(turn) * radius), Math.round(cz - Math.cos(turn) * radius)];
-      const scale = hash(k, row + 2, seed + F.key) < F.big ? F.grow : 1;
+      const spread = spreadAt(turn);
+      const [x, z] = [Math.round(cx - Math.sin(turn) * radius * spread), Math.round(cz - Math.cos(turn) * radius * spread)];
+      const scale = (hash(k, row + 2, seed + F.key) < F.big ? F.grow : 1) * spread;
       const tier = Math.round(F.tier * scale);
       if (FOOT_Y + F.sides.length * tier > sunPass(x, z) - BACK.margin) continue;
       F.sides.forEach((side, n) => {
@@ -390,7 +409,7 @@ export function backFirs(seed: number): BackFir[] {
 
 /** the fine picture of a face of the body is told under zero: the picture of the backdrop goes on it */
 const BACK_SKIN: Skin = [-1, 1];
-/** a body of the backdrop: the band whose picture lies on it, and its columns */
+/** a body of the backdrop: the band whose picture lies on it, and its columns. each relief is two of them: the part that stands farther (`WEST`) has columns as many times larger, so they look the same */
 export type BackField = { band: number; field: Field };
 const FIELDS = new Map<number, BackField[]>();
 export function backFields(seed: number): BackField[] {
@@ -398,8 +417,12 @@ export function backFields(seed: number): BackField[] {
   if (known) return known;
   const back = backdrop(seed);
   const [cx, cz] = BACK.centre;
-  const made = back.reliefs.map(({ band, deep, ground }, n): BackField => {
-    const L = SOLID.looks[n];
+  const made = back.reliefs.flatMap(({ band, deep, ground }, n) => [1, WEST.times].map((times): BackField => {
+    const L = { ...SOLID.looks[n], cell: SOLID.looks[n].cell * times };
+    // (a large column is wholly of the one part or of the other: the small ones on its place ask at its middle)
+    const large = SOLID.looks[n].cell * WEST.times;
+    const middle = (x: number): number => (Math.floor(x / large) + 1 / 2) * large;
+    const here = (x: number, z: number): boolean => spreadAt(turnTo(middle(x), middle(z))[0]) > (1 + WEST.times) / 2 === times > 1;
     const b = back.bands[band];
     const point = b.radius * BACK.point;
     const crest = Float32Array.from({ length: WIDE }, (_, c) => {
@@ -407,28 +430,31 @@ export function backFields(seed: number): BackField[] {
       for (let v = 1; v <= deep; v++) most = Math.max(most, ground[v * WIDE + c]);
       return most;
     });
-    const side = Math.ceil((b.radius + (deep - L.ridge) * L.step + L.cell) / L.cell) * 2;
+    // (a part of the small columns reaches as far as the backdrop does where it goes over to the large ones)
+    const side = Math.ceil(((b.radius + (deep - L.ridge) * L.step) * WEST.times + large) / large) * (large / L.cell) * 2;
     const [x0, z0] = [cx - (side * L.cell) / 2, cz - (side * L.cell) / 2];
     const high = new Float32Array(side * side).fill(FOOT_Y);
     for (let j = 0; j < side; j++) {
       for (let i = 0; i < side; i++) {
-        let [tall, lifted] = [0, false];
+        if (!here(x0 + (i + 1 / 2) * L.cell, z0 + (j + 1 / 2) * L.cell)) continue;
+        let [tall, lifted, spread] = [0, false, 1];
         for (let k = 0; k < SOLID.samples * SOLID.samples; k++) {
           const [x, z] = [x0 + (i + ((k % SOLID.samples) + 1 / 2) / SOLID.samples) * L.cell, z0 + (j + (Math.floor(k / SOLID.samples) + 1 / 2) / SOLID.samples) * L.cell];
           const [turn, away] = turnTo(x, z);
-          const [c, v] = [Math.floor(columnAt(turn)), Math.round(L.ridge + (away - b.radius) / L.step)];
+          const wider = spreadAt(turn);
+          const [c, v] = [Math.floor(columnAt(turn)), Math.round(L.ridge + (away / wider - b.radius) / L.step)];
           if (c >= WIDE || v < 1 || v > deep) continue;
-          const here = ground[v * WIDE + c];
-          if (here > tall) [tall, lifted] = [here, L.lift > 0 && here >= crest[c] - 1];
+          const high = ground[v * WIDE + c];
+          if (high * wider > tall * spread) [tall, lifted, spread] = [high, L.lift > 0 && high >= crest[c] - 1, wider];
         }
         const [xa, xb, za, zb] = [x0 + i * L.cell, x0 + (i + 1) * L.cell, z0 + j * L.cell, z0 + (j + 1) * L.cell];
         const pass = Math.min(sunPass(xa, za), sunPass(xb, za), sunPass(xa, zb), sunPass(xb, zb), sunPass((xa + xb) / 2, (za + zb) / 2)) - BACK.margin;
-        const blocks = Math.min(Math.round(Math.min(tall + (lifted ? L.lift : 0), b.rows - 2) * point), Math.floor(pass - FOOT_Y));
+        const blocks = Math.min(Math.round(Math.min(tall + (lifted ? L.lift : 0), b.rows - 2) * point * spread), Math.floor(pass - FOOT_Y));
         if (blocks >= SOLID.least) high[j * side + i] = FOOT_Y + blocks;
       }
     }
     return { band, field: { x0, z0, cell: L.cell, w: side, h: side, high, floor: FOOT_Y, levels: () => [], paint: () => [P.BACK_AIR, BACK_SKIN], air: 0, tops: SOLID.tops } };
-  });
+  }));
   FIELDS.set(seed, made);
   return made;
 }
@@ -437,7 +463,7 @@ export function backFields(seed: number): BackField[] {
 export function bandTop(band: BackBand, turn: number): number {
   const round = Math.PI * 2;
   const c = Math.floor(((((turn - BACK.from) % round) + round) % round) / BACK.point);
-  return FOOT_Y + (c < WIDE ? band.high[c] : 0) * band.radius * BACK.point;
+  return FOOT_Y + (c < WIDE ? band.high[c] : 0) * band.radius * BACK.point * spreadAt(turn);
 }
 
 /** the turn of the round a point of the ground is seen at from the middle, and how far it is */
@@ -458,5 +484,5 @@ export function peakTop(seed: number, x: number, z: number): number {
   }, GROUND_TOP);
   const [turn, away] = turnTo(x, z);
   // (a band that is a body is its columns; one that is still a flat picture is a wall of its outline's height)
-  return backdrop(seed).bands.reduce((most, band, n) => (bodies.some((b) => b.band === n) || Math.abs(away - band.radius) > BACK.thick ? most : Math.max(most, bandTop(band, turn))), columns);
+  return backdrop(seed).bands.reduce((most, band, n) => (bodies.some((b) => b.band === n) || Math.abs(away - band.radius * spreadAt(turn)) > BACK.thick ? most : Math.max(most, bandTop(band, turn))), columns);
 }

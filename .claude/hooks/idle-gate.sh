@@ -24,6 +24,20 @@ open=$(grep -c '^[[:space:]]*- \[ \]' "$queue")
 [ "$open" -gt 0 ] || exit 0
 grep -q '^ЖДУ ВЛАДЕЛИЦУ: .' "$queue" && exit 0
 
+# 29.12.2026, the owner: the hook speaks only after 4 minutes with nothing done. It runs beside the session (asyncRewake in
+# settings.json): the turn ends at once, and exit code 2 at the end of this file wakes the orchestrator. If the transcript was
+# written to meanwhile (her message, a new turn), this wait is over: the end of that turn begins its own.
+transcript=$(printf '%s' "$input" | jq -r '.transcript_path // empty' 2>/dev/null)
+settle="${IDLE_SETTLE:-10}"
+sleep "$settle"
+before=$(stat -f %m "$transcript" 2>/dev/null)
+sleep "${IDLE_WAIT:-230}"
+[ "$(stat -f %m "$transcript" 2>/dev/null)" = "$before" ] || exit 0
+# (she may have written the line, or the queue may have been emptied, while this waited)
+grep -q '^ЖДУ ВЛАДЕЛИЦУ: .' "$queue" && exit 0
+open=$(grep -c '^[[:space:]]*- \[ \]' "$queue")
+[ "$open" -gt 0 ] || exit 0
+
 # a vitest or a browser script that runs now
 # 28.12.2026: running work no longer lets the turn end. On the night of 28.12 the turn ended while two agents
 # worked; they finished 20 minutes later and nobody picked their reports up for 10.5 hours.
@@ -34,12 +48,12 @@ grep -q '^ЖДУ ВЛАДЕЛИЦУ: .' "$queue" && exit 0
 if pgrep -f 'node.*vitest|chrome-headless-shell|node scripts/browser' >/dev/null 2>&1; then exit 0; fi
 
 # an agent of this session that wrote within the last 6 minutes
-transcript=$(printf '%s' "$input" | jq -r '.transcript_path // empty' 2>/dev/null)
 if [ -n "$transcript" ]; then
   agents="${transcript%.jsonl}/subagents"
   if [ -d "$agents" ] && [ -n "$(find "$agents" -name 'agent-*.jsonl' -mmin -6 2>/dev/null | head -1)" ]; then exit 0; fi
 fi
 
 next=$(grep -m1 '^[[:space:]]*- \[ \]' "$queue" | cut -c1-200)
-reason="В очереди владелицы (.local/queue.md) открыто пунктов: $open, а сейчас ничего не работает: нет живого исполнителя, нет прогона, нет браузера. Не заканчивай ход. Запусти следующий пункт сейчас (исполнитель и его наблюдатель, либо сделай шаг сам инструментами): $next. Закончить ход без работы можно только с настоящим вопросом к ней, записанным в очередь строкой «ЖДУ ВЛАДЕЛИЦУ: <вопрос>», если от него зависят все открытые пункты."
-jq -n --arg r "$reason" '{decision: "block", reason: $r}'
+reason="В очереди владелицы (.local/queue.md) открыто пунктов: $open, а уже 4 минуты ничего не работает: нет живого исполнителя, нет прогона, нет браузера. Запусти следующий пункт сейчас (исполнитель и его наблюдатель, либо сделай шаг сам инструментами): $next. Закончить ход без работы можно только с настоящим вопросом к ней, записанным в очередь строкой «ЖДУ ВЛАДЕЛИЦУ: <вопрос>», если от него зависят все открытые пункты."
+printf '%s\n' "$reason" >&2
+exit 2

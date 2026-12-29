@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { SUN_FROM } from "./light";
+import { ANCHOR } from "./pieces";
 
 /**
  * the masonry of the castle of the new look, made of shape and not of a picture: a wall is laid of bricks that each have a bevel and a tone of their own, a round tower of rings of the
@@ -27,6 +29,14 @@ const roofTones = (hex: number): Tones => [tone(hex), toned(hex, WHITE, 0.28), t
 const DEEP = 0.06;
 const BEVEL = 0.045;
 const COURSE = 0.5;
+/** the joints from afar are one plane that looks the way the bricks do, so it takes as much light as they: it is made as dark as the bevels, which look aside and down, come out in the light */
+const FAR_JOINT = { share: 0.5, dark: 0.68, shade: 1 } as const;
+/** (a wall that looks away from the sun has no lit bevels: its joints are as they are, and grow darker the more it turns to the sun) */
+const farJoint = (tone0: THREE.Color, nx: number, nz: number): THREE.Color => {
+  const sunny = Math.min(1, Math.max(0, (2 * (nx * SUN_FROM[0] + nz * SUN_FROM[2])) / Math.hypot(SUN_FROM[0], SUN_FROM[2])));
+  return FAR_TONE.copy(tone0).lerp(JOINT, FAR_JOINT.share).multiplyScalar(FAR_JOINT.shade + (FAR_JOINT.dark - FAR_JOINT.shade) * sunny);
+};
+const FAR_TONE = new THREE.Color();
 
 const hash = (a: number, b: number, c = 0): number => {
   const s = Math.sin(a * 12.9898 + b * 78.233 + c * 37.719) * 43758.5453;
@@ -34,21 +44,38 @@ const hash = (a: number, b: number, c = 0): number => {
 };
 const pick = (tones: Tones, a: number, b: number, c = 0): THREE.Color => tones[Math.floor(hash(a, b, c) * tones.length)];
 
+type Seen = "always" | "near" | "far";
+
 /** four-cornered faces with a colour, laid one after another into one shape */
 export class Faces {
   private readonly position: number[] = [];
   private readonly normal: number[] = [];
   private readonly colour: number[] = [];
+  /** from where each face is seen: from near and afar, from near alone (the bevels of a brick), from afar alone (the plane of the joints behind the bricks) */
+  private readonly seen: Seen[] = [];
+  /** the point by which each face goes to a piece of the masonry (pieces.ts): faces that close one another's gaps go together, or the wall has a slit where a near piece meets a far one */
+  private readonly anchor: number[] = [];
+  private held: V | null = null;
+  /** what is laid in `lay` goes to one piece, the one `at` is in */
+  together(at: V, lay: () => void): void {
+    const outer = this.held;
+    this.held = outer ?? at;
+    lay();
+    this.held = outer;
+  }
   get count(): number {
     return this.position.length / 12;
   }
   /** a face by its corners, against the clock as it is seen */
-  quad(a: V, b: V, c: V, d: V, colour: THREE.Color): void {
+  quad(a: V, b: V, c: V, d: V, colour: THREE.Color, seen: Seen = "always"): void {
+    this.seen.push(seen);
     const [ux, uy, uz] = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
     const [vx, vy, vz] = [d[0] - b[0], d[1] - b[1], d[2] - b[2]];
     const [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
     const long = Math.hypot(nx, ny, nz) || 1;
+    const own = this.held ?? [0, 1, 2].map((k) => (a[k] + b[k] + c[k] + d[k]) / 4);
     for (const p of [a, b, c, d]) {
+      this.anchor.push(own[0], own[1], own[2]);
       this.position.push(p[0], p[1], p[2]);
       this.normal.push(nx / long, ny / long, nz / long);
       this.colour.push(colour.r, colour.g, colour.b);
@@ -56,17 +83,19 @@ export class Faces {
   }
   /** a brick on a face: `at(u, v, out)` gives the point; the sides named in `bevel` (left, right, foot, top) go down into the joint, the others end in the plane of the face */
   brick(at: (u: number, v: number, out: number) => V, u0: number, u1: number, v0: number, v1: number, colour: THREE.Color, bevel: readonly [boolean, boolean, boolean, boolean] = [true, true, true, true]): void {
-    const [l, r, f, t] = bevel;
+    this.together(at((u0 + u1) / 2, (v0 + v1) / 2, 0), () => this.bevelled(at, u0, u1, v0, v1, colour, bevel));
+  }
+  private bevelled(at: (u: number, v: number, out: number) => V, u0: number, u1: number, v0: number, v1: number, colour: THREE.Color, [l, r, f, t]: readonly [boolean, boolean, boolean, boolean]): void {
     const [iu0, iu1, iv0, iv1] = [l ? u0 + BEVEL : u0, r ? u1 - BEVEL : u1, f ? v0 + BEVEL : v0, t ? v1 - BEVEL : v1];
     const [a, b, c, d] = [at(iu0, iv0, 0), at(iu1, iv0, 0), at(iu1, iv1, 0), at(iu0, iv1, 0)];
     this.quad(a, b, c, d, colour);
     // (the corner of a joint lies deep only where both its sides do, or where the joint runs on past the brick)
     const [A, B, C, D] = [at(u0, v0, -DEEP), at(u1, v0, -DEEP), at(u1, v1, -DEEP), at(u0, v1, -DEEP)];
     const side = MIXED.copy(colour).lerp(JOINT, 0.45);
-    if (f) this.quad(l ? A : at(u0, v0, -DEEP), r ? B : at(u1, v0, -DEEP), b, a, side);
-    if (t) this.quad(d, c, r ? C : at(u1, v1, -DEEP), l ? D : at(u0, v1, -DEEP), side);
-    if (l) this.quad(f ? A : at(u0, v0, -DEEP), a, d, t ? D : at(u0, v1, -DEEP), side);
-    if (r) this.quad(b, f ? B : at(u1, v0, -DEEP), t ? C : at(u1, v1, -DEEP), c, side);
+    if (f) this.quad(l ? A : at(u0, v0, -DEEP), r ? B : at(u1, v0, -DEEP), b, a, side, "near");
+    if (t) this.quad(d, c, r ? C : at(u1, v1, -DEEP), l ? D : at(u0, v1, -DEEP), side, "near");
+    if (l) this.quad(f ? A : at(u0, v0, -DEEP), a, d, t ? D : at(u0, v1, -DEEP), side, "near");
+    if (r) this.quad(b, f ? B : at(u1, v0, -DEEP), t ? C : at(u1, v1, -DEEP), c, side, "near");
   }
   /** a box whose middle is `at(x, y, z)`; `turn` turns it in the plane of the wall */
   box(at: (x: number, y: number, z: number) => V, x: number, y: number, z: number, sx: number, sy: number, sz: number, colour: THREE.Color, turn = 0): void {
@@ -85,11 +114,20 @@ export class Faces {
     g.setAttribute("color", new THREE.Float32BufferAttribute(this.colour, 3));
     // (the picture of a pane is one colour: every corner reads its middle)
     g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array((this.position.length / 3) * 2).fill(0.5), 2));
-    const index = new Uint32Array(this.count * 6);
-    for (let q = 0; q < this.count; q++) index.set([q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3], q * 6);
-    g.setIndex(new THREE.BufferAttribute(index, 1));
+    g.userData[ANCHOR] = Float32Array.from(this.anchor);
+    g.setIndex(this.corners("far"));
     g.computeBoundingSphere();
     return g;
+  }
+  /** the list of the triangles of the same shape as it is drawn from afar: a brick is its face alone, before one plane that is the joints */
+  farIndex(): THREE.BufferAttribute {
+    return this.corners("near");
+  }
+  /** the triangles of every face but those seen only from the place that is named */
+  private corners(but: Seen): THREE.BufferAttribute {
+    const index: number[] = [];
+    this.seen.forEach((from, q) => from !== but && index.push(q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3));
+    return new THREE.BufferAttribute(new Uint32Array(index), 1);
   }
 }
 const MIXED = new THREE.Color();
@@ -104,9 +142,39 @@ export function blockFace(faces: Faces, middle: V, n: V, tones: Tones, beside: r
   const along = middle[0] * u[0] + middle[2] * u[2];
   const plane = middle[0] * n[0] + middle[2] * n[2] + n[0] * 91 + n[2] * 57;
   const [left, right, under, over] = beside;
-  faces.brick(at, -0.5, 0.5, -0.5, 0, pick(tones, along, middle[1], plane), [left, right, under, true]);
-  faces.brick(at, -0.5, 0, 0, 0.5, pick(tones, along - 0.5, middle[1] + COURSE, plane), [false, true, true, over]);
-  faces.brick(at, 0, 0.5, 0, 0.5, pick(tones, along + 0.5, middle[1] + COURSE, plane), [true, false, true, over]);
+  faces.together(middle, () => {
+    faces.brick(at, -0.5, 0.5, -0.5, 0, pick(tones, along, middle[1], plane), [left, right, under, true]);
+    faces.brick(at, -0.5, 0, 0, 0.5, pick(tones, along - 0.5, middle[1] + COURSE, plane), [false, true, true, over]);
+    faces.brick(at, 0, 0.5, 0, 0.5, pick(tones, along + 0.5, middle[1] + COURSE, plane), [true, false, true, over]);
+    faces.quad(at(-0.5, -0.5, -DEEP), at(0.5, -0.5, -DEEP), at(0.5, 0.5, -DEEP), at(-0.5, 0.5, -DEEP), farJoint(tones[0], n[0], n[2]), "far");
+  });
+}
+
+/** a long bar of a wall (a belt, a cornice, a kerb) as a row of stones laid close, each with a tone of its own: the picture of one block drawn over the whole of it was a smear with dark spots */
+export function layBar(faces: Faces, middle: V, size: V, tones: Tones): void {
+  const long = size[0] >= size[2] ? 0 : 2;
+  const many = Math.max(1, Math.round(size[long]));
+  const rows = Math.max(1, Math.round(size[1] / COURSE));
+  const at = (x: number, y: number, z: number): V => [middle[0] + x * size[0], middle[1] + y * size[1], middle[2] + z * size[2]];
+  // (a face by its middle, its way across and its way up, in halves of the bar; across × up looks out)
+  const face = (n: V, u: V, v: V, across: number, up: number): void => {
+    for (let i = 0; i < across; i++)
+      for (let j = 0; j < up; j++) {
+        const p = (a: number, b: number): V => {
+          const [s, t] = [(a / across) - 0.5, (b / up) - 0.5];
+          return at(n[0] / 2 + u[0] * s + v[0] * t, n[1] / 2 + u[1] * s + v[1] * t, n[2] / 2 + u[2] * s + v[2] * t);
+        };
+        const mid = p(i + 0.5, j + 0.5);
+        faces.quad(p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), pick(tones, Math.floor(mid[long]), n[1] === 0 ? j : 7, middle[1] + middle[2 - long]));
+      }
+  };
+  const [x, z] = long === 0 ? [many, 1] : [1, many];
+  face([0, 0, 1], [1, 0, 0], [0, 1, 0], x, rows);
+  face([0, 0, -1], [-1, 0, 0], [0, 1, 0], x, rows);
+  face([1, 0, 0], [0, 0, -1], [0, 1, 0], z, rows);
+  face([-1, 0, 0], [0, 0, 1], [0, 1, 0], z, rows);
+  face([0, 1, 0], [1, 0, 0], [0, 0, -1], x, z);
+  face([0, -1, 0], [1, 0, 0], [0, 0, 1], x, z);
 }
 
 /** a round tower: its middle, how far its stone reaches, its foot and the height of its wall, its windows (the way each looks, and its foot above the ground), and its roof (none: something else stands on it) */
@@ -120,6 +188,8 @@ export type RoundTower = {
   roof: { colour: number; spire: number } | null;
 };
 
+/** the height of the pieces the masonry is cut into (pieces.ts, `tall`) */
+export const STOREY = 6;
 const TURN = Math.PI * 2;
 const BRICK_LONG = 0.95;
 const STONE_COURSES = 2;
@@ -147,8 +217,14 @@ export function layTower(faces: Faces, panes: Faces, t: RoundTower): void {
   // the heart of the tower: the flat bricks of one course do not meet those of the next on a round wall, and behind the slits between them is this wall and not the sky
   const heart = t.radius - DEEP * 2;
   const sides = Math.round((TURN * heart) / BRICK_LONG);
-  const within = (i: number, y: number): V => [t.x + Math.sin((i / sides) * TURN) * heart, y, t.z + Math.cos((i / sides) * TURN) * heart];
-  for (let i = 0; i < sides; i++) faces.quad(within(i, t.y0), within(i + 1, t.y0), within(i + 1, t.y0 + t.high), within(i, t.y0 + t.high), JOINT);
+  const within = (i: number, y: number, r: number = heart): V => [t.x + Math.sin((i / sides) * TURN) * r, y, t.z + Math.cos((i / sides) * TURN) * r];
+  // (from afar the same wall is the joints between the bricks. it is laid in storeys, so each piece of the tower that is near or far has its own part of it)
+  const joints = (i: number): THREE.Color => farJoint(BRICKS[0], Math.sin(((i + 0.5) / sides) * TURN), Math.cos(((i + 0.5) / sides) * TURN));
+  for (let low = t.y0; low < t.y0 + t.high - 1e-6; ) {
+    const over = Math.min(t.y0 + t.high, (Math.floor(low / STOREY + 1e-6) + 1) * STOREY);
+    for (let i = 0; i < sides; i++) for (const [colour, seen] of [[JOINT, "near"], [joints(i), "far"]] as const) faces.quad(within(i, low), within(i + 1, low), within(i + 1, over), within(i, over), colour, seen);
+    low = over;
+  }
   // the top of the two courses of stones, which stand out a little
   ledge(faces, t, t.radius, t.radius + 0.05, t.y0 + STONE_COURSES * COURSE, 1);
   const top = t.y0 + t.high;
@@ -164,10 +240,22 @@ export function layTower(faces: Faces, panes: Faces, t: RoundTower): void {
   for (const w of t.windows) layWindow(faces, panes, t, w);
 }
 
+/**
+ * how deep in the bricks the plain wall that throws their shadow lies. the sun draws the side that looks away from it, so in the plane of the bricks it left the bevels, which are deeper,
+ * before it: thin lines of sun lay on a wall in the shade
+ */
+const SHADE_DEEP = DEEP * 2;
+/** the upright faces of a plain wall, moved into the bricks by that much */
+export function sunkShade(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  const { position, normal } = g.attributes;
+  for (let i = 0; i < position.count; i++) position.setXYZ(i, position.getX(i) - normal.getX(i) * SHADE_DEEP, position.getY(i), position.getZ(i) - normal.getZ(i) * SHADE_DEEP);
+  return g;
+}
+
 /** a round tower as the sun sees it: a plain cylinder and the cone of its roof, for the map of shadows, where no brick is seen */
 export function towerShade(t: RoundTower): THREE.BufferGeometry[] {
   const sides = 24;
-  const wall = new THREE.CylinderGeometry(t.radius, t.radius, t.high, sides).translate(t.x, t.y0 + t.high / 2, t.z);
+  const wall = new THREE.CylinderGeometry(t.radius - SHADE_DEEP, t.radius - SHADE_DEEP, t.high, sides).translate(t.x, t.y0 + t.high / 2, t.z);
   if (!t.roof) return [wall];
   const tall = t.roof.spire + 2;
   return [wall, new THREE.ConeGeometry(t.radius + EAVE, tall, sides).translate(t.x, t.y0 + t.high + tall / 2, t.z)];
@@ -226,7 +314,9 @@ function layRoof(faces: Faces, t: RoundTower, foot: number, roof: { colour: numb
       faces.quad(tl, low[2], tm, tl, colour);
       faces.quad(low[2], low[3], low[4], tr, colour);
       faces.quad(tm, low[2], tr, tm, colour);
-      for (let k = 0; k + 1 < TONGUE.length; k++) faces.quad(under[k], under[k + 1], low[k + 1], low[k], edge);
+      for (let k = 0; k + 1 < TONGUE.length; k++) faces.quad(under[k], under[k + 1], low[k + 1], low[k], edge, "near");
+      // (from afar the dark edge under a scale is two faces and not four)
+      for (const k of [0, 2]) faces.quad(under[k], under[k + 2], low[k + 2], low[k], edge, "far");
     }
   }
 }

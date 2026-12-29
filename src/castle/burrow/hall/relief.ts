@@ -345,7 +345,17 @@ function counted(s: Side, n: number): Field {
     }
   return { side: s, na, nu, da, du, d, at, tone };
 }
-const fields = (): Field[] => (KEPT.fields ??= SIDES.map(counted));
+const fields = (): Field[] => (KEPT.fields ??= SIDES.map((s, n) => counted(s, n)));
+/** the relief counted ahead, a face of the hall at a step (kit/builder.ts, `warm`): what is counted already takes no step */
+export function* reliefWarm(): Generator<void, void, void> {
+  if (KEPT.fields) return;
+  const made: Field[] = [];
+  for (const [n, s] of SIDES.entries()) {
+    made.push(counted(s, n));
+    yield;
+  }
+  KEPT.fields ??= made;
+}
 
 /** the beds of a wall, each as the height of its upper edge at a place along the wall (the stones lie along them: stones.ts) */
 export function seams(side: SideName): ((a: number) => number)[] {

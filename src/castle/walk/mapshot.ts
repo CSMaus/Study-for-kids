@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { lookMode } from "@/look/mode";
 import { asSeenFromAbove } from "@/world/topmap";
 import { OUTSIDE_VIEW } from "../kit/outlook";
+import { only } from "../kit/prepare";
 import * as P from "../palette";
 import { MAP_FLOOR_STEP, MAP_RADIUS_ROOM, MAP_RADIUS_WORLD, MAP_SPAN } from "./minimap";
 
@@ -31,6 +32,9 @@ const MAP_DEPTH = 120;
 const SQUARE = 1024;
 /** the night is drawn into the picture as day, dusk or night (the light eases between them over seconds; the picture is not drawn in every frame of it) */
 const NIGHT_STEPS = 2;
+/** the world outside is drawn from above in so many pieces, one in a frame (across, down): whole, with all that stands in it, it held a frame for some 24 ms. a room is one piece */
+const PIECES_WORLD = [3, 3] as const;
+const PIECES_ROOM = [1, 1] as const;
 /** the mark is one triangle of no size: three points of three numbers */
 const POINTS = 3;
 
@@ -102,10 +106,37 @@ type Sheet = { place: string; floor: number; night: number; laid: Laid; image: H
  * `warm`: the shaders of the drawing from above (they are not the screen's: a picture drawn into a target is counted in other colours) are being made beside the page ("asked"), or are made
  * ("made"); the drawing waits for them, since making them in it held the frame some 60 to 90 ms
  */
-type Making = { want: MapWant; night: number; laid: Laid; target: THREE.WebGLRenderTarget | null; drawn: boolean; next: number; image: HTMLCanvasElement | null; warm: "no" | "asked" | "made" };
+type Making = { want: MapWant; night: number; laid: Laid; target: THREE.WebGLRenderTarget | null; /** how many pieces of it are drawn */ pieces: number; drawn: boolean; next: number; image: HTMLCanvasElement | null; warm: "no" | "asked" | "made" };
 
 /** a renderer that makes shaders beside the page (three.js with KHR_parallel_shader_compile; a check's stand-in has none) */
-type Compiles = { compileAsync(scene: THREE.Object3D, camera: THREE.Camera): Promise<unknown> };
+type Compiles = { compileAsync(scene: THREE.Object3D, camera: THREE.Camera, target?: THREE.Scene | null): Promise<unknown> };
+
+/**
+ * the things of a scene whose shaders were not asked for yet, one for each kind (a material, on a thing of the same make, under the same lights), and `known` learns them. three.js goes over
+ * every thing of the scene it is given, though a thousand of them share one shader: asked for the whole world at each new floor it held a frame for 24 ms, with nothing new to make
+ */
+export function unasked(scene: THREE.Scene, known: Set<string>): THREE.Object3D[] {
+  let lights = "";
+  scene.traverseVisible((o) => {
+    if (o instanceof THREE.Light) lights += `${o.type}${o.castShadow ? "+" : ""},`;
+  });
+  const fresh: THREE.Object3D[] = [];
+  scene.traverse((o) => {
+    const { material, geometry } = o as THREE.Mesh;
+    if (!material) return;
+    const mesh = o as THREE.InstancedMesh & THREE.SkinnedMesh & THREE.BatchedMesh;
+    const make = [o.type, mesh.isInstancedMesh, mesh.isSkinnedMesh, mesh.isBatchedMesh, Boolean(mesh.instanceColor), o.receiveShadow, geometry ? Object.keys(geometry.attributes).sort().join() : ""].join();
+    let asked = true;
+    for (const m of Array.isArray(material) ? material : [material]) {
+      const kind = `${m.uuid}:${m.version}|${make}|${lights}`;
+      if (known.has(kind)) continue;
+      known.add(kind);
+      asked = false;
+    }
+    if (!asked) fresh.push(o);
+  });
+  return fresh;
+}
 
 /** the night of a want as the picture is drawn for it: the day, the night, or the dusk between them (drawn once as it begins, and again when the night or the day is whole) */
 const nightOf = (night: number): number => (night <= 0 ? 0 : night >= 1 ? 1 : 1 / NIGHT_STEPS);
@@ -157,6 +188,9 @@ export function createMapPicture(): MapPicture {
   const glass = new THREE.Color();
   const kept = { viewport: new THREE.Vector4(), size: new THREE.Vector2(), clear: new THREE.Color() };
 
+  /** the kinds of things whose shaders were asked for already, by their scene */
+  const asks = new WeakMap<THREE.Scene, Set<string>>();
+
   let canvas: HTMLCanvasElement | null = null;
   let sheet: Sheet | null = null;
   let making: Making | null = null;
@@ -197,12 +231,19 @@ export function createMapPicture(): MapPicture {
       m.warm = "made";
       return;
     }
+    const known = asks.get(scene) ?? new Set<string>();
+    asks.set(scene, known);
+    const fresh = unasked(scene, known);
+    if (fresh.length === 0) {
+      m.warm = "made";
+      return;
+    }
     m.target ??= new THREE.WebGLRenderTarget(m.laid.width, m.laid.height, { depthBuffer: true });
     const before = renderer.getRenderTarget();
     let asked: Promise<unknown>;
     try {
       renderer.setRenderTarget(m.target);
-      asked = compiles.compileAsync(scene, above);
+      asked = compiles.compileAsync(only(fresh), above, scene);
     } finally {
       renderer.setRenderTarget(before);
     }
@@ -213,14 +254,24 @@ export function createMapPicture(): MapPicture {
     asked.then(made, made);
   };
 
-  /** the one drawing of the place, into the target */
+  /** the next piece of the drawing of the place, into the target; the place is drawn when it was the last */
   const drawPlace = (renderer: THREE.WebGLRenderer, scene: THREE.Scene, m: Making): void => {
     const { area, width, height } = m.laid;
     m.target ??= new THREE.WebGLRenderTarget(width, height, { depthBuffer: true });
-    above.left = -(area.x1 - area.x0) / 2;
-    above.right = (area.x1 - area.x0) / 2;
-    above.top = (area.z1 - area.z0) / 2;
-    above.bottom = -(area.z1 - area.z0) / 2;
+    const [across, down] = m.want.world ? PIECES_WORLD : PIECES_ROOM;
+    // the piece in whole points of the picture, from its north-west corner, so the pieces meet with no seam
+    const [i, j] = [m.pieces % across, Math.floor(m.pieces / across)];
+    const [px0, px1] = [Math.round((width * i) / across), Math.round((width * (i + 1)) / across)];
+    const [py0, py1] = [Math.round((height * j) / down), Math.round((height * (j + 1)) / down)];
+    // (the rows of the target are counted from its south)
+    m.target.viewport.set(px0, height - py1, px1 - px0, py1 - py0);
+    m.target.scissor.copy(m.target.viewport);
+    m.target.scissorTest = true;
+    const [wide, deep] = [area.x1 - area.x0, area.z1 - area.z0];
+    above.left = (px0 / width - 1 / 2) * wide;
+    above.right = (px1 / width - 1 / 2) * wide;
+    above.top = (1 / 2 - py0 / height) * deep;
+    above.bottom = (1 / 2 - py1 / height) * deep;
     above.near = 0;
     above.far = MAP_DEPTH;
     above.position.set((area.x0 + area.x1) / 2, m.want.cut, (area.z0 + area.z1) / 2);
@@ -245,6 +296,8 @@ export function createMapPicture(): MapPicture {
       renderer.setClearColor(kept.clear, clearAlpha);
       scene.background = background;
     }
+    m.pieces++;
+    if (m.pieces < across * down) return;
     m.drawn = true;
     m.image = typeof document === "undefined" ? null : canvasOf(m.laid);
   };
@@ -309,7 +362,7 @@ export function createMapPicture(): MapPicture {
       if (stale || (!near(sheet, want) && !(making && near({ place: making.want.place, floor: making.want.floor, night: making.night }, want)))) {
         stale = false;
         drop();
-        making = { want, night: nightOf(want.night), laid: laidOf(want, Math.min(MAP_MOST, seen.renderer?.capabilities.maxTextureSize ?? MAP_MOST)), target: null, drawn: false, next: 0, image: null, warm: "no" };
+        making = { want, night: nightOf(want.night), laid: laidOf(want, Math.min(MAP_MOST, seen.renderer?.capabilities.maxTextureSize ?? MAP_MOST)), target: null, pieces: 0, drawn: false, next: 0, image: null, warm: "no" };
       }
       return done;
     },

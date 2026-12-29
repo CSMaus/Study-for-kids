@@ -46,8 +46,8 @@ export type Paint = readonly [colour: number, skin: Skin, glow?: number];
 
 /** how light a face is by the way it looks: the top, the sides along x, the sides along z (so a rock has form under a flat light too, and by night its top is its rim) */
 const LIGHT = { top: 1.14, x: 0.9, z: 0.76 } as const;
-/** the ground that is walked, with the sea to its ridge: a side that looks away from all of it is never seen and is not told */
-const SEEN: Flat = { x0: -64, x1: 92, z0: -90, z1: 70 };
+/** the ground that is walked, with the sea to its ridge and the dwelling of the dragons to its summit: a side that looks away from all of it is never seen and is not told */
+const SEEN: Flat = { x0: -205,x1: 92, z0: -90, z1: 70 };
 /** a piece of a side thinner than this part of a step is joined to the piece under it */
 const SLIVER = 0.3;
 const SIDES: readonly (readonly [number, number])[] = [[1, 0], [-1, 0], [0, 1], [0, -1]];

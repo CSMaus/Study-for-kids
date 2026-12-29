@@ -25,14 +25,17 @@ import { faceMaterial, faceTexture } from "./faces";
 import { crownMaterial, crownsGeometry } from "../look/crown";
 import { fountainStuff } from "../look/water";
 import { lookMode } from "../look/mode";
-import { NO_SHADE, SHADOW_EVERY, SHADOW_MARGIN, SHADOW_PLACE_STEPS, SHADOW_STEP, SHADOW_TURN_STEPS, SUN_FROM, SUN_SHADOW, lookLightAt, mixHex } from "../look/light";
+import { NO_SHADE, SHADOW_EVERY, SHADOW_MARGIN, SHADOW_PLACE_STEPS, SHADOW_STEP, SHADOW_TURN_STEPS, SUN_FROM, SUN_SHADOW, lookLightAt, mixHex, onlyInShade } from "../look/light";
 import { BED_MODELS, bedModel, bedStands, bunchModel, bunchStands, inBed, ofBeds } from "../look/beds";
+import { takeAgain } from "../look/again";
+import { byHeight, shadeTwin } from "../look/forms";
 import { meadowGround } from "../look/meadow";
-import { fitTo, hasModel, model, stand, type Model, type Stood } from "../look/models";
+import { fitTo, hasModel, model, nightShine, stand, type Model, type Stood } from "../look/models";
+import { skyBodies } from "../look/skyBodies";
 import { timberGeometry, timberMaterial } from "../look/timber";
 import { treesOf } from "../look/trees";
-import { postGeometry, wattleGeometry } from "../look/wattle";
-import { FOUNTAIN_MODEL, HOUSE_FAR, HOUSE_MODEL, fountainStands, houseStands, houseTurn, ofFountain, ofHouseShell } from "../look/houses";
+import { lightAfar, postGeometry, wattleGeometry } from "../look/wattle";
+import { FOUNTAIN_MODEL, HOUSE_FAR, HOUSE_MODEL, fountainStands, framePanes, houseStands, houseTurn, ofFountain, ofHouseShell, paleWalls } from "../look/houses";
 
 /** the models of the trees of the new look (src/assets/look), how much of a tree stands over the last block of its trunk, how wide a tree may be, how the trees are turned from one another, and how far under the middle of its first block the foot of a tree is */
 // (the light models: a wood of the full ones, 13 and 47 thousand triangles a tree, is too dear for the screen)
@@ -43,6 +46,8 @@ const TREE_TURN = 2.399;
 /** how high the earth of a bed of the new look lies over the ground, and how deep the stems of a bunch go into what it stands on */
 const BED_SOIL = 0.14;
 const BUNCH_IN = 0.06;
+/** the beds and the bunches stand by pieces of the ground this wide */
+const BED_PIECE = 7;
 const BLOCK_FOOT = 0.5;
 /** the light models of the wild flowers of the new look: `flower-0-far` … */
 const FLOWER_MODEL = "flower-";
@@ -543,15 +548,18 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   // each is a group turned to face the middle of the world, so its face is flat to the cameras; the flat block is a child of it
   const sunBody = new THREE.Group();
   const moonBody = new THREE.Group();
-  for (const [body, material] of [[sunBody, sunMaterial], [moonBody, moonMaterial]] as const) {
-    const face = new THREE.Mesh(BOX, material);
-    face.scale.set(SKY_BODY_SIZE, SKY_BODY_SIZE, 2);
+  // (round ones in the new look, look/skyBodies.ts)
+  const painted = lookMode() === "new" ? skyBodies() : null;
+  if (painted) for (const { geometry, material } of [painted.sun, painted.moon]) disposables.push(geometry, material, ...(material.map ? [material.map] : []));
+  for (const [body, material, round] of [[sunBody, sunMaterial, painted?.sun], [moonBody, moonMaterial, painted?.moon]] as const) {
+    const face = round ?? new THREE.Mesh(BOX, material);
+    if (!round) face.scale.set(SKY_BODY_SIZE, SKY_BODY_SIZE, 2);
     body.add(face);
     body.position.set(...skyBodyAt());
     body.lookAt(0, 0, 0);
     scene.add(body);
   }
-  for (const [x, y, size] of MOON_SPOTS) {
+  for (const [x, y, size] of painted ? [] : MOON_SPOTS) {
     const spot = new THREE.Mesh(BOX, moonSpotMaterial);
     spot.scale.set(size * SKY_BODY_SIZE, size * SKY_BODY_SIZE, 1);
     spot.position.set(x * SKY_BODY_SIZE, y * SKY_BODY_SIZE, 1.2);
@@ -923,6 +931,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   };
 
   /* ---------- light ---------- */
+  /** what lights the windows and the door lamps of the houses of the new look, by the model of the house */
+  const houseLights = new Map<string, (night: number) => void>();
   const applyLight = (value: number) => {
     const l = lightAt(value);
     (scene.background as THREE.Color).set(l.sky);
@@ -940,6 +950,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     lamp.intensity = l.lamp * LIGHT_SCALE;
     kit.window.emissiveIntensity = l.glow;
     lampMaterial.emissiveIntensity = l.lampGlow;
+    for (const shine of houseLights.values()) shine(value);
     starMaterial.opacity = l.stars;
     // (the round clouds of the new look are darker by night: white ones shone over the dark mountains)
     const veil = roundClouds ? 1 - NIGHT_CLOUD * night : 1;
@@ -1384,9 +1395,15 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     if (bedded) {
       const standAll = (name: string, places: readonly Stood[]) =>
         model(name, (m) => {
-          for (const mesh of stand(m, places)) {
-            layer.disposables.push(mesh);
-            layer.group.add(mesh);
+          // (by small pieces of the ground, each in the form its height on the screen asks for)
+          const largest = Math.max(...places.map((p) => p.scale));
+          for (const mesh of stand(m, places, BED_PIECE)) {
+            // (no flower and no petal is left out where it can be seen)
+            byHeight(mesh, m, largest, { body: "seen" });
+            // (the shadow of a bunch is a small spot: it does not need every petal)
+            const shade = shadeTwin(mesh);
+            layer.disposables.push(mesh, shade);
+            layer.group.add(mesh, shade);
           }
         });
       const byModel = new Map<string, Stood[]>();
@@ -1417,17 +1434,37 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       });
       const level = (name: string, from: number) =>
         model(name, (m) => {
+          const shine = houseLights.get(name) ?? nightShine(m);
+          houseLights.set(name, shine);
+          shine(night);
+          if (from === 0) framePanes(m);
           for (const { lod, turn } of lods) {
             const body = new THREE.Group();
             for (const mesh of stand(m, [{ at: [0, 0, 0], scale: 1, turn }])) {
               layer.disposables.push(mesh);
+              // (the near house throws no shadow of every brick and scale: the light one below throws it for it)
+              if (from === 0 && light) mesh.userData[NO_SHADE] = true;
               body.add(mesh);
             }
             lod.addLevel(body, from, 0.05);
           }
         });
+      const light = hasModel(HOUSE_FAR.pink) && hasModel(HOUSE_FAR.blue) ? (pink ? HOUSE_FAR.pink : HOUSE_FAR.blue) : null;
       level(pink ? HOUSE_MODEL.pink : HOUSE_MODEL.blue, 0);
-      if (hasModel(HOUSE_FAR.pink) && hasModel(HOUSE_FAR.blue)) level(pink ? HOUSE_FAR.pink : HOUSE_FAR.blue, HOUSE_FAR.from);
+      if (light) {
+        model(light, paleWalls);
+        level(light, HOUSE_FAR.from);
+        model(light, (m) => {
+          // (nothing of it is seen in the picture; it is a little narrower than the house, so the walls of the house do not lie in its shadow)
+          for (const { lod, turn } of lods)
+            for (const mesh of stand(m, [{ at: [0, 0, 0], scale: HOUSE_FAR.shade, turn }])) {
+              layer.disposables.push(mesh);
+              mesh.name = "house.shade";
+              onlyInShade(mesh);
+              lod.add(mesh);
+            }
+        });
+      }
     }
     if (wood)
       for (const kind of ["leaves", "blossom"] as const) {
@@ -1481,7 +1518,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       // the new look: the lower rail of a fence carries all that is woven between its posts (look/wattle.ts), and the upper one is not drawn
       const low = Math.min(...same.map((r) => r.at[1]));
       const [w, , d] = same[0].size;
-      addBatch(layer, owned(wattleGeometry(Math.max(w, d), w >= d, GROUND_TOP - low)), wattleMaterial, same.filter((r) => r.at[1] === low), leaving);
+      const woven = addBatch(layer, owned(wattleGeometry(Math.max(w, d), w >= d, GROUND_TOP - low)), wattleMaterial, same.filter((r) => r.at[1] === low), leaving);
+      if (woven) lightAfar(woven);
     }
     FLOWER_VARIETIES.forEach((variety, n) => {
       const bloom = blooms[n];
@@ -1937,7 +1975,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     warmNext();
     // frames drawn since the shaders were made, whether the world was seen in them or the passage covered it
     if (compiling.size === 0) drawnFrames++;
-    dirty = false;
+    // (a thing that chose another form while it was drawn is seen in it only in the next frame)
+    dirty = takeAgain();
   };
 
   /**
@@ -1974,27 +2013,6 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   const WARM_REST = 400;
   /** how many are asked after one drawing */
   const WARM_EACH = 4;
-  /**
-   * before the first drawing of a world that has just come: all its shaders were asked for at once in that drawing, and it stood for 60 ms. here they are waited for (the ones made for a
-   * lamp not lit yet too: a question about one waits for all) and asked a few a frame, while the passage turns on. the answer is whether the first drawing is to wait one more frame
-   */
-  let firstHeld = false;
-  let firstSince: number | null = null;
-  const FIRST_WAIT = 300;
-  const warmFirst = (): boolean => {
-    if (drawnFrames > 0) return false;
-    const cold = renderer.info.programs?.filter((p) => !warmed.has(p.id)) ?? [];
-    firstSince ??= workNow();
-    if (cold.length === 0 || workNow() - firstSince > FIRST_WAIT) return false;
-    if (cold.some((p) => !(p as unknown as { isReady(): boolean }).isReady())) return true;
-    for (const p of cold.slice(0, WARM_EACH)) {
-      p.getUniforms();
-      p.getAttributes();
-      warmed.add(p.id);
-    }
-    return true;
-  };
-
   /** the passage alone over the whole canvas, while the world's own shaders are still made (a world that has just come, in a passage handed over to it) */
   const drawPassageAlone = () => {
     if (travel === null || !travel.active() || travel.wantsCapture()) return;
@@ -2046,7 +2064,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   const boundOneBent = (root: THREE.Object3D): boolean => {
     let unbound: THREE.SkinnedMesh | null = null;
     root.traverse((o) => {
-      if (unbound === null && (o as THREE.SkinnedMesh).isSkinnedMesh && (o as THREE.SkinnedMesh).boundingSphere === null) unbound = o as THREE.SkinnedMesh;
+      // (a skin that finds its bounds from its joints does it in no time, every frame anew: castle/dragon/skin.ts)
+      if (unbound === null && (o as THREE.SkinnedMesh).isSkinnedMesh && !("quickBounds" in o) &&(o as THREE.SkinnedMesh).boundingSphere === null) unbound = o as THREE.SkinnedMesh;
     });
     const bent = unbound as THREE.SkinnedMesh | null;
     if (bent === null) return false;
@@ -2369,13 +2388,12 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     // while the shaders are made ahead nothing moves and nothing is drawn: a drawing would make the rest of them at once. each frame asks which are made (a material let go of meanwhile
     // has none and is no longer waited for)
     followHandoff();
-    if (compiling.size > 0 || firstHeld) {
+    if (compiling.size > 0) {
       compiling.forEach((m) => {
         const program = (renderer.properties.get(m) as { currentProgram?: { isReady(): boolean } }).currentProgram;
         if (!program || program.isReady()) compiling.delete(m);
       });
-      firstHeld = compiling.size === 0 && warmFirst();
-      if (compiling.size > 0 || firstHeld) {
+      if (compiling.size > 0) {
         // a passage handed over turns on meanwhile, alone: the world is not drawn till its shaders are made
         if (travel !== null && travel.active()) {
           travel.advance(dt);

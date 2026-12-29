@@ -10,8 +10,11 @@ import { WORLD_SEED } from "../outer/site/data";
 import { pathCells } from "../outer/site/route";
 import { sitePlan } from "../outer/site/scatter";
 import type { Wall } from "../types";
+import { lookMode } from "@/look/mode";
+import { frameOf, type Frame } from "./frame";
 import { Mesher, type Away, type Tinted } from "./mesher";
 import * as P from "./palette";
+import { softSteps } from "./softScenes";
 import { CONE, CONE_PLUS, NEAREST, SKY_AT, SKY_WIDTH, SPOTS } from "./spots";
 import type { RoomId } from "../ids";
 
@@ -42,26 +45,6 @@ const HIGH_FLOOR = 10;
 const NEAR_SPAN = 60;
 const NEAR_EVERY = 6;
 
-type Frame = { x: (u: number, v: number) => number; z: (u: number, v: number) => number; shiftX: number; shiftZ: number; u: (cx: number, cz: number) => number; v: (cx: number, cz: number) => number };
-
-/** the frame of one side: where `u` (out from the wall) and `v` (along it) are in the room, and where a point of the castle falls in the room */
-function frameOf(dir: Wall, room: RoomId, w: number, h: number, scaled?: number): Frame {
-  const s = SPOTS[room];
-  const k = scaled ?? s.scale ?? 1;
-  // a point of the castle falls in the room at `k` times its place, moved so that the outer face of the room lies at the wall of the grid; `u` and `v` are in the room's blocks
-  const [x0, z0] = [-k * s.x, -k * s.z];
-  switch (dir) {
-    case "s":
-      return { x: (_u, v) => v, z: (u) => h / 2 + u, shiftX: x0, shiftZ: h / 2 - k * s.out.s + z0, u: (_x, z) => k * (z - s.z - s.out.s), v: (x) => k * (x - s.x) };
-    case "n":
-      return { x: (_u, v) => v, z: (u) => -h / 2 - u, shiftX: x0, shiftZ: -h / 2 + k * s.out.n + z0, u: (_x, z) => -k * (z - s.z) - k * s.out.n, v: (x) => k * (x - s.x) };
-    case "e":
-      return { x: (u) => w / 2 + u, z: (_u, v) => v, shiftX: w / 2 - k * s.out.e + x0, shiftZ: z0, u: (x) => k * (x - s.x - s.out.e), v: (_x, z) => k * (z - s.z) };
-    default:
-      return { x: (u) => -w / 2 - u, z: (_u, v) => v, shiftX: -w / 2 + k * s.out.w + x0, shiftZ: z0, u: (x) => -k * (x - s.x) - k * s.out.w, v: (_x, z) => k * (z - s.z) };
-  }
-}
-
 const skyAt = (t: number, night: boolean): Rgb => mix(ch(night ? P.SKY.nightLow : P.SKY.dayLow), ch(night ? P.SKY.nightTop : P.SKY.dayTop), t);
 
 const colourOf = (material: string): number => (material in P.HOUSE ? P.HOUSE[material as keyof typeof P.HOUSE] : material === "roofPink" ? P.HOUSE.roofPink : material === "window" ? P.HOUSE.plaster : P.HOUSE.stone);
@@ -86,6 +69,7 @@ export function backdropOf(room: RoomId, dir: Wall, grid: { w: number; h: number
 
 /** the same view made a part at a time: each `next` makes a part of it (the sky, the ground, the castle, some trees, some houses) and the last gives the view (a view made ahead, surround.ts) */
 export function* backdropSteps(room: RoomId, dir: Wall, grid: { w: number; h: number }, world: SurroundWorld): Generator<void, Tinted, void> {
+  if (lookMode() === "new") return yield* softSteps(room, dir, grid, world);
   const spot = SPOTS[room];
   const f = frameOf(dir, room, grid.w, grid.h);
   const m = new Mesher(awayOf(dir, grid));

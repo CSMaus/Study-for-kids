@@ -73,6 +73,30 @@ describe("A room made ahead", () => {
     lib2.dispose();
   });
 
+  it("is made on a page that has no free moments (each comes late, with no time left in it), and by the walk that waits for it is asked for sooner", async () => {
+    const waits: number[] = [];
+    vi.stubGlobal("requestIdleCallback", (run: (d: { timeRemaining(): number; didTimeout: boolean }) => void, asked: { timeout: number }) => {
+      waits.push(asked.timeout);
+      return setTimeout(() => run({ timeRemaining: () => 0, didTimeout: true }), 1);
+    });
+    vi.stubGlobal("cancelIdleCallback", (id: ReturnType<typeof setTimeout>) => clearTimeout(id));
+    const lib = new Library();
+    const surround = createSurround(lib);
+    const preparer = createPreparer({ outlook: surround.outlook, anisotropy: 1, renderer: quiet, lights: () => [], load: loadRoom });
+    preparer.add("music");
+    expect(waits.at(-1) ?? PREPARE.late).toBe(PREPARE.late);
+    let told = false;
+    void preparer.ready("music").then(() => {
+      told = true;
+    });
+    await vi.waitFor(() => expect(told).toBe(true), { timeout: 20000, interval: 20 });
+    expect(waits.at(-1)).toBe(PREPARE.lateHurry);
+    preparer.dispose();
+    surround.dispose();
+    lib.dispose();
+    vi.unstubAllGlobals();
+  });
+
   it("makes the nest with its dragon and its deep views in steps none of which is long", async () => {
     const module = await loadRoom("nest");
     const lib = new Library();

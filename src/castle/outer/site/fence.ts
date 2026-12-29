@@ -2,7 +2,7 @@ import { between, makeRng } from "@/world/rng";
 import { mountains } from "@/world/sky";
 import { treeBlocks } from "@/world/layout";
 import { SEA, inFarShore } from "@/world/far";
-import { ROUND_DRAGONS, dragonsHere, fenceOut, inDragons, onRoadside } from "../dragons/plan";
+import { ROAD, ROUND_DRAGONS, dragonsHere, fenceOut, inDragons, onRoadside } from "../dragons/plan";
 import { CROWN, FENCE, RIVER, RIVER_BEYOND, TREES_APART, WORLD_SEED, type Vec2, type Vec3 } from "./data";
 import * as P from "./palette";
 import type { Tree } from "./scatter";
@@ -324,6 +324,23 @@ export function fenceOf(standing: readonly Tree[] = [], seed: number = FENCE.see
         taken.push(spot);
         list.push({ at: spot, height: FENCE.wood.heights[Math.floor(woodRng() * FENCE.wood.heights.length)], pink: false, ring: false });
         break;
+      }
+    }
+  }
+  /* the wood the road to the dragons goes through: from the village's edge to the rock, off the road and its glade */
+  if (dragonsHere()) {
+    const { grove } = FENCE;
+    const groveRng = makeRng(grove.seed);
+    const middle = (ROAD.z0 + ROAD.z1) / 2;
+    for (const side of [-1, 1]) {
+      for (const [r, row] of grove.rows.entries()) {
+        // (the trees of one row stand against the gaps of the other)
+        for (let x = walked.x0 - ((r + 1) * grove.every) / grove.rows.length; x > ROAD.x0; x -= grove.every) {
+          const spot: Vec2 = [Math.round(x + between(groveRng, -grove.stray, grove.stray)), Math.round(middle + side * (row + between(groveRng, -grove.stray, grove.stray)))];
+          if (!insideLine(line, spot[0], spot[1]) || nearLine(spot, CROWN + 0.5) || !apart(spot) || inDragons(spot[0], spot[1], DRAGONS_CLEAR) || onRoadside(spot[0], spot[1], 1)) continue;
+          taken.push(spot);
+          out.trees.inner.push({ at: spot, height: FENCE.wood.heights[Math.floor(groveRng() * FENCE.wood.heights.length)], pink: false, ring: false });
+        }
       }
     }
   }

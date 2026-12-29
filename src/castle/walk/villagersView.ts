@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { byHeight } from "@/look/forms";
+import { lookMode } from "@/look/mode";
 import type { Guest } from "@/world/guest";
 import type { Free } from "@/world/pets";
 import { makeRng } from "@/world/rng";
@@ -17,6 +19,8 @@ export const VILLAGER_PART = "villager";
 const CAMERA_ROOM = 0.8;
 /** the cloud of the line stands this much over the feet */
 const TALK_HIGH = BODY_HEIGHT + 0.35;
+/** the size by which the form of its parts is chosen: the whole body's, not each part's own */
+const TALL = { parts: [], min: new THREE.Vector3(), max: new THREE.Vector3(0, BODY_HEIGHT, 0) };
 
 export type VillagersGuest = Guest & {
   /** where the hero is now (null: not in the world), and where the camera is */
@@ -41,6 +45,8 @@ export function createVillagers(seed: number, ground: Free, pets: () => readonly
   const bodies: HeroBody[] = VILLAGERS.map((v) => {
     const body = createHeroBody(v.look);
     body.object.name = VILLAGER_NAME;
+    // (one far off is a dozen points of the screen high: it takes a lighter form by its height there, look/forms.ts)
+    if (lookMode() === "new") body.object.traverse((o) => o instanceof THREE.Mesh && o.material instanceof THREE.MeshLambertMaterial && byHeight(o, TALL, 1, { body: true }));
     object.add(body.object);
     return body;
   });

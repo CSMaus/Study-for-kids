@@ -1,5 +1,4 @@
 import type * as THREE from "three";
-import { hallSheet } from "@/look/hallSheets";
 import { lookMode } from "@/look/mode";
 import * as W from "@/world/palette";
 import { pixelTexture } from "@/world/shared";
@@ -15,7 +14,7 @@ import { ROOT_UP_BLOCK, pillarTrunks, type RootBlock } from "./roots";
 import { ROOT_SKIN, rootBodies, type Skin } from "./tubes";
 import { mossSkin } from "./moss";
 import { BARK_BLOCKS, netPixels } from "./sheets";
-import { SOFT_UNIT, softMaps, type HallSoft } from "./softHall";
+import { SOFT_UNIT, softCounted, softMaps, type HallSoft } from "./softHall";
 import { softLights, softStuff, stoneStuff, woodStuff, type SoftAsk } from "./softStuff";
 import { stoneSkin } from "./stones";
 import { reliefSkins, screeSkin } from "./relief";
@@ -643,7 +642,7 @@ export function hallLife(three: Three): Live {
   const barkSheet = barkPixels();
   // (the new look has a smooth bark of clean furrows, src/look/hallSheets.ts, laid over as many blocks as the painted one)
   const freshBark = (): THREE.DataTexture => {
-    const s = hallSheet("bark");
+    const s = softCounted("bark");
     const t = keep(pixelTexture(s.color, s.size, s.size, { smooth: true }));
     t.repeat.setScalar(barkSheet.side / 16 / 2);
     // (its furrows go along a root)
@@ -861,6 +860,8 @@ export function hallLife(three: Three): Live {
   beamLamp.shadow.normalBias = SHADE.normal;
   beamLamp.shadow.camera.near = SHADE.near;
   beamLamp.shadow.autoUpdate = false;
+  // (from the beginning, not from the first frame: the shaders made ready before it are made for a lamp with shadows or for one without)
+  beamLamp.castShadow = hallQuality() === "full";
   // (the picture of the room the stuffs read the dark of the joints and the light of the veins from: shade.ts)
   keep(hallField(three));
   hallGlow.stale = true;

@@ -22,7 +22,10 @@ const hash = (x: number, z: number, n: number): number => {
   return v - Math.floor(v);
 };
 
-export function fringeGeometry(edges: readonly Edge[]): THREE.BufferGeometry {
+/** `coarse`: for afar, where a tooth is less than two points of the screen: teeth so many times wider, with fewer points to a tongue */
+export function fringeGeometry(edges: readonly Edge[], coarse = 1): THREE.BufferGeometry {
+  const widths = TOOTH.wide.map((w) => w * coarse);
+  const outline = coarse > 1 ? TONGUE.filter(([, down]) => down === 0 || down === 1) : TONGUE;
   const [pos, nor, col, idx]: number[][] = [[], [], [], []];
   const grass = new THREE.Color(GRASS);
   for (const e of edges) {
@@ -42,13 +45,13 @@ export function fringeGeometry(edges: readonly Edge[]): THREE.BufferGeometry {
     for (let t = 0, n = 0; t < long - 0.001; n++) {
       const luck = (k: number): number => hash(e.x0 + ax * t, e.z0 + az * t, n + k * 17);
       const left = long - t;
-      const pick = TOOTH.wide[0] + (TOOTH.wide[1] - TOOTH.wide[0]) * luck(1);
-      const wide = left < TOOTH.wide[0] * 1.5 ? left : Math.min(left, pick);
+      const pick = widths[0] + (widths[1] - widths[0]) * luck(1);
+      const wide = left < widths[0] * 1.5 ? left : Math.min(left, pick);
       const deep = TOOTH.long[0] + (TOOTH.long[1] - TOOTH.long[0]) * luck(2) * luck(3);
       const tone = 0.94 + 0.12 * luck(4);
       const mid = t + wide / 2;
       const top = point(mid, LIP.high * 0.7, LIP.out, tone);
-      const rim = TONGUE.map(([across, down]) => point(mid + (across * wide) / 2, down === 0 ? 0 : -deep * down, LIP.out, tone * (1 - TIP_DARK * down)));
+      const rim = outline.map(([across, down]) => point(mid + (across * wide) / 2, down === 0 ? 0 : -deep * down, LIP.out, tone * (1 - TIP_DARK * down)));
       for (let k = 0; k + 1 < rim.length; k++) face(top, rim[k], rim[k + 1]);
       // the lip: from the top of the tooth back over the ground, where it goes into the lawn
       const [a, b] = [point(t, LIP.high * 0.7, LIP.out, tone), point(t + wide, LIP.high * 0.7, LIP.out, tone)];

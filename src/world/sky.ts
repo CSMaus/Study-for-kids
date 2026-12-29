@@ -128,7 +128,8 @@ export function drift(x: number, time: number): number {
 
 /** the stars crowd the part of the sky the cameras see, a little above the horizon */
 export const STARS = 900;
-const STAR_DISTANCE = 300;
+/** farther than every mountain (farBack.ts), so none shines through one */
+const STAR_DISTANCE = 660;
 export const STAR_LOW = 0.02;
 export const STAR_HIGH = 0.5;
 

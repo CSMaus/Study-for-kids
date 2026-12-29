@@ -19,6 +19,10 @@ export const IVORY_PLAIN = 0xf2ece2;
 export const IVORY_SPECULAR = 0x1c1b18;
 export const LEAF = 0x3f8a4a;
 export const PINK = 0xff9cc2;
+/** the foot of a dark leaf, the tip of a fresh one, the middle of a flower (the new look, kit/foliage.ts) */
+export const LEAF_DEEP = 0x2c6838;
+export const LEAF_LIGHT = 0x62b068;
+export const BLOOM_HEART = 0xffe082;
 export const PLANK_TINT = 0xffe0c0;
 export const RED_DARK = 0x7c1228;
 export const GEM = 0x9fd8f0;

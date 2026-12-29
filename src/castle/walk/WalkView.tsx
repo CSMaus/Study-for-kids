@@ -1020,6 +1020,8 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
       if (live.current.onBurrow && keep(riddle.bridge) !== keep(bridgeOf(live.current.state))) move(bridgeOf(live.current.state), null);
       // (and so is the chest on its ledge, open or shut)
       if (live.current.onBurrowChest) riddle.chest = burrowChestOpen(live.current.state);
+      // (made a little in each free moment while the screen of the passage stands, as a room of the castle is)
+      await made.stage.ready(to, own, made.map.seen().renderer);
       made.stage.show(asRoom(under), own);
       made.stage.room?.setLayers(ALL_LAYERS, false);
       made.stage.lead(made.driver);

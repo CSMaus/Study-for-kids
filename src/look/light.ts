@@ -1,3 +1,5 @@
+import type * as THREE from "three";
+
 /**
  * the light of the new look out of doors, as the page of prototypes has it (.local/look/kit.ts `MODES`, .local/look/show.ts): the sky lights every thing from above in its own colour and
  * the ground from below in its, a warm strong sun stands to the left and in front and throws a soft shadow, and the frame is laid on the screen through the neutral curve.
@@ -49,6 +51,26 @@ export const SUN_FROM = [-7, 12, 7.5] as const;
 export const SUN_SHADOW = { map: 2048, reach: 20, away: 36, near: 1, far: 80, radius: 2.5, bias: -0.0004, normalBias: 0.03 } as const;
 /** the word in the `userData` of a thing that throws no shadow of the sun though it is lit: a blade, a fringe, or a shape of many small faces that has a plain one for its shadow */
 export const NO_SHADE = "noShade";
+/**
+ * a thing that only throws a shadow: the picture leaves it out, the map of the shadow draws it (its hook for the picture is not called there). its count is given back at once,
+ * so what asks how many it has finds them all. a thing that is no batch must have a shape of its own
+ */
+export function onlyInShade(mesh: THREE.Mesh): void {
+  const batch = mesh as THREE.InstancedMesh;
+  if (batch.isInstancedMesh === true) {
+    let whole = batch.count;
+    mesh.onBeforeRender = () => {
+      whole = batch.count;
+      batch.count = 0;
+    };
+    mesh.onAfterRender = () => void (batch.count = whole);
+    return;
+  }
+  const range = mesh.geometry.drawRange;
+  const whole = range.count;
+  mesh.onBeforeRender = () => void (range.count = 0);
+  mesh.onAfterRender = () => void (range.count = whole);
+}
 /** how far the hero goes before the shadow is laid about its new place, in blocks */
 export const SHADOW_STEP = 1;
 /** a thing that moves this far beyond the reach of the shadow still has it counted again (its shadow may fall inside) */

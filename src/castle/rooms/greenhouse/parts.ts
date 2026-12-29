@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { lookMode } from "@/look/mode";
 import type { Tick } from "@/world/guest";
 import { raw } from "../../kit/library";
 import { M } from "../../kit/materials";
@@ -10,6 +11,7 @@ import { data } from "./data";
 import * as C from "./palette";
 import { MAT, type PlantKey } from "./pictures";
 import { hold, type Held } from "./session";
+import { softGarden, softVines } from "./softPlants";
 
 /**
  * the things of the greenhouse that are not boxes: the pool with its fountain, the glass walls, the vines, the plants on crossed squares, the tea table, the
@@ -285,6 +287,7 @@ const TURN_SEED = 7;
  * Lambert, the picture repeats, and what is not leaf is a hole.
  */
 export function makeGarden(sprites: readonly Sprite[], crowns: readonly Crown[]): Live {
+  if (lookMode() === "new") return softGarden(sprites, crowns);
   const held = hold();
   const group = new THREE.Group();
   const squares = crossedSquares();
@@ -337,6 +340,7 @@ export function makeGarden(sprites: readonly Sprite[], crowns: readonly Crown[])
 
 /** flat leaf planes (the vines), merged into one mesh: each is a plane of a picture, turned about the vertical, seen from both sides */
 export function makeVines(planes: readonly Plane[]): Live {
+  if (lookMode() === "new") return softVines(planes);
   const held = hold();
   const key: PlantKey = "vine";
   const list = planes.map((p) => {

@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { isBurrow, type BurrowId } from "../burrow/ids";
+import { asRoom } from "../burrow/types";
 import { LINKS, type DoorId, type RoomId } from "../ids";
 import type { RoomModule } from "../types";
 import { recordRoom, type Builder } from "./builder";
@@ -19,6 +21,12 @@ export const PREPARE = {
   budget: 4,
   /** how long to wait for the next free moment when the browser has no call for one, in milliseconds */
   wait: 40,
+  /**
+   * how long the work waits for a free moment at most, in milliseconds, while the child walks and while the walk waits for a room. a page that hardly draws its frames in time has no free
+   * moments at all: its moment comes late, with no time of its own left, and is worked in by the clock. before, nothing was made in it, and the hero stood in the fog of the door for good
+   */
+  late: 250,
+  lateHurry: 30,
   /** the side of the picture nobody sees, in pixels */
   target: 8,
   /** the layer of three.js the things that are being sent are put in for the one drawing */
@@ -38,6 +46,12 @@ export const PREPARE = {
   shadersHurry: 8,
   /** how long new shaders rest before the first drawing with them, in milliseconds */
   rest: 150,
+  /**
+   * how long the screen is given to make them beside the page at most, in milliseconds, while the child walks and while the walk waits for the room. a screen that is busy in every frame puts
+   * the making off for some eight seconds each (measured 29.12.2026), and a room has tens of them; after this they are drawn with, and the screen makes them at once
+   */
+  shaderMost: 4000,
+  shaderMostHurry: 120,
 } as const;
 
 /** the rooms one door away from a room, by the castle's doors, the doors whose seal is shown left out */
@@ -51,27 +65,30 @@ export function roomsNextTo(room: RoomId, isSealed: (door: DoorId) => boolean): 
   return out;
 }
 
+/** what is made ahead: a room of the castle, or a place of the burrow */
+export type Inside = RoomId | BurrowId;
+
 export type Prepared = { lib: Library; scene: RoomScene };
 
 export type Preparer = {
   /** the rooms that are to be ready now: those not named are let go of, those named and not begun are begun */
-  want(rooms: readonly RoomId[]): void;
+  want(rooms: readonly Inside[]): void;
   /** a room is to be ready too, the others asked for staying asked for */
-  add(room: RoomId): void;
+  add(room: Inside): void;
   /**
    * when the room is made and sent to the screen (made only, when there is no renderer to send it with), or is no longer held: the walk waits for it under the screen of a passage, and the
    * free moments are longer while it waits (PREPARE.hurry)
    */
-  ready(room: RoomId): Promise<void>;
+  ready(room: Inside): Promise<void>;
   /** the room made ahead, with its library, given to whoever shows it (and no longer held here); what was not made yet of it is made at once. null when it was not begun or its code has not come */
-  take(room: RoomId): Prepared | null;
+  take(room: Inside): Prepared | null;
   /** the rooms that are held ready or are being made, for the checks */
-  held(): { room: RoomId; ready: boolean }[];
+  held(): { room: Inside; ready: boolean }[];
   dispose(): void;
 };
 
 type Job = {
-  room: RoomId;
+  room: Inside;
   lib: Library;
   module: RoomModule | null;
   record: Builder | null;
@@ -89,12 +106,18 @@ type Job = {
   /** the shaders of the next few things are being made by the screen beside the page (`compileAsync`), and those things, when they are made, are to be drawn */
   compiling: boolean;
   compiled: THREE.Object3D[] | null;
+  /** the shaders that are being made are waited for no longer than the walk can wait */
+  hasten: (() => void) | null;
 };
+
+/** a few things given to the renderer in the place of a scene, so the shaders of these alone are asked for */
+export const only = (things: readonly THREE.Object3D[]): THREE.Object3D => ({ traverse: (visit: (thing: THREE.Object3D) => void) => things.forEach(visit), traverseVisible: () => {} }) as unknown as THREE.Object3D;
 
 /** a renderer that makes shaders without the page waiting for them (three.js with the extension KHR_parallel_shader_compile; a check's stand-in has none) */
 type Compiles = { compileAsync(scene: THREE.Object3D, camera: THREE.Camera, target?: THREE.Scene | null): Promise<unknown> };
 
-type Idle = { timeRemaining(): number };
+type Idle = { timeRemaining(): number; didTimeout?: boolean };
+type AsksIdle = { requestIdleCallback?: (run: (deadline: Idle) => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
 /** the page's clock (kit/clock.ts: the castle reads none of its own) */
 const now = (): number => pageClock().now();
 
@@ -103,8 +126,11 @@ const now = (): number => pageClock().now();
  * picture nobody sees so that the shaders made there are the ones the stage asks for; `load` brings the code of a room.
  */
 export function createPreparer(o: { outlook: Outlook; anisotropy: number; renderer: () => THREE.WebGLRenderer | null; lights: () => readonly THREE.Light[]; load?: (room: RoomId) => Promise<RoomModule> }): Preparer {
-  const load = o.load ?? ((room: RoomId) => import("../rooms/registry").then((m) => m.loadRoom(room)));
-  const jobs = new Map<RoomId, Job>();
+  // (a place of the burrow is a room for all this: made in one step it held the frame of the way down for 0.7 s)
+  const load =
+    (o.load as ((room: Inside) => Promise<RoomModule>) | undefined) ??
+    ((room: Inside): Promise<RoomModule> => (isBurrow(room) ? import("../burrow/registry").then((m) => m.loadBurrow(room)).then(asRoom) : import("../rooms/registry").then((m) => m.loadRoom(room))));
+  const jobs = new Map<Inside, Job>();
   /** the later call asked of the page when the browser has no free moments to give (its calling off), or the free moment asked for */
   let timer: (() => void) | null = null;
   let idle: number | null = null;
@@ -129,10 +155,12 @@ export function createPreparer(o: { outlook: Outlook; anisotropy: number; render
   /** the jobs in the order they are worked on: a room the walk waits for, the rooms next door, then the kept ones */
   const ordered = (): Job[] => {
     const all = [...jobs.values()];
-    const awaited = all.filter((job) => job.waiters.length > 0);
-    return [...awaited, ...all.filter((job) => !job.unwanted && !awaited.includes(job)), ...all.filter((job) => job.unwanted && !awaited.includes(job))];
+    const first = all.filter((job) => job.waiters.length > 0);
+    return [...first, ...all.filter((job) => !job.unwanted && !first.includes(job)), ...all.filter((job) => job.unwanted && !first.includes(job))];
   };
 
+  /** whether the walk waits for any room */
+  const awaited = (): boolean => [...jobs.values()].some((job) => job.waiters.length > 0);
   /** whoever waits for a job is told it is ready (or gone) */
   const settle = (job: Job): void => {
     const waiting = job.waiters;
@@ -174,6 +202,21 @@ export function createPreparer(o: { outlook: Outlook; anisotropy: number; render
   };
 
   /**
+   * the renderer is set as it is when a room is shown (a room is raw, world/view.ts `setStage`), and drawing goes into the picture nobody sees; the function given back sets it as it was. the
+   * colours the screen is given are a part of what a shader is made for: a room made ready from the world, with the world's, had every one of its shaders made again in its first frame
+   */
+  const asRooms = (renderer: THREE.WebGLRenderer): (() => void) => {
+    target ??= new THREE.WebGLRenderTarget(PREPARE.target, PREPARE.target, { depthBuffer: true, stencilBuffer: true });
+    const [before, colours] = [renderer.getRenderTarget(), renderer.outputColorSpace];
+    renderer.setRenderTarget(target);
+    renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
+    return () => {
+      renderer.setRenderTarget(before);
+      renderer.outputColorSpace = colours;
+    };
+  };
+
+  /**
    * the shaders of the next few things are asked of the screen, to be made beside the page (the drawing that follows then waits for none of them: a shader made in the drawing held a frame
    * some 20 to 40 ms). the room stands in the scene of the picture nobody sees meanwhile, so its lights are counted; only the things named are made
    */
@@ -184,7 +227,6 @@ export function createPreparer(o: { outlook: Outlook; anisotropy: number; render
     const place = standOf();
     const parent = scene.root.parent;
     place.add(scene.root);
-    const only = (things: readonly THREE.Object3D[]) => ({ traverse: (visit: (thing: THREE.Object3D) => void) => things.forEach(visit), traverseVisible: () => {} }) as unknown as THREE.Object3D;
     const count = (): number => renderer.info?.programs?.length ?? 0;
     const most = job.waiters.length > 0 ? PREPARE.shadersHurry : PREPARE.shaders;
     let asked: Promise<unknown>;
@@ -192,11 +234,9 @@ export function createPreparer(o: { outlook: Outlook; anisotropy: number; render
     let fresh = 0;
     // the shaders are asked for as the drawing into the picture nobody sees asks for them, which is as a room is shown (raw colours, no tone of the sun). asked for with the settings of the
     // screen, the walk outside had each of them made twice by the door of the castle: once for the world, which never draws a room, and once more in the frame of the sending
-    target ??= new THREE.WebGLRenderTarget(PREPARE.target, PREPARE.target, { depthBuffer: true, stencilBuffer: true });
-    const before = renderer.getRenderTarget();
+    const back = asRooms(renderer);
     const began = now();
     try {
-      renderer.setRenderTarget(target);
       // a thing at a time, till enough new shaders are asked for; a thing whose shaders are there already asks for none
       const had = count();
       while (list.length > 0 && some.length < job.batch && count() - had < most && now() - began <= PREPARE.budget) {
@@ -207,7 +247,7 @@ export function createPreparer(o: { outlook: Outlook; anisotropy: number; render
       asked = renderer.compileAsync(only(some), camera, place);
       fresh = count() - had;
     } finally {
-      renderer.setRenderTarget(before);
+      back();
       place.remove(scene.root);
       if (parent) parent.add(scene.root);
     }
@@ -215,7 +255,9 @@ export function createPreparer(o: { outlook: Outlook; anisotropy: number; render
     if (now() - began > PREPARE.budget) job.batch = Math.max(1, Math.floor(job.batch / 2));
     job.compiling = true;
     const made = (): void => {
+      if (!job.compiling || job.hasten !== hasten) return;
       job.compiling = false;
+      job.hasten = null;
       if (job.gone) return;
       job.compiled = some;
       schedule();
@@ -225,6 +267,10 @@ export function createPreparer(o: { outlook: Outlook; anisotropy: number; render
       if (fresh > 0 && job.waiters.length === 0) pageClock().later(made, PREPARE.rest);
       else made();
     };
+    const hasten = (): void => void pageClock().later(made, PREPARE.shaderMostHurry);
+    job.hasten = hasten;
+    if (job.waiters.length > 0) hasten();
+    else pageClock().later(made, PREPARE.shaderMost);
     asked.then(rest, rest);
   };
 
@@ -232,18 +278,16 @@ export function createPreparer(o: { outlook: Outlook; anisotropy: number; render
     const scene = job.scene as RoomScene;
     const list = job.toSend as THREE.Object3D[];
     const some = made ?? list.splice(0, job.batch);
-    target ??= new THREE.WebGLRenderTarget(PREPARE.target, PREPARE.target, { depthBuffer: true, stencilBuffer: true });
     const place = standOf();
     const parent = scene.root.parent;
     place.add(scene.root);
     for (const thing of some) thing.layers.enable(PREPARE.layer);
-    const before = renderer.getRenderTarget();
+    const back = asRooms(renderer);
     const began = now();
     try {
-      renderer.setRenderTarget(target);
       renderer.render(place, camera);
     } finally {
-      renderer.setRenderTarget(before);
+      back();
       for (const thing of some) thing.layers.disable(PREPARE.layer);
       place.remove(scene.root);
       if (parent) parent.add(scene.root);
@@ -301,8 +345,9 @@ export function createPreparer(o: { outlook: Outlook; anisotropy: number; render
     if (disposed) return;
     const began = now();
     // while the walk waits for a room the moments are longer: the screen of the passage hides the room, and it is wanted soon
-    const budget = [...jobs.values()].some((job) => job.waiters.length > 0) ? PREPARE.hurry : PREPARE.budget;
-    const left = (): number => Math.min(budget - (now() - began), deadline ? deadline.timeRemaining() : budget);
+    const budget = awaited() ? PREPARE.hurry : PREPARE.budget;
+    const free = deadline && !deadline.didTimeout ? deadline : null;
+    const left = (): number => Math.min(budget - (now() - began), free ? free.timeRemaining() : budget);
     let worked = true;
     // one job at a time, in the order they were asked for: the first room is whole before the second is begun
     while (worked && left() > 0) {
@@ -320,15 +365,24 @@ export function createPreparer(o: { outlook: Outlook; anisotropy: number; render
 
   const schedule = (): void => {
     if (disposed || timer !== null || idle !== null) return;
-    const asks = globalThis as unknown as { requestIdleCallback?: (run: (deadline: Idle) => void, o?: { timeout: number }) => number };
-    if (typeof asks.requestIdleCallback === "function") idle = asks.requestIdleCallback(turn, { timeout: 1000 });
+    const asks = globalThis as unknown as AsksIdle;
+    if (typeof asks.requestIdleCallback === "function") idle = asks.requestIdleCallback(turn, { timeout: awaited() ? PREPARE.lateHurry : PREPARE.late });
     else timer = pageClock().later(() => turn(), PREPARE.wait);
+  };
+  /** the moment asked for before anybody waited may be far: it is asked for again, sooner */
+  const sooner = (): void => {
+    const asks = globalThis as unknown as AsksIdle;
+    if (idle !== null && typeof asks.cancelIdleCallback === "function") {
+      asks.cancelIdleCallback(idle);
+      idle = null;
+    }
+    schedule();
   };
 
   /** a room is begun: its library, and its code asked for */
-  const begin = (room: RoomId): void => {
+  const begin = (room: Inside): void => {
     if (jobs.has(room)) return;
-    const job: Job = { room, lib: new Library(o.anisotropy), module: null, record: null, steps: null, scene: null, toSend: null, batch: 1, done: false, gone: false, unwanted: false, waiters: [], compiling: false, compiled: null };
+    const job: Job = { room, lib: new Library(o.anisotropy), module: null, record: null, steps: null, scene: null, toSend: null, batch: 1, done: false, gone: false, unwanted: false, waiters: [], compiling: false, compiled: null, hasten: null };
     jobs.set(room, job);
     load(room).then(
       (module) => {
@@ -366,7 +420,8 @@ export function createPreparer(o: { outlook: Outlook; anisotropy: number; render
       if (!job || isReady(job)) return Promise.resolve();
       return new Promise<void>((tell) => {
         job.waiters.push(tell);
-        schedule();
+        job.hasten?.();
+        sooner();
       });
     },
     take(room) {

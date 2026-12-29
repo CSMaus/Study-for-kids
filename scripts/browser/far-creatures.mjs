@@ -63,7 +63,7 @@ const SEED = `(async () => {
   const { storeCastle } = await import("/src/lib/castle.ts");
   const { previewState } = await import("/src/castle/state/preview.ts");
   storeCastle(previewState("${process.env.STATE ?? "built"}"));
-  await (await import("/src/i18n.ts")).default.changeLanguage("en");
+  await (await import("/src/i18n.ts")).default.changeLanguage("${process.env.LANGUAGE_OF ?? "en"}");
   return "seeded";
 })()`;
 
@@ -112,6 +112,32 @@ async function shoot(tab, id, tries, yaw, pitch, count, gap, from = 0) {
   }
   const where = await tab.evaluate(`JSON.stringify((({ x, z, floor, yaw }) => ({ x, z, floor, yaw }))(window.__walk.where()))`);
   say(put === true, `${id}: ${count} frames from ${where}`);
+}
+
+/**
+ * any places at all: VIEWS=at AT="x,z,floor,yaw,pitch;x,z,floor,yaw,pitch" (by night too, with ONLY=night: the frames are named at-night). LANGUAGE_OF=ru: in that language; STILL=1: with
+ * less motion; SERIES=4 GAP=400: so many frames of every place, so many ms apart, numbered on. ROOMS=vestibule,throne,bedroom: the hero goes through these rooms first, door by door, and
+ * the places are of the last of them; EYES=1: seen with the hero's own eyes
+ */
+async function intoRooms(tab) {
+  if (process.env.EYES === "1") await tab.evaluate(`window.__game?.set("camera", "first"); "ok"`);
+  // (a room that no door leads to is written with its link: nest:gallery-nest)
+  for (const [room, link] of (process.env.ROOMS ?? "").split(",").filter(Boolean).map((r) => r.split(":"))) {
+    const went = await tab.evaluate(`(() => { const d = ${link ? `{ id: "${link}" }` : `window.__walk.doors().find((d) => d.to === "${room}")`}; if (d) window.__walk.go(d.id); return d ? d.id : "no door: " + JSON.stringify(window.__walk.doors()); })()`);
+    const there = await until(tab, `window.__walk.where().place === "${room}" && window.__walk.where().phase === "walk"`, 30000);
+    say(there, `into ${room} by ${went}`);
+  }
+}
+const SERIES = Number(process.env.SERIES ?? 1);
+const GAP = Number(process.env.GAP ?? 400);
+async function shootAt(tab, id) {
+  if (VIEWS && !VIEWS.includes("at")) return;
+  await intoRooms(tab);
+  for (const [n, place] of (process.env.AT ?? "").split(";").filter(Boolean).entries()) {
+    const [x, z, floor, yaw, pitch] = place.split(",").map(Number);
+    VIEWS?.push(id);
+    await shoot(tab, id, [[x, z, floor]], yaw, pitch, SERIES, GAP, n * SERIES);
+  }
 }
 
 /** the cost of the frame where the hero stands: the calls to draw and the triangles (the median), and the frames with the processor four times slower */
@@ -204,7 +230,7 @@ const SQUARE = [[0, 20, 0], [1, 20, 0], [0, 21, 0]];
 try {
   if (process.env.SHEET_ONLY !== "1") {
     if (wants("day") || wants("dragons")) {
-      const tab = await openTab(W, H, { mobile: true });
+      const tab = await openTab(W, H, { mobile: true, reduced: process.env.STILL === "1" });
       say(await walk(tab, false), "day: the walk began");
       if (wants("day")) {
         await shoot(tab, "road", ROAD, EAST, 0, 1, 0);
@@ -230,14 +256,18 @@ try {
           await shoot(tab, "round", [[-14, -80, 0], [-10, -78, 0], [-18, -82, 0], [-14, -76, 0]], 0, 0.15, 1, 0, 1);
           await shoot(tab, "round", [[-10, -45, 2], [-11, -46, 2], [-10, -47, 2]], 0, 0.1, 1, 0, 2);
         }
+        // (any places at all: VIEWS=at AT="x,z,floor,yaw,pitch;x,z,floor,yaw,pitch")
+        await shootAt(tab, "at");
+        // (EVAL="an expression": counted on the page and printed)
+        if (process.env.EVAL) console.log(await tab.evaluate(process.env.EVAL));
         await shoot(tab, "swim", SWIM, EAST, 0.04, 1, 0, 0);
         await shoot(tab, "swim", AT_RIDGE, EAST, 0, 1, 0, 1);
-        // the settlement of the dragons: from the meadow, under the gate, in the court, on the second terrace, back from the third one
-        await shoot(tab, "nests", [[-52, 0, 0], [-52, 3, 0], [-54, -3, 0]], -EAST, 0.05, 1, 0, 0);
-        await shoot(tab, "nests", [[-38, 18.5, 0], [-37, 18.5, 0]], -EAST - 0.35, -0.2, 1, 0, 1);
-        await shoot(tab, "nests", [[-76, 2, 0], [-76, 0, 0]], -EAST, 0, 1, 0, 2);
-        await shoot(tab, "nests", [[-90.5, 5.5, 4], [-91, 6, 4]], -EAST + 0.5, -0.2, 1, 0, 3);
-        await shoot(tab, "nests", [[-98.5, 0, 6], [-98.5, 1, 6]], EAST, -0.25, 1, 0, 4);
+        // the mountain of the dragons: from the road, in the court, the mine, the springs, back from the summit
+        await shoot(tab, "nests", [[-72, 0, 0]], -EAST, 0.05, 1, 0, 0);
+        await shoot(tab, "nests", [[-108, 0.5, 0]], -EAST, 0.1, 1, 0, 1);
+        await shoot(tab, "nests", [[-149, -24, 7]], Math.PI, 0.1, 1, 0, 2);
+        await shoot(tab, "nests", [[-135.5, 36, 2]], -EAST, 0.15, 1, 0, 3);
+        await shoot(tab, "nests", [[-184.2, 3.5, 18]], EAST, -0.1, 1, 0, 4);
         await shoot(tab, "close", CLOSE, EAST, 0, 1, 0, 0);
         await shoot(tab, "rock", ROCK, TO_SERPENT, -0.04, 3, 800);
         await shoot(tab, "rock", ROCK, TO_SERPENT, -0.45, 1, 0, 3);
@@ -258,12 +288,13 @@ try {
     if (wants("night")) {
       const tab = await openTab(W, H, { mobile: true });
       say(await walk(tab, true), "night: the walk began");
+      await shootAt(tab, "at-night");
       await shoot(tab, "night", BEACH, EAST, 0.06, 1, 0, 0);
       await shoot(tab, "night", ROCK, TO_SERPENT, -0.04, 1, 0, 1);
       // (the settlement by night: from the meadow, and in the court with a dragon on its perch over it)
       if (VIEWS?.includes("nests")) {
-        await shoot(tab, "nests", [[-56, 0, 0], [-56, 1, 0]], -EAST, 0.05, 1, 0, 10);
-        await shoot(tab, "nests", [[-82, 7, 2], [-79.5, 6, 0], [-79, 5, 0]], EAST - 0.75, 0.3, 1, 0, 11);
+        await shoot(tab, "nests", [[-72, 0, 0]], -EAST, 0.05, 1, 0, 10);
+        await shoot(tab, "nests", [[-108, 0.5, 0]], -EAST, 0.1, 1, 0, 11);
       }
       if (VIEWS?.includes("dusk")) {
         await shoot(tab, "dusk", [[4, -30, 0], [6, -28, 0], [8, -26, 0]], Math.PI + 0.35, 0.2, 1, 0, 0);

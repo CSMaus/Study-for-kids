@@ -142,8 +142,8 @@ export function atlasColour(texture: THREE.DataTexture, at: number, into: THREE.
 /** the lists a geometry is made of, grown as rectangles are added */
 type Lists = { p: number[]; n: number[]; u: number[]; c: number[]; i: number[] };
 
-/** a rectangle of faces: four corners from `o`, `w` blocks along the first way and `h` along the second; with the colours of its faces from the point `base` of the picture */
-function addQuad(b: Lists, side: Side, o: readonly [number, number, number], w: number, h: number, base: number | null): void {
+/** a rectangle of faces: four corners from `o`, `w` blocks along the first way and `h` along the second; with the colours of its faces from the point `base` of the picture. `large`: the side of a block, in whole blocks */
+function addQuad(b: Lists, side: Side, o: readonly [number, number, number], w: number, h: number, base: number | null, large: number): void {
   const at = b.p.length / 3;
   const { u, v, n } = side;
   const corners: readonly (readonly [number, number])[] = [
@@ -153,7 +153,7 @@ function addQuad(b: Lists, side: Side, o: readonly [number, number, number], w: 
     [w, 0],
   ];
   for (const [a, c] of corners) {
-    b.p.push(o[0] + u[0] * a + v[0] * c, o[1] + u[1] * a + v[1] * c, o[2] + u[2] * a + v[2] * c);
+    b.p.push((o[0] + u[0] * a + v[0] * c) * large, (o[1] + u[1] * a + v[1] * c) * large, (o[2] + u[2] * a + v[2] * c) * large);
     b.n.push(n[0] * NORMAL_ONE, n[1] * NORMAL_ONE, n[2] * NORMAL_ONE);
     if (base !== null) {
       b.u.push(a, c);
@@ -165,6 +165,40 @@ function addQuad(b: Lists, side: Side, o: readonly [number, number, number], w: 
 
 export class Grid {
   readonly m = new Map<number, Cell>();
+
+  /** `side`: how many whole blocks a side of a block of this grid is (more than one in a grid seen from afar) */
+  constructor(readonly side = 1) {}
+
+  /**
+   * the same part in blocks `times` larger, for afar: a large block stands where the small ones fill enough of it (a skin one block thick does), and has the colour most of its blocks that
+   * are seen have
+   */
+  *coarser(times: number): Generator<void, Grid, void> {
+    const out = new Grid(this.side * times);
+    const cells = new Map<number, { at: readonly [number, number, number]; many: number; hues: Map<number, { many: number; cell: Cell }> }>();
+    let done = 0;
+    for (const v of this.m.values()) {
+      if (++done % CELLS_PER_STEP === 0) yield;
+      const at = [Math.floor(v[0] / times), Math.floor(v[1] / times), Math.floor(v[2] / times)] as const;
+      const key = out.key(...at);
+      let cell = cells.get(key);
+      if (!cell) cells.set(key, (cell = { at, many: 0, hues: new Map() }));
+      cell.many++;
+      if (!SIDES.some(({ n }) => !this.has(v[0] + n[0], v[1] + n[1], v[2] + n[2]))) continue;
+      const hue = v[3] * GLOW_KINDS + v[4];
+      const same = cell.hues.get(hue);
+      if (same) same.many++;
+      else cell.hues.set(hue, { many: 1, cell: v });
+    }
+    for (const { at, many, hues } of cells.values()) {
+      if (many < (times * times) / 2) continue;
+      let most: { many: number; cell: Cell } | null = null;
+      for (const h of hues.values()) if (!most || h.many > most.many) most = h;
+      // (a block with none that is seen lies inside: its colour is never drawn)
+      out.set(...at, most?.cell[3] ?? 0, most?.cell[4] ?? G_NONE);
+    }
+    return out;
+  }
 
   key(i: number, j: number, k: number): number {
     return i + KEY_SHIFT + (j + KEY_SHIFT) * KEY_STEP + (k + KEY_SHIFT) * KEY_SLAB;
@@ -316,7 +350,7 @@ export class Grid {
         // the first corner of the rectangle: that of the first face's block, whose place in the plane is the least along both ways
         const first = faces.get(key) as Cell;
         const o: [number, number, number] = [first[0] + side.c0[0], first[1] + side.c0[1], first[2] + side.c0[2]];
-        addQuad(parts[glow], side, o, w, h, base);
+        addQuad(parts[glow], side, o, w, h, base, this.side);
         if (++quads % QUADS_PER_STEP === 0) yield;
       }
     }

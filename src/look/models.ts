@@ -1,6 +1,8 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { askAgain } from "./again";
 import { farShape } from "./farShape";
+import { NO_SHADE, onlyInShade } from "./light";
 import { MODELS_AHEAD, lookMode } from "./mode";
 
 /**
@@ -21,9 +23,14 @@ export type Stood = { at: readonly [number, number, number]; scale: number; turn
 
 /** the models that have a shape for afar (farShape.ts), the shape of each part, and how far a piece of the ground is from the camera when it takes it, and when it takes the full one again */
 const PLANTS = /^(tree|bush)-.*leafy$|^bush-leafy$|^(bed|bunch)-/;
-const FAR = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
-const FAR_FROM = 55;
-const NEAR_FROM = 51;
+const FAR = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry[]>();
+/** (the second is made of the first in the same way: a tree there is less than forty points of the screen high) */
+const FAR_FROM = [55, 95] as const;
+/** a crown of thousands of leaves throws its shadow in its shape for afar: as full, of a third of the leaves. the picture near is the full one as before */
+const CROWNS = /^tree-.*leafy$/;
+const SHADES = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+/** a shape is left only when the piece is this much nearer than it was taken at */
+const FAR_HOLD = 4;
 
 /** a batch whose copies are far takes the far shape of its part, by the nearest edge of its bounds. told while it is drawn, so the next frame has it (one frame late is not seen) */
 function farther(mesh: THREE.InstancedMesh): void {
@@ -31,11 +38,16 @@ function farther(mesh: THREE.InstancedMesh): void {
   const far = FAR.get(near);
   if (!far) return;
   const middle = new THREE.Vector3();
+  let now = 0;
   mesh.onBeforeRender = (_renderer, _scene, camera) => {
     if (!mesh.boundingSphere) return;
     middle.copy(mesh.boundingSphere.center).applyMatrix4(mesh.matrixWorld);
     const away = middle.distanceTo(camera.position) - mesh.boundingSphere.radius;
-    if (mesh.geometry === near ? away > FAR_FROM : away < NEAR_FROM) mesh.geometry = mesh.geometry === near ? far : near;
+    const worn = now;
+    while (now < far.length && away > FAR_FROM[now]) now++;
+    while (now > 0 && away < FAR_FROM[now - 1] - FAR_HOLD) now--;
+    if (now !== worn) askAgain();
+    mesh.geometry = now === 0 ? near : far[now - 1];
   };
 }
 
@@ -52,6 +64,7 @@ function stuffOf(from: THREE.Material, coloured: boolean): THREE.MeshLambertMate
   // Lambert's: a matt face of the prototypes takes the same light from it, and it is the cheaper)
   return new THREE.MeshLambertMaterial({
     name: m.name,
+    userData: { ...m.userData },
     map: m.map ?? null,
     color: m.color?.clone() ?? new THREE.Color(),
     vertexColors: coloured || m.vertexColors,
@@ -63,6 +76,20 @@ function stuffOf(from: THREE.Material, coloured: boolean): THREE.MeshLambertMate
     emissiveMap: m.emissiveMap ?? null,
     emissiveIntensity: m.emissiveIntensity ?? 1,
   });
+}
+
+/**
+ * the parts of a model that shine by night, as its file says (`glow`, how strongly, and `glowColor`: the panes of a house, the light of the lamp at its door), are made ready to shine.
+ * gives what lights them, from 0 by day to 1 by night; by day such a part is as it was
+ */
+export function nightShine(m: Model): (night: number) => void {
+  const shining = m.parts.flatMap(({ material }) => {
+    const { glow, glowColor } = material.userData as { glow?: number; glowColor?: number };
+    if (!glow || glowColor === undefined || !(material instanceof THREE.MeshLambertMaterial)) return [];
+    material.emissive.set(glowColor);
+    return [{ material, glow }];
+  });
+  return (night) => shining.forEach(({ material, glow }) => (material.emissiveIntensity = glow * night));
 }
 
 function read(scene: THREE.Object3D): Model {
@@ -98,8 +125,10 @@ export function model(name: string, then: (m: Model) => void): void {
     loaded.set(name, made);
     if (PLANTS.test(name))
       for (const { geometry } of made.parts) {
-        const far = farShape(geometry);
-        if (far) FAR.set(geometry, far);
+        const far: THREE.BufferGeometry[] = [];
+        for (let next = farShape(geometry); next && far.length < FAR_FROM.length; next = farShape(next)) far.push(next);
+        if (far.length > 0) FAR.set(geometry, far);
+        if (far.length > 0 && CROWNS.test(name)) SHADES.set(geometry, far[0]);
       }
     for (const call of waiting.get(name) ?? []) call(made);
     waiting.delete(name);
@@ -144,7 +173,7 @@ export function stand(m: Model, places: readonly Stood[], cell: number = STAND_C
 
 function standPiece(m: Model, places: readonly Stood[]): THREE.InstancedMesh[] {
   const dummy = new THREE.Object3D();
-  return m.parts.map((part) => {
+  return m.parts.flatMap((part) => {
     const mesh = new THREE.InstancedMesh(part.geometry, part.material, places.length);
     places.forEach((p, i) => {
       dummy.position.set(p.at[0], p.at[1], p.at[2]);
@@ -158,7 +187,15 @@ function standPiece(m: Model, places: readonly Stood[]): THREE.InstancedMesh[] {
     mesh.computeBoundingBox();
     mesh.userData[STANDS] = true;
     farther(mesh);
-    return mesh;
+    const light = SHADES.get(part.geometry);
+    if (!light) return [mesh];
+    // (a twin in the same places, never seen in the picture)
+    const twin = new THREE.InstancedMesh(light, part.material, places.length);
+    twin.instanceMatrix = mesh.instanceMatrix;
+    twin.boundingSphere = mesh.boundingSphere?.clone() ?? null;
+    mesh.userData[NO_SHADE] = true;
+    onlyInShade(twin);
+    return [mesh, twin];
   });
 }
 

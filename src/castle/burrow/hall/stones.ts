@@ -1,4 +1,5 @@
 import { makeRng } from "@/world/rng";
+import { drain } from "../../kit/reach";
 import { EDGE, HALL } from "./data";
 import * as P from "./palette";
 import { REACH, SIDES, boxAt, each, floorBy, grown, inHall, levelAt, screeHigh, seams, taken, type Box, type Side, type V } from "./relief";
@@ -144,7 +145,8 @@ const PEBBLES: readonly (readonly Poly[])[] = PEBBLE_SEEDS.map((seed) => shape(s
 /** a stone as it is drawn: its faces in the hall (each with its tone), the box round it, how far out of its wall it stands (with the earth it lies on), the level of that earth, its rock */
 type Stone = { faces: { at: Poly; n: V; tone: number }[]; mix: number; rock: number; box: Box; side: Side["name"]; out: number; level: number; long: number };
 
-function laid(): Stone[] {
+/** the stones laid, a nest or a group at a step */
+function* laid(): Generator<void, Stone[], void> {
   const rng = makeRng(SEED);
   const between = ([low, high]: readonly [number, number]): number => low + rng() * (high - low);
   const cells = taken(true);
@@ -232,6 +234,7 @@ function laid(): Stone[] {
           const long = between(SEAM.long);
           some(s, Math.round(between(SEAM.many)), SEAM.tries, SIZE.pebble, true, () => by(rng() * long, SEAM.pebbleOff));
         }
+        yield;
       }
     }
     // between the beds, and on the vault: groups along a slanted seam
@@ -248,13 +251,20 @@ function laid(): Stone[] {
       };
       some(s, want, GROUP.tries, SIZE.small, false, by);
       if (big) some(s, Math.round(between(GROUP.pebbles)), GROUP.tries, SIZE.pebble, true, by);
+      yield;
     }
   }
   return stones;
 }
 
 const LAID: { stones?: Stone[] } = {};
-const all = (): Stone[] => (LAID.stones ??= laid());
+const all = (): Stone[] => (LAID.stones ??= drain(laid()));
+/** the stones laid ahead (kit/builder.ts, `warm`): what is laid already takes no step */
+export function* stoneWarm(): Generator<void, void, void> {
+  if (LAID.stones) return;
+  const made = yield* laid();
+  LAID.stones ??= made;
+}
 
 /** each stone as numbers: its box in the hall, its wall, how far out of it it stands and how long it is (the picture of the room has them: shade.ts) */
 export const stoneBoxes = (): { min: V; max: V; side: Side["name"]; out: number; long: number }[] => all().map((s) => ({ min: s.box.min, max: s.box.max, side: s.side, out: s.out, long: s.long }));

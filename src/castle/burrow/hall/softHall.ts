@@ -1,7 +1,7 @@
 import type * as THREE from "three";
 import { pageClock } from "../../kit/clock";
 import { softSheets, type SoftKind, type SoftTune } from "../../kit/soft";
-import { hallSheet } from "@/look/hallSheets";
+import { hallSheetSteps } from "@/look/hallSheets";
 import { lookMode } from "@/look/mode";
 import * as P from "./palette";
 
@@ -71,11 +71,21 @@ const ALPHA = 3;
 const BYTES = 4;
 
 export function softCounted(kind: HallSoft): Counted {
+  const steps = countSteps(kind);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+function* countSteps(kind: HallSoft): Generator<void, Counted, void> {
   const known = COUNTED.get(kind);
   if (known) return known;
   const plan = PLANS[kind];
-  // (the new look has its own sheets: src/look/hallSheets.ts)
-  const s = FRESH ? hallSheet(kind) : softSheets(plan.of, plan.colors, plan.seed, plan.size, plan.tune);
+  // (the new look has its own sheets, counted a few rows at a step: src/look/hallSheets.ts)
+  const s = FRESH ? yield* hallSheetSteps(kind) : softSheets(plan.of, plan.colors, plan.seed, plan.size, plan.tune);
+  // (it was asked for whole while its rows were counted)
+  const meanwhile = COUNTED.get(kind);
+  if (meanwhile) return meanwhile;
   const gloss = new Uint8Array(s.size * s.size);
   for (let i = 0; i < gloss.length; i++) {
     gloss[i] = Math.min(1, (1 - s.rough[i]) * GLOSS_GAIN) * BYTE;
@@ -94,19 +104,19 @@ export function softCounted(kind: HallSoft): Counted {
   return counted;
 }
 
-/** the sheets counted ahead, one at a step (kit/builder.ts, `warm`): what is counted already takes no step */
+/** the sheets counted ahead, one at a step or a few rows of one (kit/builder.ts, `warm`): what is counted already takes no step */
 export function* softWarm(): Generator<void, void, void> {
   for (const kind of HALL_SOFT) {
     if (COUNTED.has(kind)) continue;
-    softCounted(kind);
+    yield* countSteps(kind);
     yield;
   }
 }
 
-/** counting ahead: how long after a sheet the next is begun, in milliseconds (so the page has its frames between two), and whether it was asked for already */
-const AHEAD = { every: 350, asked: false };
+/** counting ahead: how long after a step the next is begun, in milliseconds (so the page has its frames between two: a step of the old look is a whole sheet), and whether it was asked for */
+const AHEAD = { every: FRESH ? 16 : 350, asked: false };
 /**
- * the sheets are counted ahead, one in a free moment of the page and a pause after each: the hall is made in one frame when it is gone down into (walk/WalkView.tsx), and seven
+ * the sheets are counted ahead, a step in a free moment of the page and a pause after each: the hall is made in one frame when it is gone down into (walk/WalkView.tsx), and seven
  * sheets in that frame would stop the picture for a second. asked for once in a session, when the hero comes near the old stump
  */
 export function softAhead(): void {

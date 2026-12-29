@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { createMapPicture, type MapWant } from "./mapshot";
+import { createMapPicture, unasked, type MapWant } from "./mapshot";
 import source from "./mapshot.ts?raw";
 
 /**
@@ -102,6 +102,58 @@ describe("The picture of the small map", () => {
     expect(room.drawn.place).toBe(5);
     expect(room.drawn.read).toBe(0);
     map.dispose();
+  });
+
+  it("draws the world outside a piece in a frame, and the pieces cover the whole of it once, each on its own part of the picture", () => {
+    const room = roomOf();
+    const area = { x0: -200, z0: -80, x1: 60, z1: 75 };
+    let target: THREE.WebGLRenderTarget | null = null;
+    const pieces: { port: THREE.Vector4; x0: number; x1: number; z0: number; z1: number }[] = [];
+    let inFrame = 0;
+    Object.assign(room.renderer, {
+      setRenderTarget: (t: THREE.WebGLRenderTarget | null) => void (target = t),
+      render: (s: THREE.Scene, c: THREE.OrthographicCamera) => {
+        if (s !== room.scene || !target) return;
+        inFrame++;
+        const { x, z } = c.position;
+        pieces.push({ port: target.viewport.clone(), x0: x + c.left, x1: x + c.right, z0: z - c.top, z1: z - c.bottom });
+        expect(target.scissorTest).toBe(true);
+        expect(target.scissor).toEqual(target.viewport);
+      },
+    });
+    const map = mapIn(room);
+    for (let n = 0; n < QUIET_FRAMES; n++) {
+      inFrame = 0;
+      if (map.tick({ ...room.want, world: true, area }, true)) break;
+      if (map.busy()) map.draw(room.renderer);
+      expect(inFrame).toBeLessThanOrEqual(1);
+    }
+    const [wide, deep] = [area.x1 - area.x0, area.z1 - area.z0];
+    expect(pieces.length).toBeGreaterThan(1);
+    const size = { width: Math.max(...pieces.map((p) => p.port.x + p.port.z)), height: Math.max(...pieces.map((p) => p.port.y + p.port.w)) };
+    expect(pieces.reduce((sum, p) => sum + p.port.z * p.port.w, 0)).toBe(size.width * size.height);
+    for (const p of pieces) {
+      // (the ground of a piece is the ground its points of the picture stand for; the rows are counted from the south)
+      expect(p.x0).toBeCloseTo(area.x0 + (p.port.x / size.width) * wide, 6);
+      expect(p.x1).toBeCloseTo(area.x0 + ((p.port.x + p.port.z) / size.width) * wide, 6);
+      expect(p.z1).toBeCloseTo(area.z1 - (p.port.y / size.height) * deep, 6);
+      expect(p.z0).toBeCloseTo(area.z1 - ((p.port.y + p.port.w) / size.height) * deep, 6);
+    }
+    map.dispose();
+  });
+
+  it("asks for the shaders of a kind of things once, and again for what is new or lit anew", () => {
+    const { scene } = roomOf();
+    const known = new Set<string>();
+    const stuff = new THREE.MeshLambertMaterial();
+    for (let n = 0; n < 50; n++) scene.add(new THREE.Mesh(new THREE.BoxGeometry(), stuff));
+    // the floor, the hero, and one of the fifty
+    expect(unasked(scene, known)).toHaveLength(3);
+    expect(unasked(scene, known)).toHaveLength(0);
+    scene.add(new THREE.InstancedMesh(new THREE.BoxGeometry(), stuff, 2));
+    expect(unasked(scene, known)).toHaveLength(1);
+    scene.add(new THREE.PointLight());
+    expect(unasked(scene, known)).toHaveLength(4);
   });
 
   it("reads nothing back from the screen in its code", () => {

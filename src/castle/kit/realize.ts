@@ -11,6 +11,7 @@ import { recordRoom, type Builder } from "./builder";
 import { makeChest, moveChest, type ChestRig } from "./chest";
 import { fogPainter, GLASS, HALO, PATCH, type Painter } from "./effects";
 import { GLASS_OFFSET, PATCH_DEPTH, PATCH_HEIGHT, PATCH_REACH, PATCH_SILL } from "./faces";
+import { foliage, plantBoxes } from "./foliage";
 import { raw, type Library } from "./library";
 import { RELEASE, lendOutlook, type Outlook } from "./outlook";
 import { archPts } from "./window";
@@ -98,7 +99,7 @@ function letGoUnder(root: THREE.Object3D, lib: Library): void {
   });
 }
 
-type Shared = { glass: THREE.MeshBasicMaterial; patch: THREE.MeshBasicMaterial; halo: THREE.PointsMaterial };
+type Shared = { leaves: THREE.MeshLambertMaterial; glass: THREE.MeshBasicMaterial; patch: THREE.MeshBasicMaterial; halo: THREE.PointsMaterial };
 const shared = new WeakMap<Library, Shared>();
 
 /** the glass, the daylight patch and the halo material, one of each for a page */
@@ -107,6 +108,7 @@ function sharedOf(lib: Library): Shared {
   if (known) return known;
   const tex = (p: Painter, smooth: boolean) => lib.picture(p.id, p.width, p.height, p.paint, { smooth });
   const made: Shared = {
+    leaves: lib.hold(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })),
     glass: lib.hold(new THREE.MeshBasicMaterial({ map: tex(GLASS, false), transparent: true, depthWrite: false })),
     patch: lib.hold(new THREE.MeshBasicMaterial({ map: tex(PATCH, true), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.5 })),
     halo: lib.hold(new THREE.PointsMaterial({ map: tex(HALO, true), size: HALO_SIZE, sizeAttenuation: true, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.2 })),
@@ -196,12 +198,24 @@ export function* realizeRoomSteps(module: RoomModule, first: Library, outlook: O
   const drifts: { map: THREE.Texture; phase: number; sign: number }[] = [];
   const spins: { object: THREE.Object3D; rate: number }[] = [];
   const lives: Live[] = [];
+  const grown = new Set<Item>();
   const own = <T extends { dispose(): void }>(thing: T): T => thing;
 
   const materialOf = (spec: MaterialSpec, repeat?: readonly [number, number]): THREE.Material => (repeat ? lib.repeated(spec, repeat[0], repeat[1]) : lib.material(spec));
 
+  // (the new look: the green boxes of the pots and vases are leaves, and the small blocks on them flowers; each group has one shape of them, kit/foliage.ts)
+  if (lookMode() === "new") {
+    const plants = plantBoxes(items);
+    [...plants.leaves, ...plants.blooms, ...plants.grains].forEach((b) => grown.add(b));
+    for (const g of new Set(plants.leaves.map(bucketOf))) {
+      g.add(new THREE.Mesh(own(foliage(plants.leaves.filter((b) => bucketOf(b) === g), plants.blooms.filter((b) => bucketOf(b) === g))), fx.leaves));
+      yield;
+    }
+  }
+
   for (const it of items) {
     if (it.kind === "box") {
+      if (grown.has(it)) continue;
       const g = bucketOf(it);
       const per = batches.get(g) ?? new Map();
       batches.set(g, per);

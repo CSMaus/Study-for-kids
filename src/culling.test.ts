@@ -19,11 +19,11 @@ const DRAWN_ALWAYS: Record<string, { count: number; why: string }> = {
   "./world/lensPass.ts": { count: 1, why: "the pass of the lens: one plane over the whole screen" },
   "./world/example/debris.ts": { count: 1, why: "the pieces that fly apart in the sandbox's example (its own module)" },
   "./castle/surround/surround.ts": { count: 1, why: "the view of a side behind the windows: far wider than a window, its mask decides whether it is drawn" },
-  "./castle/dragon/model.ts": { count: 1, why: "the dragon's skin: its bones move it far from the bounds of its first pose" },
   "./castle/dragon/fire.ts": { count: 1, why: "the dragon's flames fly free of the dragon, every frame anew" },
   "./world/grassView.ts": { count: 1, why: "the grass: its tiles are one pool of meshes moved under the camera every frame, and the field culls its tiles by the camera itself (a tile out of sight is not drawn)" },
   "./castle/walk/mapshot.ts": { count: 1, why: "the mark of no size by which the walk learns the renderer: it must be met in every drawing" },
   "./castle/walk/splash.ts": { count: 1, why: "the drops of a splash fly free of the hero, every frame anew (and none is drawn when there is no splash)" },
+  "./castle/outer/dragons/fires.ts": { count: 1, why: "the far tongues of the fires of the dragons: one small batch over the whole mountain; it learns the place of the camera while it is drawn, so it must be met in every drawing" },
   "./castle/burrow/hall/thingsLife.ts": { count: 1, why: "the motes of dust in the beam of the burrow's hall: the vertex shader lifts each along the beam, out of the bounds of where its points lie" },
   "./castle/outer/site/stumpView.ts": { count: 1, why: "the crumbs of bark and the sparks of the old stump: a few small boxes that fly free of where they are kept, there only while they fly (hidden otherwise)" },
   "./lib/build/site.ts": { count: 1, why: "the plot the child builds on: its batches of blocks, its crumbs and its grid are written anew at every move, over one plot the camera stands over; one helper marks them all" },
@@ -72,11 +72,11 @@ describe("What is behind the camera", () => {
     expect(found).toEqual(Object.fromEntries(Object.entries(DRAWN_ALWAYS).map(([k, v]) => [k, v.count])));
   });
 
-  it("is culled in every room of the castle, but the views behind the windows and the dragon", async () => {
+  it("is culled in every room of the castle, but the views behind the windows and the dragon's flames", async () => {
     for (const id of builtRooms()) {
       const lib = new Library();
       const scene = realizeRoom(await loadRoom(id), lib, skyOutlook(lib));
-      const always = (o: THREE.Object3D): boolean => (o as THREE.SkinnedMesh).isSkinnedMesh === true || o.name === "dragon.fire" || o.userData[OUTSIDE_VIEW] === true;
+      const always = (o: THREE.Object3D): boolean => o.name === "dragon.fire" || o.userData[OUTSIDE_VIEW] === true;
       expect(unculled(scene.root, always), id).toEqual([]);
       scene.dispose();
       lib.dispose();
@@ -101,7 +101,7 @@ describe("What is behind the camera", () => {
         if (!batch.boundingSphere) batch.computeBoundingSphere();
       });
     }
-    expect(unculled(castle.object, (o) => (o as THREE.SkinnedMesh).isSkinnedMesh === true)).toEqual([]);
+    expect(unculled(castle.object)).toEqual([]);
     site.dispose();
     castle.dispose();
   });

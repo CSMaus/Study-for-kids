@@ -41,8 +41,9 @@ const wavy = (g: Ink, y: number, amp: number, ph: number, upright = false): void
   for (let i = 0; i <= 20; i++) {
     const a = i / 20;
     const o = y + Math.sin(i * 0.65 + ph) * amp;
-    if (upright) i ? g.lineTo(o, a) : g.moveTo(o, a);
-    else i ? g.lineTo(a, o) : g.moveTo(a, o);
+    const [x, z] = upright ? [o, a] : [a, o];
+    if (i) g.lineTo(x, z);
+    else g.moveTo(x, z);
   }
 };
 /** the joint of a block: a dark line around the face and a light line under the upper edge (all around on a top); the sides go darker to the foot */

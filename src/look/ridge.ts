@@ -69,16 +69,30 @@ export function block(f: Faces, x0: number, x1: number, y0: number, y1: number, 
   }
 }
 
-/** the rocks as one shape; `ground` is the height the tops are counted from, `foot` how far under it a rock goes */
-export function ridgeGeometry(rocks: readonly Rock[], ground: number, foot: number): THREE.BufferGeometry {
+/** a block with no soft edges: its top and its four sides (for afar, where a bevel is less than a point of the screen) */
+function plainBlock(f: Faces, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, colour: THREE.Color): void {
+  f.quad([x0, y1, z1], [x1, y1, z1], [x1, y1, z0], [x0, y1, z0], colour);
+  f.quad([x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1], colour);
+  f.quad([x1, y0, z0], [x0, y0, z0], [x0, y1, z0], [x1, y1, z0], colour);
+  f.quad([x1, y0, z1], [x1, y0, z0], [x1, y1, z0], [x1, y1, z1], colour);
+  f.quad([x0, y0, z0], [x0, y0, z1], [x0, y1, z1], [x0, y1, z0], colour);
+}
+
+/**
+ * the rocks as one shape; `ground` is the height the tops are counted from, `foot` how far under it a rock goes. `plain` is the same for afar: no soft edges, and no tongues of moss.
+ * `only` tells which of the rocks are laid (all are asked for who stands beside whom)
+ */
+export function ridgeGeometry(rocks: readonly Rock[], ground: number, foot: number, plain = false, only: (r: Rock) => boolean = () => true): THREE.BufferGeometry {
   const f = new Faces();
+  const lay = plain ? plainBlock : block;
   const highAt = new Map(rocks.map((r) => [`${r.x0}:${r.z0}`, r.top]));
   for (const r of rocks) {
+    if (!only(r)) continue;
     const [i, j] = [r.x0, r.z0];
     const mossy = !r.ledge && hash(i, j, 1) < CAP.share;
     const top = ground + r.top;
     const stoneTop = mossy ? top - CAP.high : top;
-    block(f, r.x0, r.x1, ground - foot, ground + WET_TOP, r.z0, r.z1, WET);
+    lay(f, r.x0, r.x1, ground - foot, ground + WET_TOP, r.z0, r.z1, WET);
     // the courses over the water: a whole block or two halves that lie by turns along x and along z
     const from = ground + WET_TOP;
     const courses = Math.max(1, Math.round((stoneTop - from) / COURSE));
@@ -87,13 +101,13 @@ export function ridgeGeometry(rocks: readonly Rock[], ground: number, foot: numb
       const of = (k: number): THREE.Color => STONE[Math.floor(hash(i + k * 5, j - n * 3, 2 + n) * STONE.length)];
       const cut = hash(i, j, 7 + n);
       const [mx, mz] = [(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2];
-      if (cut < 0.34) block(f, r.x0, r.x1, y0, y1, r.z0, r.z1, of(0));
+      if (cut < 0.34) lay(f, r.x0, r.x1, y0, y1, r.z0, r.z1, of(0));
       else if (cut < 0.67) {
-        block(f, r.x0, mx, y0, y1, r.z0, r.z1, of(1));
-        block(f, mx, r.x1, y0, y1, r.z0, r.z1, of(2));
+        lay(f, r.x0, mx, y0, y1, r.z0, r.z1, of(1));
+        lay(f, mx, r.x1, y0, y1, r.z0, r.z1, of(2));
       } else {
-        block(f, r.x0, r.x1, y0, y1, r.z0, mz, of(3));
-        block(f, r.x0, r.x1, y0, y1, mz, r.z1, of(4));
+        lay(f, r.x0, r.x1, y0, y1, r.z0, mz, of(3));
+        lay(f, r.x0, r.x1, y0, y1, mz, r.z1, of(4));
       }
     }
     if (!mossy) continue;
@@ -103,7 +117,8 @@ export function ridgeGeometry(rocks: readonly Rock[], ground: number, foot: numb
     const open = (dx: number, dz: number): boolean => (highAt.get(`${r.x0 + dx * w}:${r.z0 + dz * d}`) ?? 0) < r.top - CAP.high - CAP.deep[1];
     const over = { w: open(-1, 0), e: open(1, 0), n: open(0, -1), s: open(0, 1) };
     const hang = (yes: boolean): number => (yes ? CAP.over : 0);
-    block(f, r.x0 - hang(over.w), r.x1 + hang(over.e), stoneTop, top, r.z0 - hang(over.n), r.z1 + hang(over.s), green, 0.06);
+    lay(f, r.x0 - hang(over.w), r.x1 + hang(over.e), stoneTop, top, r.z0 - hang(over.n), r.z1 + hang(over.s), green, 0.06);
+    if (plain) continue;
     const count = Math.round(w / CAP.tongue / 1.35);
     for (let k = 0; k < count; k++) {
       const mid = ((k + 0.5) / count) * w;

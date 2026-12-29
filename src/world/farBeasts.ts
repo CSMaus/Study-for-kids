@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { byHeight } from "@/look/forms";
 import { model, type Model } from "@/look/models";
 import * as P from "./palette";
 import { SEA_LEVEL, serpentNow, whaleNow, type Eye } from "./far";
@@ -75,6 +76,8 @@ export function createBeasts(seed: number): Beasts {
       into.add(new THREE.Mesh(part.geometry, material));
     }
   };
+  // (from afar each is drawn in a lighter form, by how tall it is on the screen)
+  const lighten = (of: THREE.Group, m: Model, scale: number): void => of.children.forEach((c) => c instanceof THREE.Mesh && byHeight(c, m, scale, { body: true }));
   // the whale that lies on the water in the picture of the walk, near enough, is told to the page (a part out of the picture is not drawn, so it says nothing; the map from above has a flat camera)
   let up = false;
   const told = (_r: THREE.WebGLRenderer, _s: THREE.Scene, camera: THREE.Camera): void => {
@@ -83,8 +86,12 @@ export function createBeasts(seed: number): Beasts {
   model("whale", (m) => {
     fill(whale, m, (s) => s);
     whale.children.forEach((c) => (c.onBeforeRender = told));
+    lighten(whale, m, SIZE.whale);
   });
-  model("serpent", (m) => fill(serpent, m, (s) => alive(s, moves)));
+  model("serpent", (m) => {
+    fill(serpent, m, (s) => alive(s, moves));
+    lighten(serpent, m, SIZE.serpent);
+  });
 
   // the blow: soft puffs that rise from the head one after another, open out and fade
   const puff = new THREE.IcosahedronGeometry(1, 1);

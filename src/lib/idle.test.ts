@@ -60,6 +60,22 @@ describe("inIdleMoments in a browser with no requestIdleCallback (Safari)", () =
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it("a page that is never idle: a moment that comes late is worked in by the clock, and the next is not waited for long", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestIdleCallback", (run: (d: { timeRemaining(): number; didTimeout: boolean }) => void, asked: { timeout: number }) => setTimeout(() => run({ timeRemaining: () => 0, didTimeout: true }), asked.timeout));
+    vi.stubGlobal("cancelIdleCallback", (id: ReturnType<typeof setTimeout>) => clearTimeout(id));
+    let left = 60;
+    // a piece takes a millisecond of the clock
+    const piece = () => (vi.setSystemTime(Date.now() + 1), --left > 0);
+    vi.stubGlobal("performance", { now: () => Date.now() });
+    inIdleMoments((more) => {
+      while (piece()) if (!more()) return true;
+      return false;
+    });
+    vi.advanceTimersByTime(5000);
+    expect(left).toBe(0);
+  });
+
   it("stops when called off", () => {
     vi.stubGlobal("requestIdleCallback", undefined);
     vi.useFakeTimers();

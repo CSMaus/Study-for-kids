@@ -108,11 +108,24 @@ const PAINTS: Record<HallSheetKind, { size: number; deep: number; paint: Paint }
 const TOLD = 2.4;
 const BLOCKS = 2;
 
+/** how many points of a sheet are counted between two pauses: two or three thousandths of a second, so the picture does not stop for a sheet counted ahead */
+const POINTS_PER_STEP = 8192;
+
 export function hallSheet(kind: HallSheetKind): HallSheet {
+  const steps = hallSheetSteps(kind);
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  return step.value;
+}
+
+/** the same, a pause after every few rows */
+export function* hallSheetSteps(kind: HallSheetKind): Generator<void, HallSheet, void> {
   const { size, deep, paint } = PAINTS[kind];
+  const rows = Math.max(1, Math.floor(POINTS_PER_STEP / size));
   const [color, normal] = [new Uint8Array(size * size * 4), new Uint8Array(size * size * 4)];
   const [height, rough] = [new Float32Array(size * size), new Float32Array(size * size)];
   for (let y = 0; y < size; y++) {
+    if (y % rows === rows - 1) yield;
     for (let x = 0; x < size; x++) {
       const n = y * size + x;
       const p = paint((x + 0.5) / size, (y + 0.5) / size);
@@ -124,8 +137,9 @@ export function hallSheet(kind: HallSheetKind): HallSheet {
   }
   const slope = (deep * size) / BLOCKS / 2 / TOLD;
   for (let y = 0; y < size; y++) {
+    if (y % rows === rows - 1) yield;
     for (let x = 0; x < size; x++) {
-      const at = (i: number, j: number): number => height[wrap(j, size) * size + wrap(i, size)];
+      const at =(i: number, j: number): number => height[wrap(j, size) * size + wrap(i, size)];
       const [nx, ny] = [(at(x - 1, y) - at(x + 1, y)) * slope, (at(x, y - 1) - at(x, y + 1)) * slope];
       const long = Math.hypot(nx, ny, 1);
       const n = (y * size + x) * 4;

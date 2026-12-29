@@ -2,11 +2,11 @@ import * as THREE from "three";
 import { instancesMoved } from "@/world/bounds";
 import { GRASS as GRASS_WORLD, type GrassGround } from "@/world/grass";
 import type { Guest, Rect, Tick } from "@/world/guest";
-import { NO_SHADE } from "@/look/light";
-import { BELT, BRICKS, Faces, STONES, blockFace, layArch, layIvy, layTower, towerShade } from "@/look/masonry";
+import { NO_SHADE, onlyInShade } from "@/look/light";
+import { BELT, BRICKS, Faces, STONES, STOREY, blockFace, layArch, layBar, layIvy, layTower, sunkShade, towerShade } from "@/look/masonry";
 import { lookMode } from "@/look/mode";
 import { fitTo, hasModel, model, stand } from "@/look/models";
-import { piecesOf } from "@/look/pieces";
+import { piecesNearAndFar } from "@/look/pieces";
 import { timberGeometry, timberMaterial } from "@/look/timber";
 import { TUFTS, meadowStuff } from "@/world/meadowView";
 import { Holding } from "@/world/shared";
@@ -56,6 +56,8 @@ const FLAG_POLE = { height: 3, thick: 0.14, flag: [2.2, 1.1, 0.1], rise: 2.4, re
 
 /** the new look: the stones laid of bricks and their tones, the colours of the roofs of the towers, and how far the banners of the gate stand out */
 const MASONRY: Readonly<Partial<Record<MatId, readonly THREE.Color[]>>> = { wall: BRICKS, trim: BELT, base: STONES };
+/** a piece of masonry longer than this is a bar: the picture of one block is not drawn over it */
+const BAR_LONG = 1.5;
 const ROOFS: Readonly<Partial<Record<MatId, number>>> = { roofBlue: P.SCALES.blue, roofTeal: P.SCALES.teal, navy: P.SCALES.navy, purple: P.PURPLE };
 const BANNER_OUT = 0.24;
 /** the arch over the gate: the top of its line above the terrace, half its width and its rise, and how far it stands before the wall (the bars of the grille hang behind it) */
@@ -79,7 +81,9 @@ export const WALL_BOXES: readonly (readonly [PartId, Box3])[] = [
   ["walls", wallBox(WX - HALF, WX + 1 + HALF, -WZ + 1 - HALF, WZ - 1 + HALF)],
 ];
 /** the masonry is drawn by pieces of the ground this wide, so the walls behind the camera are left out */
-const STONE_CELL = 20;
+const STONE_CELL = 12;
+/** from how many blocks a piece of the masonry is drawn with no bevels on its bricks, and how near one comes for them to be back */
+const STONE_FAR = { far: 16, near: 14 } as const;
 /** the four upright faces of a block, and for each the faces toward the block to its left, to its right, under it and over it, as one looks at it */
 const UPRIGHT = [0, 1, 4, 5] as const;
 const BRICK_SIDES: Readonly<Record<number, readonly number[]>> = { 0: [4, 5, 3, 2], 1: [5, 4, 3, 2], 4: [1, 0, 3, 2], 5: [0, 1, 3, 2] };
@@ -166,6 +170,8 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
   const masonry = pieces.map((p) => (fresh && p.size.every((s) => s === 1) ? MASONRY[p.mat] : undefined));
   // (the round stone of a tower of the gate stands out a little past its blocks: its banner hangs before it)
   if (fresh) pieces.forEach((p, i) => p.name === "banner" && (boxes[i] = { ...boxes[i], at: [boxes[i].at[0], boxes[i].at[1], boxes[i].at[2] + BANNER_OUT] }));
+  /** the long bars of the same stuffs (belts, cornices, kerbs), which are laid of stones as well */
+  const bars = pieces.map((p, i) => (fresh && masonry[i] === undefined && !inPlant[i] && Math.max(...p.size) > BAR_LONG ? MASONRY[p.mat] : undefined));
   const partOf = pieces.map((p) => PART_IDS.indexOf(p.part));
   const pieceIndex = new Map<Piece, number>(pieces.map((p, i) => [p, i]));
   const byBatch = new Map<MatId, number[]>(batches.map((id) => [id, []]));
@@ -238,22 +244,28 @@ export function createOuterCastle(castle: Castle = castleOf()): OuterCastle {
         }
       });
       for (const t of towers) layTower(stone, panes, { ...t, roof: t.roof && { colour: ROOFS[t.roof.mat] ?? P.NAVY, spire: t.roof.spire } });
+      const laidBars = pieces.map((_, i) => i).filter((i) => bars[i] !== undefined && stands(i));
+      for (const i of laidBars) layBar(stone, boxes[i].at, pieces[i].size, bars[i] as readonly THREE.Color[]);
       pieces.forEach((p, i) => ivy[i] && whole[partOf[i]] && layIvy(stone, boxes[i].at, p.size));
       if (whole[PART_IDS.indexOf("wall-front")]) layArch(stone, [0, TY + ARCH.top, WZ + 1.5 + ARCH.out], ARCH.half, ARCH.rise);
       const boards = pieces.flatMap((p, i) => (wooden[i] && whole[partOf[i]] ? [{ at: boxes[i].at, size: p.size, dark: p.mat === "log" }] : []));
       if (boards.length > 0 && timber) standing.add(new THREE.Mesh(timberGeometry(boards), timber));
-      for (const [faces, material] of [[stone, flatLaid], [panes, paneLaid]] as const) if (faces.count > 0) for (const piece of piecesOf(faces.geometry(), STONE_CELL)) {
-        const mesh = new THREE.Mesh(piece, material);
+      for (const [faces, material] of [[stone, flatLaid], [panes, paneLaid]] as const) if (faces.count > 0) for (const mesh of piecesNearAndFar(faces.geometry(), faces.farIndex(), STONE_CELL, material, STONE_FAR, STOREY)) {
         mesh.userData[NO_SHADE] = true;
         standing.add(mesh);
       }
       // the shadow of the masonry is thrown by plain walls and cylinders: the sun sees no bricks, and they are fifteen times fewer triangles
       const stones = pieces.map((_, i) => i).filter((i) => masonry[i] !== undefined && stands(i));
-      const plain = [mergeBoxes(stones.map((i) => boxes[i]), (b, face) => !bricked(stones[b], face)).geometry, ...towers.flatMap((t) => towerShade({ ...t, roof: t.roof && { colour: 0, spire: t.roof.spire } }))];
-      for (const g of plain) if ((g.index?.count ?? 0) > 0) standing.add(new THREE.Mesh(g, shadeOnly));
+      const plain = [sunkShade(mergeBoxes(stones.map((i) => boxes[i]), (b, face) => !bricked(stones[b], face)).geometry), mergeBoxes(laidBars.map((i) => boxes[i]), () => false).geometry, ...towers.flatMap((t) => towerShade({ ...t, roof: t.roof && { colour: 0, spire: t.roof.spire } }))];
+      for (const g of plain) {
+        if ((g.index?.count ?? 0) === 0) continue;
+        const mesh = new THREE.Mesh(g, shadeOnly);
+        onlyInShade(mesh);
+        standing.add(mesh);
+      }
     }
     for (const id of batches) {
-      const list = (byBatch.get(id) as number[]).filter(stands);
+      const list = (byBatch.get(id) as number[]).filter((i) => stands(i) && bars[i] === undefined);
       if (list.length === 0) continue;
       // a face is left out when it looks down from the ground, when a block that stands whole lies against it, or when it is laid of bricks
       const hidden = (b: number, face: number): boolean => covered(list[b], face) || bricked(list[b], face);

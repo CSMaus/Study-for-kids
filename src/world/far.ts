@@ -392,6 +392,12 @@ export const DRAGONS = {
     { at: [-108, 44], radius: 15, high: 38, period: -31, size: 0.72, from: 2.6 },
     { at: [-95, -82], radius: 16, high: 46, period: 47, size: 0.95, from: 4.4 },
   ] as const,
+  /** the rounds of the new look, over the mountain the dragons live in (castle/outer/dragons): one round its main peak, one round the north one, and one low over the terraces */
+  home: [
+    { at: [-196, 0], radius: 62, high: 92, period: 42, size: 1.7, from: 0 },
+    { at: [-174, -50], radius: 36, high: 64, period: -30, size: 1.3, from: 2 },
+    { at: [-138, 0], radius: 32, high: 36, period: 28, size: 1.5, from: 4 },
+  ] as const,
   bob: [1.4, 0.3] as const,
   flap: { rate: 3.9, wide: 0.55, rest: 0.12, tip: 1.5, lag: 0.5, glide: 0.21 },
   sway: { wide: 0.5, rate: 1.9, lag: 0.9 },
@@ -519,7 +525,7 @@ export type FlyerAt = { x: number; y: number; z: number; yaw: number; lean: numb
 const LEAN = 0.32;
 export function flyerNow(n: number, time: number, still: boolean): FlyerAt {
   const D = DRAGONS;
-  const r = D.rounds[n];
+  const r = D.home[n];
   const now = still ? 0 : time;
   const way = Math.sign(r.period);
   const turn = r.from + (now * TURN) / r.period;
@@ -536,7 +542,7 @@ export function flyerNow(n: number, time: number, still: boolean): FlyerAt {
     size: r.size,
     wing: D.flap.rest + D.flap.wide * Math.sin(beat) * strength,
     tip: D.flap.rest + D.flap.wide * D.flap.tip * Math.sin(beat - D.flap.lag) * strength,
-    flame: !still && burst % D.rounds.length === n && since > 0 && since < D.fire.lasts ? since / D.fire.lasts : null,
+    flame: !still && burst % D.home.length === n && since > 0 && since < D.fire.lasts ? since / D.fire.lasts : null,
   };
 }
 

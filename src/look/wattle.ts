@@ -62,6 +62,11 @@ class Wood {
       }
   }
 
+  /** how many numbers of the index are laid by now */
+  get laid(): number {
+    return this.index.length;
+  }
+
   geometry(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(this.position, 3));
@@ -86,16 +91,52 @@ export function postGeometry(tall: number): THREE.BufferGeometry {
   return wood.geometry();
 }
 
-/** what is between the posts of a fence `long` blocks long: the thinner stakes and the woven rods, about its middle; the ground is at `ground` */
+/** the light form of the same fence: three sides to a stick, which is made that much thicker for it, and no point of a rod between two stakes */
+const LIGHT = { sides: 3, thick: 1.15 } as const;
+/** how far from the camera the whole batch of fences must be for its light form, in blocks */
+const LIGHT_FROM = 30;
+
+/**
+ * what is between the posts of a fence `long` blocks long: the thinner stakes and the woven rods, about its middle; the ground is at `ground`. the geometry holds the fence twice, whole and
+ * then light, and draws the whole one; `lightAfar` chooses
+ */
 export function wattleGeometry(long: number, alongX: boolean, ground: number): THREE.BufferGeometry {
   const wood = new Wood();
+  weave(wood, long, alongX, ground, false);
+  const whole = wood.laid;
+  weave(wood, long, alongX, ground, true);
+  const g = wood.geometry();
+  g.setDrawRange(0, whole);
+  g.userData.light = { start: whole, count: wood.laid - whole };
+  return g;
+}
+
+/** a batch of such fences throws the shadow of the light form, and is drawn so from afar; near the camera nothing changes */
+export function lightAfar(mesh: THREE.InstancedMesh): void {
+  const { geometry } = mesh;
+  const whole = { ...geometry.drawRange };
+  const light = geometry.userData.light as { start: number; count: number };
+  const middle = new THREE.Vector3();
+  const back = (): void => geometry.setDrawRange(whole.start, whole.count);
+  mesh.onBeforeRender = (_renderer, _scene, camera) => {
+    if (!mesh.boundingSphere) return;
+    middle.copy(mesh.boundingSphere.center).applyMatrix4(mesh.matrixWorld);
+    if (middle.distanceTo(camera.position) - mesh.boundingSphere.radius > LIGHT_FROM) geometry.setDrawRange(light.start, light.count);
+  };
+  mesh.onAfterRender = back;
+  mesh.onBeforeShadow = () => geometry.setDrawRange(light.start, light.count);
+  mesh.onAfterShadow = back;
+}
+
+function weave(wood: Wood, long: number, alongX: boolean, ground: number, light: boolean): void {
+  const thick = light ? LIGHT.thick : 1;
   const place = (t: number, y: number, out: number): THREE.Vector3 => (alongX ? new THREE.Vector3(t, y, out) : new THREE.Vector3(out, y, t));
   const n = Math.round(long / EVERY);
   const whole = (i: number): boolean => i % 2 === 0;
   for (let i = 0; i <= n; i++) {
     if (whole(i)) continue;
     const p = place(-long / 2 + i * EVERY, 0, 0);
-    stake(wood, p.x, p.z, ground, ground + STAKE.tall + hash(i, long) * 0.05, STAKE.radius, STAKE.sides);
+    stake(wood, p.x, p.z, ground, ground + STAKE.tall + hash(i, long) * 0.05, STAKE.radius * thick, light ? LIGHT.sides : STAKE.sides);
   }
   ROWS.forEach((row, r) => {
     const y = ground + row - (alongX ? 0 : LOWER);
@@ -105,11 +146,10 @@ export function wattleGeometry(long: number, alongX: boolean, ground: number): T
     points.push(place(-long / 2 - ROD.past, y + wave(0), reach(0)));
     for (let i = 0; i <= n; i++) {
       points.push(place(-long / 2 + i * EVERY, y + wave(i), reach(i)));
-      if (i < n) points.push(place(-long / 2 + (i + 0.5) * EVERY, y + (wave(i) + wave(i + 1)) / 2, (reach(i) + reach(i + 1)) / 2));
+      if (i < n && !light) points.push(place(-long / 2 + (i + 0.5) * EVERY, y + (wave(i) + wave(i + 1)) / 2, (reach(i) + reach(i + 1)) / 2));
     }
     points.push(place(long / 2 + ROD.past, y + wave(n), reach(n)));
     const last = points.length - 1;
-    wood.stick(points, points.map((_, i) => (i === 0 || i === last ? 0 : ROD.radius)), ROD.sides, RODS[r % 2]);
+    wood.stick(points, points.map((_, i) => (i === 0 || i === last ? 0 : ROD.radius * thick)), light ? LIGHT.sides : ROD.sides, RODS[r % 2]);
   });
-  return wood.geometry();
 }
