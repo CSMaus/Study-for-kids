@@ -5,6 +5,7 @@ import { CARROT_PIECES, answers, apart, carrotLeft, feed, heartsAt, nearestPet, 
 import { makeRng } from "./rng";
 import { GROUND_TOP } from "./vocabulary";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { isEye } from "../look/again";
 import { lookMode } from "../look/mode";
 import { heartShape, heartTurn } from "../look/heart";
 import { plainer } from "../look/forms";
@@ -205,7 +206,7 @@ function softPets(pets: readonly Pet[], then: (made: SoftPets) => void): void {
       mesh.onBeforeRender = function (this: THREE.BatchedMesh, ...told) {
         // (the count of the shadow calls it too, with the eye of the sun and with no scene)
         if (told[1]) {
-          eye.setFromMatrixPosition(told[2].matrixWorld);
+          if (isEye(told[2])) eye.setFromMatrixPosition(told[2].matrixWorld);
           sortOut.apply(this, told);
           return;
         }

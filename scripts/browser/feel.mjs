@@ -257,6 +257,8 @@ try {
             let last = from;
             let gone = 0;
             const far = (a, b) => { const out = new Float32Array(cols * rows); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const p = (y * w + x) * 4; out[Math.floor(y / cell) * cols + Math.floor(x / cell)] += Math.abs(a[p] - b[p]) + Math.abs(a[p + 1] - b[p + 1]) + Math.abs(a[p + 2] - b[p + 2]); } for (let i = 0; i < out.length; i++) out[i] /= cell * cell * 3; return out; };
+            // (MAP=1: the small map is drawn anew all the while, as when the hero climbs or the day turns to night)
+            const again = ${process.env.MAP === "1"} ? setInterval(() => window.__mapAgain(), 700) : 0;
             await new Promise((done) => {
               const tick = () => {
                 const now = performance.now();
@@ -286,6 +288,7 @@ try {
               };
               requestAnimationFrame(tick);
             });
+            clearInterval(again);
             events.sort((p, q) => q.worth - p.worth);
             const kept = [];
             for (const e of events) { if (kept.length >= 5) break; if (!kept.some((k) => Math.abs(k.at - e.at) < 60 && Math.hypot(k.x - e.x, k.y - e.y) < 60)) kept.push(e); }

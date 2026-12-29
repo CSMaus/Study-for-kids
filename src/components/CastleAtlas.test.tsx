@@ -14,7 +14,11 @@ import { createAppRouter } from "@/router";
 import { approvedTextProblems } from "@/test/approved";
 import { CastleAtlas } from "@/components/CastleAtlas";
 
-const LANGUAGES = ["ru", "en", "ko", "fr"];
+// the look of the game, as a test chooses it (the tests are run in the old one)
+const look = vi.hoisted(() => ({ mode: "classic" as "classic" | "new" }));
+vi.mock("@/look/mode", async (real) => ({ ...(await real<typeof import("@/look/mode")>()), lookMode: () => look.mode }));
+
+const LANGUAGES =["ru", "en", "ko", "fr"];
 const ROOMS = ["nest", "throne", "kitchen", "library", "bedroom", "music", "vestibule", "greenhouse", "tower"] as const;
 const PICTURES = ["kitchen-rabbits", "library-books", "greenhouse-dusk", "tower-stars"] as const;
 const TOPICS = ["addition", "subtraction", "multiplication", "division"] as const;
@@ -46,6 +50,10 @@ const IDS = [
   "atlas.world",
   "atlas.worldAbout",
   "atlas.dragons",
+  "atlas.mountainTab",
+  "atlas.mountain",
+  "atlas.dragonGate",
+  "atlas.sea",
   ...ROOMS.map((id) => `short.${id}`),
   ...PICTURES.map((id) => `note.door.${id}`),
   "note.chest",
@@ -336,6 +344,37 @@ describe("The atlas", () => {
     view.rerender(<CastleAtlas state={previewState("built")} open onOpenChange={() => {}} />);
     expect(status().textContent).toBe("");
   });
+});
+
+describe("The atlas of the new look, with the settlement of the dragons and the sea", () => {
+  beforeEach(() => void (look.mode = "new"));
+  afterEach(() => void (look.mode = "classic"));
+  const beacons = () => [...document.querySelectorAll<HTMLElement>("[data-beacon]")].map((b) => b.dataset.beacon).sort();
+
+  for (const night of [false, true])
+    it(`has a spread of its own for the settlement, ${night ? "by night" : "by day"}, and takes the hero to it and to the sea from the whole map`, () => {
+      const place = vi.fn();
+      render(<CastleAtlas state={previewState("built")} hero={{ x: 0, z: 10 }} night={night} onPlace={place} open onOpenChange={() => {}} />);
+      expect(pages()).toEqual(["world"]);
+      expect(beacons()).toEqual(["to-camp", "to-castle", "to-dragons", "to-sandbox", "to-sea", "to-square"]);
+      for (const to of ["dragons", "sea"]) {
+        fireEvent.click(document.querySelector(`[data-hot="to-${to}"]`) as Element);
+        expect(place).toHaveBeenLastCalledWith(to);
+      }
+      expect([...document.querySelectorAll<HTMLElement>("[data-tab]")].map((t) => t.textContent)).toEqual(["Вся карта", "Деревня", "Замок", "Драконы"]);
+      tab("mountain");
+      expect(pages()).toEqual(["mountain"]);
+      const page = document.querySelector('[data-page="mountain"]') as Element;
+      expect(page.textContent).toContain("Обиталище драконов");
+      // three dragons and no more, the gate, the mine and the nests
+      expect(page.querySelectorAll('[data-part="dragon"]')).toHaveLength(3);
+      expect(page.querySelectorAll('[data-part="dragon-gate"]')).toHaveLength(1);
+      expect(page.querySelectorAll('[data-part="nest"]').length).toBeGreaterThan(0);
+      expect(page.innerHTML).not.toMatch(/NaN|undefined/);
+      expect(beacons()).toEqual(["to-dragons"]);
+      tab("world");
+      expect(pages()).toEqual(["world"]);
+    });
 });
 
 describe("Every way to a map leads to the one atlas", () => {

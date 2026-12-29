@@ -1,6 +1,6 @@
 import { ATLAS_ROOM_IDS, PLAN, pickTree, type Tree, VILLAGE, around, bandUnder, cellsPath, clearDeco, esc, f, fitTexts, icon, linkRuns, makeText, medalR, outlinePath, place, placed, riverY, rng, roomLabels, silhouette, sprite, star5, wavyCircle, type AtlasRoomId, type Box, type Pt } from "./core";
 import { DAY as C, DAY_BOOK, DAY_ENT, DAY_FOG, DAY_MARKS, ROOM_WASH } from "./palette";
-import { worldFinish, worldPageOf } from "./world";
+import { mountainFinish, mountainPageOf, worldFinish, worldPageOf } from "./world";
 import { villageArt } from "./village";
 import { apron, battlements, courtStones, floors, moatWaves, towerRoof } from "./fort";
 import { castleBeacons, castleHero, castleNotes, castleRows, markRoom, roomMarks, roomsOf, treeFree, villageBeacons, villageHero, villageNotes, type NoteStyle } from "./shared";
@@ -489,7 +489,29 @@ function phoneWorld(W: number, H: number, scene: AtlasScene): AtlasPage {
   };
 }
 
-function finish(svg: SVGSVGElement, kind: AtlasKind, k: number, phone: boolean, scene: AtlasScene): void {
+/** the mountain of the dragons over the whole spread, as the whole map is laid, with the old map's words under its name */
+function mountainPage(W: number, H: number, scene: AtlasScene): AtlasPage {
+  const id = "dm";
+  const name = scene.words.mountain ?? "";
+  const { art, ...P } = mountainPageOf(DAY_ENT, scene, { x0: 34, x1: W - 34, y0: 96, y1: H - 30 });
+  return {
+    ...P,
+    inner: `${defs(id)}${paper(W, H, id, "single")}${banner(W, 40, name, ribbonW(name))}
+    <text data-k="label" data-ob="box" data-fit="${f(ribbonW(name) + 8)}" x="${W / 2}" y="84" text-anchor="middle" font-size="15" font-style="italic" fill="${C.pencil}">${esc(scene.words.dragons ?? "")}</text>
+    ${art}${markRoom(P.hero, P.beacons, scene.words.here)}`,
+  };
+}
+function phoneMountain(W: number, H: number, scene: AtlasScene): AtlasPage {
+  const id = "dpm";
+  const { art, ...P } = mountainPageOf(DAY_ENT, scene, { x0: 10, x1: W - 10, y0: 52, y1: H - 8 });
+  return {
+    ...P,
+    inner: `${defs(id)}${paper(W, H, id, "single")}${art}${markRoom(P.hero, P.beacons, scene.words.here)}
+    <text data-k="label" data-ob="box" x="58" y="32" font-size="18" font-weight="700" fill="${C.ink}">${esc(scene.words.mountain ?? "")}</text>`,
+  };
+}
+
+function finish(svg: SVGSVGElement,kind: AtlasKind, k: number, phone: boolean, scene: AtlasScene): void {
   fitTexts(svg);
   const g = svg.querySelector("g.map");
   if (!g) return;
@@ -498,6 +520,7 @@ function finish(svg: SVGSVGElement, kind: AtlasKind, k: number, phone: boolean, 
   g.appendChild(lab);
   const px = (p: number) => p / k;
   if (kind === "world") worldFinish(svg, lab, px(phone ? 12.5 : 14), scene, DAY_ENT, phone);
+  else if (kind === "mountain") mountainFinish(svg, lab, px(phone ? 13 : 15), scene, DAY_ENT);
   else if (kind === "castle") {
     castleLabels(svg, lab, px(phone ? 14 : 13), scene);
     if (!phone) castleNotes(svg, lab, px(13.5), scene, noteStyle);
@@ -508,4 +531,4 @@ function finish(svg: SVGSVGElement, kind: AtlasKind, k: number, phone: boolean, 
   clearDeco(svg);
 }
 
-export const DAY_LOOK: AtlasLook = { worldPage, castlePage, villagePage, phoneWorld, phoneCastle, phoneVillage, finish, marks: DAY_MARKS, fog: DAY_FOG, book: DAY_BOOK };
+export const DAY_LOOK: AtlasLook = { worldPage, castlePage, villagePage, phoneWorld, phoneCastle, phoneVillage, mountainPage, phoneMountain, finish, marks: DAY_MARKS, fog: DAY_FOG, book: DAY_BOOK };

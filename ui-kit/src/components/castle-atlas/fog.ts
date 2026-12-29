@@ -156,17 +156,19 @@ function drawFog(paint: AtlasFogPaint, fog: AtlasFog): FogPictures | null {
       g.stroke();
     }
   };
-  // the bank along the edges of the explored land that lie inside the picture
+  // the bank along the edges of the explored land that lie inside the picture (not where another explored part goes on past the edge)
+  const goesOn = (x: number, y: number) => away(x, y) <= 0;
   for (const o of open) {
     for (const side of [o.x0, o.x1]) {
       if (side <= 1 || side >= Wc - 1) continue;
       const out = side === o.x0 ? -1 : 1;
       for (let y = o.y0 - 6; y < o.y1 + 6; ) {
         const q = 7 + r() * 7;
-        heap([
-          [side + out * (q * 0.55 + 2), y, q],
-          [side + out * (q * 1.3 + 2), y + q * 0.5, q * 0.8],
-        ]);
+        if (!goesOn(side + out * 3, y))
+          heap([
+            [side + out * (q * 0.55 + 2), y, q],
+            [side + out * (q * 1.3 + 2), y + q * 0.5, q * 0.8],
+          ]);
         y += q * (1.2 + r() * 0.5);
       }
     }
@@ -175,7 +177,7 @@ function drawFog(paint: AtlasFogPaint, fog: AtlasFog): FogPictures | null {
       const out = side === o.y0 ? -1 : 1;
       for (let x = o.x0 - 6; x < o.x1 + 6; ) {
         const q = 7 + r() * 6;
-        heap([[x, side + out * (q * 0.5 + 2), q]]);
+        if (!goesOn(x, side + out * 3)) heap([[x, side + out * (q * 0.5 + 2), q]]);
         x += q * (1.3 + r() * 0.5);
       }
     }

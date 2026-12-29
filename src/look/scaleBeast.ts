@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { askAgain } from "./again";
+import { askAgain, isEye } from "./again";
 import { plainer } from "./forms";
 import { NO_SHADE } from "./light";
 import type { Model } from "./models";
@@ -87,6 +87,7 @@ transformed.xz = beastTurn(position) * (transformed.xz - vec2(${f(living.x)}, 0.
         if (part.name !== "skin") mesh.userData[NO_SHADE] = true;
         else mesh.castShadow = true;
         mesh.onBeforeRender = (_renderer, _scene, camera) => {
+          if (!isEye(camera)) return;
           const away = middle.setFromMatrixPosition(mesh.matrixWorld).distanceTo(camera.position);
           let worn = part.geometry;
           if (scales) {

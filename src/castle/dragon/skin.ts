@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { wear } from "@/look/again";
+import { isEye, wear } from "@/look/again";
 import { VS } from "./voxel";
 
 /**
@@ -58,7 +58,7 @@ export class JointedSkin extends THREE.SkinnedMesh {
 
   /** takes the largest blocks that are still no more than `POINTS` points of the screen. told while it is drawn, so the next frame has it (one frame late is not seen) */
   override onBeforeRender(renderer: THREE.WebGLRenderer, _scene: THREE.Scene, camera: THREE.Camera): void {
-    if (this.forms.length === 0 || !this.boundingSphere) return;
+    if (this.forms.length === 0 || !this.boundingSphere || !isEye(camera)) return;
     const scale = this.matrixWorld.getMaxScaleOnAxis();
     ball.copy(this.boundingSphere).applyMatrix4(this.matrixWorld);
     const away = Math.max(1, eye.setFromMatrixPosition(camera.matrixWorld).distanceTo(ball.center) - ball.radius);

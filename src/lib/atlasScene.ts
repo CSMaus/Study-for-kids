@@ -1,4 +1,4 @@
-import type { AtlasRoom, AtlasScene, AtlasSite, AtlasTraining } from "@kit/components/castle-atlas";
+import type { AtlasRoom, AtlasScene, AtlasSite, AtlasSpot, AtlasTraining } from "@kit/components/castle-atlas";
 import { LINKS, ROOM_IDS, type DoorId, type RoomId } from "@/castle/ids";
 import { mapOf } from "@/castle/state/map";
 import { roomName } from "@/castle/state/notice";
@@ -9,7 +9,7 @@ import type { Progress } from "@/lessons/engine";
 import { HOUSE_WHICH, PLOTS, houseDone, layoutOf, lessonDone, siteSizeOf } from "@/lessons/topics/plots";
 import { isHard, spokenOf } from "@/lib/castleRooms";
 import { TRAINING_HOUSES, VILLAGER_HOMES } from "@/lib/villageMap";
-import { atlasPlaces, type AtlasPlace } from "./atlasPlaces";
+import { atlasPlaces, farPlaces, type AtlasPlace } from "./atlasPlaces";
 import { atlasWorld } from "./atlasWorld";
 
 /**
@@ -89,13 +89,17 @@ export function atlasScene({ state, here, progress, hero, pressable, places = fa
   // the places of the village the hero can be taken to, each by its name
   const nameOf = (p: AtlasPlace): string => (p.kind === "square" ? say("atlas.square") : p.kind === "camp" ? say("atlas.camp") : say("atlas.sandbox"));
   const spots = places ? atlasPlaces().map((p) => ({ id: p.id, place: p.place, at: [p.at[0], p.at[1]] as [number, number], name: nameOf(p) })) : [];
+  // the places past the village: on the whole map, and the gate of the dragons on the spread of their settlement too
+  const far: AtlasSpot[] = places
+    ? farPlaces().map((p) => ({ id: p.id, place: p.place, at: [p.at[0], p.at[1]], name: say(p.kind === "dragons" ? "atlas.dragonGate" : "atlas.sea"), on: p.kind === "dragons" ? ["world", "mountain"] : ["world"] }))
+    : [];
 
   return {
     rooms,
     seals,
     places,
     village: { trainings, homes: VILLAGER_HOMES.map((home) => home.at), sites, hero: seen ? [hero.x, hero.z] : null, spots },
-    world: atlasWorld(progress, hero, here !== null),
+    world: { ...atlasWorld(progress, hero, here !== null), spots: far },
     words: {
       title: say("atlas.title"),
       castleTab: say("atlas.castle"),
@@ -104,6 +108,9 @@ export function atlasScene({ state, here, progress, hero, pressable, places = fa
       worldTab: say("atlas.world"),
       worldAbout: say("atlas.worldAbout"),
       dragons: say("atlas.dragons"),
+      mountainTab: say("atlas.mountainTab"),
+      mountain: say("atlas.mountain"),
+      sea: say("atlas.sea"),
       sandbox: say("atlas.sandbox"),
       castleAbout: say("atlas.castleAbout"),
       villageAbout: say("atlas.villageAbout"),

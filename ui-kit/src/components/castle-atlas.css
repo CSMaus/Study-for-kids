@@ -838,6 +838,9 @@
 /* on a phone the cross stands at the top left, over the cover, above the tabs */
 [data-slot="castle-atlas"] [data-part="atlas"][data-phone] [data-part="close"] { right: auto; left: 3px; top: 3px; width: 34px; height: 34px; }
 [data-slot="castle-atlas"] [data-part="atlas"][data-phone] [data-tab] { --tab-len: 96px; --tab-gap: 8px; --tab-top: 44px; font-size: 12px; letter-spacing: 0; }
+/* four tabs on a phone (with the mountain of the dragons) are shorter, so that the last one stays on the book */
+[data-slot="castle-atlas"] [data-part="atlas"][data-phone] [data-many] [data-tab] { --tab-len: 74px; --tab-gap: 5px; --tab-top: 42px; }
+[data-slot="castle-atlas"] [data-part="atlas"][data-phone] [data-many] [data-tab] span { max-height: calc(var(--tab-len) - 6px); }
 /* a phone's shut book has its clasp where the tabs are: the tabs come out once it is open */
 [data-slot="castle-atlas"]:is([data-phase="opening"], [data-phase="closing"]) [data-part="atlas"][data-phone] [data-tab] { opacity: 0; }
 [data-slot="castle-atlas"][data-phase="open"] [data-part="atlas"][data-phone] [data-tab] { animation: castle-atlas-in 260ms ease-out both; }

@@ -18,6 +18,10 @@ export function fxOf(kind: AtlasKind, page: AtlasPage, scene: AtlasScene): { gli
         glints.push([m.x + x * m.k, m.y + z * m.k]);
       }
     }
+  } else if (kind === "mountain") {
+    // the hot pool of the dragons and the water falling to it
+    const far = scene.world?.wild?.mountain;
+    for (const [x, z] of far ? [...far.pools.map((p) => p.at), far.fall.foot] : []) glints.push([m.x + x * m.k, m.y + z * m.k]);
   } else if (kind === "village") for (let x = -40; x <= 40; x += 7) if (Math.abs(x) > 4 && Math.abs(x - 22) > 4) glints.push([m.x + x * m.k, m.y + riverY(x) * m.k]);
   return { glints };
 }

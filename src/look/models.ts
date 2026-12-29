@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { askAgain } from "./again";
+import { askAgain, isEye } from "./again";
 import { farShape } from "./farShape";
 import { NO_SHADE, onlyInShade } from "./light";
 import { MODELS_AHEAD, lookMode } from "./mode";
@@ -40,7 +40,7 @@ function farther(mesh: THREE.InstancedMesh): void {
   const middle = new THREE.Vector3();
   let now = 0;
   mesh.onBeforeRender = (_renderer, _scene, camera) => {
-    if (!mesh.boundingSphere) return;
+    if (!mesh.boundingSphere || !isEye(camera)) return;
     middle.copy(mesh.boundingSphere.center).applyMatrix4(mesh.matrixWorld);
     const away = middle.distanceTo(camera.position) - mesh.boundingSphere.radius;
     const worn = now;

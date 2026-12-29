@@ -1327,7 +1327,7 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
   /* development only: the cats and rabbits that are stroked, for the sheets (scripts/browser/pets.mjs) */
   useEffect(() => {
     if (!rt || !import.meta.env.DEV) return;
-    const page = window as unknown as { __pets?: () => unknown; __villagers?: () => unknown; __petsShow?: (on: boolean) => void; __carrot?: { now(): unknown; give(): void; behind(): void } };
+    const page = window as unknown as { __pets?: () => unknown; __villagers?: () => unknown; __petsShow?: (on: boolean) => void; __mapAgain?: () => void; __carrot?: { now(): unknown; give(): void; behind(): void } };
     page.__pets = () => rt.pets.pets();
     page.__villagers = () => rt.villagers?.villagers() ?? [];
     // (the carrot of the walk, for scripts/browser/carrot.mjs: what is in the hand and what the dragon does; `give` puts a carrot into the hand where the hero is)
@@ -1337,7 +1337,10 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
     page.__petsShow = (on) => {
       rt.pets.object.visible = on;
     };
+    // (the picture of the small map is made anew, to see that the picture of the game does not change meanwhile: MAP=1 in scripts/browser/feel.mjs)
+    page.__mapAgain = () => rt.map.changed();
     return () => {
+      delete page.__mapAgain;
       delete page.__pets;
       delete page.__villagers;
       delete page.__petsShow;

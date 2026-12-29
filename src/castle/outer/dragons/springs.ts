@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { isEye } from "@/look/again";
 import { clearOfHaze } from "@/look/haze";
 import { fountainStuff } from "@/look/water";
 import type { Tick } from "@/world/guest";
@@ -86,7 +87,9 @@ export function createSprings(): Springs {
   const mist = clearOfHaze(new THREE.MeshBasicMaterial({ color: "white", map: spot, transparent: true, opacity: STEAM.opacity, depthWrite: false }));
   const steam = new THREE.InstancedMesh(card, mist, STEAM.puffs);
   const facing = new THREE.Quaternion();
-  steam.onBeforeRender = (_renderer, _scene, camera) => void camera.getWorldQuaternion(facing);
+  steam.onBeforeRender = (_renderer, _scene, camera) => {
+    if (isEye(camera)) camera.getWorldQuaternion(facing);
+  };
   steam.name = "dragons.steam";
   steam.renderOrder = 2;
   steam.boundingSphere = new THREE.Sphere(new THREE.Vector3(middleX, level + STEAM.rise / 2, pool.z), pool.round + STEAM.rise);

@@ -252,10 +252,12 @@ export function Ribbon() {
   );
 }
 
-/** the small picture on a tab: the whole map (a folded map), the village (a house), the castle (towers) */
-export function TabIcon({ s }: { s: "world" | "village" | "castle" }) {
+/** the small picture on a tab: the whole map (a folded map), the village (a house), the castle (towers), the mountain of the dragons (its peaks) */
+export function TabIcon({ s }: { s: "world" | "village" | "castle" | "mountain" }) {
   const d =
-    s === "world"
+    s === "mountain"
+      ? "M2 19L8 7L11 12L14 4L20 19ZM12 9L14 11L16 9M8 7L9.5 11"
+      : s === "world"
       ? "M2 5L8 3L14 5L20 3V17L14 19L8 17L2 19ZM8 3V17M14 5V19"
       : s === "village"
         ? "M3 11L11 4L19 11M5 9.5V19H17V9.5M9 19V14H13V19"

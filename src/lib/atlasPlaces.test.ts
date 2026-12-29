@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyProgress } from "@/lessons/engine";
 import { previewState } from "@/castle/state/preview";
-import { atlasPlaces } from "./atlasPlaces";
+import { atlasPlaces, farPlaces } from "./atlasPlaces";
 import { atlasScene } from "./atlasScene";
 import { ANNEX_IDS } from "@/castle/ids";
 import { stateAt } from "@/castle/walk/access";
@@ -10,6 +10,13 @@ import { worldPlace } from "@/castle/walk/world";
 import { pageOf, signNear, signsOf } from "./castleSigns";
 import { SANDBOX_SIGN, SANDBOX_STAND, walkVillage } from "./sandboxYard";
 import { VILLAGE_LAND } from "./villageMap";
+
+/** the settlement of the dragons and the sea are in the new look only (farPlaces.test.ts); the tests are run in the old one */
+describe("the places past the village", () => {
+  it("are not there in the old look", () => {
+    expect(farPlaces()).toEqual([]);
+  });
+});
 
 /** the atlas takes the hero to the square, the sandbox and the camp of the village, and not to the houses (the owner's word of 23.12.2026) */
 describe("the beacons of the village's page", () => {

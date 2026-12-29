@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { isEye } from "../look/again";
 import * as P from "./palette";
 import type { Vec3 } from "./vocabulary";
 
@@ -229,6 +230,7 @@ export function createBlockFx(): BlockFx {
     s.raycast = () => {};
     // where the look comes from, as a halo is drawn: a halo stands behind its gems (see below)
     s.onBeforeRender = (_renderer, _scene, camera) => {
+      if (!isEye(camera)) return;
       eye.setFromMatrixPosition(camera.matrixWorld);
       eyeKnown = true;
     };

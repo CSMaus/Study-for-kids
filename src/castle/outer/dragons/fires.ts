@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { isEye } from "@/look/again";
 import { clearOfHaze } from "@/look/haze";
 import type { Tick } from "@/world/guest";
 import * as W from "@/world/palette";
@@ -44,7 +45,9 @@ export function createDragonFires(): DragonFires {
   const hue = new THREE.Color();
   FIRES.forEach((_, n) => TONGUE.forEach((t, k) => tongues.setColorAt(n * TONGUE.length + k, hue.set(W.FAR_FIRE[Math.min(t.hue, W.FAR_FIRE.length - 1)]))));
   // (the camera is learned while the tongues are drawn)
-  tongues.onBeforeRender = (_renderer, _scene, camera) => void eye.setFromMatrixPosition(camera.matrixWorld);
+  tongues.onBeforeRender = (_renderer, _scene, camera) => {
+    if (isEye(camera)) eye.setFromMatrixPosition(camera.matrixWorld);
+  };
   object.add(tongues);
 
   /* the living ones: made when the first is needed, one in a frame, and moved from fire to fire */

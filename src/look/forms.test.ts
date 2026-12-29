@@ -52,6 +52,28 @@ describe("one more frame, for a picture that stands still", () => {
   });
 });
 
+describe("the small map, which draws the same things from high above right before the picture of the game", () => {
+  it("changes no form: with it everything small was left out of the picture of the game for one frame", () => {
+    const ball = new THREE.SphereGeometry(1, 48, 32);
+    const mesh = new THREE.InstancedMesh(ball, new THREE.MeshLambertMaterial(), 1);
+    mesh.computeBoundingSphere();
+    byHeight(mesh, { parts: [], min: new THREE.Vector3(-1, -1, -1), max: new THREE.Vector3(1, 1, 1) }, 1);
+    const renderer = { info: { render: { frame: 0 } }, getSize: (v: THREE.Vector2) => v.set(1280, 800) };
+    const draw = (camera: THREE.Camera): void => {
+      renderer.info.render.frame++;
+      (mesh.onBeforeRender as unknown as (...given: unknown[]) => void).call(mesh, renderer, null, camera);
+    };
+    const eye = new THREE.PerspectiveCamera();
+    eye.position.set(0, 0, 4);
+    for (let n = 0; n < 10; n++) draw(eye);
+    expect(mesh.geometry).toBe(ball);
+    const above = new THREE.OrthographicCamera(-50, 50, 50, -50, 0, 100);
+    above.position.set(0, 90, 0);
+    draw(above);
+    expect(mesh.geometry).toBe(ball);
+  });
+});
+
 describe("the twin that throws the shadow of a batch", () => {
   it("stands in the same places, takes a lighter form once it is made, and the batch throws none", () => {
     const ball = new THREE.SphereGeometry(1, 48, 32);

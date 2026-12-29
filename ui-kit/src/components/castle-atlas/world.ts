@@ -4,7 +4,8 @@ import type { EntityPaint } from "./palette";
 import { mix } from "./pix";
 import { roughWidth } from "./shared";
 import { bridgeSvg, campSvg, castleSvg, chimneyOf, houseSvg, plotSketch, sandSvg, treeSvg } from "./sketch";
-import type { AtlasBeacon, AtlasFog, AtlasHot, AtlasRect, AtlasScene as Scene, AtlasWorld } from "./types";
+import { dwellingSvg, edgeSvg } from "./dwelling";
+import type { AtlasBeacon, AtlasFog, AtlasHot, AtlasRect, AtlasScene as Scene, AtlasSpot, AtlasWild, AtlasWorld } from "./types";
 
 type AtlasScene = Scene & { world: AtlasWorld };
 
@@ -19,6 +20,7 @@ export function worldPageOf(
   box: Box,
 ): { art: string; map: M; hot: AtlasHot[]; hero: Pt | null; beacons: AtlasBeacon[]; fog?: AtlasFog; live?: { smoke: Pt[]; flags: Pt[] }; over?: string } {
   if (!scene.world) return { art: "", map: { x: 0, y: 0, k: 1 }, hot: [], hero: null, beacons: [] };
+  if (scene.world.wild) return truePageOf(E, scene as AtlasScene, scene.world.wild, box, "world");
   const s = widened(scene as AtlasScene, (box.x1 - box.x0) / (box.y1 - box.y0));
   const F = s.world.frame;
   const k = Math.min((box.x1 - box.x0) / (F.x1 - F.x0), (box.y1 - box.y0) / (F.z1 - F.z0));
@@ -39,6 +41,65 @@ export function worldPageOf(
   return { art, map, hot: worldHot(s, map), hero: worldHero(s, map), beacons: worldBeacons(s, map), fog, live, over };
 }
 
+type WorldPage = ReturnType<typeof worldPageOf>;
+
+/** the spread of the mountain of the dragons: the same map as the whole world's, nearer (nothing where there is no mountain) */
+export function mountainPageOf(E: EntityPaint, scene: Scene, box: Box): WorldPage {
+  const wild = scene.world?.wild;
+  if (!wild) return { art: "", map: { x: 0, y: 0, k: 1 }, hot: [], hero: null, beacons: [] };
+  return truePageOf(E, scene as AtlasScene, wild, box, "mountain");
+}
+
+/** a box of the world made as wide or as deep as the page is, its middle where it was */
+function filled(F: AtlasRect, ratio: number): AtlasRect {
+  const [w, d] = [F.x1 - F.x0, F.z1 - F.z0];
+  const [wide, deep] = w / d < ratio ? [d * ratio, d] : [w, w / ratio];
+  return { x0: F.x0 - (wide - w) / 2, x1: F.x1 + (wide - w) / 2, z0: F.z0 - (deep - d) / 2, z1: F.z1 + (deep - d) / 2 };
+}
+
+/** the map of the world as it is, fitted into a box of a page: the whole of it, or the mountain of the dragons alone. what lies outside the world one can walk is under the fog */
+function truePageOf(E: EntityPaint, scene: AtlasScene, wild: AtlasWild, box: Box, on: "world" | "mountain"): WorldPage {
+  const W = box.x1 - box.x0,
+    H = box.y1 - box.y0;
+  const F = filled(on === "world" ? scene.world.frame : wild.mountain.frame, W / H);
+  const k = W / (F.x1 - F.x0);
+  const map = { x: box.x0 - F.x0 * k, y: box.y0 - F.z0 * k, k };
+  const s: AtlasScene = { ...scene, world: { ...scene.world, frame: F, water: [...scene.world.water, ...wild.river] } };
+  const drawn = on === "world" ? worldArt(E, s, 1.2 / k) : { ...mountainArt(E, s, wild), flags: [] as Pt[] };
+  const id = `true-${on}`;
+  // (what stands at the edge of the map is cut by its frame)
+  const art = `<defs><clipPath id="${id}"><rect x="${f(F.x0)}" y="${f(F.z0)}" width="${f(F.x1 - F.x0)}" height="${f(F.z1 - F.z0)}"/></clipPath></defs>
+    <g class="map" transform="translate(${f(map.x)} ${f(map.y)}) scale(${f(k)})"><g clip-path="url(#${id})">${drawn.svg}</g></g>
+    <rect data-ob="stroke" x="${f(box.x0)}" y="${f(box.y0)}" width="${f(W)}" height="${f(H)}" fill="none" stroke="${E.ink}" stroke-width="1"/>`;
+  const pt = (p: Pt): Pt => [f(map.x + p[0] * k), f(map.y + p[1] * k)];
+  const inside = (p: Pt): boolean => p[0] > F.x0 && p[0] < F.x1 && p[1] > F.z0 && p[1] < F.z1;
+  const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
+  const open = wild.open.map((q): Box => ({ x0: f(clamp(map.x + q.x0 * k, box.x0, box.x1)), x1: f(clamp(map.x + q.x1 * k, box.x0, box.x1)), y0: f(clamp(map.y + q.z0 * k, box.y0, box.y1)), y1: f(clamp(map.y + q.z1 * k, box.y0, box.y1)) }));
+  const hero = scene.world.hero;
+  return {
+    art,
+    map,
+    hot: on === "world" ? worldHot(s, map) : [],
+    hero: hero && inside(hero) ? pt(hero) : null,
+    beacons: on === "world" ? worldBeacons(s, map) : scene.places ? spotsOn(s, "mountain", map) : [],
+    fog: { box, open: open.filter((q) => q.x1 > q.x0 && q.y1 > q.y0) },
+    live: { smoke: drawn.smoke.filter(inside).map(pt), flags: drawn.flags.map(pt) },
+    over: on === "world" ? beastsOver(E, wild, F, pt, k) : undefined,
+  };
+}
+
+/** the serpent and the whale in the sea, and a dragon in flight over its mountain: over the art, in points of the page */
+function beastsOver(E: EntityPaint, wild: AtlasWild, F: AtlasRect, pt: (p: Pt) => Pt, k: number): string {
+  const L = E.land;
+  const sea = wild.sea[0];
+  const u = Math.min(1, Math.max(0.55, k * 0.26));
+  const middle = (Math.min(F.x1, sea.x1) + sea.x0) / 2 + 3;
+  const [sx, sy] = pt([middle, sea.z0 + 16]);
+  const [wx, wy] = pt([middle, sea.z0 + 74]);
+  const [dx, dy] = pt([wild.mountain.gate[0] - 62, wild.mountain.gate[1] - 47]);
+  return `<g data-part="wild" aria-hidden="true">${serpent(L, sx, sy, u)}${whale(L, wx, wy, u)}${dragon(L, dx, dy, u * 1.5)}</g>`;
+}
+
 /** how much land beside the world's own frame is out of the fog when no word of what is explored is given, as a share of its width: room for the names standing out past it */
 const OPEN_SIDE = 0.18;
 
@@ -55,6 +116,48 @@ function widened(scene: AtlasScene, ratio: number): AtlasScene {
   const frame = { ...F, x0: F.x0 - more, x1: F.x1 + more };
   const water = w.water.map((q) => ({ ...q, x0: q.x0 <= F.x0 + 0.01 ? frame.x0 : q.x0, x1: q.x1 >= F.x1 - 0.01 ? frame.x1 : q.x1 }));
   return { ...scene, world: { ...w, frame, water } };
+}
+
+/** the picture of the land laid in the frame, and the water under it, unseen, for the labels to keep off */
+const laid = (E: EntityPaint, picture: string, F: AtlasRect, water: AtlasRect[]): string =>
+  `<image href="${picture}" x="${f(F.x0)}" y="${f(F.z0)}" width="${f(F.x1 - F.x0)}" height="${f(F.z1 - F.z0)}" preserveAspectRatio="none" style="image-rendering:pixelated"/>${water.map((q) => rect(q, `data-ob="fill" data-pass fill="${E.water}" opacity="0"`)).join("")}`;
+
+/** the rock and the sea in flat paints, while the picture of the land is drawn (and where nothing is drawn on a canvas) */
+function flatWild(E: EntityPaint, wild: AtlasWild): string {
+  const L = E.land;
+  const { mountain: m, road } = wild;
+  const deep = m.relief.rows.length * m.relief.cell,
+    wide = (m.relief.rows[0]?.length ?? 0) * m.relief.cell;
+  const way = (a: Pt, b: Pt, w: number) => `<path d="M${a.map(f).join(" ")}L${b.map(f).join(" ")}" stroke="${E.road}" stroke-width="${f(w)}" stroke-linecap="round"/>`;
+  return `${wild.beach.map((q) => rect(q, `fill="${L.beach}"`)).join("")}${wild.sea.map((q) => rect(q, `fill="${L.sea}"`)).join("")}
+    ${rect({ x0: m.relief.x0, x1: m.relief.x0 + wide, z0: m.relief.z0, z1: m.relief.z0 + deep }, `fill="${L.rock}"`)}
+    ${m.flats.map((q) => rect({ ...q, z0: q.z0 - q.high * m.relief.tilt, z1: q.z1 - q.high * m.relief.tilt }, `fill="${E.square}"${q.round ? ` rx="${f((q.x1 - q.x0) / 2)}"` : ""}`)).join("")}
+    ${m.ways.map((w) => way(w.from, w.to, w.wide)).join("")}
+    <path d="M${road.points.map((p) => p.map(f).join(" ")).join("L")}" fill="none" stroke="${E.road}" stroke-width="${f(road.wide)}" stroke-linejoin="round"/>`;
+}
+
+/** the spread of the mountain, in blocks: the land with the rock and the dwelling cut in it, and over it what stands there */
+function mountainArt(E: EntityPaint, scene: AtlasScene, wild: AtlasWild): { svg: string; smoke: Pt[] } {
+  const w = scene.world;
+  const spec = landSpec(E, scene, w.frame, w.frame, () => false);
+  const picture = landMade(spec.key);
+  if (picture === undefined) wantLand(spec, E);
+  const land = typeof picture === "string" ? laid(E, picture, w.frame, w.water) : rect(w.frame, `fill="${E.grass}"`) + flatWild(E, wild);
+  const things = dwellingSvg(E, wild.mountain, false);
+  return { svg: land + things.svg, smoke: things.smoke };
+}
+
+/** the names on the spread of the mountain: each place one can be taken to has its name by its beacon */
+export function mountainFinish(svg: Element, g: Element, fs: number, scene: Scene, E: EntityPaint): void {
+  for (const spot of scene.world?.spots ?? []) if (spot.on.includes("mountain")) spotLabel(svg, g, fs, spot, E);
+}
+/** the name of a place under its beacon, or over it, or beside it: on the first of these sides that is free */
+function spotLabel(svg: Element, g: Element, fs: number, spot: AtlasSpot, E: EntityPaint): void {
+  const el = makeText(g, [spot.name], { "font-size": f(fs), "font-weight": 700, "font-style": "italic", fill: E.text, stroke: E.halo, "stroke-width": f(fs * 0.3), "stroke-linejoin": "round", "paint-order": "stroke" }, fs * 1.05);
+  el.setAttribute("data-for", spot.id);
+  const [x, z] = spot.at;
+  const off = fs * 1.15;
+  place(svg, el, [[x, z + off + fs, "middle"], [x, z - off - fs * 0.2, "middle"], [x + off, z + fs * 0.35, "start"], [x - off, z + fs * 0.35, "end"]], 2);
 }
 
 /** the names on the map of the world, for the look's `finish` (nothing without the world) */
@@ -107,10 +210,19 @@ function landSpec(E: EntityPaint, scene: AtlasScene, W0: AtlasRect, open: AtlasR
   const mountEnd = open.x0 - (open.x0 - F.x0) * 0.2;
   const coast = open.x1 + (F.x1 - open.x1) * 0.18;
   const groves: AtlasRect[] = [];
-  if (F.x0 < W0.x0 - 1) groves.push({ x0: mountEnd - 6, x1: W0.x0 + 1, z0: F.z0, z1: F.z1 });
-  if (F.x1 > W0.x1 + 1) groves.push({ x0: W0.x1 - 1, x1: coast - 3, z0: F.z0, z1: F.z1 });
+  const wild = w.wild;
+  if (wild) {
+    // the wood outside the fence of the village: on all its sides, and along the road to the mountain
+    const xs = wild.fence.map((p) => p[0]),
+      zs = wild.fence.map((p) => p[1]);
+    const V0 = { x0: Math.min(...xs) - 2, x1: Math.max(...xs) + 2, z0: Math.min(...zs) - 3, z1: Math.max(...zs) + 3 };
+    groves.push({ x0: F.x0, x1: V0.x0, z0: F.z0, z1: F.z1 }, { x0: V0.x0, x1: F.x1, z0: F.z0, z1: V0.z0 }, { x0: V0.x0, x1: F.x1, z0: V0.z1, z1: F.z1 }, { x0: V0.x1, x1: F.x1, z0: V0.z0, z1: V0.z1 });
+  } else {
+    if (F.x0 < W0.x0 - 1) groves.push({ x0: mountEnd - 6, x1: W0.x0 + 1, z0: F.z0, z1: F.z1 });
+    if (F.x1 > W0.x1 + 1) groves.push({ x0: W0.x1 - 1, x1: coast - 3, z0: F.z0, z1: F.z1 });
+  }
   return {
-    key: `world|${E.grass}|${E.tree.a}|${f(F.x0)}|${f(F.x1)}|${f(F.z0)}|${f(F.z1)}|${w.trees.length}|${f(open.x0)}|${f(open.x1)}|${V.sites.map((s) => (s.built ? 1 : 0)).join("")}`,
+    key: `${wild ? "true" : "world"}|${E.grass}|${E.tree.a}|${f(F.x0)}|${f(F.x1)}|${f(F.z0)}|${f(F.z1)}|${w.trees.length}|${f(open.x0)}|${f(open.x1)}|${V.sites.map((s) => (s.built ? 1 : 0)).join("")}`,
     F,
     ppb: 1 / CELL,
     seed: 17,
@@ -129,9 +241,11 @@ function landSpec(E: EntityPaint, scene: AtlasScene, W0: AtlasRect, open: AtlasR
     trees: w.trees,
     skip: named,
     groves,
-    wild: F.x0 < W0.x0 - 1 ? { inner: W0, open } : undefined,
-    fields: 4,
-    hills: 5,
+    wild: !wild && F.x0 < W0.x0 - 1 ? { inner: W0, open } : undefined,
+    beyond: wild,
+    // (the world has no fields and no hills: they were the old map's own)
+    fields: wild ? 0 : 4,
+    hills: wild ? 0 : 5,
   };
 }
 
@@ -149,11 +263,10 @@ export function worldArt(E: EntityPaint, scene: AtlasScene, sw: number, W0: Atla
   const picture = landMade(spec.key);
   let s = "";
   if (typeof picture === "string") {
-    s += `<image href="${picture}" x="${f(F.x0)}" y="${f(F.z0)}" width="${f(F.x1 - F.x0)}" height="${f(F.z1 - F.z0)}" preserveAspectRatio="none" style="image-rendering:pixelated"/>`;
-    // the water, unseen, for the labels to keep off
-    for (const q of w.water) s += rect(q, `data-ob="fill" data-pass fill="${E.water}" opacity="0"`);
+    s += laid(E, picture, F, w.water);
   } else {
     s += flatLand(E, scene, sw, named);
+    if (w.wild) s += flatWild(E, w.wild);
     if (picture === undefined) wantLand(spec, E);
   }
   // the trees by the names: each its own, so a label takes it from under itself
@@ -163,6 +276,14 @@ export function worldArt(E: EntityPaint, scene: AtlasScene, sw: number, W0: Atla
     .filter(({ p }) => named(p[0], p[1]))
     .sort((a, b) => a.p[1] - b.p[1])
     .forEach(({ p, d }) => (s += `<g data-deco>${treeSvg(E, p[0], p[1], d, CELL)}</g>`));
+  // the edge of the village, and far behind it the mountain with its gate and its dragons
+  const smoke: Pt[] = [];
+  if (w.wild) {
+    s += edgeSvg(E, w.wild);
+    const things = dwellingSvg(E, w.wild.mountain, true);
+    s += things.svg;
+    smoke.push(...things.smoke);
+  }
   // the castle
   const castle = castleSvg(E, w.terrace, w.court, w.towers, w.castle);
   s += `<g data-ob="box">${bridgeSvg(E, w.gateBridge.x0, w.gateBridge.z0, w.gateBridge.x1, w.gateBridge.z1)}</g>`;
@@ -175,7 +296,6 @@ export function worldArt(E: EntityPaint, scene: AtlasScene, sw: number, W0: Atla
   // the square of the village, unseen: the place its name belongs to (the measure of the names, scripts/browser/atlas-art.mjs)
   s += `<rect data-place="village" x="${f(w.square.x0)}" y="${f(w.square.z0)}" width="${f(w.square.x1 - w.square.x0)}" height="${f(w.square.z1 - w.square.z0)}" fill="none"/>`;
   // the village: the houses of the villagers, of the trainings (violet roofs), of the tasks (yellow roofs), the sites not built yet (a pencil sketch)
-  const smoke: Pt[] = [];
   for (const [x, z] of V.homes) {
     s += `<g data-ob="box">${houseSvg(E, "home", x, z, HOUSE.home)}</g>`;
     smoke.push(chimneyOf("home", x, z, HOUSE.home));
@@ -320,8 +440,11 @@ export function worldBeacons(scene: AtlasScene, m: M): AtlasBeacon[] {
     { id: "to-castle", at: at(scene.world.castleLand), go: { place: "castle" }, name: scene.words.toCastle },
     // the square is where "to the village" takes the hero: one beacon for both
     ...(spots.length ? spots.map((s) => ({ id: s.id, at: at(s.at), go: { place: s.place }, name: s.name })) : [{ id: "to-village", at: at(scene.world.village), go: { place: "village" }, name: scene.words.toVillage }]),
+    ...spotsOn(scene, "world", m),
   ];
 }
+/** the beacons of the places past the village that a map shows */
+const spotsOn = (scene: AtlasScene, on: "world" | "mountain", m: M): AtlasBeacon[] => (scene.world.spots ?? []).filter((s) => s.on.includes(on)).map((s) => ({ id: s.id, at: [f(m.x + s.at[0] * m.k), f(m.y + s.at[1] * m.k)], go: { place: s.place }, name: s.name }));
 export const worldHero = (scene: AtlasScene, m: M): Pt | null => (scene.world.hero ? [f(m.x + scene.world.hero[0] * m.k), f(m.y + scene.world.hero[1] * m.k)] : null);
 
 /** a press on the village or on the castle turns to its page */
@@ -419,4 +542,5 @@ export function worldLabels(svg: Element, g: Element, fs: number, scene: AtlasSc
   put("camp", phone ? words.campShort : words.camp, fs, q(w.camp), 600);
   const sand = w.sand.reduce((b, r) => ({ x0: Math.min(b.x0, r.x0), x1: Math.max(b.x1, r.x1), y0: Math.min(b.y0, r.z0), y1: Math.max(b.y1, r.z1) }), { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity } as Box);
   put("sandbox", words.sandbox ?? "", fs, sand, 600);
+  for (const spot of w.spots ?? []) if (spot.on.includes("world")) spotLabel(svg, g, fs * (spot.on.includes("mountain") ? 1.2 : 1), { ...spot, name: spot.on.includes("mountain") ? (words.mountain ?? spot.name) : spot.name }, E);
 }

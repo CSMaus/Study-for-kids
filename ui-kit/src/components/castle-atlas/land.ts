@@ -1,7 +1,8 @@
 import { rng, type Pt } from "./core";
 import type { EntityPaint } from "./palette";
 import { mix, px32, treeFor, type Sprite } from "./pix";
-import type { AtlasRect } from "./types";
+import { paintRock } from "./rock";
+import type { AtlasRect, AtlasWild } from "./types";
 
 /**
  * the land of a map as one picture in the pixel manner (the coordinator's word of 24.12.2026: "a real map illustration, ink outlines of uneven weight, hatched shade, trees of many kinds in groves
@@ -37,6 +38,8 @@ export type LandSpec = {
   groves: AtlasRect[];
   /** the wild land past the world's own: mountains to the west of `inner`, the sea to the east */
   wild?: { inner: AtlasRect; open: AtlasRect };
+  /** the world past the village as it is (the mountain of the dragons, the road to it, the sea): then no wild land is made up */
+  beyond?: AtlasWild;
   /** how many fields and hills to try to lay in the open */
   fields: number;
   hills: number;
@@ -215,13 +218,37 @@ function* paint(spec: LandSpec, E: EntityPaint): Generator<void, string | null> 
       const cx = coastX(y);
       for (let x = Math.max(0, cx - 2); x < W; x++) M[y * W + x] = x < cx ? 6 : 5;
     }
+  // the sea as it lies in the world, with its beach; its line winds a little
+  const beyond = spec.beyond;
+  const shore = beyond ? new Uint16Array(W * H) : null;
+  if (beyond && shore)
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const bx = F.x0 + (x + 0.5) / ppb,
+          bz = F.z0 + (y + 0.5) / ppb;
+        const wx = bx + Math.sin(bz / 5) * 0.9 + Math.sin(bz / 2.3) * 0.5,
+          wz = bz + Math.sin(bx / 6) * 0.8;
+        const wet = beyond.sea.find((q) => wx > q.x0 && wx < q.x1 && wz > q.z0 && wz < q.z1);
+        const i = y * W + x;
+        if (wet) {
+          M[i] = 5;
+          // how far out from the coast it is, in cells: an edge of the sea that another part of it goes on from is no coast
+          const west = beyond.sea.some((q) => q !== wet && wet.x0 - 0.5 > q.x0 && wet.x0 - 0.5 < q.x1 && wz > q.z0 && wz < q.z1) ? Infinity : wx - wet.x0;
+          const north = beyond.sea.some((q) => q !== wet && wet.z0 - 0.5 > q.z0 && wet.z0 - 0.5 < q.z1 && wx > q.x0 && wx < q.x1) ? Infinity : wz - wet.z0;
+          shore[i] = Math.min(60000, Math.min(west, north) * ppb);
+        } else if (beyond.beach.some((q) => wx > q.x0 && wx < q.x1 && wz > q.z0 && wz < q.z1)) M[i] = 6;
+      }
+  // the mountain of the dragons: painted apart, and laid over the land later
+  const rock = beyond ? yield* paintRock(beyond.mountain, { F, ppb, W, H }, P, { hash, noise, bayer: BAYER }) : null;
+  if (rock) for (let i = 0; i < rock.length; i++) if (rock[i] !== 0) M[i] = 8;
   for (const q of spec.keep) fill(q, 4, 0);
   for (const k of spec.keepAt) disc(X(k.at[0]), Z(k.at[1]), k.r * ppb, 4, (m) => m === 0);
   for (const q of spec.paved) fill(q, 3);
   for (const q of spec.roads) fill(q, 2);
-  if (spec.path) {
-    const pts = spec.path.pts,
-      r = (spec.path.w / 2) * ppb;
+  for (const path of [spec.path, beyond && { pts: beyond.road.points, w: beyond.road.wide }]) {
+    if (!path) continue;
+    const pts = path.pts,
+      r = (path.w / 2) * ppb;
     for (let i = 1; i < pts.length; i++) {
       const [ax, az] = pts[i - 1],
         [bx, bz] = pts[i];
@@ -426,6 +453,20 @@ function* paint(spec: LandSpec, E: EntityPaint): Generator<void, string | null> 
     }
     waves((i) => M[i] === 5 && buf[i] !== P.shallow, P.wave, P.foam, 9);
   }
+  yield;
+
+  if (shore) {
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const i = y * W + x;
+        if (M[i] === 6) buf[i] = hash(x, y, s + 17) < 0.05 ? P.pebD : P.beach;
+        if (M[i] !== 5) continue;
+        const d = shore[i];
+        buf[i] = d < 1 ? P.ink : d < 3 ? P.foam : d < 6 ? P.shallow : d < 14 ? P.sea : noise(x / 14, y / 14, s + 15) * 0.6 + Math.min(1, d / 90) * 0.6 > 0.62 ? P.seaDeep : P.sea;
+      }
+    waves((i) => M[i] === 5 && shore[i] > 6, P.wave, P.foam, 9);
+  }
+  if (rock) for (let i = 0; i < rock.length; i++) if (rock[i] !== 0 && M[i] === 8) buf[i] = rock[i];
   yield;
 
   /* the mountains of the west, past the open land: peaks from the back row to the front, lit from the left, hatched on the right, snow on the high ones */

@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { StageTitle } from "@kit/index";
 import { CastleStage } from "@kit/components/castle-view";
 import { GameScreen } from "@kit/components/game-menu";
-import { atlasPlaces } from "@/lib/atlasPlaces";
+import { atlasPlaces, farPlaces } from "@/lib/atlasPlaces";
 import { worldPlaces } from "@/lib/worldPlaces";
 import { isBurrow } from "@/castle/burrow/ids";
 import type { RoomId } from "@/castle/ids";
@@ -432,7 +432,7 @@ export function Castle() {
         walkTo(castleRoad.land.x, castleRoad.land.z, castleRoad.land.yaw, true);
         return;
       }
-      const to = atlasPlaces().find((place) => place.place === id);
+      const to = [...atlasPlaces(), ...farPlaces()].find((place) => place.place === id);
       if (to) walkTo(to.land.x, to.land.z, to.land.yaw, true, to.kind === "sandbox" ? "rose" : undefined);
     },
     [walkTo],

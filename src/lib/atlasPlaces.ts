@@ -1,4 +1,6 @@
+import { FRONT, dragonsHere } from "@/castle/outer/dragons/plan";
 import { CAMP_YARD } from "@/castle/outer/site/data";
+import { SEA } from "@/world/far";
 import { CAMP_GATE } from "./campYard";
 import { SANDBOX_SIGN, SANDBOX_STAND } from "./sandboxYard";
 import { VILLAGE_LAND } from "./villageMap";
@@ -18,7 +20,7 @@ export type AtlasPlace = {
   place: string;
   /** the beacon's point on the page of the village */
   at: Vec2;
-  kind: "square" | "sandbox" | "camp";
+  kind: "square" | "sandbox" | "camp" | "dragons" | "sea";
   /** where the hero is set down and which way it looks (0 is south, a half turn north) */
   land: { x: number; z: number; yaw: number };
 };
@@ -35,5 +37,24 @@ export function atlasPlaces(): AtlasPlace[] {
     { id: "to-square", place: "village", at: VILLAGE_LAND, kind: "square", land: square ? square.land : { x: VILLAGE_LAND[0], z: VILLAGE_LAND[1], yaw: NORTH } },
     { id: "to-sandbox", place: "sandbox", at: SANDBOX_SIGN, kind: "sandbox", land: { x: SANDBOX_STAND.x, z: SANDBOX_STAND.z, yaw: SANDBOX_STAND.toSign } },
     { id: "to-camp", place: "camp", at: camp, kind: "camp", land: { x: camp[0], z: camp[1], yaw: NORTH } },
+  ];
+}
+
+const WEST = -Math.PI / 2;
+const EAST = Math.PI / 2;
+/** how far before the gate of the dragons the hero stands, on the road, so that the gate and the mountain are seen whole */
+const BEFORE_GATE = 7;
+/** where on the beach the hero stands: this far from the water, and how far south */
+const FROM_WATER = 5;
+const SHORE_Z = 5;
+
+/** the places past the village: the settlement of the dragons and the sea. they are there in the new look only, as the places themselves are */
+export function farPlaces(): AtlasPlace[] {
+  if (!dragonsHere()) return [];
+  const gate = { x: FRONT + BEFORE_GATE, z: 0 };
+  const shore = { x: SEA.west - FROM_WATER, z: SHORE_Z };
+  return [
+    { id: "to-dragons", place: "dragons", at: [gate.x, gate.z], kind: "dragons", land: { ...gate, yaw: WEST } },
+    { id: "to-sea", place: "sea", at: [shore.x, shore.z], kind: "sea", land: { ...shore, yaw: EAST } },
   ];
 }

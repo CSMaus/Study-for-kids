@@ -47,6 +47,11 @@ export function prepareCastleAtlas(scene: AtlasScene, night: boolean): void {
   // the village's page asks for the picture of its land (land.ts) as the whole map's did
   if (size.phone) look.phoneVillage(size.W, size.H, scene);
   else look.villagePage(SPREAD.W, SPREAD.H, scene);
+  // and the spread of the mountain, for the picture of its rock
+  if (scene.world.wild) {
+    const far = size.phone ? look.phoneMountain(W, H, scene) : look.mountainPage(W, H, scene);
+    if (far.fog) fogPictures(look.fog, far.fog, W, H);
+  }
   // the leather, the paper, the marbling and the desk of the book (craft.ts), one in each free moment
   if (craftMade(look.book) !== undefined) return;
   const later = typeof window.requestIdleCallback === "function" ? (go: () => void) => window.requestIdleCallback(go, { timeout: 3000 }) : (go: () => void) => window.setTimeout(go, 300);

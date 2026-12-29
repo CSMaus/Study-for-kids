@@ -1,6 +1,6 @@
 import { ATLAS_ROOM_IDS, ICONS, PLAN, pickTree, type Tree, VILLAGE, around, bandUnder, cellsPath, clearDeco, esc, f, fitTexts, icon, linkRuns, makeText, medalR, outlinePath, place, placed, riverY, rng, roomLabels, silhouette, sparkle, sprite, star5, wavyCircle, type AtlasRoomId, type Box, type Pt } from "./core";
 import { NIGHT as C, NIGHT_BOOK, NIGHT_ENT, NIGHT_FOG, NIGHT_MARKS, ROOM_LIGHT } from "./palette";
-import { worldFinish, worldPageOf } from "./world";
+import { mountainFinish, mountainPageOf, worldFinish, worldPageOf } from "./world";
 import { villageArt } from "./village";
 import { apron, battlements, courtStones, floors, moatWaves, towerRoof } from "./fort";
 import { castleBeacons, castleHero, castleNotes, castleRows, markRoom, roomMarks, roomsOf, treeFree, villageBeacons, villageHero, villageNotes, type NoteStyle } from "./shared";
@@ -435,6 +435,22 @@ function phoneWorld(W: number, H: number, scene: AtlasScene): AtlasPage {
     <text data-k="label" data-ob="box" x="58" y="32" font-size="18" font-weight="700" fill="${C.cream}" letter-spacing="1">${esc(w.worldTab)}</text>`,
   };
 }
+
+/** the mountain of the dragons over the whole spread, as the whole map is laid, with the old map's words under its name */
+function mountainPage(W: number, H: number, scene: AtlasScene): AtlasPage {
+  const id = "nm";
+  const { art, ...P } = mountainPageOf(NIGHT_ENT, scene, { x0: 34, x1: W - 34, y0: 118, y1: H - 30 });
+  return { ...P, inner: `${defs(id)}${paper(W, H, id, "single", 3)}${title(W, scene.words.mountain ?? "", scene.words.dragons ?? "")}${art}${markRoom(P.hero, P.beacons, scene.words.here)}` };
+}
+function phoneMountain(W: number, H: number, scene: AtlasScene): AtlasPage {
+  const id = "npm";
+  const { art, ...P } = mountainPageOf(NIGHT_ENT, scene, { x0: 10, x1: W - 10, y0: 52, y1: H - 8 });
+  return {
+    ...P,
+    inner: `${defs(id)}${paper(W, H, id, "single", 3)}${art}${markRoom(P.hero, P.beacons, scene.words.here)}
+    <text data-k="label" data-ob="box" x="58" y="32" font-size="18" font-weight="700" fill="${C.cream}" letter-spacing="1">${esc(scene.words.mountain ?? "")}</text>`,
+  };
+}
 function phoneRow(x: number, y: number, art: string, name: string, note: string, nameCol: string, noteCol: string, fit: number): string {
   // a long name or note (the door of the greenhouse in English) is narrowed to the width left beside the map, not run past the page
   return `<g transform="translate(${f(x)} ${f(y)})">${art}
@@ -514,6 +530,7 @@ function finish(svg: SVGSVGElement, kind: AtlasKind, k: number, phone: boolean, 
   g.appendChild(lab);
   const px = (p: number) => p / k;
   if (kind === "world") worldFinish(svg, lab, px(phone ? 12.5 : 14), scene, NIGHT_ENT, phone);
+  else if (kind === "mountain") mountainFinish(svg, lab, px(phone ? 13 : 15), scene, NIGHT_ENT);
   else if (kind === "castle") {
     castleLabels(svg, lab, px(phone ? 14 : 13.5), scene);
     if (!phone) castleNotes(svg, lab, px(13), scene, noteStyle);
@@ -524,4 +541,4 @@ function finish(svg: SVGSVGElement, kind: AtlasKind, k: number, phone: boolean, 
   clearDeco(svg);
 }
 
-export const NIGHT_LOOK: AtlasLook = { worldPage, castlePage, villagePage, phoneWorld, phoneCastle, phoneVillage, finish, marks: NIGHT_MARKS, fog: NIGHT_FOG, book: NIGHT_BOOK };
+export const NIGHT_LOOK: AtlasLook = { worldPage, castlePage, villagePage, phoneWorld, phoneCastle, phoneVillage, mountainPage, phoneMountain, finish, marks: NIGHT_MARKS, fog: NIGHT_FOG, book: NIGHT_BOOK };

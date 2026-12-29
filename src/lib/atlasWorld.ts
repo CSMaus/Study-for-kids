@@ -4,6 +4,7 @@ import { CASTLE_AT, CASTLE_HALF, GATE_OFFSET_Z, toWorld } from "@/castle/outer/p
 import { BRIDGES, CAMP_YARD, PATH, RINGS, RIVER } from "@/castle/outer/site/data";
 import type { Progress } from "@/lessons/engine";
 import { siteSizeOf } from "@/lessons/topics/plots";
+import { WORLD_SEEN, atlasWild, onPage } from "./atlasWild";
 import { BUILD_PLOTS, ROADS, VILLAGE_BOUNDS, VILLAGE_LAND, squareRect, woodTrees } from "./villageMap";
 
 /** the trees of the wood, by the size of the sites they keep off (all the progress they hang on): they are placed by tries, too slow for the moment the atlas opens */
@@ -35,12 +36,15 @@ const castleRect = (x0: number, x1: number, z0: number, z1: number): AtlasRect =
 const half = (x: readonly [number, number], z: readonly [number, number]): AtlasRect => ({ x0: x[0] - 0.5, x1: x[1] + 0.5, z0: z[0] - 0.5, z1: z[1] + 0.5 });
 
 export function atlasWorld(progress: Progress, hero: { x: number; z: number } | null, inCastle: boolean): AtlasWorld {
-  const frame: AtlasRect = {
+  const near: AtlasRect = {
     x0: Math.min(CASTLE_AT.x - CASTLE_HALF.x, VILLAGE_BOUNDS.x0) - MARGIN,
     x1: Math.max(CASTLE_AT.x + CASTLE_HALF.x, VILLAGE_BOUNDS.x1, CAMP_YARD.x[1]) + MARGIN,
     z0: CASTLE_AT.z - CASTLE_HALF.z - MARGIN,
     z1: VILLAGE_BOUNDS.z1 + MARGIN,
   };
+  // with the mountain of the dragons and the sea (the new look) the map goes on to them
+  const wild = atlasWild();
+  const frame: AtlasRect = wild ? { x0: WORLD_SEEN.x0, x1: WORLD_SEEN.x1, z0: near.z0, z1: Math.max(near.z1, WORLD_SEEN.z1) } : near;
   const gate = toWorld(0, GATE_OFFSET_Z);
   const moatOut = MOAT_WATER.reduce((z, w) => Math.max(z, w.z1), 0);
   const inFrame = (x: number, z: number) => x > frame.x0 && x < frame.x1 && z > frame.z0 && z < frame.z1;
@@ -63,7 +67,8 @@ export function atlasWorld(progress: Progress, hero: { x: number; z: number } | 
     castle: [CASTLE_AT.x, CASTLE_AT.z],
     castleLand: land,
     village: VILLAGE_LAND,
-    hero: inCastle ? [CASTLE_AT.x, CASTLE_AT.z] : hero && inFrame(hero.x, hero.z) ? [hero.x, hero.z] : null,
+    hero: inCastle ? [CASTLE_AT.x, CASTLE_AT.z] : hero && inFrame(hero.x, hero.z) ? onPage(hero.x, hero.z) : null,
+    wild,
     heroAtCastle: !inCastle && !!hero && hero.x >= castle.x0 && hero.x <= castle.x1 && hero.z >= castle.z0 && hero.z <= castle.z1 + GATE_ROAD,
   };
 }

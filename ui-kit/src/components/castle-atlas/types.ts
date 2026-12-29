@@ -72,6 +72,48 @@ export type AtlasWorld = {
    * found later is one more box here, and the fog leaves it
    */
   explored?: AtlasRect[];
+  /** the world past the village as it is; none given, the land beyond is the old map's own picture (mountains in the west and the sea in the east, under the fog) */
+  wild?: AtlasWild;
+  /** the places past the village the hero can be taken to: `on` the whole map, on the spread of the mountain, or on both */
+  spots?: AtlasSpot[];
+};
+
+/** a place the hero can be taken to: its beacon's id, what `onPlace` is told, its point on the page, its name */
+export type AtlasSpot = { id: string; place: string; at: Pt; name: string; on: readonly ("world" | "mountain")[] };
+
+/** the world past the village (src/lib/atlasWild.ts) */
+export type AtlasWild = {
+  mountain: AtlasMountain;
+  road: { points: Pt[]; wide: number };
+  /** the river beyond the lawn */
+  river: AtlasRect[];
+  sea: AtlasRect[];
+  beach: AtlasRect[];
+  /** the line of the village's fence, from one end of the shore to the other, and the gate in it */
+  fence: Pt[];
+  wicket: Pt;
+  stump: Pt;
+  /** the parts out of the fog */
+  open: AtlasRect[];
+};
+
+export type AtlasEggs = "ember" | "bronze" | "pearl" | "opal" | "frost";
+/** the mountain of the dragons. its points are where they stand on the page: moved to the north by their height, as the rock is (`relief.tilt`) */
+export type AtlasMountain = {
+  /** what its own spread shows */
+  frame: AtlasRect;
+  /** the heights of the rock by cells `cell` blocks wide, a row from the west to the east for each step to the south, a letter (base 36) for each cell: its height in `step` blocks */
+  relief: { x0: number; z0: number; cell: number; step: number; tilt: number; rows: string[] };
+  /** the flat places (in the blocks of the world, not moved): a box or the round in it, and how high it lies */
+  flats: (AtlasRect & { high: number; round: boolean })[];
+  ways: { from: Pt; to: Pt; wide: number; steps: boolean }[];
+  pools: { at: Pt; r: number }[];
+  fall: { top: Pt; foot: Pt };
+  gate: Pt;
+  mine: Pt;
+  caves: Pt[];
+  nests: { at: Pt; size: number; kind: AtlasEggs }[];
+  dragons: Pt[];
 };
 
 /** the kinds of things the atlas draws, each in its own colour and shape on every page; the signs on the margin name them */
@@ -114,8 +156,12 @@ export type AtlasWords = {
   empty: string;
   /** the line at the foot: how the atlas is shut, without the key */
   hint: string;
-  /** the old map's warning in the unexplored land: "here be dragons" */
+  /** the old map's warning in the unexplored land: "here be dragons"; on the spread of the mountain, the line under its title */
   dragons?: string;
+  /** the mountain of the dragons: its tab, its name, and the name of the sea */
+  mountainTab?: string;
+  mountain?: string;
+  sea?: string;
 };
 
 export type AtlasScene = {
@@ -130,7 +176,7 @@ export type AtlasScene = {
   places: boolean;
 };
 
-export type AtlasKind = "world" | "castle" | "village";
+export type AtlasKind = "world" | "castle" | "village" | "mountain";
 
 /** a part of a page that is pressed: its id and its box in the points of the page */
 /** what is pressed on a page: the way back to the whole map, the corner that turns a phone's page, the castle and the village on the whole map */
@@ -173,7 +219,7 @@ export type AtlasBookPaint = {
   edgeLine: string;
   back: string;
   gutter: string;
-  tabs: { world: string; village: string; castle: string };
+  tabs: { world: string; village: string; castle: string; mountain: string };
   tabText: string;
   shadow: string;
   /** the ground of a page (the paper before the ink of the map comes on it), the ink of the cover's compass and frames, and the glow of the ink as it is drawn */
@@ -219,6 +265,9 @@ export type AtlasLook = {
   phoneWorld(W: number, H: number, scene: AtlasScene): AtlasPage;
   phoneCastle(W: number, H: number, scene: AtlasScene): AtlasPage;
   phoneVillage(W: number, H: number, scene: AtlasScene): AtlasPage;
+  /** the mountain of the dragons over a whole spread, and on a phone's page */
+  mountainPage(W: number, H: number, scene: AtlasScene): AtlasPage;
+  phoneMountain(W: number, H: number, scene: AtlasScene): AtlasPage;
   /** sets the labels and the notes on a page that is drawn (they are measured, so this runs in the page) */
   finish(svg: SVGSVGElement, kind: AtlasKind, k: number, phone: boolean, scene: AtlasScene): void;
   marks: AtlasMarkPaint;

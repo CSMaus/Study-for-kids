@@ -11,6 +11,12 @@ export function askAgain(): void {
   asked = true;
 }
 
+/**
+ * whether a camera is the eye of the one who plays, and so may choose the forms. the small map draws the same things with a flat camera from high above, right before the picture of the game:
+ * when it chose too, everything small was left out of that one picture of the game, and trees and scales changed for a frame. whoever keeps anything of the camera while it is drawn asks here
+ */
+export const isEye = (camera: THREE.Camera): boolean => (camera as THREE.OrthographicCamera).isOrthographicCamera !== true;
+
 /** gives a mesh another shape while it is drawn */
 export function wear(mesh: { geometry: THREE.BufferGeometry }, shape: THREE.BufferGeometry): void {
   if (mesh.geometry === shape) return;

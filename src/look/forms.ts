@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { askAgain, wear } from "./again";
+import { askAgain, isEye, wear } from "./again";
 import { NO_SHADE, onlyInShade } from "./light";
 import type { Model } from "./models";
 
@@ -241,6 +241,7 @@ export function byHeight(mesh: THREE.Mesh, m: Model, scale: number, { body = fal
   mesh.onBeforeRender = function (this: THREE.Mesh, ...told) {
     before.apply(this, told);
     const [renderer, , camera] = told;
+    if (!isEye(camera)) return;
     makeForm(renderer.info.render.frame);
     const ball = batch.isInstancedMesh ? batch.boundingSphere : one;
     if (!ball) return;

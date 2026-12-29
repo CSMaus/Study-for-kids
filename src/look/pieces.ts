@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { wear } from "./again";
+import { isEye, wear } from "./again";
 
 /** a shape may tell, for every point of it (x, y, z), the place by which its triangles go to a piece, where that is not their own middle: things that must not be parted name one place */
 export const ANCHOR = "anchor";
@@ -17,6 +17,7 @@ export function piecesNearAndFar(whole: THREE.BufferGeometry, farIndex: THREE.Bu
     if (!far) return mesh;
     const box = new THREE.Box3();
     mesh.onBeforeRender = (_renderer, _scene, camera) => {
+      if (!isEye(camera)) return;
       const away = box.copy(near.boundingBox as THREE.Box3).applyMatrix4(mesh.matrixWorld).distanceToPoint(camera.position);
       if (mesh.geometry === near ? away > from.far : away < from.near) wear(mesh, mesh.geometry === near ? far : near);
     };

@@ -15,7 +15,7 @@ import type { AtlasBeacon, AtlasBookPaint, AtlasHot, AtlasKind, AtlasLook, Atlas
 import { woodVersion } from "./castle-atlas/world";
 
 export type { AtlasRoomId } from "./castle-atlas/core";
-export type { AtlasBeacon, AtlasChest, AtlasKind, AtlasRect, AtlasRoom, AtlasScene, AtlasSite, AtlasTraining, AtlasVillage, AtlasWords, AtlasWorld, LegendKind } from "./castle-atlas/types";
+export type { AtlasBeacon, AtlasChest, AtlasKind, AtlasMountain, AtlasRect, AtlasRoom, AtlasSpot, AtlasWild, AtlasScene, AtlasSite, AtlasTraining, AtlasVillage, AtlasWords, AtlasWorld, LegendKind } from "./castle-atlas/types";
 export { LEGEND_KINDS } from "./castle-atlas/types";
 
 /**
@@ -331,7 +331,7 @@ function Sheet({ look, page, kind, phone, W, H, scene, label, onGo, onPlace, hot
           </g>
         ) : null}
       </svg>
-      {kind === "world" ? <Fog look={look} page={page} W={W} H={H} /> : null}
+      {page.fog ? <Fog look={look} page={page} W={W} H={H} /> : null}
       {marks ? <Fx glints={fx.glints} sparks={shown.map((b) => [b.at[0], b.at[1]] as [number, number])} smoke={page.live?.smoke ?? []} flags={page.live?.flags ?? []} W={W} H={H} /> : null}
       {/* the marks lie in a layer of their own over the art and the fog: their glow and pulse move all the time, and so only this small layer is drawn again, not the page */}
       <svg data-part="overlay" viewBox={`0 0 ${W} ${H}`} aria-hidden={marks ? undefined : true}>
@@ -367,11 +367,12 @@ function Sheet({ look, page, kind, phone, W, H, scene, label, onGo, onPlace, hot
  * the sections of the book, in its order (the owner's word of 23.12.2026): the whole map, the village, the castle. on a wide screen the village and the castle are the two pages of one
  * spread; on a phone each is a page of its own
  */
-type Section = "world" | "village" | "castle";
-type Spread = "world" | "detail" | "village" | "castle";
-const SECTIONS: Section[] = ["world", "village", "castle"];
-const spreadsOf = (phone: boolean): Spread[] => (phone ? ["world", "village", "castle"] : ["world", "detail"]);
-const spreadOf = (s: Section, phone: boolean): Spread => (phone ? s : s === "world" ? "world" : "detail");
+type Section = "world" | "village" | "castle" | "mountain";
+type Spread = "world" | "detail" | "village" | "castle" | "mountain";
+/** the mountain of the dragons is the last section, a spread of its own, in a world that has it */
+const sectionsOf = (mountain: boolean): Section[] => (mountain ? ["world", "village", "castle", "mountain"] : ["world", "village", "castle"]);
+const spreadsOf = (phone: boolean, mountain: boolean): Spread[] => (phone ? sectionsOf(mountain) : mountain ? ["world", "detail", "mountain"] : ["world", "detail"]);
+const spreadOf = (s: Section, phone: boolean): Spread => (phone ? s : s === "village" || s === "castle" ? "detail" : s);
 /** how long the book takes: a leaf turned by itself, a leaf of a quick run to a tab, the soft change where less motion is asked for */
 const TURN_MS = 680,
   QUICK_MS = 360,
@@ -420,7 +421,8 @@ export function CastleAtlas({ scene, night, open, onOpenChange, toggle, notice, 
   const touch = React.useRef(false);
   const look = night ? NIGHT_LOOK : DAY_LOOK;
   const w = scene.words;
-  const all = spreadsOf(phone);
+  const mountain = !!scene.world?.wild;
+  const all = spreadsOf(phone, mountain);
   // a spread of another kind of screen (the window was turned) is the whole map
   const shown: Spread = all.includes(at) ? at : "world";
   const index = all.indexOf(shown);
@@ -497,10 +499,11 @@ export function CastleAtlas({ scene, night, open, onOpenChange, toggle, notice, 
     return (mounted.split(",") as Spread[]).map((s) => {
       if (phone) {
         const kind = s as AtlasKind;
-        const make = { world: () => look.phoneWorld(AW, AH, scene), castle: () => look.phoneCastle(AW, AH, scene), village: () => look.phoneVillage(AW, AH, scene) }[kind];
+        const make = { world: () => look.phoneWorld(AW, AH, scene), castle: () => look.phoneCastle(AW, AH, scene), village: () => look.phoneVillage(AW, AH, scene), mountain: () => look.phoneMountain(AW, AH, scene) }[kind];
         return { spread: s, pages: [page(kind, AW, AH, make)] };
       }
       if (s === "world") return { spread: s, pages: [page("world", SPREAD.W * 2, SPREAD.H, () => look.worldPage(SPREAD.W * 2, SPREAD.H, scene))] };
+      if (s === "mountain") return { spread: s, pages: [page("mountain", SPREAD.W * 2, SPREAD.H, () => look.mountainPage(SPREAD.W * 2, SPREAD.H, scene))] };
       return { spread: s, pages: [page("village", SPREAD.W, SPREAD.H, () => look.villagePage(SPREAD.W, SPREAD.H, scene)), page("castle", SPREAD.W, SPREAD.H, () => look.castlePage(SPREAD.W, SPREAD.H, scene))] };
     });
   }, [visible, paged, phone, AW, AH, mounted, look, scene, night]);
@@ -934,7 +937,7 @@ export function CastleAtlas({ scene, night, open, onOpenChange, toggle, notice, 
   const G = phone ? BOOK.phone : BOOK.wide;
   // the edges of the leaves: thicker on the side where more leaves lie
   const left = all.length > 1 ? index / (all.length - 1) : 0;
-  const tabName: Record<Section, string> = { world: w.worldTab, village: w.villageTab, castle: w.castleTab };
+  const tabName: Record<Section, string> = { world: w.worldTab, village: w.villageTab, castle: w.castleTab, mountain: w.mountainTab ?? "" };
   const bookStyle = {
     "--book-w": `${AW}px`,
     "--book-h": `${AH}px`,
@@ -1023,8 +1026,8 @@ export function CastleAtlas({ scene, night, open, onOpenChange, toggle, notice, 
                   )}
                   <div data-part="edges" data-side="left" />
                   <div data-part="edges" data-side="right" />
-                  <nav data-part="tabs" aria-label={w.title}>
-                    {SECTIONS.map((s, i) => {
+                  <nav data-part="tabs" data-many={mountain ? "" : undefined} aria-label={w.title}>
+                    {sectionsOf(mountain).map((s, i) => {
                       const sp = spreadOf(s, phone);
                       const si = all.indexOf(sp);
                       const here = sp === shown;
@@ -1069,7 +1072,7 @@ export function CastleAtlas({ scene, night, open, onOpenChange, toggle, notice, 
                             W={p.W}
                             H={p.H}
                             scene={scene}
-                            label={p.kind === "world" ? w.worldTab : p.kind === "castle" ? w.title : w.villageTab}
+                            label={p.kind === "world" ? w.worldTab : p.kind === "mountain" ? (w.mountain ?? "") :p.kind === "castle" ? w.title : w.villageTab}
                             onGo={onGo}
                             onPlace={onPlace}
                             hotLabel={hotLabel}
