@@ -149,6 +149,47 @@ describe("The sound of the game", () => {
     expect(engine.counts().silent).toEqual({ paused: 1, hidden: 1 });
   });
 
+  it("wakes a sound that fell asleep, plays what was asked for when it wakes soon, and never seconds late", async () => {
+    const engine = createSoundEngine({ volume: 0.7, files: {} });
+    engine.allow();
+    const ctx = fake.contexts[0];
+    // Safari's own state of a sound that was taken away
+    ctx.state = "interrupted";
+    engine.rouse();
+    expect(ctx.state).toBe("running");
+    ctx.state = "suspended";
+    expect(engine.play("step.grass", "world")).toBe(false);
+    await settle();
+    expect(engine.counts()).toMatchObject({ called: { "step.grass": 1 }, played: { "step.grass": 1 }, silent: {} });
+    // it wakes long after the step: the step is not heard then
+    let woken = () => {};
+    ctx.state = "suspended";
+    ctx.currentTime = 5;
+    ctx.resume = () =>
+      new Promise<void>((done) => {
+        woken = () => {
+          ctx.state = "running";
+          done();
+        };
+      });
+    engine.play("step.grass", "world");
+    await new Promise((r) => setTimeout(r, 260));
+    woken();
+    await settle();
+    expect(engine.counts()).toMatchObject({ called: { "step.grass": 2 }, played: { "step.grass": 1 }, silent: { late: 1 } });
+  });
+
+  it("keeps the output awake with a hum while any loudness is set, and lets it go at nothing", () => {
+    const engine = createSoundEngine({ volume: 0.7, files: {} });
+    engine.allow();
+    expect(fake.made.sources).toBe(1);
+    engine.setVolume(0);
+    engine.setVolume(0.5);
+    expect(fake.made.sources).toBe(2);
+    engine.setVolume(0.6);
+    expect(fake.made.sources).toBe(2);
+  });
+
   it("does not play the same sound twice in one moment, and knows no sound the table does not have", () => {
     const engine = createSoundEngine({ volume: 0.7, files: {} });
     engine.allow();

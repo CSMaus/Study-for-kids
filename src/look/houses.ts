@@ -136,6 +136,31 @@ function local(h: HouseStand, x: number, z: number): [number, number] {
   }
 }
 
+type Shaped = { kind: string; material?: string; at: readonly number[] };
+const POST = "log";
+const POST_IN = { x: 4, z: 3 } as const;
+const SIDES = [-1, 1] as const;
+const CLOSE = 0.3;
+/** whether the picture has a thing of this material low at every one of these places */
+function hasAll(items: readonly Shaped[], material: string, places: readonly (readonly [number, number])[]): boolean {
+  return places.every(([x, z]) => items.some((i) => (i.kind === "block" || i.kind === "box") && i.material === material && i.at.length >= 3 && i.at[1] < TOP_FROM && Math.abs(i.at[0] - x) < CLOSE && Math.abs(i.at[2] - z) < CLOSE));
+}
+/**
+ * the houses of the village that are in this picture: those whose four corner posts it has. the list of the stands outlives the village (the page of a building opened from it has the
+ * list still), and a block of another house within the reach of a stand is no sign of it: the models of the neighbours stood in the house being built (29.12.2026)
+ */
+export function housesIn(items: readonly Shaped[], houses: readonly HouseStand[] = stands): HouseStand[] {
+  return houses.filter((h) => {
+    const across = ((h.door % 2) + 2) % 2 === 1;
+    const [x, z] = across ? [POST_IN.z, POST_IN.x] : [POST_IN.x, POST_IN.z];
+    return hasAll(items, POST, SIDES.flatMap((a) => SIDES.map((b) => [h.at[0] + a * x, h.at[1] + b * z] as const)));
+  });
+}
+const RIM = 3;
+/** the fountains that are in this picture: those with the stone of all four corners of the rim */
+export const fountainsIn = (items: readonly Shaped[]): (readonly [number, number])[] =>
+  fountains.filter(([x, z]) => hasAll(items, FOUNTAIN_STONE, SIDES.flatMap((a) => SIDES.map((b) => [x + a * RIM, z + b * RIM] as const))));
+
 /** whether a block or a box of the picture is of the outside of a house that stands (a wall, a post, the belt, the roof, the chimney, a flower box, the porch): the model draws these */
 export function ofHouseShell(item: { kind: string; material?: string; at: readonly number[] }, houses: readonly HouseStand[] = stands): boolean {
   if (item.at.length < 3 || (item.kind !== "block" && item.kind !== "box")) return false;

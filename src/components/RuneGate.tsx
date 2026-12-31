@@ -12,7 +12,8 @@ import { RUNE_LADDER, answersOfRune, cellsOfRune, comesTo, emptyFill, isRight, i
 
 /**
  * the dialogue at the rune gate (src/lib/runePuzzles.ts): the figures of the riddle with hollows between them, and the stones to put in. a stone goes into the hollow that waits; a press on a
- * stone in its hollow takes it out. when everything stands the riddle is judged by itself: right, and the gate flares, a lamp catches fire and the button that goes on comes; wrong, and the child is
+ * stone in its hollow takes it out. when everything stands the riddle is judged by itself: right, and the gate flares, a lamp catches fire and the next riddle comes by itself after the beat
+ * (only the riddle that opens the gate waits for the button that goes on, so that the open gate is seen); wrong, and the child is
  * told what came out, and the stones fall back. the gate in the world shows every stone in the same moment.
  */
 
@@ -74,7 +75,7 @@ export function RuneGate({ solved, onSolved, onClose }: RuneGateProps) {
       setMood("right");
       setTold(opens ? say("runes.open") : t("task.feedback.right"));
       onSolved();
-      timer.current = window.setTimeout(() => setReady(true), BEAT.right);
+      timer.current = window.setTimeout(() => (opens ? setReady(true) : goOn()), BEAT.right);
       return;
     }
     const came = comesTo(puzzle, next);
@@ -99,9 +100,10 @@ export function RuneGate({ solved, onSolved, onClose }: RuneGateProps) {
     }
     setPicked(k);
   };
+  // (by the number of the riddle itself: the timer that calls it was set before `solved` grew)
   const goOn = () => {
-    const next = riddleAt(solved);
-    setAt(solved);
+    const next = riddleAt(at + 1);
+    setAt(at + 1);
     setPuzzle(next);
     setFill(emptyFill(next));
     setMood("ask");

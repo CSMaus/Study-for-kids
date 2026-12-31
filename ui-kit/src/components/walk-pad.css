@@ -92,7 +92,8 @@
   width: max-content;
   max-width: min(280px, 60%);
   padding: 10px 14px;
-  transform: translate(-50%, calc(-100% - 10px));
+  /* (moved off the map and the prompts by bubble.ts, the tail kept under the head) */
+  transform: translate(calc(-50% + var(--bubble-x, 0px)), calc(-100% - 10px + var(--bubble-y, 0px)));
   border-radius: 16px;
   background: var(--c-card);
   color: var(--c-card-foreground);
@@ -106,7 +107,7 @@
 [data-slot="walk-pad"][data-part="bubble"]::after {
   content: "";
   position: absolute;
-  left: 50%;
+  left: calc(50% + var(--bubble-tail, 0px));
   top: 100%;
   border: 10px solid transparent;
   border-bottom-width: 0;

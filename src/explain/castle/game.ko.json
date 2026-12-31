@@ -41,6 +41,7 @@
     "settings.orientation.any": "폰을 든 대로",
     "turn.hint": "폰을 옆으로 돌려요",
     "start.hero": "내 캐릭터",
+    "start.cards": "카드 대결",
     "look.title": "너의 캐릭터",
     "look.preview": "너의 캐릭터. 손가락이나 마우스로 돌려 봐",
     "look.hello": "안녕, {{name}}!",

@@ -304,8 +304,8 @@ describe("The settings", () => {
 describe("The menus", () => {
   it("are one list of data, shown on the start screen and over the game alike: play, the view from above, the hero, the settings, the controls, the saves; over the game the map as well", () => {
     // no sheet of how the game is played: the game shows it by its play and its story (the owner, 22.12.2026)
-    expect(START_MENU.map((i) => i.id)).toEqual(["start.play", "start.overview", "start.hero", "start.settings", "pause.controls", "start.saves"]);
-    expect(PAUSE_MENU.map((i) => i.id)).toEqual(["start.play", "start.overview", "pause.map", "start.hero", "start.settings", "pause.controls", "start.saves"]);
+    expect(START_MENU.map((i) => i.id)).toEqual(["start.play", "start.overview", "start.hero", "start.cards", "start.settings", "pause.controls", "start.saves"]);
+    expect(PAUSE_MENU.map((i) => i.id)).toEqual(["start.play", "start.overview", "pause.map", "start.hero", "start.cards", "start.settings", "pause.controls", "start.saves"]);
     // the menu alone is no sheet of it, and every sheet an item opens is one the rules know
     expect(pagesOf()).not.toContain(PAUSE_HOME);
     expect(pagesOf().every((page) => PAUSE_PAGES.includes(page))).toBe(true);

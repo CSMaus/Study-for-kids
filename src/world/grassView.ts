@@ -19,8 +19,8 @@ import { windUniforms } from "./windView";
 
 export type GrassField = {
   object: THREE.Group;
-  /** where grass grows: the lawns, less the bare ground; the picture of it is made again only when this is called */
-  setGround(lawns: readonly Rect[], bare: readonly Rect[]): void;
+  /** where grass grows: the lawns, less the bare ground and, when the picture has them, the beds of the village; the picture of it is made again only when this is called */
+  setGround(lawns: readonly Rect[], bare: readonly Rect[], beds?: boolean): void;
   /** before a drawing: the tiles near the camera and seen by it, each with the cards of its distance; `quality` is the share of the cards (0 none) */
   update(camera: THREE.Camera, quality: number): void;
   /** the calls to the screen and the triangles the grass asked for in the last drawing */

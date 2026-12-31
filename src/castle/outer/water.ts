@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { fringeGeometry, fringeMaterial } from "@/look/fringe";
 import { NO_SHADE } from "@/look/light";
 import { lookMode } from "@/look/mode";
-import { bedStuff, fountainStuff, riverStuff, type RiverStuff } from "@/look/water";
+import { bedStuff, fountainStuff, riverStuff, streamStuff, type RiverStuff } from "@/look/water";
 import { SEA } from "@/world/far";
 import type { Rect, Tick } from "@/world/guest";
 import { makeRng } from "@/world/rng";
@@ -182,6 +182,8 @@ export type Water = {
   channel(rects: readonly Rect[], lawn?: (x: number, z: number) => boolean): Channel;
   /** the material of a block of water that stands above the ground, in a basin */
   block: THREE.MeshLambertMaterial;
+  /** the material of the streams that fall from the bowl of a fountain of the new look */
+  stream: THREE.MeshLambertMaterial;
   /** the picture of the shimmer that is shown now */
   frame(): number;
   /** told each frame of the world's loop; true when the water was painted anew, so the frame is drawn */
@@ -204,10 +206,13 @@ export function createWater(): Water {
   const fringe = fringeMaterial();
   const owned: { dispose(): void }[] = [surface, standing, bed, waterMaterial, bedMaterial, coverMaterial, block, fringe];
   const looks: Pick<RiverStuff, "uniforms" | "dispose">[] = fresh ? [{ uniforms: fountainStuff(block), dispose: () => {} }] : [];
+  const streams = fresh ? streamStuff() : null;
+  if (streams) looks.push({ uniforms: streams.uniforms, dispose: () => streams.material.dispose() });
   let shown = 0;
 
   return {
     block,
+    stream: streams?.material ?? block,
     frame: () => shown,
     channel(rects, lawn) {
       const [beds, waters, covers] = [new Quads(), new Quads(), new Quads()];

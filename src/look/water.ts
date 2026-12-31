@@ -301,6 +301,28 @@ ${GLOW}`,
   return uniforms;
 }
 
+/** the streams that fall from the bowl of a fountain in arcs: pale water seen through, with white drops that run down it */
+export function streamStuff(): { material: THREE.MeshLambertMaterial; uniforms: WaterUniforms } {
+  const uniforms = newUniforms({});
+  const material = new THREE.MeshLambertMaterial({ transparent: true, depthWrite: false });
+  dress(
+    material,
+    "look-stream",
+    uniforms,
+    "",
+    /* glsl */ `
+float lwGlint = 0.0, lwWhite = 0.0;
+{
+  float across = (lwWorld.x - lwWorld.z) * 7.0;
+  float drops = lwNoise(vec2(across, lwWorld.y * 3.2 + lwTime * 6.0)) * 0.6 + lwNoise(vec2(across * 1.9, lwWorld.y * 6.0 + lwTime * 9.0)) * 0.4;
+  lwWhite = smoothstep(0.42, 0.7, drops);
+  diffuseColor = vec4(mix(mix(lwShallow, lwFoam, 0.6), lwFoam, lwWhite) * 1.25, 0.5 + 0.4 * lwWhite);
+}
+${GLOW}`,
+  );
+  return { material, uniforms };
+}
+
 /** the bed of a channel and its banks (told by the darker corners of its shape): sand with round pebbles, and earth in soft layers; from `beach` (x) on the banks are damp sand */
 export function bedStuff(beach: number): THREE.MeshLambertMaterial {
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });

@@ -8,10 +8,10 @@
 
 | Что | Значение |
 |---|---|
-| Образец | `/Users/kseni/Documents/GitHub/web_explore/web-3d-explore`, папка `math/web-math-fr` |
+| Образец | репозиторий `web-3d-explore`, папка `math/web-math-fr` |
 | Взрослое приложение | `math/web-math-fr/math-fr-fe` |
 | Кит | `math/web-math-fr/ui-kit` |
-| Ветка образца | `feature/kseni/stp-8-fractals` (из файла `.git/HEAD`) |
+| Ветка образца | `stp-8-fractals` (из файла `.git/HEAD`) |
 | Коммит образца | `d84e47654ac161fe083a2aeb4650ce5e3ecc1cce`; локальная ветка `main` стоит на нём же. Пачка называет `53666f2` |
 | Дата чтения | 17 декабря 2026 |
 | Рабочая папка образца | В ней есть файлы с временем изменения 17 декабря 13:48-13:59 (построитель сцен, тесты сцен, `story-check.ts`, `story-shots.mjs`, `test/approved.ts`). Закоммичены ли они, неизвестно: команды git оркестратор не запускает. Файлы кита последний раз менялись 7 декабря |

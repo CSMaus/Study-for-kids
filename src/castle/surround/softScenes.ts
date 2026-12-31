@@ -1,4 +1,4 @@
-import { houseStands, houseTurn, ofHouseShell } from "@/look/houses";
+import { houseTurn, housesIn, ofHouseShell } from "@/look/houses";
 import { SUN_FROM, lookLightAt } from "@/look/light";
 import { treesOf } from "@/look/trees";
 import { SEA } from "@/world/far";
@@ -545,6 +545,11 @@ function tree(o: Scene, x: number, z: number, foot: number, trunk: number, pink:
 function bush(o: Scene, x: number, y: number, z: number, size: number, pink: boolean): void {
   if (!o.sees(x, z, size * 1.3)) return;
   const [colour, under] = pink ? [ch(S.blossomLight), ch(S.leaf)] : [ch(S.leafLight), ch(S.leaf)];
+  // (from afar a bush is one lump, as a tree is two)
+  if (o.off(x, z) > TREE_NEAR * o.scale) {
+    o.lump([x + size * 0.2, y + size * 0.5, z + size * 0.1], [size * 1.2, size * 0.8, size * 1.1], colour, under, 0.2, 6, 4);
+    return;
+  }
   o.lump([x, y + size * 0.5, z], [size, size * 0.8, size], colour, under, 0.24, 8, 5);
   o.lump([x + size * 0.7, y + size * 0.35, z + size * 0.35], [size * 0.7, size * 0.6, size * 0.7], colour, under, 0.24, 7, 4);
 }
@@ -580,7 +585,7 @@ function* village(o: Scene, world: SurroundWorld): Generator<void, void, void> {
   const wood = treesOf(items.filter((i): i is Block => i.kind === "block"));
   for (const t of wood.trees) tree(o, t.at[0] - wx, t.at[1] - wz, 0, t.height, t.pink);
   yield;
-  const homes = houseStands().filter((h) => items.some((i) => (i.kind === "block" || i.kind === "box") && ofHouseShell(i, [h])));
+  const homes = housesIn(items as Parameters<typeof housesIn>[0]);
   for (const h of homes) house(o, h.at[0] - wx, h.at[1] - wz, h.door, h.pink);
   yield;
   let made = 0;

@@ -274,6 +274,10 @@ function createAmbience(game: Game): Ambience {
       const timer = window.setInterval(watch, WATCH_EVERY);
       const scapeTimer = window.setInterval(scapeTick, SCAPE_EVERY);
       document.addEventListener("visibilitychange", sync);
+      // any press or key wakes a sound that has fallen asleep, before the step it leads to: Safari wakes it only in a press, and the walk is led by keys, not by the menu
+      const rouse = () => made.rouse();
+      window.addEventListener("pointerdown", rouse, true);
+      window.addEventListener("keydown", rouse, true);
       const hook = window as unknown as { __ambience?: AmbienceDebug };
       if (import.meta.env.DEV) {
         hook.__ambience = {
@@ -293,6 +297,8 @@ function createAmbience(game: Game): Ambience {
         window.clearInterval(timer);
         window.clearInterval(scapeTimer);
         document.removeEventListener("visibilitychange", sync);
+        window.removeEventListener("pointerdown", rouse, true);
+        window.removeEventListener("keydown", rouse, true);
         setNightSource(null);
         setCreatureEar(null);
         made.dispose();

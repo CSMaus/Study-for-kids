@@ -21,7 +21,7 @@ import { SOUND_FILES } from "@/lib/soundFiles";
  */
 
 /** why a sound that was asked for was not played */
-export type Silence = "locked" | "volume" | "hidden" | "paused" | "gap" | "none" | "empty";
+export type Silence = "locked" | "volume" | "hidden" | "paused" | "gap" | "none" | "empty" | "late";
 
 export type SoundCounts = {
   called: Record<string, number>;
@@ -47,6 +47,8 @@ export type SoundCounts = {
 export type SoundEngine = {
   /** the player has pressed: the browser's sound is made, or woken */
   allow(): void;
+  /** the player pressed anything at all: a sound that was let in and has fallen asleep is woken (a browser may wake it only in a press); nothing is made before `allow` */
+  rouse(): void;
   /** plays a sound by its name; `gain` makes this one playing louder or softer, `tune` sets its pitch and where it is heard. the answer is whether it was given to the browser */
   play(name: string, mix: SoundMix, gain?: number, tune?: SoundTune): boolean;
   /** a loop by its key, from the files of a folder, at a level (0 fades it out and stops it) and a side; nothing until a file of the folder is loaded */
@@ -112,6 +114,16 @@ const FLOOR = 0.0001;
 /** how soon after it is asked for a sound begins, how fast the loudness follows the setting and the pause, in seconds */
 const LEAD = 0.012;
 const FOLLOW = 0.03;
+/**
+ * a sound asked for while the browser's sound sleeps waits for it to wake no longer than this, in milliseconds, and is left out after: the clock of a sleeping sound stands, so a sound laid
+ * on it would be heard whenever it wakes, seconds after its step
+ */
+const LATE_MS = 200;
+/**
+ * the hum that is never heard (80 dB under the loudest) and always there while the sound is on: with nothing but silence the browser or the headphones put the output to sleep, and it takes
+ * them a second or more to begin again, so the first steps after a rest were not heard (Safari, 30.12.2026)
+ */
+const HUM = 0.0001;
 const NOISE_SECONDS = 1;
 /** the short room of echo (a layer's `verb`): the noise fading over this long, made once when a sound first asks for it */
 const ROOM_SECONDS = 0.9;
@@ -200,7 +212,9 @@ const contextsMade: AudioContext[] = [];
 /** what the sound of the page is in now, for the page of diagnostics: "none" (the browser has no sound), "waits for a press" (no engine has been let in yet), else the state of each context */
 export function soundStates(): string {
   if (!contextClass()) return "none";
-  return contextsMade.length ? contextsMade.map((ctx) => ctx.state).join(", ") : "waits for a press";
+  // with the state, how late the browser itself says its sound comes out, in milliseconds
+  const ms = (seconds: number | undefined): string => (typeof seconds === "number" ? String(Math.round(seconds * 1000)) : "?");
+  return contextsMade.length ? contextsMade.map((ctx) => `${ctx.state} (late by ${ms(ctx.baseLatency)} + ${ms(ctx.outputLatency)} ms)`).join(", ") : "waits for a press";
 }
 
 /**
@@ -409,9 +423,33 @@ export function createSoundEngine(first: SoundEngineOptions): SoundEngine {
     };
   };
 
+  /** whether the browser's sound sleeps: "suspended", or Safari's own "interrupted" */
+  const asleep = (g: Graph): boolean => g.ctx.state !== "running" && g.ctx.state !== "closed";
   const wake = () => {
-    if (!graph || hidden || graph.ctx.state !== "suspended") return;
+    if (!graph || hidden || !asleep(graph)) return;
     graph.ctx.resume().catch(() => {});
+  };
+  /** the hum that keeps the output awake (`HUM`): there while any loudness is set, gone when all of it is at nothing */
+  let hum: { source: AudioBufferSourceNode; gain: GainNode } | null = null;
+  const keepAwake = () => {
+    const g = graph;
+    const on = g !== null && (volume > 0 || musicVolume > 0);
+    if (on && !hum) {
+      const source = g.ctx.createBufferSource();
+      source.buffer = g.noise;
+      source.loop = true;
+      const gain = g.ctx.createGain();
+      gain.gain.value = HUM;
+      source.connect(gain);
+      gain.connect(g.ctx.destination);
+      source.start();
+      hum = { source, gain };
+    } else if (!on && hum) {
+      hum.source.stop();
+      hum.source.disconnect();
+      hum.gain.disconnect();
+      hum = null;
+    }
   };
 
   /* ---------- the layers made by the browser ---------- */
@@ -720,9 +758,13 @@ export function createSoundEngine(first: SoundEngineOptions): SoundEngine {
     allow() {
       const fresh = !graph;
       graph ??= make();
-      if (graph && fresh) keepEvents();
+      if (graph && fresh) {
+        keepEvents();
+        keepAwake();
+      }
       wake();
     },
+    rouse: () => wake(),
     play(name, mix, gain = 1, tune = {}) {
       const spec = SOUNDS[name];
       if (!spec) return false;
@@ -733,6 +775,20 @@ export function createSoundEngine(first: SoundEngineOptions): SoundEngine {
         return false;
       }
       const g = graph;
+      // the browser's sound sleeps: it is woken, and this sound is played if that is soon enough, never seconds after what it belongs to
+      if (asleep(g)) {
+        const asked = stamp();
+        g.ctx.resume().then(
+          () => {
+            if (graph === g && !asleep(g) && stamp() - asked <= LATE_MS) {
+              called[name]--;
+              engine.play(name, mix, gain, tune);
+            } else add(silent, "late");
+          },
+          () => add(silent, "late"),
+        );
+        return false;
+      }
       const now = g.ctx.currentTime;
       // a sound held by its events (the whirl) is a loop while they come: it is not cut by its own gap
       if (spec.hold && spec.folder && filesOf(spec.folder).some((u) => loaded.has(u))) {
@@ -748,7 +804,6 @@ export function createSoundEngine(first: SoundEngineOptions): SoundEngine {
         return false;
       }
       last.set(name, now);
-      wake();
       const rate = (1 + (random() * 2 - 1) * spec.spread) * (tune.rate ?? 1);
       const out = mixOut(g, mix);
       try {
@@ -859,10 +914,12 @@ export function createSoundEngine(first: SoundEngineOptions): SoundEngine {
     },
     setVolume(value) {
       volume = value;
+      keepAwake();
       if (graph) graph.master.gain.setTargetAtTime(effectsGain(volume), graph.ctx.currentTime, FOLLOW);
     },
     setMusicVolume(value) {
       musicVolume = value;
+      keepAwake();
       if (graph) {
         graph.musicBus.gain.setTargetAtTime(musicLevel(), graph.ctx.currentTime, FOLLOW * 3);
         serveMusic(graph);
@@ -891,6 +948,7 @@ export function createSoundEngine(first: SoundEngineOptions): SoundEngine {
     dispose() {
       const g = graph;
       graph = null;
+      keepAwake();
       for (const t of [track, ...leaving]) if (t) stopTrack(t);
       track = null;
       leaving.length = 0;

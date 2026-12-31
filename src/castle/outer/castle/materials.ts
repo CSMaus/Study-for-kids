@@ -139,7 +139,8 @@ export function createMaterials(water: THREE.MeshLambertMaterial): Materials {
     leaf: () => stone(TEX.leaf, {}, "castle.leaf"),
     leafPink: () => stone(TEX.leafPink, {}, "castle.leafPink"),
     hedge: () => stone(TEX.hedge, {}, "castle.hedge"),
-    glass: () => glowing(stone(TEX.glass, { emissive: new THREE.Color(P.GLASS.shine), emissiveIntensity: SHINE.glass.day }), SHINE.glass),
+    // (in the new look a pane is plain and pale blue, as the panes of the round towers are)
+    glass: () => glowing(fresh ? plain(P.PANE_BLUE, { emissive: new THREE.Color(P.GLASS.shine), emissiveIntensity: SHINE.glass.day }) : stone(TEX.glass, { emissive: new THREE.Color(P.GLASS.shine), emissiveIntensity: SHINE.glass.day }), SHINE.glass),
     pane: () => glowing(stone(TEX.pane, { transparent: true, opacity: 0.62, depthWrite: false, emissive: new THREE.Color(P.PANE.shine), emissiveIntensity: SHINE.pane.day }), SHINE.pane),
     door: () => stone(TX.door),
     // the flat colours: the material of each is the plain colour (the batch of flat blocks is the white one, below, with the colour of each block on it)

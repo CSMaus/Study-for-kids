@@ -257,8 +257,16 @@ function bladesOf(ground: Ground, rng: () => number): Blade[] {
   return out;
 }
 
-/** the whole ground of the site for a seed: the path's tiles first, then the benches and lanterns, then the wood, then the ring round the castle, then the grass */
+/** the plan of the game's own seed once it was counted (an object kept, so that the file keeps no variable of its own) */
+const kept: { plan: SitePlan | null } = { plan: null };
+/**
+ * the whole ground of the site for a seed: the path's tiles first, then the benches and lanterns, then the wood, then the ring round the castle, then the grass. the game's own is counted
+ * once: the menu, the ground of the walk and the picture of the walk each ask for it (30.12.2026). nobody writes to it
+ */
 export function sitePlan(seed: number = SEEDS.wood): SitePlan {
+  return seed === SEEDS.wood ? (kept.plan ??= scatter(seed)) : scatter(seed);
+}
+function scatter(seed: number): SitePlan {
   const ground = new Ground();
   // the river and its bridges are on the ground before anything is put: every kind keeps its gap from the water (its bank) and from a bridge
   const bridges = bridgesOf();

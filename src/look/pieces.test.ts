@@ -21,6 +21,36 @@ describe("a large shape taken apart", () => {
     });
   }
 
+  it("is cut by numbers as it was by words: the same pieces in the same order, with the same names, triangles and bounds", () => {
+    /** the way it was cut before (30.12.2026): a word and a list for every square */
+    const slowly = (whole: THREE.BufferGeometry, cell: number, tall?: number) => {
+      const { position } = whole.attributes;
+      const anchor = whole.userData.anchor as Float32Array | undefined;
+      const cells = new Map<string, number[]>();
+      for (let i = 0; i < (whole.index?.count ?? position.count); i += 3) {
+        const corners = [i, i + 1, i + 2].map((c) => whole.index?.getX(c) ?? c);
+        const middle = (k: number, side: number) => {
+          const [a, b, c] = corners.map((p) => (anchor ? anchor[p * 3 + k] : position.getComponent(p, k)));
+          return Math.floor((a + b + c) / 3 / side);
+        };
+        const key = `${middle(0, cell)}:${middle(2, cell)}${tall === undefined ? "" : `:${middle(1, tall)}`}`;
+        cells.set(key, [...(cells.get(key) ?? []), ...corners]);
+      }
+      return [...cells].map(([name, list]) => {
+        const box = new THREE.Box3();
+        for (const p of list) box.expandByPoint(new THREE.Vector3().fromBufferAttribute(position, p));
+        return { name, list, box: [box.min.toArray(), box.max.toArray()] };
+      });
+    };
+    const faces = new Faces();
+    for (let x = -20; x < 20; x++) for (let y = 0; y < 9; y++) blockFace(faces, [x + 0.5, y + 0.5, (x * 7) % 23], [0, 0, 1], BRICKS, [true, false, true, true]);
+    const tower = new THREE.CylinderGeometry(3, 3, 24, 12, 12, true).translate(-8, 3, 8);
+    for (const [whole, cell, tall] of [[faces.geometry(), 12, 6], [faces.geometry(), 16], [tower, 5, 4], [ground, 16], [ground.toNonIndexed(), 7, 3]] as [THREE.BufferGeometry, number, number?][]) {
+      const quick = piecesOf(whole, cell, tall).map((g) => ({ name: g.name, list: Array.from(g.index?.array ?? []), box: [g.boundingBox?.min.toArray(), g.boundingBox?.max.toArray()] }));
+      expect(quick).toEqual(slowly(whole, cell, tall));
+    }
+  });
+
   it("is drawn lighter from afar and whole from near, and lets go of both shapes together", () => {
     const whole = ground.clone();
     const light = new THREE.BufferAttribute(new Uint32Array(Array.from((whole.index as THREE.BufferAttribute).array).slice(0, 600)), 1);

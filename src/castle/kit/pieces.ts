@@ -1,3 +1,4 @@
+import { truePage } from "@/look/mode";
 import { pageClock } from "./clock";
 import { drain, type Steps } from "./reach";
 
@@ -24,11 +25,11 @@ export type Pace = { perMs: number | null; hurry: boolean };
 
 /**
  * answers in a step of the page of its own, right after this one: work that follows (the walk made when its pieces are there) is not added to the step that asked (the press of "play").
- * a page with no free moments of its own (a check) answers at once
+ * a check answers at once. (Safari tells of no free moments, and was taken for a check: the whole walk was made in the very step of the press, 30.12.2026)
  */
 export function nextStep(): Promise<void> {
   const ask = (globalThis as unknown as AsksIdle).requestIdleCallback;
-  if (typeof ask !== "function" || typeof MessageChannel !== "function") return Promise.resolve();
+  if ((typeof ask !== "function" && !truePage()) || typeof MessageChannel !== "function") return Promise.resolve();
   return new Promise<void>((done) => {
     const channel = new MessageChannel();
     channel.port1.onmessage = () => {
@@ -39,10 +40,20 @@ export function nextStep(): Promise<void> {
   });
 }
 
-/** the making made in pieces; a page with no free moments (a check) makes it at once. once `gone` says so it is ended (its `finally` lets go of what it holds) and never answers */
+/** a free moment for a browser that tells of none (Safari): a later step of the page, as long as a free moment is at most (each is worked in for `PIECE_BUDGET` of it), so the frames and the presses go between the steps */
+const OWN_MOMENT = 50;
+const ownMoment = (run: (deadline: Idle) => void): void => {
+  pageClock().later(() => {
+    const began = pageClock().now();
+    run({ timeRemaining: () => Math.max(0, OWN_MOMENT - (pageClock().now() - began)) });
+  }, 0);
+};
+
+/** the making made in pieces; a check (no free moments, and no true page) makes it at once. once `gone` says so it is ended (its `finally` lets go of what it holds) and never answers */
 export function inPieces<T>(steps: Steps<T>, gone: () => boolean, pace?: Pace): Promise<T> {
-  const ask = (globalThis as unknown as AsksIdle).requestIdleCallback;
-  if (typeof ask !== "function") return Promise.resolve().then(() => drain(steps));
+  const told = (globalThis as unknown as AsksIdle).requestIdleCallback;
+  const ask: ((run: (deadline: Idle) => void, o: { timeout: number }) => unknown) | null = typeof told === "function" ? told : truePage() ? ownMoment : null;
+  if (ask === null) return Promise.resolve().then(() => drain(steps));
   return new Promise<T>((done, fail) => {
     let channel: MessageChannel | null = null;
     /** the next turn: right after this step of the page when hurried and the pace is known, else in the next free moment */

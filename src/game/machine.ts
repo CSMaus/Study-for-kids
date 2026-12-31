@@ -20,9 +20,9 @@ export const PAUSE_HOME = "menu";
 export const HERO = "hero";
 /** the sheets the menu has on the start screen: the editor of the hero, the settings, the controls, the saves. there is no sheet of how the game is played: the game shows it by
  * its play and its story (the owner, 22.12.2026) */
-export const START_PAGES: readonly string[] = [HERO, "settings", "controls", "saves"];
+export const START_PAGES: readonly string[] = [HERO, "cards", "settings", "controls", "saves"];
 /** the sheets the menu has over the game: the same, and the map of where the hero is */
-export const PAUSE_PAGES: readonly string[] = ["map", HERO, "settings", "controls", "saves"];
+export const PAUSE_PAGES: readonly string[] = ["map", HERO, "cards", "settings", "controls", "saves"];
 /** the page of the pause that is the map: a book over the whole window, shut straight into the game */
 export const MAP = "map";
 /** the page of the pause that is the quick menu, a circle round the hero: it lies over the walk alone, opened and shut by its own key */

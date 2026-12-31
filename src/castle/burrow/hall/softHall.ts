@@ -21,8 +21,7 @@ export const SOFT_RELIEF = 2.4;
  * vault 4 (it is 13 blocks over the eye, and its clods are to be seen from there)
  */
 const FRESH = lookMode() === "new";
-/** (the sheets of the new look are laid of whole blocks, so a twin lies on the very same blocks) */
-const TWIN = FRESH ? 2 : 2.6;
+const TWIN = 2.6;
 export const SOFT_BLOCKS: Readonly<Record<HallSoft, number>> = { "earth-wall": 2, "earth-wall-twin": TWIN, "earth-vault": 4, bank: 2, "bank-twin": TWIN, "mud-wet": 2, moss: 2, bark: 2, plank: 2 };
 
 const [BIG, SMALL] = [512, 256];

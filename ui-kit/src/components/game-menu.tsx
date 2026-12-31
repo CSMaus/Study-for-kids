@@ -102,6 +102,11 @@ const ICONS = {
     path: "M12 2.5a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M4.5 21.5c0-5.2 3.2-9 7.5-9s7.5 3.8 7.5 9z",
     rows: ["..WWW..", "..WWW..", "...W...", ".WWWWW.", "W.WPW.W", "..WWW..", "..W.W.."],
   },
+  /* two cards, one over the other: the card duel */
+  cards: {
+    path: "M4 6.500l9-2.500 4 14.500-9 2.500z M15.200 5l4.800 1.300-3.200 12-1-3.700z",
+    rows: ["..WWWW.", ".WWWWWW", "WWWW.WW", "W.PW.WW", "W.WW.WW", "WWWWWW.", "WWWW..."],
+  },
   /* a question mark: how the game is played */
   how: {
     path: "M12 2a7 7 0 0 0-7 7h3a4 4 0 1 1 5.6 3.7C12 13.4 10.5 14.8 10.5 17v1h3v-1c0-1.2.8-2 2.2-2.7A7 7 0 0 0 12 2z M10.5 19.5h3v3h-3z",

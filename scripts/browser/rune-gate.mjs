@@ -1,4 +1,4 @@
-// the rune gate at the end of the cave behind the mine, played as a child plays it: F at the gate, stones pressed, one wrong filling, right ones with the lamp and "next", the gate opened.
+// the rune gate at the end of the cave behind the mine, played as a child plays it: F at the gate, stones pressed, one wrong filling, right ones with the lamp, after which the next riddle comes by itself, the gate opened.
 //   node scripts/browser/rune-gate.mjs        (SIZE=1280x800, LANG_IS=ru, NIGHT=1, SOLVED=0: how many lamps burn when it begins, MANY=2: how many riddles are solved)
 // frames: shots/rune-gate/<size>-<lang>-<name>.png. its own headless shell by the common rules; needs the dev server on :1273
 import { mkdirSync } from "node:fs";
@@ -101,14 +101,17 @@ try {
     say((await tab.evaluate(`${DIALOG}.dataset.mood`)) === "right", `ступень ${level}: верный ответ ${JSON.stringify(right)} принят`);
     await pause(500);
     await shoot(`5-lamp${n}`);
-    say(await until(`${DIALOG}.querySelector('[data-task="next"]')`, 3000), "есть «Дальше»");
+    // the next riddle comes by itself; only the one that opens the gate waits for the button
     if (SOLVED + n + 1 === 10) {
+      say(await until(`${DIALOG}.querySelector('[data-task="next"]')`, 3000), "ворота открылись, есть «Дальше»");
       await pause(1200);
       await shoot("6-opening");
       await pause(2600);
       await shoot("7-open");
+      await press('[data-task="next"]');
     }
-    await press('[data-task="next"]');
+    const came = await until(`${DIALOG}.dataset.mood === "ask" && !${DIALOG}.querySelector('[data-task="next"]')`, 3000);
+    say(came && [...(await tab.evaluate(`[...${DIALOG}.querySelectorAll("[data-hollow]")].map((h) => h.textContent).join("")`))].length === 0, "следующий пример открылся сам");
     await pause(400);
     await shoot(`8-next${n}`);
   }

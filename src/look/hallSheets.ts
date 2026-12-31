@@ -1,5 +1,5 @@
 /**
- * the sheets of the hall under the stump in the new look: big soft-edged blocks of warm earth in layers, trodden blocks of the banks, bark in clean furrows, honey boards, a moss of round
+ * the sheets of the hall under the stump in the new look: warm earth in wavy layers, the trodden earth of the banks (no grid in either: laid as blocks with joints they were tiles of a bathroom, 29.12.2026), bark in clean furrows, honey boards, a moss of round
  * leaves (the sample: the burrow of the page of prototypes). each sheet is counted here as numbers: its colour, its height, how matt it is; the hall lays and lights them as it laid the
  * sheets of the old look (castle/burrow/hall/softHall.ts).
  */
@@ -30,24 +30,31 @@ function soft(x: number, y: number, every: number, seed: number): number {
 type Point = { tone: Tone; light: number; high: number; rough: number };
 type Paint = (u: number, v: number) => Point;
 
-/** blocks: `cells` to a side of the sheet, a tone for each by its row and its luck; the edge of a block is round and dark at the joint, light along its upper rim */
-const blocks = (cells: number, rows: readonly (readonly Tone[])[], seed: number, rough: number, o: { joint: number; round: number; specks: number }): Paint => (u, v) => {
-  const [x, y] = [u * cells, v * cells];
-  const [i, j] = [Math.floor(x), Math.floor(y)];
-  const [fx, fy] = [x - i, y - j];
-  // (the edges of the blocks waver a little: they are of earth)
-  const waver = (soft(x * 4, y * 4, cells * 4, seed) - 0.5) * 0.035;
-  const [dx, dy] = [Math.max(0, Math.abs(fx - 0.5) - 0.5 + o.round), Math.max(0, Math.abs(fy - 0.5) - 0.5 + o.round)];
-  const inn = o.round - Math.hypot(dx, dy) + waver;
-  const body = step(o.joint * 0.3, o.joint * 1.6, inn);
-  const row = rows[wrap(j, rows.length)];
-  const own = row[Math.floor(hash(i, j, seed) * row.length)];
-  const mottle = soft(x * 2.6, y * 2.6, cells * 2.6 === Math.round(cells * 2.6) ? cells * 2.6 : cells * 13, seed + 3) - 0.5;
-  const band = Math.sin((fy + 0.05 * Math.sin(fx * TAU + i * 2)) * TAU * 2.5) * 0.035;
-  const rim = step(0.5, 1, fy) * (1 - step(o.joint * 1.5, o.joint * 4, inn)) * body;
-  const luck = hash(Math.floor(x * 14), Math.floor(y * 14), seed + 7);
-  const speck = o.specks > 0 && luck > 1 - o.specks ? (luck > 1 - o.specks / 2 ? 0.16 : -0.14) : 0;
-  return { tone: own, light: (0.5 + 0.5 * body) * (1 + mottle * 0.2 + band + 0.16 * rim + speck * body), high: body * (0.86 + 0.14 * step(0, 0.3, inn)), rough };
+const mix = (a: Tone, b: Tone, t: number): Tone => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+/**
+ * earth, with no grid and no joint in it, nor anything small and round (small clods lay over the walls like pimples): soft patches that run into one another and low swells. `layers`: so
+ * many wavy layers of it lie one over another up the sheet, each standing out a little over the one below (a wall; 0 for ground that is walked on); `wet`: how much smoother its low places are
+ */
+const earth = (tones: readonly Tone[], seed: number, rough: number, o: { layers: number; wet?: number }): Paint => (u, v) => {
+  const wide = soft(u * 3, v * 3, 3, seed);
+  const mid = soft(u * 7 + wide, v * 7, 7, seed + 1);
+  const fine = soft(u * 19, v * 19, 19, seed + 2);
+  const grain = soft(u * 90, v * 90, 90, seed + 3) - 0.5;
+  let place = step(0.25, 0.75, wide * 0.6 + mid * 0.4) * (tones.length - 1);
+  let ledge = 0.5;
+  if (o.layers > 0) {
+    // (a layer runs into the next over a third of its height, and its edge goes up and down)
+    const y = v * o.layers + 0.35 * Math.sin(u * TAU + seed) + 0.5 * (mid - 0.5);
+    const j = Math.floor(y);
+    const of = (n: number): number => hash(wrap(n, o.layers), 5, seed) * (tones.length - 1);
+    place = (of(j) + (of(j + 1) - of(j)) * step(0.62, 1, y - j)) * 0.7 + place * 0.3;
+    // (it swells toward its top and goes in softly under the next)
+    ledge = step(0, 0.55, y - j) * (1 - step(0.45, 1, y - j));
+  }
+  const n = Math.min(tones.length - 2, Math.floor(place));
+  const high = 0.3 * wide + 0.28 * mid + 0.12 * fine + 0.3 * ledge;
+  return { tone: mix(tones[n], tones[n + 1], place - n), light: 0.82 + 0.28 * high + 0.07 * (fine - 0.5) + 0.07 * grain, high, rough: rough - (o.wet ?? 0) * (1 - step(0.2, 0.5, high)) };
 };
 
 const bark: Paint = (u, v) => {
@@ -92,14 +99,15 @@ const moss: Paint = (u, v) => {
 };
 
 const T = (...hex: number[]): Tone[] => hex.map(tone);
-const WALL = { joint: 0.045, round: 0.13, specks: 0.05 };
+const WALL = { layers: 3 };
+const GROUND = { layers: 0 };
 const PAINTS: Record<HallSheetKind, { size: number; deep: number; paint: Paint }> = {
-  "earth-wall": { size: 512, deep: 0.07, paint: blocks(2, [T(0x9a6240, 0x8f5a3c), T(0x74483c, 0x6b4238)], 3, 0.9, WALL) },
-  "earth-wall-twin": { size: 512, deep: 0.07, paint: blocks(2, [T(0xa76c44, 0x945c3a), T(0x7c4d3e, 0x654039)], 8, 0.9, WALL) },
-  "earth-vault": { size: 512, deep: 0.035, paint: blocks(4, [T(0x5c3c3a, 0x67433a), T(0x4e3438, 0x583a3b)], 5, 0.92, WALL) },
-  bank: { size: 512, deep: 0.06, paint: blocks(2, [T(0xb58a5c, 0xa87e53)], 11, 0.85, { joint: 0.04, round: 0.15, specks: 0.06 }) },
-  "bank-twin": { size: 512, deep: 0.06, paint: blocks(2, [T(0xbd9264, 0xad8257)], 19, 0.85, { joint: 0.04, round: 0.15, specks: 0.06 }) },
-  "mud-wet": { size: 256, deep: 0.05, paint: blocks(2, [T(0x6b4a3c, 0x624338), T(0x573b38)], 23, 0.45, WALL) },
+  "earth-wall": { size: 512, deep: 0.08, paint: earth(T(0x6b4238, 0x7f4f3b, 0x945c3c, 0xa56a43), 3, 0.9, WALL) },
+  "earth-wall-twin": { size: 512, deep: 0.08, paint: earth(T(0x654039, 0x7c4d3c, 0x945c3a, 0xa76c44), 8, 0.9, WALL) },
+  "earth-vault": { size: 512, deep: 0.1, paint: earth(T(0x4e3438, 0x583a3b, 0x67433a), 5, 0.92, GROUND) },
+  bank: { size: 512, deep: 0.1, paint: earth(T(0x9c7249, 0xb0845a, 0xc09668), 11, 0.88, GROUND) },
+  "bank-twin": { size: 512, deep: 0.1, paint: earth(T(0x9f764d, 0xad8257, 0xbd9264), 19, 0.88, GROUND) },
+  "mud-wet": { size: 256, deep: 0.08, paint: earth(T(0x573b38, 0x624338, 0x6f4d3e), 23, 0.5, { layers: 0, wet: 0.2 }) },
   moss: { size: 256, deep: 0.05, paint: moss },
   bark: { size: 512, deep: 0.05, paint: bark },
   plank: { size: 256, deep: 0.04, paint: plank },
@@ -109,7 +117,7 @@ const TOLD = 2.4;
 const BLOCKS = 2;
 
 /** how many points of a sheet are counted between two pauses: two or three thousandths of a second, so the picture does not stop for a sheet counted ahead */
-const POINTS_PER_STEP = 8192;
+const POINTS_PER_STEP = 4096;
 
 export function hallSheet(kind: HallSheetKind): HallSheet {
   const steps = hallSheetSteps(kind);

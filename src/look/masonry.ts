@@ -23,12 +23,12 @@ export const BELT: Tones = [tone(0xd9cfc0), tone(0xe4dbcd), tone(0xcfc5b8)];
 const JOINT = tone(0xa9a3b0);
 const SILL = tone(0xff8fb0);
 const GOLD = tone(0xffcf4a);
-const roofTones = (hex: number): Tones => [tone(hex), toned(hex, WHITE, 0.28), tone(hex), toned(hex, NIGHT_BLUE, 0.22)];
+export const roofTones = (hex: number): Tones => [tone(hex), toned(hex, WHITE, 0.28), tone(hex), toned(hex, NIGHT_BLUE, 0.22)];
 
 /** how deep the joint between two bricks is, and how much of a brick its bevel takes */
 const DEEP = 0.06;
 const BEVEL = 0.045;
-const COURSE = 0.5;
+export const COURSE = 0.5;
 /** the joints from afar are one plane that looks the way the bricks do, so it takes as much light as they: it is made as dark as the bevels, which look aside and down, come out in the light */
 const FAR_JOINT = { share: 0.5, dark: 0.68, shade: 1 } as const;
 /** (a wall that looks away from the sun has no lit bevels: its joints are as they are, and grow darker the more it turns to the sun) */
@@ -185,7 +185,8 @@ export type RoundTower = {
   y0: number;
   high: number;
   windows: readonly { way: readonly [number, number]; y: number }[];
-  roof: { colour: number; spire: number } | null;
+  /** `share`: how much of the roof stands yet, from its eave up, while it grows (left out: the whole) */
+  roof: { colour: number; spire: number; share?: number } | null;
 };
 
 /** the height of the pieces the masonry is cut into (pieces.ts, `tall`) */
@@ -200,18 +201,20 @@ const ROW = 0.56;
 const SCALE_WIDE = 0.74;
 const LIFT = 0.1;
 
+/** one ring of bricks about the middle of a tower */
+export function layCourse(faces: Faces, t: { x: number; z: number }, radius: number, y: number, high: number, long: number, tones: Tones, row: number): void {
+  const round = TURN * radius;
+  const n = Math.round(round / long);
+  const one = round / n;
+  const at = (u: number, v: number, out: number): V => [t.x + Math.sin(u / radius) * (radius + out), v, t.z + Math.cos(u / radius) * (radius + out)];
+  for (let i = 0; i < n; i++) {
+    const from = (i + (row % 2) * 0.5) * one;
+    faces.brick(at, from, from + one, y, y + high, pick(tones, i + row * 3.7, row, t.x));
+  }
+}
+
 export function layTower(faces: Faces, panes: Faces, t: RoundTower): void {
-  const ringAt = (radius: number) => (u: number, y: number, out: number): V => [t.x + Math.sin(u / radius) * (radius + out), y, t.z + Math.cos(u / radius) * (radius + out)];
-  const course = (radius: number, y: number, high: number, long: number, tones: Tones, row: number): void => {
-    const round = TURN * radius;
-    const n = Math.round(round / long);
-    const one = round / n;
-    const at = ringAt(radius);
-    for (let i = 0; i < n; i++) {
-      const from = (i + (row % 2) * 0.5) * one;
-      faces.brick(at, from, from + one, y, y + high, pick(tones, i + row * 3.7, row, t.x));
-    }
-  };
+  const course = (radius: number, y: number, high: number, long: number, tones: Tones, row: number): void => layCourse(faces, t, radius, y, high, long, tones, row);
   const rows = Math.round(t.high / COURSE);
   for (let row = 0; row < rows; row++) course(row < STONE_COURSES ? t.radius + 0.05 : t.radius, t.y0 + row * COURSE, COURSE, BRICK_LONG, row < STONE_COURSES ? STONES : BRICKS, row);
   // the heart of the tower: the flat bricks of one course do not meet those of the next on a round wall, and behind the slits between them is this wall and not the sky
@@ -285,7 +288,7 @@ export function towerShade(t: RoundTower): THREE.BufferGeometry[] {
 }
 
 /** a flat ring that looks up (1) or down (-1) */
-function ledge(faces: Faces, t: RoundTower, r0: number, r1: number, y: number, way: 1 | -1, colour: THREE.Color = STONES[0]): void {
+export function ledge(faces: Faces, t: { x: number; z: number }, r0: number, r1: number, y: number, way: 1 | -1, colour: THREE.Color = STONES[0]): void {
   const n = Math.round((TURN * r1) / BRICK_LONG);
   const p = (r: number, i: number): V => [t.x + Math.sin((i / n) * TURN) * r, y, t.z + Math.cos((i / n) * TURN) * r];
   for (let i = 0; i < n; i++) {
@@ -298,7 +301,8 @@ function ledge(faces: Faces, t: RoundTower, r0: number, r1: number, y: number, w
 /** the round lower edge of a scale: across (parts of its half width) and up (parts of a row), from its left corner to its right one */
 const TONGUE: readonly (readonly [number, number])[] = [[-1, 0.42], [-0.72, 0.12], [0, -0.06], [0.72, 0.12], [1, 0.42]];
 
-function layRoof(faces: Faces, t: RoundTower, foot: number, roof: { colour: number; spire: number }): void {
+function layRoof(faces: Faces, t: RoundTower, foot: number, roof: { colour: number; spire: number; share?: number }): void {
+  const share = roof.share ?? 1;
   const eave = t.radius + EAVE;
   const tall = roof.spire + 2;
   const slope = Math.hypot(eave, tall);
@@ -315,11 +319,13 @@ function layRoof(faces: Faces, t: RoundTower, foot: number, roof: { colour: numb
   const mid: V = [t.x, foot, t.z];
   for (let i = 0; i < sides; i++) {
     const [a, b] = [(i / sides) * TURN, ((i + 1) / sides) * TURN];
-    faces.quad(on(a, 0, 0), on(b, 0, 0), tip, tip, dark);
+    if (share < 1) faces.quad(on(a, 0, 0), on(b, 0, 0), on(b, slope * share, 0), on(a, slope * share, 0), dark);
+    else faces.quad(on(a, 0, 0), on(b, 0, 0), tip, tip, dark);
+    if (share < 1) faces.quad(on(a, slope * share, 0), on(b, slope * share, 0), [t.x, foot + tall * share, t.z], on(a, slope * share, 0), dark);
     faces.quad(mid, on(b, 0, 0), on(a, 0, 0), mid, dark);
   }
   const edge = new THREE.Color();
-  for (let row = 0, s = 0; s < slope - 0.5; row++, s += ROW) {
+  for (let row = 0, s = 0; s < slope * share - 0.5; row++, s += ROW) {
     const radius = eave * (1 - s / slope);
     const n = Math.max(6, Math.round((TURN * radius) / SCALE_WIDE));
     const half = (Math.PI / n) * 1.02;

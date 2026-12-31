@@ -40,6 +40,7 @@ It is a book: parchment by day and a star atlas by night.
 - **Trainings:** addition, subtraction, multiplication and division. Each step shows the task with blocks and has a hint. The answer is picked from buttons.
 - **Houses:**
   - each solved task adds one part;
+  - there are four kinds of house: stone with a pink or a blue roof, plaster and planks, with shutters, flower boxes and a tiled roof;
   - the red dragon flies down from the castle and watches the building;
   - a wrong answer gets a nudge, and later wrong answers chip blocks off, down to the foundation;
   - the next right answer mends the house;

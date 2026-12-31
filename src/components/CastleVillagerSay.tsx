@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { WalkPad, moveBubble } from "@kit/components/walk-pad";
+import { moveBubble } from "@kit/components/bubble";
+import { WalkPad } from "@kit/components/walk-pad";
 import { lineText } from "@/explain/texts";
 import { onTalk, type Talk } from "@/world/talk";
 

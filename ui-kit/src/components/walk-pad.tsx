@@ -1,4 +1,5 @@
 import * as React from "react";
+import { bubbleAt } from "./bubble";
 import "./walk-pad.css";
 
 /**
@@ -11,12 +12,6 @@ import "./walk-pad.css";
 export type WalkPart = "pad" | "surface" | "stick" | "knob" | "fog" | "say" | "hint" | "mark" | "jump" | "bubble";
 
 const percent = (v: number): string => `${v * 100}%`;
-/** where the cloud of what a person of the world says stands: its tail is at `x` and `y`, each from -1 at the left and the bottom to 1 at the right and the top */
-const bubbleAt = (x: number, y: number) => ({ left: percent((x + 1) / 2), top: percent((1 - y) / 2) });
-/** the cloud is moved after the one who speaks, on every frame, with no drawing of the page */
-export function moveBubble(el: HTMLElement, x: number, y: number): void {
-  Object.assign(el.style, bubbleAt(x, y));
-}
 
 type WalkPadProps = React.ComponentProps<"div"> & {
   part?: WalkPart;

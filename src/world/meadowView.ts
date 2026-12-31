@@ -119,7 +119,7 @@ export function createMeadow(): GrassField {
 
   return {
     object,
-    setGround(lawns, bare) {
+    setGround(lawns, bare, beds = false) {
       const mask = grassMask(lawns, bare, undefined, true);
       const [x1, z1] = [mask.x0 + mask.width / mask.perBlock, mask.z0 + mask.height / mask.perBlock];
       rows.forEach((row, r) => {
@@ -132,7 +132,7 @@ export function createMeadow(): GrassField {
               // the same draws for every cell, whatever stands on it: what is laid on the ground moves no tuft elsewhere
               const [px, pz, chance, turn, big] = [x + rng(), z + rng(), rng(), rng() * Math.PI * 2, rng()];
               const grown = thicknessOf(mask, px, pz);
-              if (grown === 0 || chance > open + (thick - open) * grown || inBed(px, pz, BED_MARGIN)) continue;
+              if (grown === 0 || chance > open + (thick - open) * grown || (beds && inBed(px, pz, BED_MARGIN))) continue;
               const key = `${Math.floor(px / CELL)}:${Math.floor(pz / CELL)}`;
               const list = row.spots.get(key);
               const spot = [px, pz, turn, size[0] + (size[1] - size[0]) * big];

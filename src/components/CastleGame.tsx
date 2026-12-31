@@ -14,6 +14,7 @@ import { PAUSE_MENU, START_MENU, WHEEL_MENU, type MenuItem } from "@/game/menu";
 import { optionTitle, shownSettings, titleOf, type SettingDef, type SettingValues } from "@/game/settings";
 import { canFullscreen, changeSetting, holdLandscape, homeScreenHint, isPhone, isStandalone, isTouch, needsTurn } from "@/lib/castleGame";
 import { useUpright } from "@/components/TurnHint";
+import { CardsFrame, cardsHere } from "@/components/CardsFrame";
 import { startOver, type StartOver } from "@/lib/gameReset";
 import { LANGUAGES } from "@/lib/site";
 import type { CastleGame } from "@/lib/useCastleGame";
@@ -372,7 +373,7 @@ export function CastleGameMenus({ castle, owner, map }: CastleGameMenusProps) {
           {/* the greeting, when the hero has a name (the editor of the hero) */}
           {game.get().look.name.trim() ? <GameText data-game="hello">{say("look.hello", { name: game.get().look.name.trim() })}</GameText> : null}
           <Items
-            items={over ? PAUSE_MENU : START_MENU}
+            items={(over ? PAUSE_MENU : START_MENU).filter((item) => item.page !== "cards" || cardsHere)}
             game={game}
             press={press}
             page={page}
@@ -386,6 +387,9 @@ export function CastleGameMenus({ castle, owner, map }: CastleGameMenusProps) {
         {page === "map" ? (
           // the map is the one atlas of the game: a book of its own over the whole window, made by the page of the castle
           map
+        ) : page === "cards" ? (
+          // the card duel is a page of its own over the whole window; its own button leads back to the menu
+          <CardsFrame title={say("start.cards")} onClose={() => press({ type: "back" })} />
         ) : page ? (
           <GameBook kind="sheet" data-game={over ? "pause.page" : "start.page"} role="dialog" aria-label={say(page === "map" ? "map.title" : page === "controls" ? "controls.title" : `start.${page}`)}>
             <GameClose data-game="menu.back" aria-label={say("menu.back")} onClick={() => press({ type: "back" })} />

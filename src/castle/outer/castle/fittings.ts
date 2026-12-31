@@ -1,5 +1,6 @@
 import { archPts } from "../../kit/window";
-import type { Put } from "./plan";
+import type { Vec3 } from "./data";
+import type { Plan, Put } from "./plan";
 
 /**
  * what the castle gets seen from near (11-EXTERIOR.md, section 5): a pointed frame with a lattice round a window, a leaf of carved panels and a gold handle in a doorway, and a lantern
@@ -26,7 +27,17 @@ export type WindowAt = {
 };
 
 /** the frame and the lattice of a window: two jambs, the pointed arch in beads, a mullion and two bars, and a gold sill (the kit's archWindow, laid on the face of the wall) */
-export function windowFrame(put: Put, o: WindowAt): void {
+export function windowFrame(plan: Plan, put: Put, o: WindowAt, place: Placed = same): void {
+  const front = place(o.axis === "z" ? 0 : o.dir, 0, o.axis === "z" ? o.dir : 0);
+  const zero = place(0, 0, 0);
+  plan.trim({ kind: "window", at: place(o.axis === "z" ? o.centre : o.face, o.sill, o.axis === "z" ? o.face : o.centre), high: o.h, wide: o.w, mat: "trim", way: [front[0] - zero[0], front[2] - zero[2]] }, () => blockFrame(put, o));
+}
+
+/** where a point of an annex whose numbers are written for the other side stands in the castle */
+export type Placed = (x: number, y: number, z: number) => Vec3;
+const same: Placed = (x, y, z) => [x, y, z];
+
+function blockFrame(put: Put, o: WindowAt): void {
   const { axis, face, dir, centre, sill, w, h } = o;
   const ys = h - w * 0.8;
   const piece = (u: number, v: number, su: number, sv: number, mat: "trim" | "gold", off = FRAME_OFF) => {
@@ -112,7 +123,13 @@ export type DoorAt = {
 };
 
 /** a leaf of carved panels with a gold handle, in the place of a plain wooden door of the prototype */
-export function doorLeaf(put: Put, o: DoorAt): void {
+export function doorLeaf(plan: Plan, put: Put, o: DoorAt, place: Placed = same): void {
+  const front = place(o.axis === "z" ? 0 : o.dir, 0, o.axis === "z" ? o.dir : 0);
+  const zero = place(0, 0, 0);
+  plan.trim({ kind: "door", at: place(o.axis === "z" ? o.centre : o.at, o.floor, o.axis === "z" ? o.at : o.centre), high: o.h, wide: o.w, deep: o.thick, mat: "wood", way: [front[0] - zero[0], front[2] - zero[2]] }, () => blockLeaf(put, o));
+}
+
+function blockLeaf(put: Put, o: DoorAt): void {
   const turned = o.axis === "x";
   put("door", turned ? o.at : o.centre, o.floor, turned ? o.centre : o.at, turned ? o.thick : o.w, o.h, turned ? o.w : o.thick, o.body === true);
   const knob = 0.14;
@@ -124,10 +141,13 @@ export function doorLeaf(put: Put, o: DoorAt): void {
 }
 
 /** a lantern on a wall at (x, y, z) whose face looks along (nx, nz): a plate, an arm, a cap and a lamp that hangs under it */
-export function lantern(put: Put, x: number, y: number, z: number, nx: number, nz: number): void {
+export function lantern(plan: Plan, x: number, y: number, z: number, nx: number, nz: number): void {
   const across = nx !== 0;
+  const put: Put = plan.P.bind(plan);
   put("dark", x + nx * 0.04, y - 0.3, z + nz * 0.04, across ? 0.08 : 0.2, 0.5, across ? 0.2 : 0.08, false);
   put("dark", x + nx * 0.22, y + 0.1, z + nz * 0.22, across ? 0.36 : 0.06, 0.06, across ? 0.06 : 0.36, false);
-  put("dark", x + nx * 0.4, y + 0.04, z + nz * 0.4, 0.38, 0.06, 0.38, false);
-  put("glow", x + nx * 0.4, y - 0.32, z + nz * 0.4, 0.3, 0.36, 0.3, false);
+  plan.trim({ kind: "lantern", at: [x + nx * 0.4, y - 0.52, z + nz * 0.4], high: 0.64, wide: 0.46, mat: "glow" }, () => {
+    put("dark", x + nx * 0.4, y + 0.04, z + nz * 0.4, 0.38, 0.06, 0.38, false);
+    put("glow", x + nx * 0.4, y - 0.32, z + nz * 0.4, 0.3, 0.36, 0.3, false);
+  });
 }

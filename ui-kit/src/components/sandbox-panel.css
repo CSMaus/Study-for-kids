@@ -19,7 +19,7 @@
   --sb-main-2: var(--g-main-2, #4d45ad);
   --sb-font: var(--g-font, "Cormorant Garamond", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif);
   --sb-leaf-on: var(--g-leaf-on);
-  /* the owner, 23.12.2026: the panel was too big ("мы не со слепыми стариками работаем"): a target is 44 pixels (40 for the buttons of the steps on a computer), the words 13–15 */
+  /* the owner, 23.12.2026: the panel was too big for children with ordinary sight: a target is 44 pixels (40 for the buttons of the steps on a computer), the words 13–15 */
   --sb-touch: 44px;
   --sb-step: 40px;
   --sb-gap: 8px;
@@ -578,7 +578,7 @@ html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-page][data
 
 /* ---------- a phone held across: the panel beside the picture never scrolls; the cards and the things are one row each ---------- */
 @media (max-height: 520px) and (orientation: landscape) {
-  /* narrow (it was clamp(300px, 44%, 400px)): the picture has the most of the screen (the owner, 23.12.2026: "само поле почти не видно") */
+  /* narrow (it was clamp(300px, 44%, 400px)): the picture has the most of the screen (the owner, 23.12.2026: the field itself was hardly seen) */
   html[data-theme="game"] [data-slot="stage"][data-page="sandbox"][data-page][data-page] > [data-slot="side"] { flex-basis: clamp(270px, 35%, 300px); padding: 6px 8px; overflow-y: hidden; }
   /* "Чем" and its four things: the name takes only its width, so "Кубики" is not cut to "Куби…" */
   [data-slot="sandbox"][data-part="group"][data-inline] { gap: 4px; }

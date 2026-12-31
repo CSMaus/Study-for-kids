@@ -1,6 +1,6 @@
 import { DRAGON_TOWER, TY, WH, WZ } from "./data";
 import { doorLeaf, lantern, windowFrame } from "./fittings";
-import { GLOWS, RING_OUT, tower } from "./shapes";
+import { GLOWS, LAMP_POST, RING_OUT, bulb, tower } from "./shapes";
 import type { MatId, Plan } from "./plan";
 
 /**
@@ -17,6 +17,8 @@ const BACK_SILL = TY + WH + 0.2;
 const SIDE_WINDOW = -9;
 /** the glowing rose on the front of the hall: the foot of its middle row, the step from a piece to the next, and the size of a piece. its lowest row begins a hair over the dome's back (TY + 12) */
 const ROSE = { foot: TY + 12.82, step: 0.8, size: 0.7 } as const;
+/** the round dome of the vestibule: its middle to the south of the hall, its radius and its height */
+const DOME = { z: 2.55, radius: 2.7, high: 3.1 } as const;
 /** where the ridge of the hall's roof runs */
 const RIDGE = -6;
 
@@ -47,8 +49,13 @@ export function buildHallWalls(plan: Plan): void {
   // the frames of the windows that are seen: the back's two, and the far one of each side (the middle one is inside the passage, and the near one is behind the stone of the little tower
   // that stands at the corner: its frame stood in that stone). the back wall of the castle stands against the back of the hall up to its top, so the frame of a back window begins
   // on the top of that wall, its sill lying on it, and frames what is seen over it
-  for (const x of [-5, 5]) windowFrame(plan.P.bind(plan), { axis: "z", face: z0 - 0.5, dir: -1, centre: x, sill: BACK_SILL, w: 1, h: WINDOW_SILL + WINDOW_HIGH - BACK_SILL });
-  for (const s of [-1, 1]) windowFrame(plan.P.bind(plan), { axis: "x", face: s * (x1 + 0.5), dir: s as 1 | -1, centre: SIDE_WINDOW, sill: WINDOW_SILL, w: 1, h: WINDOW_HIGH });
+  for (const x of [-5, 5]) windowFrame(plan, plan.P.bind(plan), { axis: "z", face: z0 - 0.5, dir: -1, centre: x, sill: BACK_SILL, w: 1, h: WINDOW_SILL + WINDOW_HIGH - BACK_SILL });
+  for (const s of [-1, 1]) windowFrame(plan, plan.P.bind(plan), { axis: "x", face: s * (x1 + 0.5), dir: s as 1 | -1, centre: SIDE_WINDOW, sill: WINDOW_SILL, w: 1, h: WINDOW_HIGH });
+  // (in the new look the other windows of the hall that are seen have a frame as well: the middle one of each side, over the roof of the passage, and the two of the front, over the vestibule)
+  for (const s of [-1, 1] as const) {
+    plan.trim({ kind: "window", at: [s * (x1 + 0.5), WINDOW_SILL, RIDGE], high: WINDOW_HIGH, wide: 1, mat: "trim", way: [s, 0] });
+    plan.trim({ kind: "window", at: [s * 5, TY + 9.3, z1 + 0.5], high: WINDOW_SILL + WINDOW_HIGH - TY - 9.3, wide: 1, mat: "trim", way: [0, 1] });
+  }
   plan.as("hall.rose");
   const rose: readonly (readonly [number, number, MatId])[] = [[0, 0, "glow"], [1, 0, "glowPink"], [-1, 0, "glowPink"], [0, 1, "glowBlue"], [0, -1, "glowBlue"], [1, 1, "glow"], [-1, 1, "glow"], [1, -1, "glow"], [-1, -1, "glow"]];
   // (the rose is over the dome of the vestibule and under the lamps of the eaves: its two lower rows stood in the back of the dome and were not seen once the vestibule was built)
@@ -59,24 +66,26 @@ export function buildHallWalls(plan: Plan): void {
 export function buildHallRoof(plan: Plan): void {
   const { x0, x1, z0, z1, top } = HALL;
   plan.into("hall-roof").as("hall.roof");
-  for (let k = 0; k < 7; k++) {
-    const y = top + k;
-    const a = z0 - 1 + k;
-    const b = z1 + 1 - k;
-    if (a > b) break;
-    for (let x = x0 - 1; x <= x1 + 1; x++) {
-      plan.P("roofBlue", x, y, a);
-      if (b !== a) plan.P("roofBlue", x, y, b);
+  // (the slope of the new look goes a hair over the corners of the blocks of the gable wall)
+  plan.trim({ kind: "gable", at: [0, top - 0.35, RIDGE], high: 6.9, wide: x1 - x0 + 3.2, mat: "roofBlue", ends: [RIDGE - 6.9, RIDGE + 6.9] }, () => {
+    for (let k = 0; k < 7; k++) {
+      const [a, b] = [z0 - 1 + k, z1 + 1 - k];
+      for (let x = x0 - 1; x <= x1 + 1; x++) {
+        plan.P("roofBlue", x, top + k, a);
+        if (b !== a) plan.P("roofBlue", x, top + k, b);
+      }
     }
-    for (let z = a + 1; z < b; z++) {
-      plan.P("wall", x0, y, z);
-      plan.P("wall", x1, y, z);
+  });
+  for (let k = 0; k < 7; k++) {
+    for (let z = z0 + k; z < z1 + 1 - k; z++) {
+      plan.P("wall", x0, top + k, z);
+      plan.P("wall", x1, top + k, z);
     }
   }
   // (no point stands where the shaft of the dragon's tower goes up through the ridge: the two middle ones stood whole in its stone)
   for (let x = x0 - 1; x <= x1 + 1; x += 2) {
     if (Math.hypot(x - DRAGON_TOWER.x, RIDGE - DRAGON_TOWER.z) <= DRAGON_TOWER.radius + RING_OUT) continue;
-    plan.P("gold", x, top + 6.9, RIDGE, 0.3, 0.7, 0.3, false);
+    plan.trim({ kind: "finial", at: [x, top + 6.9, RIDGE], high: 1, wide: 0.42, mat: "gold" }, () => plan.P("gold", x, top + 6.9, RIDGE, 0.3, 0.7, 0.3, false));
   }
 }
 
@@ -101,29 +110,34 @@ export function buildVestibule(plan: Plan): void {
       }
     }
   }
-  doorLeaf(plan.P.bind(plan), { axis: "z", at: b + 0.1, centre: 0, floor: y0, w: 3, h: 5, thick: 0.3, dir: 1 });
-  for (const x of [-3, 3]) windowFrame(plan.P.bind(plan), { axis: "z", face: b + 0.5, dir: 1, centre: x, sill: y0 + 3, w: 1, h: 3 });
-  for (const s of [-1, 1]) windowFrame(plan.P.bind(plan), { axis: "x", face: s * 5.5, dir: s as 1 | -1, centre: a + 2, sill: y0 + 3, w: 1, h: 3 });
+  doorLeaf(plan, plan.P.bind(plan), { axis: "z", at: b + 0.1, centre: 0, floor: y0, w: 3, h: 5, thick: 0.3, dir: 1 });
+  for (const x of [-3, 3]) windowFrame(plan, plan.P.bind(plan), { axis: "z", face: b + 0.5, dir: 1, centre: x, sill: y0 + 3, w: 1, h: 3 });
+  for (const s of [-1, 1]) windowFrame(plan, plan.P.bind(plan), { axis: "x", face: s * 5.5, dir: s as 1 | -1, centre: a + 2, sill: y0 + 3, w: 1, h: 3 });
   for (let x = -6; x <= 6; x++) for (let z = a; z <= b + 1; z++) plan.P("trim", x, y0 + vh, z);
-  for (let k = 0; k < 4; k++) {
-    const rr = Math.sqrt(Math.max(0, 10.2 - k * k * 0.95));
-    for (let x = -4; x <= 4; x++) {
-      for (let z = -4; z <= 4; z++) {
-        const d = Math.hypot(x, z);
-        if (d <= rr + 0.3 && (k > 2 || d > rr - 1.3)) plan.P(k === 0 ? "gold" : "navy", x, y0 + vh + 1 + k, a + 2 + z);
+  // (the round dome of the new look stands whole on the roof of the vestibule, clear of the front of the hall)
+  plan.trim({ kind: "dome", at: [0, y0 + vh + 1, DOME.z], high: DOME.high, wide: DOME.radius * 2, mat: "navy" }, () => {
+    for (let k = 0; k < 4; k++) {
+      const rr = Math.sqrt(Math.max(0, 10.2 - k * k * 0.95));
+      for (let x = -4; x <= 4; x++) {
+        for (let z = -4; z <= 4; z++) {
+          const d = Math.hypot(x, z);
+          if (d <= rr + 0.3 && (k > 2 || d > rr - 1.3)) plan.P(k === 0 ? "gold" : "navy", x, y0 + vh + 1 + k, a + 2 + z);
+        }
       }
     }
-  }
-  plan.P("gold", 0, y0 + vh + 5, a + 2, 0.4, 1, 0.4);
-  plan.P("glowPink", 0, y0 + vh + 6, a + 2, 0.5, 0.5, 0.5, false);
-  const stars: readonly (readonly [number, number])[] = [[2, 1], [-2, -1], [1, -2], [-1, 2], [3, 0], [0, 3], [-3, 0]];
-  for (const q of stars) plan.P("glow", q[0] * 0.82, y0 + vh + 2.3 + (Math.abs(q[0] + q[1]) % 2) * 0.9, a + 2 + q[1] * 0.82, 0.3, 0.3, 0.3, false);
+    const stars: readonly (readonly [number, number])[] = [[2, 1], [-2, -1], [1, -2], [-1, 2], [3, 0], [0, 3], [-3, 0]];
+    for (const q of stars) plan.P("glow", q[0] * 0.82, y0 + vh + 2.3 + (Math.abs(q[0] + q[1]) % 2) * 0.9, a + 2 + q[1] * 0.82, 0.3, 0.3, 0.3, false);
+  });
+  plan.trim({ kind: "finial", at: [0, y0 + vh + 1 + DOME.high + 0.1, DOME.z], high: 1.5, wide: 0.6, mat: "gold" }, () => {
+    plan.P("gold", 0, y0 + vh + 5, a + 2, 0.4, 1, 0.4);
+    plan.P("glowPink", 0, y0 + vh + 6, a + 2, 0.5, 0.5, 0.5, false);
+  });
   plan.as("vestibule.porch");
   plan.P("trim", 0, y0, b + 1, 7, 0.4, 1);
   plan.P("pave", 0, y0, b + 2, 5, 0.2, 1);
-  plan.P("gold", 0, y0 + 6.2, b + 0.56, 1.6, 1, 0.14, false);
+  plan.trim({ kind: "shield", at: [0, y0 + 6.75, b + 0.5], high: 1.3, wide: 1.2, mat: "gold", way: [0, 1] }, () => plan.P("gold", 0, y0 + 6.2, b + 0.56, 1.6, 1, 0.14, false));
   plan.as("lantern.vestibule");
-  for (const s of [-1, 1]) lantern(plan.P.bind(plan), s * 2.2, y0 + 3.6, b + 0.5, 0, 1);
+  for (const s of [-1, 1]) lantern(plan, s * 1.9, y0 + 3.6, b + 0.5, 0, 1);
   plan.occupy(-8, -1, 2.9);
   plan.occupy(8, -1, 2.9);
 }
@@ -132,14 +146,16 @@ export function buildVestibule(plan: Plan): void {
 export function buildKeepLights(plan: Plan): void {
   const { x0, x1, z1, top } = HALL;
   plan.into("lights").as("garland.hall");
-  for (let x = x0; x <= x1; x++) plan.P(GLOWS[(x + 20) % 3], x, top - 0.6, z1 + 0.6, 0.24, 0.24, 0.14, false);
+  for (let x = x0; x <= x1; x++) bulb(plan, GLOWS[(x + 20) % 3], [x, top - 0.6, z1 + 0.6], [0.24, 0.24, 0.14]);
   const b = z1 + 5;
-  for (let x = -5; x <= 5; x++) plan.P(GLOWS[(x + 20) % 3], x, TY + 8 - 0.6, b + 0.6, 0.24, 0.24, 0.14, false);
+  for (let x = -5; x <= 5; x++) bulb(plan, GLOWS[(x + 20) % 3], [x, TY + 8 - 0.6, b + 0.6], [0.24, 0.24, 0.14]);
   plan.as("lamp-post");
   for (const p of [[-7, 3, 0], [7, 3, 0]]) {
-    plan.P("trim", p[0], TY + p[2], p[1], 0.7, 2.4, 0.7);
-    plan.P("glow", p[0], TY + p[2] + 2.4, p[1], 0.6, 0.6, 0.6, false);
-    plan.P("gold", p[0], TY + p[2] + 3, p[1], 0.8, 0.14, 0.8, false);
+    plan.green("lamp", [p[0], TY + p[2], p[1]], LAMP_POST, false, () => {
+      plan.P("trim", p[0], TY + p[2], p[1], 0.7, 2.4, 0.7);
+      plan.P("glow", p[0], TY + p[2] + 2.4, p[1], 0.6, 0.6, 0.6, false);
+      plan.P("gold", p[0], TY + p[2] + 3, p[1], 0.8, 0.14, 0.8, false);
+    });
   }
 }
 
@@ -161,9 +177,15 @@ export function buildPassages(plan: Plan): void {
         plan.P(m, sg * x, TY + k, -7);
         plan.P(m, sg * x, TY + k, -5);
       }
-      plan.P("roofTeal", sg * x, TY + 4, -6, 1, 0.6, 3.6);
-      plan.P("trim", sg * x, TY + 4.6, -6, 1, 0.3, 1);
+      // (in the new look each pane of the passage has a frame)
+      if (x % 2 === 0 && x > 9 && x < 17) for (const s of [-1, 1] as const) plan.trim({ kind: "window", at: [sg * x, TY + 1, -6 + s * 1.5], high: 2, wide: 1, mat: "trim", way: [0, s] });
     }
+    plan.trim({ kind: "gable", at: [sg * 13, TY + 4 - 0.1, -6], high: 1.4, wide: 9, mat: "roofTeal", ends: [-7.95, -4.05] }, () => {
+      for (let x = 9; x <= 17; x++) {
+        plan.P("roofTeal", sg * x, TY + 4, -6, 1, 0.6, 3.6);
+        plan.P("trim", sg * x, TY + 4.6, -6, 1, 0.3, 1);
+      }
+    });
     plan.occupy(sg * 11, -6, 2);
     plan.occupy(sg * 14, -6, 2);
     plan.occupy(sg * 16, -6, 2);
@@ -179,10 +201,14 @@ const BACK_FACE = -WZ + 0.5;
  * one block's width of the roof of a house at the back wall, in two courses. the lower course ends at the face of the wall behind the house and does not lie in its stone
  * (it reached 0.6 of a block into the wall); toward the court its eaves hang as they did
  */
-function backRoof(plan: Plan, mat: MatId, x: number, y: number): void {
+function backRoof(plan: Plan, mat: MatId, x0: number, x1: number, y: number): void {
   const front = BACK_ROOF.ridge + BACK_ROOF.eaves;
-  plan.P(mat, x, y, (BACK_FACE + front) / 2, 1, 1, front - BACK_FACE);
-  plan.P(mat, x, y + 1, BACK_ROOF.ridge, 1, 1, BACK_ROOF.top);
+  plan.trim({ kind: "gable", at: [(x0 + x1) / 2, y - 0.1, BACK_ROOF.ridge], high: 2.3, wide: x1 - x0 + 1.2, mat, ends: [BACK_FACE, BACK_ROOF.ridge + 2.3] }, () => {
+    for (let x = x0; x <= x1; x++) {
+      plan.P(mat, x, y, (BACK_FACE + front) / 2, 1, 1, front - BACK_FACE);
+      plan.P(mat, x, y + 1, BACK_ROOF.ridge, 1, 1, BACK_ROOF.top);
+    }
+  });
 }
 
 /** where the kitchen's chimney stands along its roof */
@@ -203,9 +229,9 @@ export function buildKitchen(plan: Plan): void {
       }
     }
   }
-  doorLeaf(plan.P.bind(plan), { axis: "z", at: -8.75, centre: -13, floor: TY + 1, w: 1, h: 2, thick: 0.3, dir: 1 });
-  for (const x of [-15, -12]) windowFrame(plan.P.bind(plan), { axis: "z", face: -8.5, dir: 1, centre: x, sill: TY + 2, w: 1, h: 1 });
-  for (let x = -17; x <= -10; x++) backRoof(plan, "terracotta", x, TY + 5);
+  doorLeaf(plan, plan.P.bind(plan), { axis: "z", at: -8.75, centre: -13, floor: TY + 1, w: 1, h: 2, thick: 0.3, dir: 1 });
+  for (const x of [-15, -12]) windowFrame(plan, plan.P.bind(plan), { axis: "z", face: -8.5, dir: 1, centre: x, sill: TY + 2, w: 1, h: 1 });
+  backRoof(plan, "terracotta", -17, -10, TY + 5);
   // (the chimney stands clear of the corner tower behind the kitchen: the tower's wall comes to x = -15 there, and the cap of the chimney, 1.3 wide, is a third of a block east of it.
   // at x = -15 the chimney stood half in the stone of the tower)
   plan.as("kitchen.chimney");
@@ -214,7 +240,7 @@ export function buildKitchen(plan: Plan): void {
   plan.P("glow", CHIMNEY_X, TY + 8.1, -10.6, 0.6, 0.3, 0.6, false);
   plan.puff([CHIMNEY_X, TY + 9.2, -10.6], 0.8);
   plan.as("lantern.kitchen");
-  lantern(plan.P.bind(plan), -14, TY + 2.6, -8.5, 0, 1);
+  lantern(plan, -14, TY + 2.6, -8.5, 0, 1);
 }
 
 /** stage 14: the library at the east of the back wall: taller than the kitchen, under a tiled roof, with its large window and a gold plate */
@@ -232,12 +258,12 @@ export function buildLibrary(plan: Plan): void {
       }
     }
   }
-  doorLeaf(plan.P.bind(plan), { axis: "z", at: -8.75, centre: 12, floor: TY + 1, w: 1, h: 2, thick: 0.3, dir: 1 });
-  windowFrame(plan.P.bind(plan), { axis: "z", face: -8.5, dir: 1, centre: 13.5, sill: TY + 2, w: 2, h: 3 });
+  doorLeaf(plan, plan.P.bind(plan), { axis: "z", at: -8.75, centre: 12, floor: TY + 1, w: 1, h: 2, thick: 0.3, dir: 1 });
+  windowFrame(plan, plan.P.bind(plan), { axis: "z", face: -8.5, dir: 1, centre: 13.5, sill: TY + 2, w: 2, h: 3 });
   // (the roof stands a hair above the back wall's top, so the top of its lower course and the top of the wall behind it do not lie in one plane)
-  for (let x = 10; x <= 17; x++) backRoof(plan, "roofBlue", x, TY + 7 + 0.02);
+  backRoof(plan, "roofBlue", 10, 17, TY + 7 + 0.02);
   plan.P("gold", 13.5, TY + 5.2, -8.44, 2.3, 0.2, 0.14, false);
-  plan.P("glowBlue", 13.5, TY + 9.1, -10, 0.5, 0.5, 0.5, false);
+  plan.trim({ kind: "bulb", at: [13.5, TY + 9.4, -10], high: 0.6, wide: 0.6, mat: "glowBlue" }, () => plan.P("glowBlue", 13.5, TY + 9.1, -10, 0.5, 0.5, 0.5, false));
   plan.as("lantern.library");
-  lantern(plan.P.bind(plan), 11, TY + 2.6, -8.5, 0, 1);
+  lantern(plan, 11, TY + 2.6, -8.5, 0, 1);
 }

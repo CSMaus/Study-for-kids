@@ -10,10 +10,15 @@ const TEST_MODE = "test";
 const MODES: readonly LookMode[] = ["classic", "new"];
 const isMode = (v: string | null): v is LookMode => MODES.includes(v as LookMode);
 
+/** a true page of a browser, and not a check, whose page has no true canvas and makes everything at once */
+export function truePage(): boolean {
+  if (typeof window === "undefined" || typeof document === "undefined") return false;
+  return import.meta.env?.MODE !== TEST_MODE && !(typeof navigator !== "undefined" && navigator.userAgent.includes(TEST_PAGE));
+}
+
 export function lookMode(): LookMode {
-  if (typeof window === "undefined" || typeof document === "undefined") return "classic";
   // (the tests are run in the old look: their page has no true canvas to paint on, and their budgets are the old look's)
-  if (import.meta.env?.MODE === TEST_MODE || (typeof navigator !== "undefined" && navigator.userAgent.includes(TEST_PAGE))) return "classic";
+  if (!truePage()) return "classic";
   try {
     const kept = window.localStorage.getItem(KEY);
     return isMode(kept) ? kept : "new";

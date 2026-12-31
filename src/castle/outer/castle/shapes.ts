@@ -28,7 +28,7 @@ export function disc(put: Put, mat: MatId, cx: number, cz: number, r: number, y:
   for (let x = -R; x <= R; x++) for (let z = -R; z <= R; z++) if (Math.hypot(x, z) <= r + 0.35) put(mat, cx + x, y, cz + z);
 }
 
-/** a cone of H layers, hollow, with a gold spike and a gold ball on its point */
+/** a cone of H layers, hollow */
 export function cone(put: Put, mat: MatId, cx: number, cz: number, r: number, y0: number, H: number): void {
   for (let k = 0; k < H; k++) {
     const rr = (r + 1) * (1 - k / H);
@@ -40,8 +40,19 @@ export function cone(put: Put, mat: MatId, cx: number, cz: number, r: number, y0
       }
     }
   }
-  put("gold", cx, y0 + H, cz, 0.4, 1.6, 0.4);
-  put("gold", cx, y0 + H + 1.6, cz, 0.7, 0.7, 0.7);
+}
+
+/** the gold spike and the gold ball on the point of a cone, whose point is at y */
+function spike(plan: Plan, x: number, y: number, z: number): void {
+  plan.trim({ kind: "finial", at: [x, y, z], high: 2.3, wide: 0.8, mat: "gold" }, () => {
+    plan.P("gold", x, y, z, 0.4, 1.6, 0.4);
+    plan.P("gold", x, y + 1.6, z, 0.7, 0.7, 0.7);
+  });
+}
+
+/** a little lamp that is one block in the old look and a round one in the new */
+export function bulb(plan: Plan, mat: MatId, at: readonly [number, number, number], size: readonly [number, number, number]): void {
+  plan.trim({ kind: "bulb", at: [at[0], at[1], at[2]], high: size[1], wide: Math.max(...size), mat }, () => plan.P(mat, at[0], at[1], at[2], size[0], size[1], size[2], false));
 }
 
 /** how high and how wide the models of the new look may be that stand instead of a tree with a trunk of h logs, of a bush and of a flower (castle.ts); under a roof of glass a tree is no wider than its blocks */
@@ -49,6 +60,15 @@ export const treeSize = (h: number, wide = 4.6) => ({ high: h + 3.3, wide });
 export const TREE_BLOCKS = 3;
 export const BUSH_SIZE = { high: 1.5, wide: 2 } as const;
 export const BLOOM_SIZE = { high: 0.6, wide: 0.6 } as const;
+/** the little gardens: a bush of the round hedge, a bunch of flowers in the bed, a lamp, and the fountain as wide as the ring of its stones */
+export const HEDGE_SIZE = { high: 1.25, wide: 1.4 } as const;
+export const BUNCH_SIZE = { high: 0.85, wide: 1.1 } as const;
+export const LAMP_SIZE = { high: 2.2, wide: 0.6 } as const;
+/** the two tall lamps before the vestibule */
+export const LAMP_POST = { high: 3.1, wide: 0.9 } as const;
+/** a pot plant of the greenhouse */
+export const POT_SIZE = { high: 1, wide: 0.95 } as const;
+export const FOUNTAIN_SIZE = { high: 3.1, wide: 5.2 } as const;
 
 /** a tree: a trunk of h logs and a crown of leaves */
 export function tree(put: Put, x: number, z: number, h: number, leaf: MatId, y0: number): void {
@@ -157,11 +177,13 @@ export function tower(plan: Plan, cx: number, cz: number, r: number, y0: number,
   const q = (r + 1.2) * TOP_OF;
   [[q, q], [-q, q], [q, -q], [-q, -q]].forEach((d, i) => {
     if (plan.isSolid(cx + d[0], y0 + h - 1, cz + d[1]) || plan.isSolid(cx + d[0] * 1.3, y0 + h - 1, cz + d[1] * 1.3)) return;
-    put("dark", cx + d[0], y0 + h - 0.35, cz + d[1], 0.08, 0.35, 0.08, false);
-    put(GLOWS[i % 3], cx + d[0], y0 + h - 0.9, cz + d[1], 0.46, 0.55, 0.46, false);
-    put("dark", cx + d[0], y0 + h - 0.98, cz + d[1], 0.56, 0.08, 0.56, false);
+    plan.trim({ kind: "lantern", at: [cx + d[0], y0 + h - 1.02, cz + d[1]], high: 1.02, wide: 0.66, mat: GLOWS[i % 3] }, () => {
+      put("dark", cx + d[0], y0 + h - 0.35, cz + d[1], 0.08, 0.35, 0.08, false);
+      put(GLOWS[i % 3], cx + d[0], y0 + h - 0.9, cz + d[1], 0.46, 0.55, 0.46, false);
+      put("dark", cx + d[0], y0 + h - 0.98, cz + d[1], 0.56, 0.08, 0.56, false);
+    });
   });
-  if (o.noflag) put("glowPink", cx, y0 + h + 2 + spire + 1, cz, 0.5, 0.5, 0.5, false);
+  if (o.noflag) bulb(plan, "glowPink", [cx, y0 + h + 2 + spire + 1, cz], [0.5, 0.5, 0.5]);
   plan.into(o.body);
   ring(put, "wall", cx, cz, r, y0, y0 + h, (x, y, z) => {
     const k = y - y0;
@@ -174,6 +196,7 @@ export function tower(plan: Plan, cx: number, cz: number, r: number, y0: number,
   ring(put, "wall", cx, cz, r + 1, y0 + h + 1, y0 + h + 2, (x, _y, z) => (Math.round(Math.atan2(z, x) * r * 1.2) % 2 ? "trim" : null));
   disc(put, "pave", cx, cz, r, y0 + h);
   cone(put, o.roof, cx, cz, r + 0.4, y0 + h + 2, spire);
+  spike(plan, cx, y0 + h + 2 + spire, cz);
   if (!o.noflag) plan.into(o.lights).flag([cx, y0 + h + 2 + spire + 1.9, cz], o.flag ?? "red", o.phase ?? 0);
   // what is built after the tower is cut by its wall and by what is inside it: a house that stands against it ends at its stone
   plan.round(cx, cz, r + RING_OUT, y0, y0 + h);

@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { useStoryPlaying } from "@/lib/storyClock";
+import { truePage } from "@/look/mode";
 import { CameraControlContext } from "./cameraContext";
 import { BuildCueContext } from "./cueContext";
 import type { CameraName } from "./cameras";
@@ -49,6 +50,11 @@ export type WorldProps = {
    */
   warm?: boolean;
   /**
+   * the guests are still being made (the walk, under its loading screen): nothing is drawn and no shader is made till they are there. the lamps of the castle change every shader that light
+   * falls on, so those made before it came were made for nothing, and the ones that were needed waited behind them (30.12.2026)
+   */
+  waits?: boolean;
+  /**
    * the world is made in two steps of the page of their own, one right after the other, and not in the step that showed it: the canvas, its renderer and its own scene, then the picture,
    * the guests and the shaders of them (the walk, which is covered by its loading screen meanwhile: in one step they held the page some 115 ms). left out, all of it at once, as always
    */
@@ -74,7 +80,7 @@ const NO_GUESTS: readonly Guest[] = [];
  * right button and two fingers move the world, the wheel and a pinch zoom. the number that brings the camera home comes
  * from the page through `CameraControlContext`; the canvas takes the focus, so its keys (arrows, Q and E, plus and minus) can be pressed.
  */
-export function World({ picture, camera, night, reducedMotion, resetCamera = 0, flyIn = false, animals = "walk", label, onTap, onHover, highlight, anchors, onAnchors, guests = NO_GUESTS, driver = null, stage = null, lens = null, warm = true, split = false, travel = null, touch = null }: WorldProps) {
+export function World({ picture, camera, night, reducedMotion, resetCamera = 0, flyIn = false, animals = "walk", label, onTap, onHover, highlight, anchors, onAnchors, guests = NO_GUESTS, driver = null, stage = null, lens = null, warm = true, waits = false, split = false, travel = null, touch = null }: WorldProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const view = useRef<WorldView | null>(null);
   /** 0 while a split world waits for its second step, then 1: every effect below that tells the view something is told again then, with the view there (a world not split is 1 at once) */
@@ -93,6 +99,7 @@ export function World({ picture, camera, night, reducedMotion, resetCamera = 0, 
   const still = reducedMotion || !playing;
   const stillNow = useRef(still);
   const warmFirst = useRef(warm);
+  const waitsFirst = useRef(waits);
 
   useEffect(() => {
     taps.current = onTap;
@@ -113,15 +120,16 @@ export function World({ picture, camera, night, reducedMotion, resetCamera = 0, 
       // the stillness is set before the picture, so the blocks of a story that begins standing never grow
       view.setStill(stillNow.current);
       // a world that is made ahead does not draw its first picture at once: its shaders are made first
-      if (warmFirst.current) view.prepare();
+      if (warmFirst.current) view.prepare(waitsFirst.current);
       view.resize(el.clientWidth, el.clientHeight);
       watch = new ResizeObserver(([entry]) => view.resize(entry.contentRect.width, entry.contentRect.height));
       watch.observe(el);
       return view;
     };
     let gone = false;
-    // (a page with no free moments of its own, a check, makes it at once, as always)
-    if (splitFirst.current && typeof MessageChannel === "function" && typeof (globalThis as { requestIdleCallback?: unknown }).requestIdleCallback === "function") {
+    // (a check makes it at once, as always. Safari, which tells of no free moments, was taken for one: the walk held its page in one long step, and on the page of the makers, where every
+    // effect is run twice, the whole world was made twice, 30.12.2026)
+    if (splitFirst.current && typeof MessageChannel === "function" && (typeof (globalThis as { requestIdleCallback?: unknown }).requestIdleCallback === "function" || truePage())) {
       // a split world: the canvas is made in a step of the page of its own (not in the step that showed it, the press of a button), and in the next the view is given to the effects
       // below, which tell it the picture, the guests and the rest. the steps follow one another at once: the world is split under a loading screen, which waits for it
       const channel = new MessageChannel();
@@ -232,8 +240,8 @@ export function World({ picture, camera, night, reducedMotion, resetCamera = 0, 
 
   // after the picture, the guests and the lens are set: the shaders of all of them are made ahead before the next drawing
   useEffect(() => {
-    if (warm) view.current?.prepare();
-  }, [warm, signature, guests, lensSignature, step]);
+    if (warm) view.current?.prepare(waits);
+  }, [warm, waits, signature, guests, lensSignature, step]);
 
   // the canvas is reached by the Tab key, so its keys can be pressed; the text it points to tells a reader of the screen which they are
   return <canvas ref={canvas} role="img" aria-label={label} aria-describedby={describedBy} tabIndex={0} />;

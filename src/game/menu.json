@@ -6,6 +6,7 @@
     { "id": "start.overview", "do": "overview", "icon": "open" },
     { "id": "pause.map", "do": "page", "page": "map", "in": "game", "icon": "map" },
     { "id": "start.hero", "do": "page", "page": "hero", "icon": "hero" },
+    { "id": "start.cards", "do": "page", "page": "cards", "icon": "cards" },
     { "id": "start.settings", "do": "page", "page": "settings", "icon": "settings" },
     { "id": "pause.controls", "do": "page", "page": "controls", "icon": "controls" },
     { "id": "start.saves", "do": "page", "page": "saves", "icon": "save" }

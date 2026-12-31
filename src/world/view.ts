@@ -35,7 +35,9 @@ import { skyBodies } from "../look/skyBodies";
 import { timberGeometry, timberMaterial } from "../look/timber";
 import { treesOf } from "../look/trees";
 import { lightAfar, postGeometry, wattleGeometry } from "../look/wattle";
-import { FOUNTAIN_MODEL, HOUSE_FAR, HOUSE_MODEL, fountainStands, framePanes, houseStands, houseTurn, ofFountain, ofHouseShell, paleWalls } from "../look/houses";
+import { builtHouses, houseOfPart, layPart, noteWalls, type BuiltHouse, type Part as HousePart } from "../look/builtHouse";
+import { Faces } from "../look/masonry";
+import { FOUNTAIN_MODEL, HOUSE_FAR, HOUSE_MODEL, fountainsIn, framePanes, houseTurn, housesIn, ofFountain, ofHouseShell, paleWalls } from "../look/houses";
 
 /** the models of the trees of the new look (src/assets/look), how much of a tree stands over the last block of its trunk, how wide a tree may be, how the trees are turned from one another, and how far under the middle of its first block the foot of a tree is */
 // (the light models: a wood of the full ones, 13 and 47 thousand triangles a tree, is too dear for the screen)
@@ -241,9 +243,10 @@ export type WorldView = {
   setTouch(touch: Touch | null): void;
   /**
    * the shaders of what the scene holds now are made ahead, as the browser can make them beside the page, and nothing is drawn until they are: the first drawing then does not make them
-   * all in one long step (the title picture, which is made behind a kept image). a browser that cannot make them beside the page makes them at the first drawing, as before
+   * all in one long step (the title picture, which is made behind a kept image). a browser that cannot make them beside the page makes them at the first drawing, as before. `waits`: the page still makes what
+   * the scene is to hold: nothing is drawn and no shader is made till this is called again without it
    */
-  prepare(): void;
+  prepare(waits?: boolean): void;
   resize(width: number, height: number): void;
   dispose(): void;
 };
@@ -361,6 +364,8 @@ function badgeTexture(n: number): THREE.CanvasTexture {
 type Entry = { at: Vec3; born: number | null; done: boolean; gone?: number; item: Item };
 /** a group of instances of one geometry */
 type Batch = { mesh: THREE.InstancedMesh; entries: Entry[] };
+/** the panes of a house of the child by day, in the new look */
+const HOUSE_GLASS = 0xa9dcf2;
 /** the things of one picture, drawn: batches of instances, single solids, and what they need to be let go of */
 type Layer = { group: THREE.Group; batches: Batch[]; solids: THREE.Object3D[]; disposables: { dispose(): void }[]; since: number; sway: Sway | null; bits: Bit[] };
 /**
@@ -482,6 +487,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   let lensPass: LensPass | null = null;
   /** the materials whose shaders are being made ahead (`prepare`): the loop does nothing but ask after them while there is one */
   const compiling = new Set<THREE.Material>();
+  /** what the scene is to hold is still being made by the page (`prepare(true)`): the loop draws nothing till it is told to prepare what has come */
+  let awaiting = false;
   /** the time of the frames, counted by the loop itself (world/frames.ts) */
   const meter = createFrameMeter();
   setFrameMeter(meter);
@@ -740,6 +747,8 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   let pictureBare: readonly Rect[] = [];
   let grassFrom: readonly (GrassGround | null)[] = [];
   let grassStale = true;
+  /** whether the beds of the village are in the picture (the page of a building has no beds, and grass where they would be) */
+  let bedsHere = false;
   const followGrass = () => {
     const said = guestList.map((g) => g.grass?.() ?? null);
     if (!grassStale && said.length === grassFrom.length && said.every((s, i) => s === grassFrom[i])) return;
@@ -748,7 +757,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     const lawns = [PLATFORM_LAWN, ...said.flatMap((s) => s?.lawns ?? [])];
     // a guest that says nothing of its ground keeps the grass off the whole of it
     const bare = [...pictureBare, ...guestList.flatMap((g, i) => said[i]?.bare ?? g.footprints)];
-    grass.setGround(lawns, bare);
+    grass.setGround(lawns, bare, bedsHere);
   };
 
   /* the wild flowers of the lawn: rare, small, of three kinds, kept out of the yard of whatever the picture names */
@@ -996,6 +1005,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     lamp.intensity = l.lamp * LIGHT_SCALE;
     kit.window.emissiveIntensity = l.glow;
     lampMaterial.emissiveIntensity = l.lampGlow;
+    houseGlass.emissiveIntensity = l.glow;
     for (const shine of houseLights.values()) shine(value);
     starMaterial.opacity = l.stars;
     // (the round clouds of the new look are darker by night: white ones shone over the dark mountains)
@@ -1153,6 +1163,17 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
   };
   const lampMaterial = new THREE.MeshLambertMaterial({ color: P.LAMP_GLOW, emissive: P.LAMP_LIGHT, emissiveIntensity: 0 });
   disposables.push(lampMaterial);
+  /** the panes of the houses the child builds, in the new look (src/look/builtHouse.ts), and those houses, as the picture has them now */
+  const houseGlass = new THREE.MeshLambertMaterial({ color: HOUSE_GLASS, emissive: P.LAMP_LIGHT, emissiveIntensity: 0 });
+  disposables.push(houseGlass);
+  let builtNow: BuiltHouse[] = [];
+  const ofBuilt = (item: Item): boolean => builtNow.length > 0 && (item.kind === "block" || item.kind === "box") && houseOfPart(builtNow, item) !== null;
+  /** a block of a house of the child by itself, about its own middle: its shape and, when it is a window, its panes */
+  const builtPiece = (item: Item & { at: Vec3 }): { solid: THREE.BufferGeometry; panes: THREE.BufferGeometry | null } => {
+    const faces = { solid: new Faces(), panes: new Faces() };
+    layPart(faces, builtNow, item, false);
+    return { solid: faces.solid.geometry(), panes: faces.panes.count > 0 ? faces.panes.geometry() : null };
+  };
   /** the wood of the woven fences of the new look; none in the old one */
   const wattleMaterial = lookMode() === "new" ? timberMaterial() : null;
   if (wattleMaterial) disposables.push(wattleMaterial);
@@ -1266,7 +1287,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     scene.add(layer.group);
     return layer;
   };
-  const addBatch = (layer: Layer, geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], items: readonly Item[], leaving: boolean, offset: Vec3 = [0, 0, 0]) => {
+  const addBatch = (layer: Layer, geometry: THREE.BufferGeometry, material: THREE.Material | THREE.Material[], items: readonly Item[], leaving: boolean, offset: Vec3 = [0, 0, 0], glowing = true) => {
     if (items.length === 0) return null;
     const mesh = new THREE.InstancedMesh(geometry, material, items.length);
     const entries = items.map((item): Entry => {
@@ -1276,7 +1297,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       return { at, born, done: false, gone: leaving ? layer.since : undefined, item };
     });
     entries.forEach((e) => {
-      if (!leaving && e.item.kind !== "flower" && "order" in e.item && e.item.order !== undefined && !known.has(e.item.key)) addGlow(e.item, clockTime + e.item.order * STAGGER);
+      if (glowing && !leaving && e.item.kind !== "flower" && "order" in e.item && e.item.order !== undefined && !known.has(e.item.key)) addGlow(e.item, clockTime + e.item.order * STAGGER);
     });
     const batch = { mesh, entries };
     writeBatch(batch);
@@ -1290,7 +1311,29 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
    */
   const layInto = (layer: Layer, list: readonly Standing[], into: THREE.Object3D = layer.group) => {
     for (const s of list) if (s.item.kind !== "flower" && "order" in s.item && s.item.order !== undefined && !known.has(s.item.key)) addGlow(s.item, clockTime + s.item.order * STAGGER);
-    for (const shape of layStanding(list, GROUND_TOP, (m) => groupsBy(kit.faces[m]))) {
+    // the houses of the child in the new look: every block of them its own piece, all of one house and another in two shapes, what takes the light and what shines
+    const built = list.filter((s) => ofBuilt(s.item));
+    if (built.length > 0) {
+      const faces = { solid: new Faces(), panes: new Faces() };
+      const owners = { solid: [] as number[], panes: [] as number[] };
+      built.forEach((s, n) => {
+        const from = [faces.solid.count, faces.panes.count];
+        layPart(faces, builtNow, s.item, true);
+        // (two triangles to a face)
+        for (let k = from[0]; k < faces.solid.count; k++) owners.solid.push(n, n);
+        for (let k = from[1]; k < faces.panes.count; k++) owners.panes.push(n, n);
+      });
+      for (const [part, material] of [["solid", modelMaterial], ["panes", houseGlass]] as const) {
+        if (faces[part].count === 0) continue;
+        const geometry = faces[part].geometry();
+        layer.disposables.push(geometry);
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.name = "built";
+        mesh.userData = { owners: Uint32Array.from(owners[part]), items: built.map((s) => s.item) };
+        into.add(mesh);
+      }
+    }
+    for (const shape of layStanding(built.length > 0 ? list.filter((s) => !ofBuilt(s.item)) : list, GROUND_TOP, (m) => groupsBy(kit.faces[m]))) {
       layer.disposables.push(shape.geometry);
       const mesh = new THREE.Mesh(shape.geometry, kit.faces[shape.material]);
       mesh.userData = { owners: shape.owners, items: shape.items };
@@ -1342,7 +1385,15 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     );
     for (const s of building) {
       if (!alone.has(s.item.key) || s.item.kind !== "block") continue;
-      const mesh = new THREE.Mesh(SIDED, kit.drawn[s.material]);
+      const piece = ofBuilt(s.item) ? builtPiece(s.item) : null;
+      const mesh = piece ? new THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>(piece.solid, modelMaterial) : new THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>(SIDED, kit.drawn[s.material]);
+      if (piece) {
+        layer.disposables.push(piece.solid);
+        if (piece.panes) {
+          layer.disposables.push(piece.panes);
+          mesh.add(new THREE.Mesh(piece.panes, houseGlass));
+        }
+      }
       mesh.position.set(...s.item.at);
       // the block by itself is not looked for under a tap (the page that touches a building has no taps)
       mesh.raycast = () => {};
@@ -1419,12 +1470,13 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     const wood = lookMode() === "new" && !leaving ? treesOf(all.filter((i): i is Extract<Item, { kind: "block" }> => i.kind === "block")) : null;
     const whole = wood !== null && hasModel(TREE_MODEL.leaves) && hasModel(TREE_MODEL.blossom);
     // the outside of a house of the village is a model too, when its files are there (src/look/houses.ts): the blocks of its walls and roof are not laid, the model stands in their place
-    const homes = lookMode() === "new" && !leaving && hasModel(HOUSE_MODEL.pink) && hasModel(HOUSE_MODEL.blue) ? houseStands().filter((h) => all.some((i) => (i.kind === "block" || i.kind === "box") && ofHouseShell(i, [h]))) : [];
+    const homes = lookMode() === "new" && !leaving && hasModel(HOUSE_MODEL.pink) && hasModel(HOUSE_MODEL.blue) ? housesIn(all as readonly Shaped[]) : [];
     // the stone of the fountain of the square is a model too (src/look/houses.ts, `fountain-game`, in the very sizes of the fountain of the game); its water is the game's
     type Shaped = { kind: string; material?: string; at: readonly number[] };
-    const pools = lookMode() === "new" && !leaving && hasModel(FOUNTAIN_MODEL) && all.some((i) => ofFountain(i as Shaped)) ? fountainStands() : [];
+    const pools = lookMode() === "new" && !leaving && hasModel(FOUNTAIN_MODEL) ? fountainsIn(all as readonly Shaped[]) : [];
     // (the beds stand only where the village itself is drawn: its fountain is the sign of it)
     const bedded = pools.length > 0 && bedStands().length > 0 && BED_MODELS.every(hasModel);
+    if (!leaving) bedsHere = fountainsIn(all as readonly Shaped[]).length > 0;
     const items = (wood ? all.filter((i) => !wood.crowns.has(i.key) && !(whole && wood.trunks.has(i.key))) : all).filter((i) => (homes.length === 0 || !ofHouseShell(i as Shaped, homes)) && (pools.length === 0 || !ofFountain(i as Shaped)) && !(bedded && ofBeds(i as Shaped)));
     // the beds of the village and the bunches of flowers in them and in the yards (src/look/beds.ts)
     if (bedded) {
@@ -1529,8 +1581,21 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     // (the same for the plates and the boxes of any size: a standing one is laid with the blocks of its material)
     const grows = (item: Item): boolean => !leaving && !stillNow && "order" in item && item.order !== undefined && !known.has(item.key);
     const moving = <T extends Item>(list: readonly T[]): readonly T[] => (leaving ? list : list.filter(grows));
+    // (what goes is of the house that stood: the houses are found again only in the picture that comes)
+    if (NEW_LOOK && !leaving) {
+      const parts: readonly HousePart[] = items.filter((i) => i.kind === "block" || i.kind === "box");
+      builtNow = builtHouses(parts);
+      noteWalls(builtNow, parts);
+    }
     if (!leaving) layStandingOf(layer, standingOf(items.filter((i) => !grows(i))));
-    const blocks = of("block");
+    // a block of a house of the child that grows in or goes is a piece of its own
+    for (const item of builtNow.length > 0 ? moving(items).filter(ofBuilt) : []) {
+      if (item.kind !== "block" && item.kind !== "box") continue;
+      const { solid, panes } = builtPiece(item);
+      addBatch(layer, owned(solid), modelMaterial, [item], leaving);
+      if (panes) addBatch(layer, owned(panes), houseGlass, [item], leaving, [0, 0, 0], false);
+    }
+    const blocks = of("block").filter((i) => !ofBuilt(i));
     for (const m of MATERIALS) addBatch(layer, SIDED, kit.drawn[m], moving(blocks).filter((i) => i.material === m), leaving);
     // the plates of the frame, and the flat plates of a building (a tile of the path) of their own material and size
     addBatch(layer, owned(sidedUnitBox(...SLAB_SIZE)), kit.drawn.slab, moving(of("slab").filter((i) => i.material === undefined)), leaving);
@@ -1538,7 +1603,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     const plates = moving(of("slab").filter((i) => i.material !== undefined));
     for (const m of MATERIALS) addBatch(layer, plate, kit.drawn[m], plates.filter((i) => i.material === m), leaving);
     // boxes of any size, one batch for each material and size
-    const boxes = moving(of("box"));
+    const boxes = moving(of("box")).filter((i) => !ofBuilt(i));
     for (const group of new Set(boxes.map((b) => `${b.material}:${b.size.join(",")}`))) {
       const same = boxes.filter((b) => `${b.material}:${b.size.join(",")}` === group);
       addBatch(layer, owned(sidedUnitBox(...same[0].size)), kit.drawn[same[0].material], same, leaving);
@@ -2433,12 +2498,12 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     // while the shaders are made ahead nothing moves and nothing is drawn: a drawing would make the rest of them at once. each frame asks which are made (a material let go of meanwhile
     // has none and is no longer waited for)
     followHandoff();
-    if (compiling.size > 0) {
+    if (compiling.size > 0 || awaiting) {
       compiling.forEach((m) => {
         const program = (renderer.properties.get(m) as { currentProgram?: { isReady(): boolean } }).currentProgram;
         if (!program || program.isReady()) compiling.delete(m);
       });
-      if (compiling.size > 0) {
+      if (compiling.size > 0 || awaiting) {
         // a passage handed over turns on meanwhile, alone: the world is not drawn till its shaders are made
         if (travel !== null && travel.active()) {
           travel.advance(dt);
@@ -2550,7 +2615,7 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
     stage?.resize(w, h, freeRight, freeBottom);
     if (home) goHome();
     // drawn in the same tick, so the cleared canvas is never seen; while shaders are made ahead it is drawn when they are
-    if (compiling.size > 0) dirty = true;
+    if (compiling.size > 0 || awaiting) dirty = true;
     else draw();
   };
 
@@ -2789,7 +2854,9 @@ export function createWorldView(canvas: HTMLCanvasElement): WorldView {
       travel ??= createTravelEngine(renderer);
       next.bind(travel);
     },
-    prepare() {
+    prepare(waits = false) {
+      awaiting = waits;
+      if (waits) return;
       // a browser that cannot make shaders beside the page makes them at the first drawing, as before
       if (!renderer.extensions.has("KHR_parallel_shader_compile")) return;
       // the shaders are made for where the drawing goes: through a lens it goes to the lens's picture first, which keeps colours as the scene counts them

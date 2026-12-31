@@ -1409,7 +1409,7 @@ export function WalkView({ overlay: Overlay, picture: pictureNow = NO_PICTURE, s
   const inRoom = current !== "world";
   return (
     <>
-      <World picture={picture} camera="village" animals="away" night={night} reducedMotion={reducedMotion || (paused && !alive)} guests={guests} driver={lead && !inRoom ? lead : null} stage={rt && inRoom ? rt.stage : null} label={label} split travel={link} />
+      <World picture={picture} camera="village" animals="away" night={night} reducedMotion={reducedMotion || (paused && !alive)} guests={guests} driver={lead && !inRoom ? lead : null} stage={rt && inRoom ? rt.stage : null} label={label} split waits={rt === null} travel={link} />
       {rt ? <Overlay controls={rt.controls} onTap={tap} sitting={ui.sitting} canSit={ui.canSit} canOpen={ui.canOpen && inRoom} said={ui.said} go={ui.go} thick={ui.thick} cover={ui.cover} still={reducedMotion} onSit={sit} onStand={stand} onOpen={open} mark={ui.mark} onPointer={onPointer} label={label} act={ui.act} onAct={act} pose={pose} here={here} map={map} travel={ui.travel} /> : null}
     </>
   );

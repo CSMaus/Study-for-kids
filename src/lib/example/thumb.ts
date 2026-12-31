@@ -43,7 +43,8 @@ export function thumbOf(things: readonly Thing[], way: string | null = null): Th
   // the animal that hops a number line stands higher than the line, and the line still lies flat (the card of "Числовая дорожка" was an empty square: a thin strip seen from the front)
   const ground = things.filter((t) => !isModel(t.look));
   const gy = ground.length ? [Math.min(...ground.map((t) => t.at[1] - halfOf(t)[1])), Math.max(...ground.map((t) => t.at[1] + halfOf(t)[1]))] : [lo[1], hi[1]];
-  const flat = gy[1] - gy[0] <= FLAT && hi[2] - lo[2] > gy[1] - gy[0];
+  // (an animal or an apple by itself lies on nothing: it is always seen from the front, else its button showed a plain bar)
+  const flat = ground.length > 0 && gy[1] - gy[0] <= FLAT && hi[2] - lo[2] > gy[1] - gy[0];
   // across is x; down is the height turned over (the front), or z (from above)
   const down = flat ? 2 : 1;
   const top = flat ? lo[2] : -hi[1];

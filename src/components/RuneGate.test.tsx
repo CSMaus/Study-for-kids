@@ -51,7 +51,7 @@ describe("The rune gate", () => {
     expect(dialog().querySelectorAll("input, textarea")).toHaveLength(0);
   });
 
-  it("solves the whole ladder: each right filling lights a lamp and only then lets the child go on", () => {
+  it("solves the whole ladder: each right filling lights a lamp and the next riddle comes by itself, only the open gate waits for the button", () => {
     const heard: string[] = [];
     const off = gameBus.on("rune", (e) => heard.push(e.what));
     render(<Page from={0} />);
@@ -61,8 +61,12 @@ describe("The rune gate", () => {
       expect(dialog().dataset.mood, `riddle ${n}`).toBe("right");
       expect([runeSlab().solved, runeSlab().mood]).toEqual([n + 1, "right"]);
       wait(1000);
-      press('[data-task="next"]');
+      const button = dialog().querySelector('[data-task="next"]');
+      if (n + 1 < RUNE_LADDER.length) expect(button, `riddle ${n}`).toBeNull();
+      else press('[data-task="next"]');
       expect(dialog().dataset.mood).toBe("ask");
+      const { numbers, result } = riddleAt(n + 1);
+      for (const number of [...numbers, result]) expect(shown()).toContain(String(number));
     }
     off();
     expect(heard.filter((w) => w === "lamp")).toHaveLength(RUNE_LADDER.length);

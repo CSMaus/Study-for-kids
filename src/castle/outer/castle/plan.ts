@@ -45,10 +45,33 @@ export type TowerPiece = {
 };
 
 /**
- * a tree, a bush or a flower as a whole, for the new look, which stands a model there (castle.ts): the part it belongs to, the middle of its foot, how high and how wide it may be,
+ * a tree, a bush or a flower (and what stands among them in the little gardens: a bunch of flowers, a lamp, a fountain) as a whole, for the new look, which stands a model there (castle.ts): the part it belongs to, the middle of its foot, how high and how wide it may be,
  * whether it is of the pink kind, and the pieces it is built of in the old look
  */
-export type GreenPiece = { part: PartId; kind: "tree" | "bush" | "bloom"; at: Vec3; high: number; wide: number; pink: boolean; pieces: readonly Piece[] };
+export type GreenPiece = { part: PartId; kind: "tree" | "bush" | "bloom" | "bunch" | "lamp" | "fountain"; at: Vec3; high: number; wide: number; pink: boolean; pieces: readonly Piece[] };
+
+/**
+ * a thing the new look makes round (src/look/castleTrim.ts) and the old one of blocks: what it is, the middle of its foot (of a shield, its middle on the wall), how high and how wide it
+ * is, the material that gives its colour or its light, the way it looks from its wall, and the pieces it is built of in the old look. a wire goes from `at` to `to` and has no pieces
+ */
+export type TrimPiece = {
+  part: PartId;
+  kind: "dome" | "finial" | "lantern" | "bulb" | "wire" | "gallery" | "balcony" | "telescope" | "shield" | "banner" | "gable" | "glassroof" | "glasswall" | "door" | "window";
+  at: Vec3;
+  high: number;
+  wide: number;
+  mat: MatId;
+  way?: readonly [number, number];
+  to?: Vec3;
+  /** a dome that is open toward the north, for a telescope */
+  slit?: boolean;
+  /** a gable roof: where it ends to the north and to the south (its ridge runs along x over the middle of `at`) */
+  ends?: readonly [number, number];
+  /** how thick a door is, and how far a glass roof reaches from its middle to its sides */
+  deep?: number;
+  pieces: readonly Piece[];
+};
+type TrimSpec = Omit<TrimPiece, "part" | "pieces">;
 
 const TOWER_STONE: readonly MatId[] = ["wall", "base", "trim", "pave", "glass", "pink"];
 /** whether a block is one of those the round tower of the new look stands instead of: its wall, its rim, its floor, its slits with their sills, and its roof (its lamps and the gold on its point stay) */
@@ -81,6 +104,7 @@ export class Plan {
   readonly smoke: SmokePiece[] = [];
   readonly towers: TowerPiece[] = [];
   readonly greens: GreenPiece[] = [];
+  readonly trims: TrimPiece[] = [];
   /** the places a bush, a flower or a tree is not put at (the prototype's `taken`): x, z, radius, and what stands there */
   readonly taken: { x: number; z: number; radius: number; kind: string }[] = [];
   private part: PartId = "moat";
@@ -203,6 +227,13 @@ export class Plan {
     const first = this.pieces.length;
     build();
     this.greens.push({ part: this.part, kind, at, ...size, pink, pieces: this.pieces.slice(first) });
+  }
+
+  /** a thing the new look makes round: `build` places its blocks, and they are remembered as one thing */
+  trim(spec: TrimSpec, build: () => void = () => {}): void {
+    const first = this.pieces.length;
+    build();
+    this.trims.push({ part: this.part, ...spec, pieces: this.pieces.slice(first) });
   }
 
   flag(at: Vec3, color: MatId, phase: number): void {

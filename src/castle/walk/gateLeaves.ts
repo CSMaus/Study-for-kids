@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { leafGeometry } from "@/look/builtHouse";
+import { lookMode } from "@/look/mode";
 import type { Guest, Tick } from "@/world/guest";
 import { faceMaterial } from "@/world/faces";
 import { faceTextures } from "@/world/materials";
@@ -27,13 +29,15 @@ export function gatesGuest(gates: readonly Gate[]): GatesGuest {
   const edge = faceMaterial(holding, sides.top, LEAF_ANISOTROPY);
   // the faces of a box: +x, -x, +y, -y, +z, -z; the two broad faces show the leaf, the edges its top
   const materials = [edge, edge, edge, edge, face, face];
+  const boards = lookMode() === "new" ? new THREE.MeshLambertMaterial({ vertexColors: true }) : null;
   const geometries: THREE.BufferGeometry[] = [];
   const leaves = new Map<string, { gate: Gate; pivot: THREE.Group; angle: number; want: number }>();
   for (const gate of gates) {
     const [w, h, t] = gate.size;
-    const geometry = new THREE.BoxGeometry(w, h, t);
+    // (in the new look a leaf is of boards with iron bands and a ring, as the shut one of the picture is)
+    const geometry = boards ? leafGeometry(gate.size) : new THREE.BoxGeometry(w, h, t);
     geometries.push(geometry);
-    const leaf = new THREE.Mesh(geometry, materials);
+    const leaf = new THREE.Mesh<THREE.BufferGeometry, THREE.Material | THREE.Material[]>(geometry, boards ?? materials);
     leaf.position.set(w / 2, h / 2, -t / 2);
     const pivot = new THREE.Group();
     pivot.position.set(gate.hinge[0], gate.foot, gate.hinge[1]);
@@ -63,6 +67,7 @@ export function gatesGuest(gates: readonly Gate[]): GatesGuest {
     },
     dispose() {
       for (const geometry of geometries) geometry.dispose();
+      boards?.dispose();
       holding.release();
     },
   };

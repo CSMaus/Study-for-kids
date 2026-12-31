@@ -93,8 +93,6 @@ export const MOAT_WATER: readonly { x0: number; x1: number; z0: number; z1: numb
 export const GROW_SECONDS = { least: 3, most: 5, pieces: 4000 } as const;
 /** the seconds a part of this many blocks takes to stand */
 export const growSeconds = (count: number): number => Math.min(GROW_SECONDS.most, GROW_SECONDS.least + ((GROW_SECONDS.most - GROW_SECONDS.least) * count) / GROW_SECONDS.pieces);
-/** the part of the time a block waits before it begins to grow, from the lowest row to the highest; the rest is the time a block takes to grow */
-export const GROW_SPREAD = 0.8;
 
 /* ---------- the numbers of the little things ---------- */
 /** the seeds the scattered things are made from: the court (bushes, flowers) and the grass */

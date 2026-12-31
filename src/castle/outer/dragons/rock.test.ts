@@ -1,3 +1,4 @@
+import type * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { GROUND_TOP } from "@/world/vocabulary";
 import { MOUNTAIN_FRONT, fromWalked, mountainHigh, roofAt } from "./mountain";
@@ -12,6 +13,23 @@ describe("the mountain of the dragons as it is drawn", () => {
     const triangles = pieces.reduce((sum, g) => sum + (g.index?.count ?? 0) / 3, 0);
     expect(triangles).toBeGreaterThan(20_000);
     expect(triangles).toBeLessThan(MOST);
+  });
+
+  it("is counted once, and every world has shapes of its own to let go of", () => {
+    const again = rockGeometries();
+    expect(again).toHaveLength(pieces.length);
+    again.forEach((g, n) => {
+      const first = pieces[n];
+      expect(g).not.toBe(first);
+      for (const name of ["position", "normal", "color", "uv"]) {
+        expect(g.attributes[name]).not.toBe(first.attributes[name]);
+        expect((g.attributes[name] as THREE.BufferAttribute).array).toBe((first.attributes[name] as THREE.BufferAttribute).array);
+      }
+      expect(g.index?.array).toBe(first.index?.array);
+      const counted = g.clone();
+      counted.computeBoundingSphere();
+      expect(g.boundingSphere).toEqual(counted.boundingSphere);
+    });
   });
 
   it("near what is walked its tops are as high as its bodies", () => {

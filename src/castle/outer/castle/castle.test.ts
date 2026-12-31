@@ -6,6 +6,7 @@ import type { BoxItem, MaterialSpec } from "../../types";
 import { assemble, castleOf } from "./assemble";
 import { bladesOf, bloomPlaces } from "./build-court";
 import { createOuterCastle } from "./castle";
+import * as THREE from "three";
 import { DRAGON_PERCH, GRASS, GROW_SECONDS, PART_IDS, TY, growSeconds, type PartId } from "./data";
 import { frameOf } from "./driver";
 import { focusOf } from "./focus";
@@ -315,6 +316,28 @@ describe("How a part stands up", () => {
     expect(whole.triangles).toBeLessThanOrEqual(budgets.castleWhole.triangles);
     // every block of a whole castle as a box of twelve triangles is far more
     expect(whole.triangles).toBeLessThan(castle.plan.pieces.length * 12 * 0.7);
+    guest.dispose();
+  });
+
+  it("raises a part as one: no block is begun before what is lower is whole, so a growing wall is not seen through", () => {
+    const guest = createOuterCastle(castle);
+    guest.setBuilt(["dragon-shaft"], true);
+    const [m, at, turn, size] = [new THREE.Matrix4(), new THREE.Vector3(), new THREE.Quaternion(), new THREE.Vector3()];
+    for (let n = 0; n < 5; n++) {
+      guest.advance({ time: n * 0.4, dt: 0.4, still: false, night: 0 });
+      const tops: number[] = [];
+      guest.object.traverse((o) => {
+        const mesh = o as THREE.InstancedMesh;
+        if (!mesh.isInstancedMesh || mesh.parent !== guest.object || mesh.count < 40) return;
+        for (let i = 0; i < mesh.count; i++) {
+          mesh.getMatrixAt(i, m);
+          m.decompose(at, turn, size);
+          if (size.y > 0 && size.y < 1 - 1e-6 && size.x === 1) tops.push(at.y + size.y / 2);
+        }
+      });
+      // the blocks that are not whole yet all end at one height
+      if (tops.length > 0) expect(Math.max(...tops) - Math.min(...tops), `at ${n}`).toBeLessThan(1e-3);
+    }
     guest.dispose();
   });
 

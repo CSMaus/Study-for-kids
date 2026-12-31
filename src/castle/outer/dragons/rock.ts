@@ -225,15 +225,32 @@ function pieces(): Map<string, Piece> {
   return out;
 }
 
-export function rockGeometries(): THREE.BufferGeometry[] {
-  return [...pieces().values()].map((p) => {
+type Laid = { position: Float32Array; normal: Float32Array; colour: Float32Array; uv: Float32Array; index: Uint16Array | Uint32Array; ball: THREE.Sphere };
+/** the numbers of the mountain once it was laid (an object kept, so that the file keeps no variable of its own) */
+const kept: { laid: readonly Laid[] | null } = { laid: null };
+const layOnce = (): readonly Laid[] =>
+  (kept.laid ??= [...pieces().values()].map((p) => {
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(p.position, 3));
-    g.setAttribute("normal", new THREE.Float32BufferAttribute(p.normal, 3));
-    g.setAttribute("color", new THREE.Float32BufferAttribute(p.colour, 3));
-    g.setAttribute("uv", new THREE.Float32BufferAttribute(p.uv, 2));
+    const position = new Float32Array(p.position);
+    g.setAttribute("position", new THREE.BufferAttribute(position, 3));
     g.setIndex(p.index);
     g.computeBoundingSphere();
+    return { position, normal: new Float32Array(p.normal), colour: new Float32Array(p.colour), uv: new Float32Array(p.uv), index: (g.index as THREE.BufferAttribute).array as Uint16Array | Uint32Array, ball: g.boundingSphere as THREE.Sphere };
+  }));
+
+/**
+ * the shapes of the mountain. it is the same in every world, so its numbers are counted once: the menu and the walk each laid it anew, and that held the start of the walk (30.12.2026).
+ * the shapes themselves are new each time, as each world lets go of its own; they share the numbers, which nobody writes to
+ */
+export function rockGeometries(): THREE.BufferGeometry[] {
+  return layOnce().map((p) => {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(p.position, 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(p.normal, 3));
+    g.setAttribute("color", new THREE.BufferAttribute(p.colour, 3));
+    g.setAttribute("uv", new THREE.BufferAttribute(p.uv, 2));
+    g.setIndex(new THREE.BufferAttribute(p.index, 1));
+    g.boundingSphere = p.ball.clone();
     return g;
   });
 }

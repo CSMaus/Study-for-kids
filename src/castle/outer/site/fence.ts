@@ -361,8 +361,20 @@ function raise(out: Fence, rng: () => number, { points: line, at, inward, shore 
   return gateposts;
 }
 
-/** the fence for a seed. `standing` are the trees that stand already (the site's): a tree of the edge keeps its crown clear of theirs */
+/** the fences counted, by the very list of trees they were counted for */
+const fences = new WeakMap<readonly Tree[], Map<number, Fence>>();
+/**
+ * the fence for a seed. `standing` are the trees that stand already (the site's): a tree of the edge keeps its crown clear of theirs. for the same list of trees it is counted once: the
+ * menu, the ground of the walk and the picture of the walk each ask for it (30.12.2026). nobody writes to it
+ */
 export function fenceOf(standing: readonly Tree[] = [], seed: number = FENCE.seed): Fence {
+  const known = fences.get(standing) ?? new Map<number, Fence>();
+  fences.set(standing, known);
+  const fence = known.get(seed) ?? raiseFence(standing, seed);
+  known.set(seed, fence);
+  return fence;
+}
+function raiseFence(standing: readonly Tree[], seed: number): Fence {
   const rng = makeRng(seed);
   const village = fenceLine();
   const wood = woodLine();

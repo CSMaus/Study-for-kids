@@ -2,8 +2,8 @@ import { WATER_DEPTH, WATER_DROP } from "../place";
 import { DRAGON_TOWER, GATE, MOAT_WATER, TERRACE, TY, WH, WX, WZ } from "./data";
 import { isLawn } from "./court";
 import { doorLeaf, lantern } from "./fittings";
-import { GLOWS, RING_OUT, tower } from "./shapes";
-import { Plan, type MatId, type Round } from "./plan";
+import { GLOWS, RING_OUT, bulb, tower } from "./shapes";
+import { Plan, type Round } from "./plan";
 
 /**
  * stages 1 to 6, and the gate: the moat with the terrace and the bridge, the walls with their teeth, the towers of the corners and of the gate. every number is the prototype's
@@ -29,8 +29,10 @@ const IVY_HIGH = 0.8;
 const GRILLE_AT = WZ + 1.5 + 0.08;
 /** the lanterns of the gate: how high above the terrace they hang (the grille begins 3.2 above it), and how far south of the middle of the front wall (the flank of a gate tower begins 1.5 south of it) */
 const GATE_LANTERN = { up: 3, out: 1.6 } as const;
-/** the banner on a tower of the gate: the height of its cloth and of its top bar (the bar ends under the sill of the tower's upper window, which it stood in) */
-const BANNER = { foot: 6.3, cloth: 3.2, bar: 0.22 } as const;
+/** how high over the foot of a lamp of a garland its string goes */
+const WIRE_UP = 0.27;
+/** the banner on a tower of the gate: the height of its cloth and of its top bar (the bar ends under the sill of the tower's upper window, which it stood in), and how far before the blocks the round stone of the new look stands */
+const BANNER = { foot: 6.3, cloth: 3.2, bar: 0.22, round: 0.24 } as const;
 
 /** stage 1: the water of the moat, the terrace with its lawn and its pavement, the bridge and its posts */
 export function buildMoat(plan: Plan): void {
@@ -157,17 +159,19 @@ export function buildGateTowers(plan: Plan): void {
 export function buildGate(plan: Plan, ivy: readonly (readonly [number, number, boolean])[]): void {
   plan.into("gates").as("gate");
   // the leaves stand open, each turned a quarter against the jamb of the doorway (x = 2.5 out from the middle) and reaching half a block into the court; the doorway is 4.4 wide between them
-  for (const s of [-1, 1]) doorLeaf(plan.P.bind(plan), { axis: "x", at: s * (GATE.half + 0.5 - LEAF_THICK / 2), centre: LEAF_CENTRE, floor: TY, w: 2.5, h: GATE.height, thick: LEAF_THICK, dir: -s as 1 | -1, body: true });
+  for (const s of [-1, 1]) doorLeaf(plan, plan.P.bind(plan), { axis: "x", at: s * (GATE.half + 0.5 - LEAF_THICK / 2), centre: LEAF_CENTRE, floor: TY, w: 2.5, h: GATE.height, thick: LEAF_THICK, dir: -s as 1 | -1, body: true });
   // (the grille hangs before the face of the wall, a hair off it: its outer bars and its top bar stood 0.09 in the stone over the doorway)
   for (let x = -2; x <= 2; x++) plan.P("dark", x, TY + 3.2, GRILLE_AT, 0.12, 2.6, 0.12, false);
   plan.P("dark", 0, TY + 5.1, GRILLE_AT, 5, 0.14, 0.12, false);
-  plan.P("gold", 0, TY + 6.2, WZ + 1.6, 1.4, 1.4, 0.2, false);
+  plan.trim({ kind: "shield", at: [0, TY + 6.95, WZ + 1.6], high: 1.7, wide: 1.5, mat: "gold", way: [0, 1] }, () => plan.P("gold", 0, TY + 6.2, WZ + 1.6, 1.4, 1.4, 0.2, false));
   plan.as("banner");
   for (const x of [-5, 5]) {
-    plan.P("red", x, BANNER.foot, 15.07, 1.5, BANNER.cloth, 0.1, false);
-    plan.P("gold", x, 6.2, 15.16, 1.6, 0.24, 0.1, false);
-    plan.P("gold", x, BANNER.foot + BANNER.cloth, 15.1, 1.8, BANNER.bar, 0.14, false);
-    plan.P("glowPink", x, 7.7, 15.17, 0.6, 0.6, 0.08, false);
+    plan.trim({ kind: "banner", at: [x, BANNER.foot, 15.05 + BANNER.round], high: BANNER.cloth, wide: 1.5, mat: "red", way: [0, 1] }, () => {
+      plan.P("red", x, BANNER.foot, 15.07, 1.5, BANNER.cloth, 0.1, false);
+      plan.P("gold", x, 6.2, 15.16, 1.6, 0.24, 0.1, false);
+      plan.P("gold", x, BANNER.foot + BANNER.cloth, 15.1, 1.8, BANNER.bar, 0.14, false);
+      plan.P("glowPink", x, 7.7, 15.17, 0.6, 0.6, 0.08, false);
+    });
   }
   plan.as("ivy");
   for (const [vx, vy, flower] of ivy) {
@@ -183,7 +187,7 @@ export function buildGate(plan: Plan, ivy: readonly (readonly [number, number, b
 export function buildGateLanterns(plan: Plan): void {
   plan.into("lights").as("lantern.gate");
   // (the cap of a lantern is a little under the foot of the gate's grille, whose outer bars stood in it, and a little before the end of the gate's open leaf, which stood in it too)
-  for (const s of [-1, 1]) lantern(plan.P.bind(plan), s * 2.5, TY + GATE_LANTERN.up, WZ + GATE_LANTERN.out, -s, 0);
+  for (const s of [-1, 1]) lantern(plan, s * 2.5, TY + GATE_LANTERN.up, WZ + GATE_LANTERN.out, -s, 0);
 }
 
 /** stage 19: the strip of little lamps along the front wall, and the three strings of lamps between the towers of the gate and the towers of the corners */
@@ -191,13 +195,18 @@ export function buildWallLights(plan: Plan): void {
   plan.into("lights").as("garland.wall");
   for (let x = -15; x <= 15; x++) {
     if (Math.abs(x) < 8) continue;
-    plan.P(GLOWS[(x + 40) % 3] as MatId, x, TY + WH - 0.62, WZ + 1.56, 0.24, 0.24, 0.14, false);
+    bulb(plan, GLOWS[(x + 40) % 3], [x, TY + WH - 0.62, WZ + 1.56], [0.24, 0.24, 0.14]);
   }
   plan.as("garland.string");
   const string = (a: readonly number[], b: readonly number[], sag: number, n: number) => {
+    const hang = (i: number): readonly [number, number, number] => [a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n - Math.sin((Math.PI * i) / n) * sag, a[2] + ((b[2] - a[2]) * i) / n];
     for (let i = 0; i <= n; i++) {
-      const t = i / n;
-      plan.P(GLOWS[i % 3], a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - Math.sin(Math.PI * t) * sag, a[2] + (b[2] - a[2]) * t, 0.26, 0.26, 0.26, false);
+      const [x, y, z] = hang(i);
+      bulb(plan, GLOWS[i % 3], [x, y, z], [0.26, 0.26, 0.26]);
+      // (the string the lamps hang on: it goes over their tops)
+      if (i === n) continue;
+      const [x1, y1, z1] = hang(i + 1);
+      plan.trim({ kind: "wire", at: [x, y + WIRE_UP, z], to: [x1, y1 + WIRE_UP, z1], high: 0, wide: 0, mat: "dark" });
     }
   };
   string([-4, 13.6, 15.4], [4, 13.6, 15.4], 1.5, 12);

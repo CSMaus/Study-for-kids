@@ -22,7 +22,7 @@ const SIZES = [
 // [the name of the shot, the example, the name of the way on its button, the things, shown at every size]
 const WAYS = [
   ["addTowers", "5+3", "Башенки"],
-  ["addTowers-bunnies", "5+3", "Башенки", "Зайцы и морковка", true],
+  ["addTowers-bunnies", "5+3", "Башенки", "Зайцы", true],
   ["addLine", "8+5", "Числовая дорожка"],
   ["addFrame", "7+7", "Через десяток"],
   ["addMirror", "7+7", "Зеркало", null, true],
@@ -30,7 +30,7 @@ const WAYS = [
   ["addTens", "38+27", "Десятки и единицы", null, true],
   ["addContour", "7+7+7+7", "Забор вокруг грядки"],
   ["subTake", "15-7", "Убрать", null, true],
-  ["subTake-cats", "15-7", "Убрать", "Котики и рыбка"],
+  ["subTake-cats", "15-7", "Убрать", "Котики"],
   ["subCompare", "15-7", "Сравнить"],
   ["subCountUp", "15-7", "Досчитать"],
   ["subJumpBack", "15-7", "Прыжки назад"],
@@ -47,12 +47,12 @@ const WAYS = [
   ["mulBox", "2*3*4", "Коробка"],
   ["mulCut", "23*4", "Разрезать", null, true],
   ["divShare", "12:3", "Раздать поровну"],
-  ["divShare-bunnies", "12:3", "Раздать поровну", "Зайцы и морковка", true],
+  ["divShare-bunnies", "12:3", "Раздать поровну", "Зайцы", true],
   ["divCrates", "12:3", "Разложить по ящикам"],
   ["divWall", "12:3", "Сложить в стенку"],
   ["divJumps", "12:3", "Прыжки до нуля"],
   ["divFloor", "12:3", "Плитка на полу"],
-  ["divRemainder", "14:3", "Остаток", "Котики и рыбка"],
+  ["divRemainder", "14:3", "Остаток", "Котики"],
   ["divTens", "72:3", "Десятки делятся", null, true],
 ];
 
@@ -106,7 +106,8 @@ try {
       await tab.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
       await tab.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
       const typed = await tab.evaluate(`document.querySelector('[data-slot="example-pad"][data-part="field"]')?.innerText ?? "no field"`);
-      await pause(300);
+      // (the ways come when the example has been read)
+      await pause(1200);
       const picked = await tab.evaluate(pressNamed(wayName));
       if (picked !== "ok") note(`${name} ${size.name}: ${picked}`);
       if (things && (await tab.evaluate(pressNamed(things))) !== "ok") note(`${name} ${size.name}: нет «${things}»`);
